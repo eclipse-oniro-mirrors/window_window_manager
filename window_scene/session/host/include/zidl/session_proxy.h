@@ -195,6 +195,7 @@ public:
     /*
      * PC Window
      */
+    WSError StartMoveWindow() override;
     WMError StartMovingWithOptions(const StartMovingOptions& options) override;
     WSError StartMovingWithCoordinate(int32_t offsetX, int32_t offsetY,
         int32_t pointerPosX, int32_t pointerPosY, DisplayId displayId) override;

@@ -5771,16 +5771,16 @@ WmErrorCode WindowSceneSessionImpl::StartMoveWindow(std::string& errMsg)
         RETURN_ERR(errMsg, "hostSession is nullptr", WmErrorCode::WM_ERROR_SYSTEM_ABNORMALLY);
     }
 
-    WSError errorCode = hostSession->SyncSessionEvent(SessionEvent::EVENT_START_MOVE);
-    TLOGD(WmsLogTag::WMS_LAYOUT, "id:%{public}d, errorCode:%{public}d",
+    const WSError errorCode = hostSession->StartMoveWindow();
+    if (errorCode == WSError::WS_OK) {
+        return WmErrorCode::WM_OK;
+    }
+    TLOGE(WmsLogTag::WMS_LAYOUT, "id:%{public}d, errorCode:%{public}d",
         GetPersistentId(), static_cast<int>(errorCode));
     if (errorCode == WSError::WS_ERROR_REPEAT_OPERATION) {
         RETURN_ERR(errMsg, "Repeat operation", WmErrorCode::WM_ERROR_REPEAT_OPERATION);
     }
-    if (errorCode == WSError::WS_ERROR_NULLPTR) {
-        RETURN_ERR(errMsg, "State abnormally", WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
-    }
-    return WmErrorCode::WM_OK;
+    RETURN_ERR(errMsg, "State abnormally", WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
 }
 
 WMError WindowSceneSessionImpl::StartMovingWithOptions(const StartMovingOptions& options)
@@ -5866,7 +5866,7 @@ WmErrorCode WindowSceneSessionImpl::StartMoveWindowWithCoordinate(int32_t offset
             " lastDisplayId:%{public}d", offsetX, offsetY, lastDisplayX, lastDisplayY, lastDisplayId);
         errorCode = hostSession->StartMovingWithCoordinate(offsetX, offsetY, lastDisplayX, lastDisplayY, lastDisplayId);
     } else {
-        errorCode = hostSession->SyncSessionEvent(SessionEvent::EVENT_START_MOVE);
+        errorCode = hostSession->StartMoveWindow();
     }
     TLOGD(WmsLogTag::WMS_LAYOUT_PC, "id:%{public}d, errorCode:%{public}d",
         GetPersistentId(), static_cast<int>(errorCode));

@@ -713,6 +713,13 @@ struct DMRect {
             posX_ + width_ <= a.posX_ + a.width_ && posY_ + height_ <= a.posY_ + a.height_);
     }
 
+    std::string ToString() const
+    {
+        std::ostringstream oss;
+        oss << "[" << posX_ << ", " << posY_ << ", " << width_ << ", " << height_ << "]";
+        return oss.str();
+    }
+
     static DMRect NONE()
     {
         return {0, 0, 0, 0};

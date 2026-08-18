@@ -1687,6 +1687,50 @@ HWTEST_F(SessionProxyTest2, TestOnSessionEvent_OtherEventNoExtraParams, TestSize
 }
 
 /**
+ * @tc.name: StartMoveWindowRoundTrip
+ * @tc.desc: Verify the proxy sends a synchronous start-move request and returns the remote result.
+ * @tc.type: FUNC
+ */
+HWTEST_F(SessionProxyTest2, StartMoveWindowRoundTrip, TestSize.Level1)
+{
+    auto remote = sptr<RemoteObjectMocker>::MakeSptr();
+    auto proxy = sptr<SessionProxy>::MakeSptr(remote);
+    for (auto result : { WSError::WS_OK, WSError::WS_ERROR_REPEAT_OPERATION }) {
+        EXPECT_CALL(*remote, SendRequest(_, _, _, _))
+            .WillOnce([result](uint32_t, MessageParcel&, MessageParcel& reply, MessageOption& option) {
+                EXPECT_EQ(option.GetFlags(), MessageOption::TF_SYNC);
+                const auto value = static_cast<int32_t>(result);
+                // This suite mocks WriteInt32, so put the reply bytes directly into the parcel.
+                EXPECT_TRUE(reply.WriteBuffer(&value, sizeof(value)));
+                return ERR_NONE;
+            });
+        EXPECT_EQ(proxy->StartMoveWindow(), result);
+    }
+}
+
+/**
+ * @tc.name: StartMoveWindowHandlesIpcFailures
+ * @tc.desc: Verify token, remote object and transport failures.
+ * @tc.type: FUNC
+ */
+HWTEST_F(SessionProxyTest2, StartMoveWindowHandlesIpcFailures, TestSize.Level1)
+{
+    auto remote = sptr<RemoteObjectMocker>::MakeSptr();
+    auto proxy = sptr<SessionProxy>::MakeSptr(remote);
+    EXPECT_CALL(*remote, SendRequest(_, _, _, _)).Times(0);
+    MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
+    EXPECT_EQ(proxy->StartMoveWindow(), WSError::WS_ERROR_IPC_FAILED);
+    MockMessageParcel::SetWriteInterfaceTokenErrorFlag(false);
+    testing::Mock::VerifyAndClearExpectations(remote.GetRefPtr());
+
+    auto nullProxy = sptr<SessionProxy>::MakeSptr(nullptr);
+    EXPECT_EQ(nullProxy->StartMoveWindow(), WSError::WS_ERROR_IPC_FAILED);
+
+    EXPECT_CALL(*remote, SendRequest(_, _, _, _)).WillOnce(Return(ERR_TRANSACTION_FAILED));
+    EXPECT_EQ(proxy->StartMoveWindow(), WSError::WS_ERROR_IPC_FAILED);
+}
+
+/**
  * @tc.name: StartMovingWithOptionsWritesOptionsAndHandlesIpcFailures
  * @tc.desc: Verify StartMovingWithOptions serializes options and reports IPC failures
  * @tc.type: FUNC

@@ -354,6 +354,8 @@ int SessionStub::ProcessRemoteRequest(uint32_t code, MessageParcel& data, Messag
             return HandleChangeKeyboardEffectOption(data, reply);
         case static_cast<uint32_t>(SessionInterfaceCode::TRANS_ID_SET_WINDOW_CORNER_RADIUS):
             return HandleSetWindowCornerRadius(data, reply);
+        case static_cast<uint32_t>(SessionInterfaceCode::TRANS_ID_START_MOVE_WINDOW):
+            return HandleStartMoveWindow(data, reply);
         case static_cast<uint32_t>(SessionInterfaceCode::TRANS_ID_START_MOVING_WITH_OPTIONS):
             return HandleStartMovingWithOptions(data, reply);
         case static_cast<uint32_t>(SessionInterfaceCode::TRANS_ID_START_MOVING_WITH_COORDINATE):
@@ -2619,6 +2621,16 @@ int SessionStub::HandleStartMovingWithOptions(MessageParcel& data, MessageParcel
     options.avoidRect = *avoidRectOpt;
 
     WMError errCode = StartMovingWithOptions(options);
+    if (!reply.WriteInt32(static_cast<int32_t>(errCode))) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "Failed to write errCode.");
+        return IPC_STUB_WRITE_PARCEL_ERR;
+    }
+    return ERR_NONE;
+}
+
+int SessionStub::HandleStartMoveWindow(MessageParcel& data, MessageParcel& reply)
+{
+    WSError errCode = StartMoveWindow();
     if (!reply.WriteInt32(static_cast<int32_t>(errCode))) {
         TLOGE(WmsLogTag::WMS_LAYOUT, "Failed to write errCode.");
         return IPC_STUB_WRITE_PARCEL_ERR;
