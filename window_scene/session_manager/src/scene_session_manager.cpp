@@ -19655,7 +19655,25 @@ WMError SceneSessionManager::SetWatermarkImageForApp(const std::shared_ptr<Media
             appWatermarkPidMap_.erase(pid);
             TLOGNI(WmsLogTag::WMS_ATTRIBUTE, "%{public}s: cancel watermark=%{public}s, pid=%{public}d",
                 where, watermarkName.c_str(), pid);
-            RSInterfaces::GetInstance().ClearSurfaceWatermark(pid, watermarkName);
+            auto rootSceneSession = GetRootSceneSession();
+            if (rootSceneSession == nullptr) {
+                TLOGNE(WmsLogTag::WMS_ATTRIBUTE, "%{public}s: rootSceneSession is null", where);
+                watermarkName = "";
+                return WMError::WM_ERROR_SYSTEM_ABNORMALLY;
+            }
+            auto rsUICtx = rootSceneSession->GetRSUIContext();
+            if (rsUICtx == nullptr) {
+                TLOGNE(WmsLogTag::WMS_ATTRIBUTE, "%{public}s: rsUICtx is null", where);
+                watermarkName = "";
+                return WMError::WM_ERROR_SYSTEM_ABNORMALLY;
+            }
+            auto rsInterface = rsUICtx->GetRSRenderInterface();
+            if (rsInterface == nullptr) {
+                TLOGNE(WmsLogTag::WMS_ATTRIBUTE, "%{public}s: rsInterface is null", where);
+                watermarkName = "";
+                return WMError::WM_ERROR_SYSTEM_ABNORMALLY;
+            }
+            rsInterface->ClearSurfaceWatermark(pid, watermarkName);
             watermarkName = "";
             return WMError::WM_OK;
         }
