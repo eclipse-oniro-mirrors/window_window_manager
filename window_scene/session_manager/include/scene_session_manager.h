@@ -83,6 +83,7 @@ enum ColorMode;
 
 namespace OHOS::Rosen {
 class RSNode;
+class RSRenderInterface;
 namespace AncoConsts {
     constexpr const char* ANCO_MISSION_ID = "ohos.anco.param.missionId";
     constexpr const char* ANCO_SESSION_ID = "ohos.anco.param.sessionId";
@@ -1781,6 +1782,7 @@ private:
      */
     bool SetSessionWatermarkForAppProcess(const sptr<SceneSession>& sceneSession);
     std::vector<NodeId> GetSessionNodeIdsAndWatermarkNameByPid(int32_t pid, std::string& watermarkName);
+    std::shared_ptr<RSRenderInterface> GetRSRenderInterfaceFromRootScene(const char* where);
     void SetWatermarkForSession(const sptr<SceneSession>& session);
     void ClearWatermarkForSession(const sptr<SceneSession>& session);
     void ClearProcessRecordWhenAppExit(const AppExecFwk::ProcessData& processData);
