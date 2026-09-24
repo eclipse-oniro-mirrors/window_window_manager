@@ -1017,9 +1017,6 @@ public:
      */
     void RegisterPageEnableFunc(PageEnableFunc&& func);
 
-    void SetSelectMode(SelectMode selectMode);
-    SelectMode GetSelectMode() const;
-
 protected:
     SceneSessionManager();
     virtual ~SceneSessionManager();
@@ -2192,8 +2189,6 @@ private:
     WSError NotifyPageEnableFunc(const std::string& bundleName, int32_t windowId,
         const std::string& action, const std::string& message);
 
-    std::atomic<SelectMode> selectMode_{SelectMode::INVALID_MODE};
-    
     /*
      * Float view
      */

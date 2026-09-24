@@ -14,6 +14,7 @@
  */
 
 #include <gtest/gtest.h>
+#include <message_parcel.h>
 #include "window_session_property.h"
 
 using namespace testing;
@@ -2501,6 +2502,32 @@ HWTEST_F(WindowSessionPropertyTest, IsSameForceSplitConfig07, TestSize.Level1)
 }
 
 /**
+ * @tc.name: AppForceLandscapeConfigMarshalling01
+ * @tc.desc: Marshalling and Unmarshalling carry lastWideDragRatio_ and lastSquareDragRatio_
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionPropertyTest, AppForceLandscapeConfigMarshalling01, TestSize.Level1)
+{
+    AppForceLandscapeConfig config;
+    config.configJsonStr_ = "{\"split\": \"half\"}";
+    config.isRouter_ = true;
+    config.containsConfig_ = true;
+    config.lastWideDragRatio_ = 0.5f;
+    config.lastSquareDragRatio_ = 0.75f;
+
+    MessageParcel parcel;
+    ASSERT_TRUE(config.Marshalling(parcel));
+
+    std::unique_ptr<AppForceLandscapeConfig> unmarshalled(AppForceLandscapeConfig::Unmarshalling(parcel));
+    ASSERT_NE(unmarshalled, nullptr);
+    EXPECT_EQ(unmarshalled->configJsonStr_, config.configJsonStr_);
+    EXPECT_EQ(unmarshalled->isRouter_, config.isRouter_);
+    EXPECT_EQ(unmarshalled->containsConfig_, config.containsConfig_);
+    EXPECT_FLOAT_EQ(unmarshalled->lastWideDragRatio_, 0.5f);
+    EXPECT_FLOAT_EQ(unmarshalled->lastSquareDragRatio_, 0.75f);
+}
+
+/**
  * @tc.name: SetAppBufferReady
  * @tc.desc: SetAppBufferReady
  * @tc.type: FUNC
@@ -3011,6 +3038,43 @@ HWTEST_F(WindowSessionPropertyTest, UnmarshallingSupportWindowModes004, TestSize
     std::vector<AppExecFwk::SupportWindowMode> supportModeResult;
     property->GetSupportedWindowModes(supportModeResult);
     EXPECT_EQ(supportModeResult.size(), 1);
+}
+
+/**
+ * @tc.name: LastDragRatioMap001
+ * @tc.desc: SetLastDragRatio, SetLastDragRatioMap and GetLastDragRatioMap
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionPropertyTest, LastDragRatioMap001, TestSize.Level1)
+{
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(nullptr, property);
+
+    EXPECT_EQ(property->GetLastDragRatioMap().size(), 0);
+
+    property->SetLastDragRatio(SelectMode::WIDE_MODE, 0.4f);
+    property->SetLastDragRatio(SelectMode::SQUARE_MODE, 0.6f);
+    property->SetLastDragRatio(SelectMode::WIDE_MODE, 0.75f);
+    auto lastDragRatioMap = property->GetLastDragRatioMap();
+    EXPECT_EQ(lastDragRatioMap.size(), 2);
+    EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::WIDE_MODE], 0.75f);
+    EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::SQUARE_MODE], 0.6f);
+
+    property->SetLastDragRatioMap({
+        { SelectMode::WIDE_MODE, 0.5f },
+        { SelectMode::INVALID_MODE, 0.9f },
+    });
+    lastDragRatioMap = property->GetLastDragRatioMap();
+    EXPECT_EQ(lastDragRatioMap.size(), 2);
+    EXPECT_EQ(lastDragRatioMap.count(SelectMode::SQUARE_MODE), 0);
+    EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::WIDE_MODE], 0.5f);
+    EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::INVALID_MODE], 0.9f);
+
+    lastDragRatioMap[SelectMode::WIDE_MODE] = 0.1f;
+    EXPECT_FLOAT_EQ(property->GetLastDragRatioMap()[SelectMode::WIDE_MODE], 0.5f);
+
+    property->SetLastDragRatioMap({});
+    EXPECT_EQ(property->GetLastDragRatioMap().size(), 0);
 }
 } // namespace
 } // namespace Rosen

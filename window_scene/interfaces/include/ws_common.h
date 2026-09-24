@@ -57,6 +57,7 @@ constexpr int32_t SCB_REQUEST_ID_START = 1;
 constexpr int32_t DEFAULT_REQUEST_ID = 0;
 constexpr int32_t WINDOW_SUPPORT_MODE_MAX_SIZE = 4;
 constexpr uint32_t COMBINED_COMPATIBLE_CONFIG_MAX_SIZE = 5;
+constexpr uint32_t LAST_DRAG_RATIO_MAP_MAX_SIZE = 3;
 constexpr int32_t DEFAULT_SCALE_RATIO = 100;
 constexpr uint32_t COLOR_WHITE = 0xffffffff;
 constexpr uint32_t COLOR_BLACK = 0xff000000;

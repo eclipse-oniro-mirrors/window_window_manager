@@ -154,8 +154,6 @@
             OHOS::Rosen::SceneSessionManager::SetAlivePersistentIds*;
             OHOS::Rosen::SceneSessionManager::SetAppDragResizeTypeInner*;
             OHOS::Rosen::SceneSessionManager::SetAppForceLandscapeConfig*;
-            OHOS::Rosen::SceneSessionManager::SetSelectMode*;
-            OHOS::Rosen::SceneSessionManager::GetSelectMode*;
             OHOS::Rosen::SceneSessionManager::SetBehindWindowFilterEnabled*;
             OHOS::Rosen::SceneSessionManager::SetCloseTargetFloatWindowFunc*;
             OHOS::Rosen::SceneSessionManager::SetCreateKeyboardSessionListener*;

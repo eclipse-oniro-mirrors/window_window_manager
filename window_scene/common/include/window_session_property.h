@@ -23,6 +23,7 @@
 #include "interfaces/include/ws_common.h"
 #include "interfaces/include/ws_common_inner.h"
 #include "wm_common.h"
+#include "wm_common_inner.h"
 #include "dm_common.h"
 #include <cfloat>
 #include "pixel_map.h"
@@ -320,6 +321,9 @@ public:
     void SetHookWindowInfo(const HookWindowInfo& hookWindowInfo);
     HookWindowInfo GetHookWindowInfo() const;
     void SetWidthHookRatio(float ratio);
+    void SetLastDragRatio(SelectMode selectMode, float ratio);
+    void SetLastDragRatioMap(const std::unordered_map<SelectMode, float>& lastDragRatioMap);
+    std::unordered_map<SelectMode, float> GetLastDragRatioMap() const;
     void SetRotationLocked(bool locked);
     bool GetRotationLocked() const;
     void SetDragDisabledAreas(const std::vector<Rect>& areas);
@@ -734,6 +738,8 @@ private:
     HookWindowInfo hookWindowInfo_;
     mutable std::mutex selectModeMutex_;
     SelectMode selectMode_ = SelectMode::INVALID_MODE;
+    mutable std::mutex lastDragRatioMapMutex_;
+    std::unordered_map<SelectMode, float> lastDragRatioMap_;
     bool isPcAppInpadCompatibleMode_ = false;
     bool isPcAppInpadSpecificSystemBarInvisible_ = false;
     bool isPcAppInpadOrientationLandscape_ = false;
@@ -922,6 +928,8 @@ struct AppForceLandscapeConfig : public Parcelable {
     bool isRouter_ = false;
     bool containsConfig_ = false;
     bool configEnable_ = false;
+    float lastWideDragRatio_ = DEFAULT_SPLIT_RATIO;
+    float lastSquareDragRatio_ = DEFAULT_SPLIT_RATIO;
     AppForceLandscapeConfig() {}
     AppForceLandscapeConfig(const std::string& configJsonStr, bool isRouter, bool containsConfig)
         : configJsonStr_(configJsonStr), isRouter_(isRouter), containsConfig_(containsConfig) {}
@@ -930,7 +938,9 @@ struct AppForceLandscapeConfig : public Parcelable {
     {
         if (!parcel.WriteString(configJsonStr_) ||
             !parcel.WriteBool(isRouter_) ||
-            !parcel.WriteBool(containsConfig_)) {
+            !parcel.WriteBool(containsConfig_) ||
+            !parcel.WriteFloat(lastWideDragRatio_) ||
+            !parcel.WriteFloat(lastSquareDragRatio_)) {
             return false;
         }
         return true;
@@ -944,7 +954,9 @@ struct AppForceLandscapeConfig : public Parcelable {
         }
         if (!parcel.ReadString(config->configJsonStr_) ||
             !parcel.ReadBool(config->isRouter_) ||
-            !parcel.ReadBool(config->containsConfig_)) {
+            !parcel.ReadBool(config->containsConfig_) ||
+            !parcel.ReadFloat(config->lastWideDragRatio_) ||
+            !parcel.ReadFloat(config->lastSquareDragRatio_)) {
             return nullptr;
         }
         return config.release();

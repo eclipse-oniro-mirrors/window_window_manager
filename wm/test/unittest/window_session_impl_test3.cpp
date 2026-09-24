@@ -199,6 +199,8 @@ HWTEST_F(WindowSessionImplTest3, SetForceSplitConfig02, TestSize.Level1)
     config.containsConfig_ = true;
     config.isRouter_ = true;
     config.configJsonStr_ = "{\"split\": \"half\"}";
+    config.lastWideDragRatio_ = 0.5f;
+    config.lastSquareDragRatio_ = 0.75f;
     window_->SetForceSplitConfig(config);
     GTEST_LOG_(INFO) << "WindowSessionImplTest3: SetForceSplitConfig02 end";
 }

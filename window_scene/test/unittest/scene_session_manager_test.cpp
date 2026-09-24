@@ -2226,23 +2226,6 @@ HWTEST_F(SceneSessionManagerTest, NotifySupportRotationRegistered, TestSize.Leve
 }
 
 /**
- * @tc.name: SetSelectMode
- * @tc.desc: SetSelectMode test
- * @tc.type: FUNC
- */
-HWTEST_F(SceneSessionManagerTest, SetSelectMode, TestSize.Level1)
-{
-    ssm_->SetSelectMode(SelectMode::WIDE_MODE);
-    EXPECT_EQ(ssm_->GetSelectMode(), SelectMode::WIDE_MODE);
-
-    ssm_->SetSelectMode(SelectMode::SQUARE_MODE);
-    EXPECT_EQ(ssm_->GetSelectMode(), SelectMode::SQUARE_MODE);
-
-    ssm_->SetSelectMode(SelectMode::INVALID_MODE);
-    EXPECT_EQ(ssm_->GetSelectMode(), SelectMode::INVALID_MODE);
-}
-
-/**
  * @tc.name: GetNativeModuleStartMode01
  * @tc.desc: Test GetNativeModuleStartMode with both conditions met
  * @tc.type: FUNC

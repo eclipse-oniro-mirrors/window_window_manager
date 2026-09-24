@@ -646,7 +646,7 @@ private:
     void ProcessCompatibleModeChangeRegister();
     void OnCompatibleModeChange(CompatibleStyleMode mode);
     void ProcessSplitRatioChangeRegister();
-    void OnSplitRatioChange(float newRatio);
+    void OnSplitRatioChange(float wideRatio, float squareRatio);
 
     bool HandleCloseKeyboardSyncTransactionKeyboardBaseInfo(napi_env env,
         napi_value argv[], int index, KeyboardBaseInfo& keyboardBaseInfo);

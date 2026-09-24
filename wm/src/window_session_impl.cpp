@@ -2427,9 +2427,6 @@ void WindowSessionImpl::UpdateViewportConfig(const Rect& rect, WindowSizeChangeR
     if (property) {
         selectMode = property->GetSelectMode();
         forceSplitEnable = property->GetForceSplitEnable();
-        if (selectMode == SelectMode::INVALID_MODE && GetSelectMode(selectMode) != WMError::WM_OK) {
- 	         TLOGE(WmsLogTag::WMS_COMPAT, "get selectMode failed, windowId: %{public}d", GetPersistentId());
- 	     }
     }
     auto config = FillViewportConfig(viewportRect, density, orientation, transformHint, GetDisplayId());
     FillForceSplitConfig(config, selectMode, forceSplitEnable);
@@ -2956,9 +2953,24 @@ void WindowSessionImpl::SetForceSplitConfig(const AppForceLandscapeConfig& confi
     if (config.containsConfig_) {
         forceSplitConfig.isRouter = config.isRouter_;
         forceSplitConfig.configJsonStr = config.configJsonStr_;
+        forceSplitConfig.lastWideDragRatio = config.lastWideDragRatio_;
+        forceSplitConfig.lastSquareDragRatio = config.lastSquareDragRatio_;
+        if (property_ != nullptr) {
+            auto lastDragRatioMap = property_->GetLastDragRatioMap();
+            auto wideIter = lastDragRatioMap.find(SelectMode::WIDE_MODE);
+            if (wideIter != lastDragRatioMap.end()) {
+                forceSplitConfig.lastWideDragRatio = wideIter->second;
+            }
+            auto squareIter = lastDragRatioMap.find(SelectMode::SQUARE_MODE);
+            if (squareIter != lastDragRatioMap.end()) {
+                forceSplitConfig.lastSquareDragRatio = squareIter->second;
+            }
+        }
     }
-    TLOGI(WmsLogTag::WMS_COMPAT, "containsConfig:%{public}u isRouter:[%{public}u] size:[%{public}zu]",
-        config.containsConfig_, forceSplitConfig.isRouter, forceSplitConfig.configJsonStr.size());
+    TLOGI(WmsLogTag::WMS_COMPAT, "containsConfig:%{public}u isRouter:[%{public}u] size:[%{public}zu] "
+        "lastWideDragRatio:[%{public}f] lastSquareDragRatio:[%{public}f]",
+        config.containsConfig_, forceSplitConfig.isRouter, forceSplitConfig.configJsonStr.size(),
+        forceSplitConfig.lastWideDragRatio, forceSplitConfig.lastSquareDragRatio);
     uiContent->SetForceSplitConfig(
         config.containsConfig_ ? std::make_optional(forceSplitConfig) : std::nullopt);
 }

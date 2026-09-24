@@ -25,6 +25,9 @@ using namespace testing::ext;
 
 namespace OHOS {
 namespace Rosen {
+// defined in session_proxy.cpp (external linkage); declared here for direct unit testing
+void ReadLastDragRatioMap(MessageParcel& reply, sptr<WindowSessionProperty> property);
+
 class SessionProxyPropertyTest : public testing::Test {
 public:
     SessionProxyPropertyTest() {}
@@ -115,6 +118,113 @@ HWTEST_F(SessionProxyPropertyTest, UpdateSessionPropertyByAction, TestSize.Level
         WMError::WM_OK,
         sessionProxy->UpdateSessionPropertyByAction(nullptr, WSPropertyChangeAction::ACTION_UPDATE_KEEP_SCREEN_ON));
     MockMessageParcel::ClearAllErrorFlag();
+}
+
+/**
+ * @tc.name: ReadLastDragRatioMap01
+ * @tc.desc: valid entries are deserialized into lastDragRatioMap
+ * @tc.type: FUNC
+ */
+HWTEST_F(SessionProxyPropertyTest, ReadLastDragRatioMap01, TestSize.Level1)
+{
+    MessageParcel reply;
+    reply.WriteUint32(2); // lastDragRatioMap size
+    reply.WriteUint32(static_cast<uint32_t>(SelectMode::WIDE_MODE));
+    reply.WriteFloat(0.4f);
+    reply.WriteUint32(static_cast<uint32_t>(SelectMode::SQUARE_MODE));
+    reply.WriteFloat(0.6f);
+
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(property, nullptr);
+    ReadLastDragRatioMap(reply, property);
+
+    auto lastDragRatioMap = property->GetLastDragRatioMap();
+    ASSERT_EQ(lastDragRatioMap.size(), 2); // WIDE_MODE + SQUARE_MODE
+    EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::WIDE_MODE], 0.4f);
+    EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::SQUARE_MODE], 0.6f);
+}
+
+/**
+ * @tc.name: ReadLastDragRatioMap02
+ * @tc.desc: entries with invalid selectMode are filtered while the stream stays aligned
+ * @tc.type: FUNC
+ */
+HWTEST_F(SessionProxyPropertyTest, ReadLastDragRatioMap02, TestSize.Level1)
+{
+    constexpr uint32_t invalidSelectMode = 99;
+    MessageParcel reply;
+    reply.WriteUint32(3); // lastDragRatioMap size
+    reply.WriteUint32(static_cast<uint32_t>(SelectMode::WIDE_MODE));
+    reply.WriteFloat(0.4f);
+    reply.WriteUint32(invalidSelectMode);
+    reply.WriteFloat(0.7f);
+    reply.WriteUint32(static_cast<uint32_t>(SelectMode::SQUARE_MODE));
+    reply.WriteFloat(0.6f);
+
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(property, nullptr);
+    ReadLastDragRatioMap(reply, property);
+
+    auto lastDragRatioMap = property->GetLastDragRatioMap();
+    ASSERT_EQ(lastDragRatioMap.size(), 2); // invalid entry filtered
+    EXPECT_EQ(lastDragRatioMap.count(static_cast<SelectMode>(invalidSelectMode)), 0);
+    EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::WIDE_MODE], 0.4f);
+    EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::SQUARE_MODE], 0.6f);
+}
+
+/**
+ * @tc.name: ReadLastDragRatioMap03
+ * @tc.desc: truncated parcel drops the whole map and keeps property untouched
+ * @tc.type: FUNC
+ */
+HWTEST_F(SessionProxyPropertyTest, ReadLastDragRatioMap03, TestSize.Level1)
+{
+    MessageParcel reply;
+    reply.WriteUint32(2); // claims two entries but only one is present
+    reply.WriteUint32(static_cast<uint32_t>(SelectMode::WIDE_MODE));
+    reply.WriteFloat(0.4f);
+
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(property, nullptr);
+    property->SetLastDragRatioMap({ { SelectMode::SQUARE_MODE, 0.6f } });
+    ReadLastDragRatioMap(reply, property);
+
+    // entry read failure: no partial write, existing map kept as is
+    auto lastDragRatioMap = property->GetLastDragRatioMap();
+    ASSERT_EQ(lastDragRatioMap.size(), 1);
+    EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::SQUARE_MODE], 0.6f);
+}
+
+/**
+ * @tc.name: ReadLastDragRatioMap04
+ * @tc.desc: size read failure and out-of-range size skip writing
+ * @tc.type: FUNC
+ */
+HWTEST_F(SessionProxyPropertyTest, ReadLastDragRatioMap04, TestSize.Level1)
+{
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(property, nullptr);
+
+    // empty parcel: size read fails
+    MessageParcel emptyParcel;
+    ReadLastDragRatioMap(emptyParcel, property);
+    EXPECT_EQ(property->GetLastDragRatioMap().size(), 0);
+
+    // zero size: skip
+    MessageParcel zeroSizeParcel;
+    zeroSizeParcel.WriteUint32(0);
+    ReadLastDragRatioMap(zeroSizeParcel, property);
+    EXPECT_EQ(property->GetLastDragRatioMap().size(), 0);
+
+    // oversize: skip
+    MessageParcel oversizeParcel;
+    oversizeParcel.WriteUint32(LAST_DRAG_RATIO_MAP_MAX_SIZE + 1);
+    for (uint32_t i = 0; i <= LAST_DRAG_RATIO_MAP_MAX_SIZE; i++) {
+        oversizeParcel.WriteUint32(static_cast<uint32_t>(SelectMode::WIDE_MODE));
+        oversizeParcel.WriteFloat(0.4f);
+    }
+    ReadLastDragRatioMap(oversizeParcel, property);
+    EXPECT_EQ(property->GetLastDragRatioMap().size(), 0);
 }
 } // namespace
 } // namespace Rosen

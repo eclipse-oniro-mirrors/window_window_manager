@@ -2895,6 +2895,24 @@ SelectMode WindowSessionProperty::GetSelectMode() const
     return selectMode_;
 }
 
+void WindowSessionProperty::SetLastDragRatio(SelectMode selectMode, float ratio)
+{
+    std::lock_guard<std::mutex> lock(lastDragRatioMapMutex_);
+    lastDragRatioMap_[selectMode] = ratio;
+}
+
+void WindowSessionProperty::SetLastDragRatioMap(const std::unordered_map<SelectMode, float>& lastDragRatioMap)
+{
+    std::lock_guard<std::mutex> lock(lastDragRatioMapMutex_);
+    lastDragRatioMap_ = lastDragRatioMap;
+}
+
+std::unordered_map<SelectMode, float> WindowSessionProperty::GetLastDragRatioMap() const
+{
+    std::lock_guard<std::mutex> lock(lastDragRatioMapMutex_);
+    return lastDragRatioMap_;
+}
+
 bool WindowSessionProperty::GetPcAppInpadCompatibleMode() const
 {
     return isPcAppInpadCompatibleMode_;

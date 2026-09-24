@@ -316,8 +316,6 @@ napi_value JsSceneSessionManager::Init(napi_env env, napi_value exportObj)
         JsSceneSessionManager::InitScheduleUtils);
     BindNativeFunction(env, exportObj, "setAppForceLandscapeConfig", moduleName,
         JsSceneSessionManager::SetAppForceLandscapeConfig);
-    BindNativeFunction(env, exportObj, "setSelectMode", moduleName,
-        JsSceneSessionManager::SetSelectMode);
     BindNativeFunction(env, exportObj, "isScbCoreEnabled", moduleName,
         JsSceneSessionManager::IsScbCoreEnabled);
     BindNativeFunction(env, exportObj, "updateAppHookDisplayInfo", moduleName,
@@ -5425,39 +5423,30 @@ napi_value JsSceneSessionManager::OnSetAppForceLandscapeConfig(napi_env env, nap
     napi_get_named_property(env, argv[ARG_INDEX_ONE], "configJsonStr", &jsConfigJsonStr);
     ConvertFromJsValue(env, jsConfigJsonStr, config.configJsonStr_);
 
+    napi_value jsLastWideDragRatio = nullptr;
+    napi_get_named_property(env, argv[ARG_INDEX_ONE], "lastWideDragRatio", &jsLastWideDragRatio);
+    double lastWideDragRatio = 0.0;
+    if (ConvertFromJsValue(env, jsLastWideDragRatio, lastWideDragRatio) &&
+        !MathHelper::LessNotEqual(lastWideDragRatio, SMALL_SPLIT_RATIO) &&
+        !MathHelper::GreatNotEqual(lastWideDragRatio, LARGE_SPLIT_RATIO)) {
+        config.lastWideDragRatio_ = static_cast<float>(lastWideDragRatio);
+    }
+    napi_value jsLastSquareDragRatio = nullptr;
+    napi_get_named_property(env, argv[ARG_INDEX_ONE], "lastSquareDragRatio", &jsLastSquareDragRatio);
+    double lastSquareDragRatio = 0.0;
+    if (ConvertFromJsValue(env, jsLastSquareDragRatio, lastSquareDragRatio) &&
+        !MathHelper::LessNotEqual(lastSquareDragRatio, SMALL_SPLIT_RATIO) &&
+        !MathHelper::GreatNotEqual(lastSquareDragRatio, LARGE_SPLIT_RATIO)) {
+        config.lastSquareDragRatio_ = static_cast<float>(lastSquareDragRatio);
+    }
+
     TLOGI(WmsLogTag::DEFAULT, "SetAppForceLandscapeConfig bundleName: %{public}s, "
-        "containsConfig: %{public}d, isRouter: %{public}d, configJsonStr: %{public}s",
-        bundleName.c_str(), config.containsConfig_, config.isRouter_, config.configJsonStr_.c_str());
+        "containsConfig: %{public}d, isRouter: %{public}d, configJsonStr: %{public}s, "
+        "lastWideDragRatioParam: %{public}f, lastSquareDragRatioParam: %{public}f, "
+        "lastWideDragRatio: %{public}f, lastSquareDragRatio: %{public}f",
+        bundleName.c_str(), config.containsConfig_, config.isRouter_, config.configJsonStr_.c_str(),
+        lastWideDragRatio, lastSquareDragRatio, config.lastWideDragRatio_, config.lastSquareDragRatio_);
     SceneSessionManager::GetInstance().SetAppForceLandscapeConfig(bundleName, config);
-    return NapiGetUndefined(env);
-}
-
-napi_value JsSceneSessionManager::SetSelectMode(napi_env env, napi_callback_info info)
-{
-    JsSceneSessionManager* me = CheckParamsAndGetThis<JsSceneSessionManager>(env, info);
-    return (me != nullptr) ? me->OnSetSelectMode(env, info) : nullptr;
-}
-
-napi_value JsSceneSessionManager::OnSetSelectMode(napi_env env, napi_callback_info info)
-{
-    size_t argc = ARGC_ONE;
-    napi_value argv[ARGC_ONE] = { nullptr };
-    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-    if (argc != OHOS::Rosen::ARGC_ONE) {
-        TLOGE(WmsLogTag::DEFAULT, "Argc is invalid: %{public}zu", argc);
-        napi_throw(env, CreateJsError(env, static_cast<int32_t>(WSErrorCode::WS_ERROR_INVALID_PARAM),
-            "Input parameter is missing or invalid"));
-        return NapiGetUndefined(env);
-    }
-
-    SelectMode selectMode = SelectMode::INVALID_MODE;
-    if (GetType(env, argv[ARG_INDEX_ZERO]) == napi_number) {
-        RETURN_IF_CONVERT_FAIL(env, argv[ARG_INDEX_ZERO], selectMode, "selectMode", WmsLogTag::DEFAULT);
-    }
-
-    TLOGI(WmsLogTag::DEFAULT, "SetSelectMode selectMode: %{public}u", static_cast<uint32_t>(selectMode));
-
-    SceneSessionManager::GetInstance().SetSelectMode(selectMode);
     return NapiGetUndefined(env);
 }
 

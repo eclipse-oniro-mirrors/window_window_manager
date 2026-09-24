@@ -304,6 +304,35 @@ WSError ReadCombinedCompatibleConfig(MessageParcel& reply, sptr<WindowSessionPro
     return WSError::WS_OK;
 }
 
+void ReadLastDragRatioMap(MessageParcel& reply, sptr<WindowSessionProperty> property)
+{
+    uint32_t lastDragRatioMapSize = 0;
+    if (!reply.ReadUint32(lastDragRatioMapSize)) {
+        TLOGE(WmsLogTag::WMS_COMPAT, "read lastDragRatioMap size failed");
+        return;
+    }
+    if (lastDragRatioMapSize == 0 || lastDragRatioMapSize > LAST_DRAG_RATIO_MAP_MAX_SIZE) {
+        return;
+    }
+    std::unordered_map<SelectMode, float> lastDragRatioMap;
+    for (uint32_t i = 0; i < lastDragRatioMapSize; i++) {
+        uint32_t selectModeValue = 0;
+        float ratio = INVALID_SPLIT_RATIO;
+        if (!reply.ReadUint32(selectModeValue) || !reply.ReadFloat(ratio)) {
+            // parcel misaligned or exhausted: drop the whole map instead of writing partial data
+            TLOGE(WmsLogTag::WMS_COMPAT, "read lastDragRatio entry failed, index: %{public}u", i);
+            return;
+        }
+        if (selectModeValue != static_cast<uint32_t>(SelectMode::WIDE_MODE) &&
+            selectModeValue != static_cast<uint32_t>(SelectMode::SQUARE_MODE)) {
+            TLOGW(WmsLogTag::WMS_COMPAT, "invalid selectMode: %{public}u, skip entry", selectModeValue);
+            continue;
+        }
+        lastDragRatioMap[static_cast<SelectMode>(selectModeValue)] = ratio;
+    }
+    property->SetLastDragRatioMap(lastDragRatioMap);
+}
+
 WSError SessionProxy::Connect(const sptr<ISessionStage>& sessionStage, const sptr<IWindowEventChannel>& eventChannel,
     uint64_t nodeId, SystemSessionConfig& systemConfig,
     sptr<IRemoteObject>& renderSession, std::shared_ptr<RSSurfaceNode>& surfaceNode,
@@ -429,6 +458,7 @@ WSError SessionProxy::Connect(const sptr<ISessionStage>& sessionStage, const spt
             return WSError::WS_ERROR_IPC_FAILED;
         }
         property->SetHookWindowInfo(*hookWindowInfo);
+        ReadLastDragRatioMap(reply, property);
         property->SetCompatibleModeProperty(reply.ReadParcelable<CompatibleModeProperty>());
         property->SetUseControlState(reply.ReadBool());
         property->SetAncoRealBundleName(reply.ReadString());
