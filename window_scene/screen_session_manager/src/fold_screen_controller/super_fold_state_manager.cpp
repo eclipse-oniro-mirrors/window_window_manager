@@ -494,6 +494,10 @@ void SuperFoldStateManager::ClearMirrorVirtualScreenIds(const std::vector<Screen
 
 SuperFoldStatus SuperFoldStateManager::GetCurrentStatus()
 {
+    if (ScreenSessionManager::GetInstance().IsSuperFoldMultiPadMode()) {
+        TLOGD(WmsLogTag::DMS, "pad mode cannot perceive fold status");
+        return SuperFoldStatus::UNKNOWN;
+    }
     if (isHalfScreen_) {
         return SuperFoldStatus::KEYBOARD;
     }
@@ -504,6 +508,25 @@ void SuperFoldStateManager::SetCurrentStatus(SuperFoldStatus curState)
 {
     std::unique_lock<std::mutex> lock(superStatusMutex_);
     curState_.store(curState);
+}
+
+void SuperFoldStateManager::ResetSuperFoldStatus()
+{
+    {
+        std::unique_lock<std::mutex> lock(superStatusMutex_);
+        curState_.store(SuperFoldStatus::UNKNOWN);
+        isHalfFolded_ = false;
+        isKeyboardOn_ = false;
+    }
+    TLOGI(WmsLogTag::DMS, "reset super fold status to unknown");
+    ScreenSessionManager::GetInstance().NotifyFoldStatusChanged(FoldStatus::UNKNOWN);
+    auto screenSession = ScreenSessionManager::GetInstance().GetDefaultScreenSession();
+    if (screenSession == nullptr) {
+        TLOGE(WmsLogTag::DMS, "screen session is null!");
+        return;
+    }
+    ScreenSessionManager::GetInstance().OnSuperFoldStatusChange(screenSession->GetScreenId(),
+        SuperFoldStatus::UNKNOWN);
 }
 
 sptr<FoldCreaseRegion> SuperFoldStateManager::GetCurrentFoldCreaseRegion()
