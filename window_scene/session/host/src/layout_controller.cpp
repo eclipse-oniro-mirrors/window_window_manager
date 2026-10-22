@@ -136,13 +136,14 @@ int32_t LayoutController::GetSessionPersistentId() const
 
 void LayoutController::AdjustRectByLimits(WindowLimits limits, float ratio, bool isDecor, float vpr, WSRect& rect)
 {
+    int32_t decorW = 0;
+    int32_t decorH = 0;
     if (isDecor) {
-        rect.width_ = SessionUtils::ToLayoutWidth(rect.width_, vpr);
-        rect.height_ = SessionUtils::ToLayoutHeight(rect.height_, vpr);
-        limits.minWidth_ = SessionUtils::ToLayoutWidth(limits.minWidth_, vpr);
-        limits.maxWidth_ = SessionUtils::ToLayoutWidth(limits.maxWidth_, vpr);
-        limits.minHeight_ = SessionUtils::ToLayoutHeight(limits.minHeight_, vpr);
-        limits.maxHeight_ = SessionUtils::ToLayoutHeight(limits.maxHeight_, vpr);
+        decorW = static_cast<int32_t>(std::round(WINDOW_FRAME_EDGE_COUNT * WINDOW_FRAME_WIDTH * vpr));
+        decorH = static_cast<int32_t>(std::round((WINDOW_FRAME_WIDTH + WINDOW_TITLE_BAR_HEIGHT) * vpr));
+        rect.width_ -= decorW;
+        rect.height_ -= decorH;
+        limits.Clip(static_cast<uint32_t>(decorW), static_cast<uint32_t>(decorH));
     }
     if (static_cast<uint32_t>(rect.height_) > limits.maxHeight_) {
         rect.height_ = static_cast<int32_t>(limits.maxHeight_);
@@ -158,8 +159,8 @@ void LayoutController::AdjustRectByLimits(WindowLimits limits, float ratio, bool
         rect.width_ = ceil(rect.height_ * ratio);
     }
     if (isDecor) {
-        rect.height_ = SessionUtils::ToWinHeight(rect.height_, vpr) ;
-        rect.width_ = SessionUtils::ToWinWidth(rect.width_, vpr);
+        rect.width_ += decorW;
+        rect.height_ += decorH;
     }
 }
 

@@ -337,6 +337,7 @@ namespace {
     constexpr uint32_t DIVIDER_WIDTH = 8;
     constexpr uint32_t WINDOW_TITLE_BAR_HEIGHT = 48;
     constexpr uint32_t WINDOW_FRAME_WIDTH = 5;
+    constexpr uint32_t WINDOW_FRAME_EDGE_COUNT = 2; // left and right edge
     constexpr uint32_t WINDOW_FRAME_CORNER_WIDTH = 16; // the frame width of corner
     constexpr uint32_t WINDOW_FRAME_CORNER_TOUCH_WIDTH = 32; // the frame width of corner for touch
     constexpr uint32_t HOTZONE_TOUCH = 24;

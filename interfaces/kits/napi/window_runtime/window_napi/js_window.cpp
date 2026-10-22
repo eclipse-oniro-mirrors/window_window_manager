@@ -9186,6 +9186,7 @@ napi_value JsWindow::OnAttachToParentWindow(napi_env env, napi_callback_info inf
     if (status != napi_status::napi_ok) {
         HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.attachLayoutToParentWindow",
             WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
+        CleanUpCallbackReferences(env, sizeChangeCallbackRef, statusChangeCallbackRef);
         napiAsyncTask->Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
             "[window][attachLayoutToParentWindow]msg: Send event failed."));
     }
