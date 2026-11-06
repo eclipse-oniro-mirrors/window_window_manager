@@ -81,6 +81,9 @@ public:
     void OnInputEvent(std::shared_ptr<MMI::AxisEvent> axisEvent) const override;
     void HandleInputEvent(std::shared_ptr<MMI::KeyEvent> keyEvent) const;
     void HandleInputEvent(std::shared_ptr<MMI::PointerEvent> pointerEvent) const;
+
+private:
+    void UpdatePointerIdForRedispatch(const std::shared_ptr<MMI::PointerEvent>& pointerEvent) const;
 };
 } // namespace Rosen
 } // namespace OHOS
