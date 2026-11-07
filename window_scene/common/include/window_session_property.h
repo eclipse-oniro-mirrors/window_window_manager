@@ -231,6 +231,8 @@ public:
     static void UnmarshallingHookWindowInfo(Parcel& parcel, WindowSessionProperty* property);
     bool MarshallingSupportWindowModes(Parcel& parcel) const;
     static void UnmarshallingSupportWindowModes(Parcel& parcel, WindowSessionProperty* property);
+    bool MarshallingLastDragRatioMap(Parcel& parcel) const;
+    static void UnmarshallingLastDragRatioMap(Parcel& parcel, WindowSessionProperty* property);
 
     void SetTextFieldPositionY(double textFieldPositionY);
     void SetTextFieldHeight(double textFieldHeight);

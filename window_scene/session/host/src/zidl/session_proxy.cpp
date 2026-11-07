@@ -16,6 +16,7 @@
 #include "session/host/include/zidl/session_proxy.h"
 
 #include "ability_start_setting.h"
+#include <cmath>
 #include <ipc_types.h>
 #include <message_option.h>
 #include <transaction/rs_transaction.h>
@@ -32,6 +33,7 @@
 #include "rate_limited_logger.h"
 #include "session/host/include/zidl/session_ipc_interface_code.h"
 #include "window_manager_hilog.h"
+#include "wm_math.h"
 namespace OHOS::Rosen {
 namespace {
 constexpr HiviewDFX::HiLogLabel LABEL = { LOG_CORE, HILOG_DOMAIN_WINDOW, "SessionProxy" };
@@ -326,6 +328,14 @@ void ReadLastDragRatioMap(MessageParcel& reply, sptr<WindowSessionProperty> prop
         if (selectModeValue != static_cast<uint32_t>(SelectMode::WIDE_MODE) &&
             selectModeValue != static_cast<uint32_t>(SelectMode::SQUARE_MODE)) {
             TLOGW(WmsLogTag::WMS_COMPAT, "invalid selectMode: %{public}u, skip entry", selectModeValue);
+            continue;
+        }
+        // ratio must fall in [SMALL_SPLIT_RATIO, LARGE_SPLIT_RATIO], same range check as
+        // JsSceneSessionManager::OnSetAppForceLandscapeConfig; NaN is rejected explicitly since
+        // it passes both MathHelper comparisons
+        if (std::isnan(ratio) || MathHelper::LessNotEqual(ratio, SMALL_SPLIT_RATIO) ||
+            MathHelper::GreatNotEqual(ratio, LARGE_SPLIT_RATIO)) {
+            TLOGW(WmsLogTag::WMS_COMPAT, "invalid ratio: %{public}f, skip entry", ratio);
             continue;
         }
         lastDragRatioMap[static_cast<SelectMode>(selectModeValue)] = ratio;

@@ -1595,6 +1595,11 @@ HWTEST_F(MainSessionTest, NotifySplitRatioChanged05, TestSize.Level1)
     sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
     property->SetSelectMode(SelectMode::WIDE_MODE);
     session->SetSessionProperty(property);
+    // SetSessionProperty deep-copies into the session's own property (CopyFrom),
+    // so mode switches below must mutate that one instead of the local instance
+    auto sessionProperty = session->GetSessionProperty();
+    ASSERT_NE(sessionProperty, nullptr);
+    ASSERT_EQ(sessionProperty->GetSelectMode(), SelectMode::WIDE_MODE);
 
     std::vector<float> receivedWideRatios;
     std::vector<float> receivedSquareRatios;
@@ -1607,10 +1612,10 @@ HWTEST_F(MainSessionTest, NotifySplitRatioChanged05, TestSize.Level1)
     // drag in wide mode, then square mode, then wide mode again
     auto ret = session->NotifySplitRatioChanged(1.0f / 3.0f);
     EXPECT_EQ(ret, WMError::WM_OK);
-    property->SetSelectMode(SelectMode::SQUARE_MODE);
+    sessionProperty->SetSelectMode(SelectMode::SQUARE_MODE);
     ret = session->NotifySplitRatioChanged(0.6f);
     EXPECT_EQ(ret, WMError::WM_OK);
-    property->SetSelectMode(SelectMode::WIDE_MODE);
+    sessionProperty->SetSelectMode(SelectMode::WIDE_MODE);
     ret = session->NotifySplitRatioChanged(2.0f / 3.0f);
     EXPECT_EQ(ret, WMError::WM_OK);
 

@@ -19,6 +19,7 @@
 #include "session_proxy.h"
 #include "ws_common.h"
 #include <gtest/gtest.h>
+#include <limits>
 
 using namespace testing;
 using namespace testing::ext;
@@ -225,6 +226,43 @@ HWTEST_F(SessionProxyPropertyTest, ReadLastDragRatioMap04, TestSize.Level1)
     }
     ReadLastDragRatioMap(oversizeParcel, property);
     EXPECT_EQ(property->GetLastDragRatioMap().size(), 0);
+}
+
+/**
+ * @tc.name: ReadLastDragRatioMap05
+ * @tc.desc: entries with ratio outside [SMALL_SPLIT_RATIO, LARGE_SPLIT_RATIO] or NaN are filtered
+ *          while the stream stays aligned; boundary ratios are kept
+ * @tc.type: FUNC
+ */
+HWTEST_F(SessionProxyPropertyTest, ReadLastDragRatioMap05, TestSize.Level1)
+{
+    MessageParcel reply;
+    reply.WriteUint32(2); // lastDragRatioMap size
+    reply.WriteUint32(static_cast<uint32_t>(SelectMode::WIDE_MODE));
+    reply.WriteFloat(0.75f); // above LARGE_SPLIT_RATIO: filtered
+    reply.WriteUint32(static_cast<uint32_t>(SelectMode::SQUARE_MODE));
+    reply.WriteFloat(0.2f); // below SMALL_SPLIT_RATIO: filtered
+
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(property, nullptr);
+    ReadLastDragRatioMap(reply, property);
+    EXPECT_EQ(property->GetLastDragRatioMap().size(), 0);
+
+    // NaN ratio is filtered, boundary ratios are kept
+    MessageParcel nanParcel;
+    nanParcel.WriteUint32(3);
+    nanParcel.WriteUint32(static_cast<uint32_t>(SelectMode::WIDE_MODE));
+    nanParcel.WriteFloat(std::numeric_limits<float>::quiet_NaN());
+    nanParcel.WriteUint32(static_cast<uint32_t>(SelectMode::SQUARE_MODE));
+    nanParcel.WriteFloat(SMALL_SPLIT_RATIO);
+    nanParcel.WriteUint32(static_cast<uint32_t>(SelectMode::WIDE_MODE));
+    nanParcel.WriteFloat(LARGE_SPLIT_RATIO);
+    ReadLastDragRatioMap(nanParcel, property);
+
+    auto lastDragRatioMap = property->GetLastDragRatioMap();
+    ASSERT_EQ(lastDragRatioMap.size(), 2);
+    EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::SQUARE_MODE], SMALL_SPLIT_RATIO);
+    EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::WIDE_MODE], LARGE_SPLIT_RATIO);
 }
 } // namespace
 } // namespace Rosen

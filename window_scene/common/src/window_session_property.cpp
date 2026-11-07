@@ -18,7 +18,9 @@
 #include "window_manager_hilog.h"
 #include "wm_common.h"
 #include "window_helper.h"
+#include "wm_math.h"
 
+#include <cmath>
 #include <nlohmann/json.hpp>
 #include <unordered_set>
 
@@ -1739,7 +1741,9 @@ bool WindowSessionProperty::Marshalling(Parcel& parcel) const
         parcel.WriteBool(titleHoverShowEnabled_) &&
         parcel.WriteBool(dockHoverShowEnabled_) &&
         MarshallingSupportWindowModes(parcel) &&
-        MarshallingFvTemplateInfo(parcel);
+        MarshallingFvTemplateInfo(parcel) &&
+        parcel.WriteUint32(static_cast<uint32_t>(GetSelectMode())) &&
+        MarshallingLastDragRatioMap(parcel);
 }
 
 WindowSessionProperty* WindowSessionProperty::Unmarshalling(Parcel& parcel)
@@ -1872,6 +1876,11 @@ WindowSessionProperty* WindowSessionProperty::Unmarshalling(Parcel& parcel)
     property->SetTitleAndDockHoverEnabled(parcel.ReadBool(), parcel.ReadBool());
     UnmarshallingSupportWindowModes(parcel, property);
     UnmarshallingFvTemplateInfo(parcel, property);
+    uint32_t selectModeValue = 0;
+    if (parcel.ReadUint32(selectModeValue) && selectModeValue <= static_cast<uint32_t>(SelectMode::INVALID_MODE)) {
+        property->SetSelectMode(static_cast<SelectMode>(selectModeValue));
+    }
+    UnmarshallingLastDragRatioMap(parcel, property);
     return property;
 }
 
@@ -2003,6 +2012,8 @@ void WindowSessionProperty::CopyFrom(const sptr<WindowSessionProperty>& property
         std::lock_guard<std::mutex> lock(supportWindowModesMutex_);
         supportedWindowModes_ = property->supportedWindowModes_;
     }
+    SetSelectMode(property->GetSelectMode());
+    SetLastDragRatioMap(property->GetLastDragRatioMap());
 }
 
 bool WindowSessionProperty::Write(Parcel& parcel, WSPropertyChangeAction action)
@@ -2911,6 +2922,57 @@ std::unordered_map<SelectMode, float> WindowSessionProperty::GetLastDragRatioMap
 {
     std::lock_guard<std::mutex> lock(lastDragRatioMapMutex_);
     return lastDragRatioMap_;
+}
+
+bool WindowSessionProperty::MarshallingLastDragRatioMap(Parcel& parcel) const
+{
+    auto lastDragRatioMap = GetLastDragRatioMap();
+    if (!parcel.WriteUint32(static_cast<uint32_t>(lastDragRatioMap.size()))) {
+        return false;
+    }
+    for (const auto& [selectMode, ratio] : lastDragRatioMap) {
+        if (!parcel.WriteUint32(static_cast<uint32_t>(selectMode)) || !parcel.WriteFloat(ratio)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void WindowSessionProperty::UnmarshallingLastDragRatioMap(Parcel& parcel, WindowSessionProperty* property)
+{
+    uint32_t lastDragRatioMapSize = 0;
+    if (!parcel.ReadUint32(lastDragRatioMapSize)) {
+        TLOGE(WmsLogTag::WMS_COMPAT, "read lastDragRatioMap size failed");
+        return;
+    }
+    if (lastDragRatioMapSize == 0 || lastDragRatioMapSize > LAST_DRAG_RATIO_MAP_MAX_SIZE) {
+        return;
+    }
+    std::unordered_map<SelectMode, float> lastDragRatioMap;
+    for (uint32_t i = 0; i < lastDragRatioMapSize; i++) {
+        uint32_t selectModeValue = 0;
+        float ratio = INVALID_SPLIT_RATIO;
+        if (!parcel.ReadUint32(selectModeValue) || !parcel.ReadFloat(ratio)) {
+            // parcel misaligned or exhausted: drop the whole map instead of writing partial data
+            TLOGE(WmsLogTag::WMS_COMPAT, "read lastDragRatio entry failed, index: %{public}u", i);
+            return;
+        }
+        if (selectModeValue != static_cast<uint32_t>(SelectMode::WIDE_MODE) &&
+            selectModeValue != static_cast<uint32_t>(SelectMode::SQUARE_MODE)) {
+            TLOGW(WmsLogTag::WMS_COMPAT, "invalid selectMode: %{public}u, skip entry", selectModeValue);
+            continue;
+        }
+        // ratio must fall in [SMALL_SPLIT_RATIO, LARGE_SPLIT_RATIO], same range check as
+        // JsSceneSessionManager::OnSetAppForceLandscapeConfig; NaN is rejected explicitly since
+        // it passes both MathHelper comparisons
+        if (std::isnan(ratio) || MathHelper::LessNotEqual(ratio, SMALL_SPLIT_RATIO) ||
+            MathHelper::GreatNotEqual(ratio, LARGE_SPLIT_RATIO)) {
+            TLOGW(WmsLogTag::WMS_COMPAT, "invalid ratio: %{public}f, skip entry", ratio);
+            continue;
+        }
+        lastDragRatioMap[static_cast<SelectMode>(selectModeValue)] = ratio;
+    }
+    property->SetLastDragRatioMap(lastDragRatioMap);
 }
 
 bool WindowSessionProperty::GetPcAppInpadCompatibleMode() const
