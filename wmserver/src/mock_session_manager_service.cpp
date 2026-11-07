@@ -20,6 +20,7 @@
 #include <securec.h>
 #include <unistd.h>
 
+#include <app_mgr_client.h>
 #include <bundle_mgr_interface.h>
 #include <system_ability_definition.h>
 #include <cinttypes>
@@ -30,11 +31,13 @@
 #include <ipc_skeleton.h>
 #include <iservice_registry.h>
 #include <map>
+#include <singleton.h>
 #include <sstream>
 
 #include "window_manager_hilog.h"
 #include "unique_fd.h"
 #include "parameters.h"
+#include "persistent_id_manager.h"
 #include "root_scene.h"
 #include "string_ex.h"
 #include "wm_common.h"
@@ -66,6 +69,24 @@ const std::string KEY_SCENE_BOARD_TEST_ENABLE = "persist.scb.testmode.enable";
 const std::string SCENE_BOARD_BUNDLE_NAME = "com.ohos.sceneboard";
 const std::string TEST_MODULE_NAME_SUFFIX = "_test";
 const std::string BOOTEVENT_WMS_READY = "bootevent.wms.ready";
+
+bool IsCallerSceneBoard(int32_t callingPid)
+{
+    AppExecFwk::RunningProcessInfo info;
+    int32_t err = DelayedSingleton<AppExecFwk::AppMgrClient>::GetInstance()->
+        GetRunningProcessInfoByPid(callingPid, info);
+    if (err != ERR_OK) {
+        TLOGE(WmsLogTag::WMS_LIFE, "query caller process failed, err: %{public}d, callingPid: %{public}d",
+            err, callingPid);
+        return false;
+    }
+    if (SCENE_BOARD_BUNDLE_NAME != info.processName_) {
+        TLOGE(WmsLogTag::WMS_LIFE, "caller is not sceneboard, permission denied, callingPid: %{public}d",
+            callingPid);
+        return false;
+    }
+    return true;
+}
 } // namespace
 
 
@@ -943,7 +964,7 @@ void MockSessionManagerService::SetScreenPrivacyWindowTagSwitch(
     }
     WMError ret = sceneSessionManagerProxy->SetScreenPrivacyWindowTagSwitch(screenId, privacyWindowTags, enable);
     if (ret != WMError::WM_OK) {
-        TLOGE(WmsLogTag::WMS_ATTRIBUTE, "remove virtual screen black list failed!");
+        TLOGE(WmsLogTag::WMS_ATTRIBUTE, "set screen privacy window tag switch failed!");
     }
 }
 
@@ -1436,6 +1457,43 @@ ErrCode MockSessionManagerService::GetActiveUserIds(std::vector<int32_t>& active
     TLOGD(WmsLogTag::WMS_MULTI_USER,
         "GetActiveUserIds returns %{public}zu active users",
         activeUserIds.size());
+    return ERR_OK;
+}
+
+ErrCode MockSessionManagerService::AcquireKeyId(int32_t userId, int32_t& keyId)
+{
+    keyId = INVALID_KEY_ID;
+    const int32_t callingUserId = GetUserIdByCallingUid();
+    if (callingUserId <= INVALID_USER_ID || callingUserId != userId) {
+        TLOGE(WmsLogTag::WMS_LIFE, "calling user does not match, userId: %{public}d, calling: %{public}d",
+            userId, callingUserId);
+        return ERR_INVALID_VALUE;
+    }
+    auto callingPid = IPCSkeleton::GetCallingRealPid();
+    if (!IsCallerSceneBoard(callingPid)) {
+        return ERR_PERMISSION_DENIED;
+    }
+    keyId = PersistentIdManager::GetInstance().AcquireKeyId(userId);
+    if (keyId == INVALID_KEY_ID) {
+        TLOGW(WmsLogTag::WMS_LIFE, "acquire keyId failed, userId: %{public}d", userId);
+    }
+    return ERR_OK;
+}
+
+ErrCode MockSessionManagerService::SyncKeyId(int32_t userId, int32_t keyId, bool& isSuccess)
+{
+    isSuccess = false;
+    const int32_t callingUserId = GetUserIdByCallingUid();
+    if (callingUserId <= INVALID_USER_ID || callingUserId != userId) {
+        TLOGE(WmsLogTag::WMS_LIFE, "calling user does not match, userId: %{public}d, calling: %{public}d",
+            userId, callingUserId);
+        return ERR_INVALID_VALUE;
+    }
+    auto callingPid = IPCSkeleton::GetCallingRealPid();
+    if (!IsCallerSceneBoard(callingPid)) {
+        return ERR_PERMISSION_DENIED;
+    }
+    isSuccess = PersistentIdManager::GetInstance().SyncKeyId(userId, keyId);
     return ERR_OK;
 }
 

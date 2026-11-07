@@ -75,6 +75,7 @@ public:
     }
 
     virtual void UpdateDensity() = 0;
+    virtual void UpdateDpiForceScaleChange(float dpiForceScale, bool isDpiForceScale, float windowStartDensity) {}
     virtual WSError UpdateOrientation() = 0;
 
     /**
@@ -87,6 +88,11 @@ public:
      * @return Returns WSError::WS_OK if called success, otherwise failed .
      */
     virtual WSError UpdateSessionViewportConfig(const SessionViewportConfig& config)
+    {
+        return WSError::WS_OK;
+    };
+    // set window start density to UEA provider, applied directly without scaling
+    virtual WSError SetWindowStartDensity(float density)
     {
         return WSError::WS_OK;
     };
@@ -124,7 +130,7 @@ public:
     virtual WSErrorCode NotifyTransferComponentDataSync(const AAFwk::WantParams& wantParams,
         AAFwk::WantParams& reWantParams) = 0;
     virtual void NotifyOccupiedAreaChangeInfo(sptr<OccupiedAreaChangeInfo> info,
-        const std::shared_ptr<RSTransaction>& rsTransaction, const Rect& callingSessionRect,
+        const std::shared_ptr<RSTransaction>& rsTransaction,
         const std::map<AvoidAreaType, AvoidArea>& avoidAreas) = 0;
     virtual WSError UpdateAvoidArea(const sptr<AvoidArea>& avoidArea, AvoidAreaType type) = 0;
     virtual void NotifyScreenshot() = 0;
@@ -302,7 +308,7 @@ public:
     {
         return -1;
     }
-    virtual WSError NotifyDensityFollowHost(bool isFollowHost, float densityValue)
+    virtual WSError NotifyDensityFollowHost(DpiFollowStrategy dpiFollowStrategy, float densityValue)
     {
         return WSError::WS_OK;
     }
@@ -372,6 +378,8 @@ public:
     virtual WSError NotifyAppForceLandscapeConfigUpdated() = 0;
     virtual WSError UpdateAppHookWindowInfo(const HookWindowInfo& hookWindowInfo) = 0;
     virtual WSError SetForceSplitEnable(bool isForceSplitEnabled, bool needUpdateViewport, SelectMode selectMode) = 0;
+    virtual WSError NotifyAdaptiveResolutionChanged(GameAdaptiveResolutionStatus status,
+        const GameAdaptiveResolutionConfig& config) { return WSError::WS_DO_NOTHING; }
     virtual WSError CloseSpecificScene() { return WSError::WS_DO_NOTHING; }
     virtual WSError UpdateBrightness(float brightness) = 0;
 

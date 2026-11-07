@@ -76,6 +76,8 @@ public:
     WMError UnregisterTouchOutsideListener(const sptr<ITouchOutsideListener>& listener) override;
     void TriggerBindModalUIExtension() override;
     std::shared_ptr<IDataHandler> GetExtensionDataHandler() const override;
+    WMError RegisterAbilityDataConsumer(const DataConsumeCallback& callback) override;
+    WMError UnregisterAbilityDataConsumer() override;
     WSError SendExtensionData(MessageParcel& data, MessageParcel& reply, MessageOption& option) override;
     WindowMode GetWindowMode() const override;
     WindowMode GetWindowModeCompat() const override;
@@ -131,7 +133,7 @@ public:
     void NotifySessionForeground(uint32_t reason, bool withAnimation) override;
     void NotifySessionBackground(uint32_t reason, bool withAnimation, bool isFromInnerkits) override;
     void NotifyOccupiedAreaChangeInfo(sptr<OccupiedAreaChangeInfo> info,
-        const std::shared_ptr<RSTransaction>& rsTransaction, const Rect& callingSessionRect,
+        const std::shared_ptr<RSTransaction>& rsTransaction,
         const std::map<AvoidAreaType, AvoidArea>& avoidAreas) override;
     void NotifyKeyboardDidShow(const KeyboardPanelInfo& keyboardPanelInfo) override;
     void NotifyKeyboardDidHide(const KeyboardPanelInfo& keyboardPanelInfo) override;
@@ -149,7 +151,7 @@ public:
         int32_t requestId = INVALID_REQUEST_ID, int32_t scbRequestId = INVALID_REQUEST_ID) override;
     WMError Hide(uint32_t reason, bool withAnimation, bool isFromInnerkits) override;
     WMError Hide(uint32_t reason, bool withAnimation, bool isFromInnerkits, bool waitDetach) override;
-    WSError NotifyDensityFollowHost(bool isFollowHost, float densityValue) override;
+    WSError NotifyDensityFollowHost(DpiFollowStrategy dpiFollowStrategy, float densityValue) override;
     WMError SetUIExtCustomDensity(const float density) override;
     float GetVirtualPixelRatio(const sptr<DisplayInfo>& displayInfo) override;
     float GetDefaultDensity(const sptr<DisplayInfo>& displayInfo);
@@ -190,6 +192,7 @@ public:
     WMError GetWindowPropertyInfo(WindowPropertyInfo& windowPropertyInfo, bool useHookedSize) override;
     void NotifyModalUIExtensionMayBeCovered(bool byLoadContent) override;
     WSError UpdateSessionViewportConfig(const SessionViewportConfig& config) override;
+    WSError SetWindowStartDensity(float density) override;
     void NotifyExtensionEventAsync(uint32_t notifyEvent) override;
     WSError NotifyDumpInfo(const std::vector<std::string>& params, std::vector<std::string>& info) override;
     WSError SetUIExtensionTransparent() override;
@@ -231,6 +234,7 @@ public:
     WMError HandleUIExtUnregisterTouchOutsideListener(uint32_t code, int32_t persistentId,
         const AAFwk::Want& data) override;
     uint32_t GetHostStatusBarContentColor() const override;
+    float GetExtensionCustomDensity() override;
     WMError GetWindowStateSnapshot(std::string& winStateSnapshotJsonStr) override;
     WMError SetStatusBarColorForExtension(uint32_t color) override;
     WMError SetStatusBarColorForExtensionInner(uint32_t color);
@@ -291,11 +295,18 @@ private:
      */
     WMError OnHostWindowCompatInfoChange(AAFwk::Want&& data, std::optional<AAFwk::Want>& reply);
     WMError SetCompatInfo(const AAFwk::WantParams& configParam);
+    bool IsHookExtensionWindow();
+
+    /*
+     * Compatible Mode
+     */
+    bool isHookExtensionWindow_ = false;
+    bool isHookExtensionWindowQueried_ = false;
 
     std::shared_ptr<Extension::DataHandler> dataHandler_;
     std::unordered_map<uint32_t, DataConsumeCallback> dataConsumers_;  // Read only after init
     sptr<IRemoteObject> abilityToken_ { nullptr };
-    std::atomic<bool> isDensityFollowHost_ { false };
+    std::atomic<DpiFollowStrategy> dpiFollowStrategy_ { DpiFollowStrategy::NONE };
     std::optional<std::atomic<float>> hostDensityValue_ = std::nullopt;
     std::optional<std::atomic<bool>> focusState_ = std::nullopt;
     std::optional<AccessibilityChildTreeInfo> accessibilityChildTreeInfo_ = std::nullopt;
@@ -304,6 +315,7 @@ private:
     bool modalUIExtensionSelfLoadContent_ { false };
     bool isDensityCustomized_ { false };
     float customizedDensity_ { 0.0f };
+    float windowStartDensity_ { -1.0f };
     float lastDensity_ { 0.0f };
     int32_t lastOrientation_ { 0 };
     uint64_t lastDisplayId_ { 0 };

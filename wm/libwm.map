@@ -227,6 +227,20 @@
             OHOS::Rosen::WindowAccessibilityController::SetAnchorAndScale*;
             OHOS::Rosen::WindowAccessibilityController::SetAnchorOffset*;
             OHOS::Rosen::WindowAdapter::GetInstance*;
+            OHOS::Rosen::WindowAdapter::GetActiveUserIds*;
+            OHOS::Rosen::AllUsersWindowManager::GetInstance*;
+            OHOS::Rosen::AllUsersWindowManager::GetActiveUserIds*;
+            OHOS::Rosen::AllUsersWindowManager::GetVisibilityWindowInfo*;
+            OHOS::Rosen::AllUsersWindowManager::GetAccessibilityWindowInfo*;
+            OHOS::Rosen::AllUsersWindowManager::GetAllMainWindowInfo*;
+            OHOS::Rosen::AllUsersWindowManager::RegisterFocusChangedListener*;
+            OHOS::Rosen::AllUsersWindowManager::UnregisterFocusChangedListener*;
+            OHOS::Rosen::AllUsersWindowManager::RegisterVisibilityChangedListener*;
+            OHOS::Rosen::AllUsersWindowManager::UnregisterVisibilityChangedListener*;
+            OHOS::Rosen::AllUsersWindowManager::RegisterWindowPidVisibilityChangedListener*;
+            OHOS::Rosen::AllUsersWindowManager::UnregisterWindowPidVisibilityChangedListener*;
+            OHOS::Rosen::AllUsersWindowManager::RegisterWindowUpdateListener*;
+            OHOS::Rosen::AllUsersWindowManager::UnregisterWindowUpdateListener*;
             OHOS::Rosen::WindowAgent::WindowAgent*;
             OHOS::Rosen::WindowImpl::AdjustWindowAnimationFlag*;
             OHOS::Rosen::WindowImpl::CalculateStartRectExceptHotZone*;
@@ -274,6 +288,7 @@
             OHOS::Rosen::WindowManager::DumpSessionAll*;
             OHOS::Rosen::WindowManager::DumpSessionWithId*;
             OHOS::Rosen::WindowManager::GetAccessibilityWindowInfo*;
+            OHOS::Rosen::WindowManager::GetAllGroupInfo*;
             OHOS::Rosen::WindowManager::GetAllMainWindowInfo*;
             OHOS::Rosen::WindowManager::GetAllWindowLayoutInfo*;
             OHOS::Rosen::WindowManager::GetAppDragResizeType*;
@@ -339,6 +354,9 @@
             OHOS::Rosen::WindowManager::SetAppDragResizeType*;
             OHOS::Rosen::WindowManager::SetAppKeyFramePolicy*;
             OHOS::Rosen::WindowManager::SetForegroundWindowNum*;
+            OHOS::Rosen::WindowManager::SetGameAdaptiveResolutionConfig*;
+            OHOS::Rosen::WindowManager::RegisterGameAdaptiveResolutionListener*;
+            OHOS::Rosen::WindowManager::UnregisterGameAdaptiveResolutionListener*;
             OHOS::Rosen::WindowManager::SetGestureNavigationEnabled*;
             OHOS::Rosen::WindowManager::SetGlobalDragResizeType*;
             OHOS::Rosen::WindowManager::SetProcessWatermark*;
@@ -348,6 +366,7 @@
             OHOS::Rosen::WindowManager::SetScreenWatermarkImage*;
             OHOS::Rosen::WindowManager::CleanScreenWatermarkImage*;
             OHOS::Rosen::WindowManager::SetWindowLayoutMode*;
+            OHOS::Rosen::WindowManager::SetWindowPosition*;
             OHOS::Rosen::WindowManager::SetWindowSnapshotSkip*;
             OHOS::Rosen::WindowManager::ShiftAppWindowFocus*;
             OHOS::Rosen::WindowManager::ShiftAppWindowPointerEvent*;
@@ -392,7 +411,7 @@
             OHOS::Rosen::WindowOption::GetDisplayId*;
             OHOS::Rosen::WindowOption::GetFocusable*;
             OHOS::Rosen::WindowOption::GetHitOffset*;
-            OHOS::Rosen::WindowOption::GetIsDensityFollowHost*;
+            OHOS::Rosen::WindowOption::GetDpiFollowStrategy*;
             OHOS::Rosen::WindowOption::GetIsUIExtAnySubWindow*;
             OHOS::Rosen::WindowOption::GetIsUIExtFirstSubWindow*;
             OHOS::Rosen::WindowOption::GetMainHandlerAvailable*;
@@ -440,7 +459,7 @@
             OHOS::Rosen::WindowOption::SetFocusable*;
             OHOS::Rosen::WindowOption::SetFollowCreatorLifecycle*;
             OHOS::Rosen::WindowOption::SetHitOffset*;
-            OHOS::Rosen::WindowOption::SetIsDensityFollowHost*;
+            OHOS::Rosen::WindowOption::SetDpiFollowStrategy*;
             OHOS::Rosen::WindowOption::SetIsSystemKeyboard*;
             OHOS::Rosen::WindowOption::SetIsUIExtAnySubWindow*;
             OHOS::Rosen::WindowOption::SetIsUIExtFirstSubWindow*;

@@ -83,11 +83,12 @@ WindowExtensionSessionImpl::WindowExtensionSessionImpl(
         startModalExtensionTimeStamp_ = option->GetStartModalExtensionTimeStamp();
         extensionWindowFlags_.hideNonSecureWindowsFlag = true;
     }
-    if ((isDensityFollowHost_ = option->GetIsDensityFollowHost())) {
+    dpiFollowStrategy_.store(option->GetDpiFollowStrategy());
+    if (WindowHelper::IsDpiFollowHost(dpiFollowStrategy_.load())) {
         hostDensityValue_ = option->GetDensity();
     }
-    TLOGNI(WmsLogTag::WMS_UIEXT, "Uiext usage=%{public}u, timeStamp=%{public}" PRId64,
-        property_->GetUIExtensionUsage(), startModalExtensionTimeStamp_);
+    TLOGNI(WmsLogTag::WMS_UIEXT, "Uiext usage=%{public}u, dpiFollowStrategy=%{public}u, timeStamp=%{public}" PRId64,
+        property_->GetUIExtensionUsage(), dpiFollowStrategy_.load(), startModalExtensionTimeStamp_);
     dataHandler_ = std::make_shared<Extension::ProviderDataHandler>();
     RegisterDataConsumer();
 }
@@ -109,6 +110,31 @@ static float GetFloatParam(const std::string& key, const AAFwk::WantParams& conf
 std::shared_ptr<IDataHandler> WindowExtensionSessionImpl::GetExtensionDataHandler() const
 {
     return dataHandler_;
+}
+
+WMError WindowExtensionSessionImpl::RegisterAbilityDataConsumer(const DataConsumeCallback& callback)
+{
+    if (dataHandler_ == nullptr) {
+        TLOGE(WmsLogTag::WMS_UIEXT, "dataHandler_ is nullptr!");
+        return WMError::WM_ERROR_NULLPTR;
+    }
+    DataConsumeCallback consumer = callback;
+    auto ret = dataHandler_->RegisterDataConsumer(SubSystemId::ABILITY_UIEXT, std::move(consumer));
+    if (ret != DataHandlerErr::OK) {
+        TLOGE(WmsLogTag::WMS_UIEXT, "register failed, ret:%{public}u", static_cast<uint32_t>(ret));
+        return WMError::WM_ERROR_INVALID_OPERATION;
+    }
+    return WMError::WM_OK;
+}
+
+WMError WindowExtensionSessionImpl::UnregisterAbilityDataConsumer()
+{
+    if (dataHandler_ == nullptr) {
+        TLOGE(WmsLogTag::WMS_UIEXT, "dataHandler_ is nullptr!");
+        return WMError::WM_ERROR_NULLPTR;
+    }
+    dataHandler_->UnregisterDataConsumer(SubSystemId::ABILITY_UIEXT);
+    return WMError::WM_OK;
 }
 
 WMError WindowExtensionSessionImpl::Create(const std::shared_ptr<AbilityRuntime::Context>& context,
@@ -145,13 +171,13 @@ WMError WindowExtensionSessionImpl::Create(const std::shared_ptr<AbilityRuntime:
     }
     // XTS log, please do not modify
     TLOGI(WmsLogTag::WMS_UIEXT, "IsConstrainedModal: %{public}d", property_->IsConstrainedModal());
-    AddExtensionWindowStageToSCB(property_->IsConstrainedModal());
     WMError ret = Connect();
     if (ret != WMError::WM_OK) {
         TLOGE(WmsLogTag::WMS_LIFE, "name:%{public}s %{public}d connect fail. ret:%{public}d",
             property_->GetWindowName().c_str(), GetPersistentId(), ret);
         return ret;
     }
+    AddExtensionWindowStageToSCB(property_->IsConstrainedModal());
     MakeSubOrDialogWindowDragableAndMoveble();
     {
         std::unique_lock<std::shared_mutex> lock(windowExtensionSessionMutex_);
@@ -212,6 +238,17 @@ void WindowExtensionSessionImpl::UpdateConfiguration(const std::shared_ptr<AppEx
             GetWindowId(), GetDisplayId());
     }
     UpdateDefaultStatusBarColor();
+    if (context_ && (context_->GetBrandColorStrategy() == AppExecFwk::BrandColorStrategy::BRAND_COLOR_FOLLOW_UEC)) {
+        std::vector<sptr<WindowSessionImpl>> subWindows;
+        GetSubWindows(GetPersistentId(), subWindows);
+        for (auto& subWindowSession : subWindows) {
+            if (subWindowSession != nullptr) {
+                TLOGD(WmsLogTag::WMS_ATTRIBUTE, "scene subWin=%{public}u, display=%{public}" PRIu64,
+                    subWindowSession->GetWindowId(), subWindowSession->GetDisplayId());
+                subWindowSession->UpdateConfiguration(configuration);
+            }
+        }
+    }
 }
 
 void WindowExtensionSessionImpl::UpdateConfigurationForSpecified(
@@ -231,6 +268,17 @@ void WindowExtensionSessionImpl::UpdateConfigurationForSpecified(
             GetWindowId(), specifiedColorMode_.c_str(), GetDisplayId());
         specifiedColorMode_ = configuration->GetItem(AAFwk::GlobalConfigurationKey::SYSTEM_COLORMODE);
         UpdateDefaultStatusBarColor();
+    }
+    if (context_ && (context_->GetBrandColorStrategy() == AppExecFwk::BrandColorStrategy::BRAND_COLOR_FOLLOW_UEC)) {
+        std::vector<sptr<WindowSessionImpl>> subWindows;
+        GetSubWindows(GetPersistentId(), subWindows);
+        for (auto& subWindowSession : subWindows) {
+            if (subWindowSession != nullptr) {
+                TLOGD(WmsLogTag::WMS_ATTRIBUTE, "scene subWin=%{public}u, display=%{public}" PRIu64,
+                    subWindowSession->GetWindowId(), subWindowSession->GetDisplayId());
+                subWindowSession->UpdateConfigurationForSpecified(configuration, resourceManager);
+            }
+        }
     }
 }
 
@@ -269,6 +317,17 @@ void WindowExtensionSessionImpl::UpdateConfigurationSync(
     } else {
         TLOGE(WmsLogTag::WMS_ATTRIBUTE, "uiContent null, ext win=%{public}u, display=%{public}" PRIu64,
             GetWindowId(), GetDisplayId());
+    }
+    if (context_ && (context_->GetBrandColorStrategy() == AppExecFwk::BrandColorStrategy::BRAND_COLOR_FOLLOW_UEC)) {
+        std::vector<sptr<WindowSessionImpl>> subWindows;
+        GetSubWindows(GetPersistentId(), subWindows);
+        for (auto& subWindowSession : subWindows) {
+            if (subWindowSession != nullptr) {
+                TLOGD(WmsLogTag::WMS_ATTRIBUTE, "scene subWin=%{public}u, display=%{public}" PRIu64,
+                    subWindowSession->GetWindowId(), subWindowSession->GetDisplayId());
+                subWindowSession->UpdateConfigurationSync(configuration);
+            }
+        }
     }
 }
 
@@ -951,7 +1010,8 @@ WMError WindowExtensionSessionImpl::AniSetUIContentByName(const std::string& con
 WMError WindowExtensionSessionImpl::SetUIContentInner(const std::string& contentInfo, void* env, void* storage,
     sptr<IRemoteObject> token, AppExecFwk::Ability* ability, bool initByName, EnvironmentType envType)
 {
-    WLOGFD("%{public}s state:%{public}u", contentInfo.c_str(), state_);
+    TLOGI(WmsLogTag::WMS_UIEXT, "info=%{public}s, state=%{public}u, dpiFollowStrategy=%{public}u",
+        contentInfo.c_str(), state_, dpiFollowStrategy_.load());
     if (auto uiContent = GetUIContentSharedPtr()) {
         uiContent->Destroy();
     }
@@ -972,6 +1032,7 @@ WMError WindowExtensionSessionImpl::SetUIContentInner(const std::string& content
         } else if (usage == UIExtensionUsage::PREVIEW_EMBEDDED) {
             uiContent->SetUIContentType(Ace::UIContentType::PREVIEW_UI_EXTENSION);
         }
+        uiContent->SetUIExtensionDensityFollowHost(dpiFollowStrategy_.load());
         uiContent->SetHostParams(extensionConfig_);
         if (initByName) {
             if (envType == EnvironmentType::ANI) {
@@ -1185,7 +1246,7 @@ void WindowExtensionSessionImpl::UpdateSystemViewportConfig()
             TLOGNI(WmsLogTag::WMS_UIEXT, "UpdateSystemViewportConfig: Density is customized");
             return;
         }
-        if (window->isDensityFollowHost_) {
+        if (WindowHelper::IsDpiFollowHost(window->dpiFollowStrategy_.load())) {
             TLOGNW(WmsLogTag::WMS_UIEXT, "UpdateSystemViewportConfig: Density is follow host");
             return;
         }
@@ -1204,7 +1265,7 @@ void WindowExtensionSessionImpl::UpdateSystemViewportConfig()
 
 WSError WindowExtensionSessionImpl::UpdateSessionViewportConfig(const SessionViewportConfig& config)
 {
-    if (config.isDensityFollowHost_ && std::islessequal(config.density_, 0.0f)) {
+    if (WindowHelper::IsDpiFollowHost(config.dpiFollowStrategy_) && std::islessequal(config.density_, 0.0f)) {
         TLOGE(WmsLogTag::WMS_UIEXT, "invalid density_: %{public}f", config.density_);
         return WSError::WS_ERROR_INVALID_PARAM;
     }
@@ -1220,11 +1281,11 @@ WSError WindowExtensionSessionImpl::UpdateSessionViewportConfig(const SessionVie
         auto viewportConfig = config;
         window->UpdateExtensionDensity(viewportConfig);
 
-        TLOGNI(WmsLogTag::WMS_UIEXT, "UpdateSessionViewportConfig: Id:%{public}d, isDensityFollowHost_:%{public}d, "
+        TLOGNI(WmsLogTag::WMS_UIEXT, "UpdateSessionViewportConfig: Id:%{public}d, dpiFollowStrategy:%{public}u, "
             "displayId:%{public}" PRIu64", density:%{public}f, lastDensity:%{public}f, orientation:%{public}d, "
-            "lastOrientation:%{public}d, isDensityCustomized:%{public}d",
-            window->GetPersistentId(), viewportConfig.isDensityFollowHost_, viewportConfig.displayId_,
-            viewportConfig.density_, window->lastDensity_, viewportConfig.orientation_, window->lastOrientation_,
+            "lastOrientation:%{public}d, isDensityCustomized:%{public}d", window->GetPersistentId(),
+            viewportConfig.dpiFollowStrategy_, viewportConfig.displayId_, viewportConfig.density_,
+            window->lastDensity_, viewportConfig.orientation_, window->lastOrientation_,
             window->isDensityCustomized_);
 
         window->NotifyDisplayInfoChange(viewportConfig);
@@ -1239,6 +1300,30 @@ WSError WindowExtensionSessionImpl::UpdateSessionViewportConfig(const SessionVie
         }
     };
     handler_->PostTask(task, "UpdateSessionViewportConfig");
+    return WSError::WS_OK;
+}
+
+WSError WindowExtensionSessionImpl::SetWindowStartDensity(float density)
+{
+    // verify IPC peer is system app
+    if (!SessionPermission::IsSystemCalling()) {
+        TLOGE(WmsLogTag::WMS_UIEXT, "permission denied, not system app");
+        return WSError::WS_ERROR_NOT_SYSTEM_APP;
+    }
+    if (!handler_) {
+        TLOGE(WmsLogTag::WMS_UIEXT, "handler_ is null");
+        return WSError::WS_ERROR_NULLPTR;
+    }
+    auto task = [weak = wptr(this), density]() {
+        auto window = weak.promote();
+        if (!window) {
+            return;
+        }
+        window->windowStartDensity_ = density;
+        TLOGNI(WmsLogTag::WMS_UIEXT, "recv density:%{public}f pid:%{public}d",
+            density, window->GetPersistentId());
+    };
+    handler_->PostTask(task, "SetWindowStartDensity");
     return WSError::WS_OK;
 }
 
@@ -1263,7 +1348,7 @@ WMError WindowExtensionSessionImpl::SetUIExtCustomDensity(const float density)
         window->isDensityCustomized_ = true;
 
         SessionViewportConfig config;
-        config.isDensityFollowHost_ = false;
+        config.dpiFollowStrategy_ = window->dpiFollowStrategy_;
         config.density_ = density;
         config.orientation_ = window->lastOrientation_;
         config.displayId_ = window->lastDisplayId_;
@@ -1276,19 +1361,23 @@ WMError WindowExtensionSessionImpl::SetUIExtCustomDensity(const float density)
 
 void WindowExtensionSessionImpl::UpdateExtensionDensity(SessionViewportConfig& config)
 {
-    TLOGD(WmsLogTag::WMS_UIEXT, "isFollowHost:%{public}d, densityValue:%{public}f,isDensityCustomized_:%{public}d, "
-        "customizedDensity:%{public}f", config.isDensityFollowHost_, config.density_, isDensityCustomized_,
-        customizedDensity_);
+    TLOGD(WmsLogTag::WMS_UIEXT, "dpiFollowStrategy:%{public}u, densityValue:%{public}f, "
+        "isDensityCustomized_:%{public}d, customizedDensity:%{public}f, windowStartDensity:%{public}f",
+        config.dpiFollowStrategy_, config.density_, isDensityCustomized_, customizedDensity_, windowStartDensity_);
+    bool isFollowHost = WindowHelper::IsDpiFollowHost(config.dpiFollowStrategy_);
+    dpiFollowStrategy_.store(config.dpiFollowStrategy_);
+    if (isFollowHost) {
+        hostDensityValue_ = config.density_;
+    }
     if (isDensityCustomized_) {
-        if (config.isDensityFollowHost_) {
-            hostDensityValue_ = config.density_;
-        }
         config.density_ = customizedDensity_;
         return;
     }
-    isDensityFollowHost_ = config.isDensityFollowHost_;
-    if (config.isDensityFollowHost_) {
-        hostDensityValue_ = config.density_;
+    if (windowStartDensity_ > 0.0f) {
+        config.density_ = windowStartDensity_;
+        return;
+    }
+    if (isFollowHost) {
         return;
     }
     auto display = SingletonContainer::Get<DisplayManager>().GetDisplayById(config.displayId_);
@@ -1363,6 +1452,8 @@ WSError WindowExtensionSessionImpl::UpdateSessionViewportConfigInner(const Sessi
     if (!NearEqual(oldDensity, config.density_)) {
         NotifyWindowDensityChange(config.density_);
     }
+    TLOGD(WmsLogTag::WMS_UIEXT, "uec dpiFollowStrategy=%{public}u", dpiFollowStrategy_.load());
+    uiContent->SetUIExtensionDensityFollowHost(dpiFollowStrategy_.load());
     uiContent->UpdateViewportConfig(
         viewportConfig, WindowSizeChangeReason::UNDEFINED, nullptr, GetLastAvoidAreaMapCopy());
     return WSError::WS_OK;
@@ -1402,13 +1493,13 @@ void WindowExtensionSessionImpl::NotifySessionBackground(uint32_t reason, bool w
 
 void WindowExtensionSessionImpl::NotifyOccupiedAreaChangeInfo(sptr<OccupiedAreaChangeInfo> info,
     const std::shared_ptr<RSTransaction>& rsTransaction,
-    const Rect& callingSessionRect, const std::map<AvoidAreaType, AvoidArea>& avoidAreas)
+    const std::map<AvoidAreaType, AvoidArea>& avoidAreas)
 {
     if (handler_ == nullptr) {
         TLOGE(WmsLogTag::WMS_KEYBOARD, "handler is nullptr");
         return;
     }
-    auto task = [weak = wptr(this), info, rsTransaction, callingSessionRect, avoidAreas]() {
+    auto task = [weak = wptr(this), info, rsTransaction, avoidAreas]() {
         if (info != nullptr) {
             TLOGNI(WmsLogTag::WMS_KEYBOARD, "TextFieldPosY: %{public}f, KeyBoardHeight: %{public}d",
                 info->textFieldPositionY_, info->rect_.height_);
@@ -1524,11 +1615,12 @@ WMError WindowExtensionSessionImpl::Hide(uint32_t reason, bool withAnimation, bo
     return WMError::WM_OK;
 }
 
-WSError WindowExtensionSessionImpl::NotifyDensityFollowHost(bool isFollowHost, float densityValue)
+WSError WindowExtensionSessionImpl::NotifyDensityFollowHost(DpiFollowStrategy dpiFollowStrategy, float densityValue)
 {
-    TLOGI(WmsLogTag::WMS_UIEXT, "isFollowHost:%{public}d densityValue:%{public}f", isFollowHost, densityValue);
-
-    if (!isFollowHost && !isDensityFollowHost_) {
+    TLOGI(WmsLogTag::WMS_UIEXT, "dpiFollowStrategy:%{public}u densityValue:%{public}f",
+        dpiFollowStrategy, densityValue);
+    bool isFollowHost = WindowHelper::IsDpiFollowHost(dpiFollowStrategy);
+    if (!isFollowHost && dpiFollowStrategy == dpiFollowStrategy_.load()) {
         TLOGI(WmsLogTag::WMS_UIEXT, "isFollowHost is false and not change");
         return WSError::WS_OK;
     }
@@ -1546,8 +1638,7 @@ WSError WindowExtensionSessionImpl::NotifyDensityFollowHost(bool isFollowHost, f
         hostDensityValue_ = densityValue;
     }
 
-    isDensityFollowHost_ = isFollowHost;
-
+    dpiFollowStrategy_.store(dpiFollowStrategy);
     UpdateViewportConfig(GetRect(), WindowSizeChangeReason::UNDEFINED);
     return WSError::WS_OK;
 }
@@ -1557,15 +1648,37 @@ float WindowExtensionSessionImpl::GetVirtualPixelRatio(const sptr<DisplayInfo>& 
     if (isDensityCustomized_) {
         return customizedDensity_;
     }
-    if (isDensityFollowHost_ && hostDensityValue_ != std::nullopt) {
+    if (windowStartDensity_ > 0.0f) {
+        return windowStartDensity_;
+    }
+    if (WindowHelper::IsDpiFollowHost(dpiFollowStrategy_.load()) && hostDensityValue_ != std::nullopt) {
         return hostDensityValue_->load();
     }
     return GetDefaultDensity(displayInfo);
 }
 
+bool WindowExtensionSessionImpl::IsHookExtensionWindow()
+{
+    if (isHookExtensionWindowQueried_) {
+        return isHookExtensionWindow_;
+    }
+    isHookExtensionWindowQueried_ = true;
+    std::string bundleName;
+    if (context_) {
+        bundleName = context_->GetBundleName();
+    }
+    bool isHook = false;
+    WMError ret = SingletonContainer::Get<WindowAdapter>().IsHookExtensionWindow(bundleName, isHook);
+    if (ret != WMError::WM_OK) {
+        TLOGE(WmsLogTag::WMS_UIEXT, "can't find isHookExtensionWindow, err: %{public}u", static_cast<uint32_t>(ret));
+    }
+    isHookExtensionWindow_ = isHook;
+    return isHookExtensionWindow_;
+}
+
 float WindowExtensionSessionImpl::GetDefaultDensity(const sptr<DisplayInfo>& displayInfo)
 {
-    if (IsAdaptToSimulationScale()) {
+    if (IsAdaptToSimulationScale() && !IsHookExtensionWindow()) {
         TLOGD(WmsLogTag::WMS_COMPAT, "id:%{public}d scale mode", GetPersistentId());
         return COMPACT_SIMULATION_SCALE_DPI;
     }
@@ -1889,6 +2002,22 @@ WMError WindowExtensionSessionImpl::ExtensionSetBrightness(float brightness)
         return WMError::WM_ERROR_IPC_FAILED;
     }
     return WMError::WM_OK;
+}
+
+float WindowExtensionSessionImpl::GetExtensionCustomDensity()
+{
+    float vpr = UNDEFINED_DENSITY;
+    auto dpiFollowStrategy = dpiFollowStrategy_.load();
+    if (dpiFollowStrategy == DpiFollowStrategy::FOLLOW_HOST_DPI_ALL) {
+        auto display = SingletonContainer::Get<DisplayManager>().GetDisplayById(lastDisplayId_);
+        if (display != nullptr) {
+            auto displayInfo = display->GetDisplayInfo();
+            vpr = GetVirtualPixelRatio(displayInfo);
+        }
+    }
+    TLOGI(WmsLogTag::WMS_ATTRIBUTE, "vpr=%{public}f, dpiFollowStrategy=%{public}u, displayId=%{public}" PRIu64,
+        vpr, static_cast<uint32_t>(dpiFollowStrategy), lastDisplayId_);
+    return vpr;
 }
 
 WMError WindowExtensionSessionImpl::GetWindowStateSnapshot(std::string& winStateSnapshotJsonStr)

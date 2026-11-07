@@ -64,6 +64,7 @@ public:
     virtual WSError Show(sptr<WindowSessionProperty> property) = 0;
     virtual WSError Hide() = 0;
     virtual WSError DrawingCompleted() = 0;
+    virtual WSError StartWithSnapshot() = 0;
     virtual WSError RemoveStartingWindow() = 0;
     virtual WSError RemoveStartingWindow(std::string& errMsg) = 0;
 
@@ -720,6 +721,20 @@ public:
      * @return WSError::WS_OK means notify success, otherwise failed.
      */
     virtual WMError NotifySplitRatioChanged(float newRatio)
+    {
+        return WMError::WM_OK;
+    }
+
+    /**
+     * @brief sync the adaptive resolution config from the app to the server.
+     *
+     * The app applies the config locally (viewport/surface/touch hooks) and syncs it
+     * here so the server hooks the display info for the calling uid.
+     *
+     * @param config adaptive resolution config, see GameAdaptiveResolutionConfig
+     * @return WMError::WM_OK means sync success, otherwise failed.
+     */
+    virtual WMError UpdateAdaptiveResolutionConfig(const GameAdaptiveResolutionConfig& config)
     {
         return WMError::WM_OK;
     }

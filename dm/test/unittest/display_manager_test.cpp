@@ -65,6 +65,9 @@ class DmMockDisplayAttributeListener : public DisplayManager::IDisplayAttributeL
 class DmMockDisplayPowerEventListener : public IDisplayPowerEventListener {
 public:
     void OnDisplayPowerEvent(DisplayPowerEvent, EventStatus) override {}
+    void OnSpecifiedDisplayPowerEvent(DisplayId, DisplayPowerEvent, EventStatus) override {
+        return;
+    }
 };
 
 class DisplayManagerTest : public testing::Test {
@@ -3847,6 +3850,76 @@ HWTEST_F(DisplayManagerTest, GetAllDisplaysFilterSpnOuterScreen, TestSize.Level1
         ASSERT_NE(display, nullptr);
         EXPECT_NE(display->GetScreenId(), 5);
     }
+}
+ 
+/**
+ * @tc.name: NotifySpecifiedDisplayPowerEvent_EmptyListeners
+ * @tc.desc: Test NotifySpecifiedDisplayPowerEvent with no listeners - should not crash
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerTest, NotifySpecifiedDisplayPowerEvent_EmptyListeners, TestSize.Level1)
+{
+    std::recursive_mutex mutex;
+    DisplayManager::Impl impl(mutex);
+    ASSERT_NO_FATAL_FAILURE(impl.NotifySpecifiedDisplayPowerEvent(DEFAULT_DISPLAY,
+        DisplayPowerEvent::WAKE_UP, EventStatus::BEGIN));
+}
+ 
+/**
+ * @tc.name: NotifySpecifiedDisplayPowerEvent_SingleListener
+ * @tc.desc: Test NotifySpecifiedDisplayPowerEvent with listener notified
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerTest, NotifySpecifiedDisplayPowerEvent_SingleListener, TestSize.Level1)
+{
+    std::recursive_mutex mutex;
+    DisplayManager::Impl impl(mutex);
+ 
+    sptr<IDisplayPowerEventListener> listener = new DmMockDisplayPowerEventListener();
+    impl.powerEventListeners_.insert(listener);
+    impl.NotifySpecifiedDisplayPowerEvent(DEFAULT_DISPLAY, DisplayPowerEvent::WAKE_UP, EventStatus::BEGIN);
+ 
+    ASSERT_EQ(impl.powerEventListeners_.size(), 1);
+    impl.powerEventListeners_.clear();
+}
+
+/**
+ * @tc.name: on_specified_display_power_event_001
+ * @tc.desc: Test on specified display power event_001
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerTest, on_specified_display_power_event_001, TestSize.Level1)
+{
+    bool isNotified = true;
+    sptr<IDisplayPowerEventListener> testListener = new DmMockDisplayPowerEventListener();
+    testListener->OnSpecifiedDisplayPowerEvent(0, DisplayPowerEvent::WAKE_UP, EventStatus::BEGIN);
+    ASSERT_EQ(isNotified, true);
+}
+
+/**
+ * @tc.name: GetDisplayByIdSkipCache001
+ * @tc.desc: skipCache bypasses a fresh cached entry; the two-arg form still hits it
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerTest, GetDisplayByIdSkipCache001, TestSize.Level1)
+{
+    DisplayId displayId = 500;
+    sptr<DisplayInfo> displayInfo = new DisplayInfo();
+    sptr<Display> display = new Display("displayMock", displayInfo);
+    DisplayManager::GetInstance().pImpl_->displayMap_.insert(std::make_pair(displayId, display));
+    uint64_t tag = DisplayManager::GetInstance().pImpl_->GetCurrentTimeTagNs();
+    DisplayManager::GetInstance().pImpl_->globalDisplayTagMap_[displayId] = tag;
+    DisplayManager::GetInstance().pImpl_->currentDisplayTagMap_[displayId] = tag;
+
+    // control: the two-arg form returns the fresh cached entry without the display service
+    EXPECT_EQ(DisplayManager::GetInstance().GetDisplayById(displayId, false), display);
+    // skipCache bypasses the fresh entry and degrades to nullptr without the display service
+    EXPECT_EQ(DisplayManager::GetInstance().GetDisplayById(displayId, false, true), nullptr);
+
+    DisplayManager::GetInstance().pImpl_->displayMap_.erase(displayId);
+    DisplayManager::GetInstance().pImpl_->globalDisplayTagMap_.erase(displayId);
+    DisplayManager::GetInstance().pImpl_->currentDisplayTagMap_.erase(displayId);
+}
 }
 } // namespace Rosen
 } // namespace OHOS

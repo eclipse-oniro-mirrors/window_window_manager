@@ -29,10 +29,12 @@
 #include "extension_data_handler.h"
 #include "extension_data_handler_mock.h"
 #include "iremote_object_mocker.h"
+#include "mock_ability_context_impl.h"
 #include "mock_session.h"
 #include "mock_uicontent.h"
 #include "mock_window.h"
 #include "mock_window_adapter.h"
+#include "mock_window_session_impl.h"
 #include "singleton_mocker.h"
 #include "ui_extension/provider_data_handler.h"
 #include "window_extension_session_impl.h"
@@ -315,6 +317,255 @@ HWTEST_F(WindowExtensionSessionImplTest, UpdateConfigurationForSpecified02, Test
     window_->UpdateConfigurationForSpecified(configuration, resourceManager);
     configuration = std::make_shared<AppExecFwk::Configuration>();
     window_->UpdateConfigurationForSpecified(configuration, resourceManager);
+}
+
+/**
+ * @tc.name: UpdateConfigurationWithBrandColorFollowUEC
+ * @tc.desc: UpdateConfiguration with brand color strategy FOLLOW_UEC, notify sub windows
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowExtensionSessionImplTest, UpdateConfigurationWithBrandColorFollowUEC, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, window_);
+    auto context = std::make_shared<MockAbilityContextImpl>();
+    ASSERT_NE(nullptr, context);
+    context->brandColorStrategy_ = AppExecFwk::BrandColorStrategy::BRAND_COLOR_FOLLOW_UEC;
+    window_->context_ = context;
+
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("BrandColorSubWindow");
+    option->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    sptr<MockWindowSessionImpl> subWindow = sptr<MockWindowSessionImpl>::MakeSptr(option);
+    ASSERT_NE(nullptr, subWindow);
+    window_->subWindowSessionMap_.clear();
+    window_->subWindowSessionMap_[window_->GetPersistentId()].push_back(subWindow);
+    window_->subWindowSessionMap_[window_->GetPersistentId()].push_back(nullptr);
+
+    std::shared_ptr<AppExecFwk::Configuration> configuration = std::make_shared<AppExecFwk::Configuration>();
+    EXPECT_CALL(*subWindow, UpdateConfiguration(_)).Times(1);
+    window_->UpdateConfiguration(configuration);
+
+    window_->subWindowSessionMap_.clear();
+}
+
+/**
+ * @tc.name: UpdateConfigurationWithBrandColorFollowSystem
+ * @tc.desc: UpdateConfiguration with brand color strategy FOLLOW_SYSTEM, do not notify sub windows
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowExtensionSessionImplTest, UpdateConfigurationWithBrandColorFollowSystem, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, window_);
+    auto context = std::make_shared<MockAbilityContextImpl>();
+    ASSERT_NE(nullptr, context);
+    context->brandColorStrategy_ = AppExecFwk::BrandColorStrategy::BRAND_COLOR_FOLLOW_SYSTEM;
+    window_->context_ = context;
+
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("BrandColorSubWindow");
+    option->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    sptr<MockWindowSessionImpl> subWindow = sptr<MockWindowSessionImpl>::MakeSptr(option);
+    ASSERT_NE(nullptr, subWindow);
+    window_->subWindowSessionMap_.clear();
+    window_->subWindowSessionMap_[window_->GetPersistentId()].push_back(subWindow);
+
+    std::shared_ptr<AppExecFwk::Configuration> configuration = std::make_shared<AppExecFwk::Configuration>();
+    EXPECT_CALL(*subWindow, UpdateConfiguration(_)).Times(0);
+    window_->UpdateConfiguration(configuration);
+
+    window_->subWindowSessionMap_.clear();
+}
+
+/**
+ * @tc.name: UpdateConfigurationWithNullContext
+ * @tc.desc: UpdateConfiguration with null context, do not notify sub windows
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowExtensionSessionImplTest, UpdateConfigurationWithNullContext, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, window_);
+    ASSERT_EQ(nullptr, window_->context_);
+
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("BrandColorSubWindow");
+    option->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    sptr<MockWindowSessionImpl> subWindow = sptr<MockWindowSessionImpl>::MakeSptr(option);
+    ASSERT_NE(nullptr, subWindow);
+    window_->subWindowSessionMap_.clear();
+    window_->subWindowSessionMap_[window_->GetPersistentId()].push_back(subWindow);
+
+    std::shared_ptr<AppExecFwk::Configuration> configuration = std::make_shared<AppExecFwk::Configuration>();
+    EXPECT_CALL(*subWindow, UpdateConfiguration(_)).Times(0);
+    window_->UpdateConfiguration(configuration);
+
+    window_->subWindowSessionMap_.clear();
+}
+
+/**
+ * @tc.name: UpdateConfigurationForSpecifiedWithBrandColorFollowUEC
+ * @tc.desc: UpdateConfigurationForSpecified with brand color strategy FOLLOW_UEC, notify sub windows
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowExtensionSessionImplTest, UpdateConfigurationForSpecifiedWithBrandColorFollowUEC, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, window_);
+    auto context = std::make_shared<MockAbilityContextImpl>();
+    ASSERT_NE(nullptr, context);
+    context->brandColorStrategy_ = AppExecFwk::BrandColorStrategy::BRAND_COLOR_FOLLOW_UEC;
+    window_->context_ = context;
+
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("BrandColorSubWindow");
+    option->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    sptr<MockWindowSessionImpl> subWindow = sptr<MockWindowSessionImpl>::MakeSptr(option);
+    ASSERT_NE(nullptr, subWindow);
+    window_->subWindowSessionMap_.clear();
+    window_->subWindowSessionMap_[window_->GetPersistentId()].push_back(subWindow);
+    window_->subWindowSessionMap_[window_->GetPersistentId()].push_back(nullptr);
+
+    std::shared_ptr<AppExecFwk::Configuration> configuration = std::make_shared<AppExecFwk::Configuration>();
+    std::shared_ptr<Global::Resource::ResourceManager> resourceManager;
+    EXPECT_CALL(*subWindow, UpdateConfigurationForSpecified(_, _)).Times(1);
+    window_->UpdateConfigurationForSpecified(configuration, resourceManager);
+
+    window_->subWindowSessionMap_.clear();
+}
+
+/**
+ * @tc.name: UpdateConfigurationForSpecifiedWithBrandColorFollowSystem
+ * @tc.desc: UpdateConfigurationForSpecified with brand color strategy FOLLOW_SYSTEM, do not notify sub windows
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowExtensionSessionImplTest, UpdateConfigurationForSpecifiedWithBrandColorFollowSystem, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, window_);
+    auto context = std::make_shared<MockAbilityContextImpl>();
+    ASSERT_NE(nullptr, context);
+    context->brandColorStrategy_ = AppExecFwk::BrandColorStrategy::BRAND_COLOR_FOLLOW_SYSTEM;
+    window_->context_ = context;
+
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("BrandColorSubWindow");
+    option->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    sptr<MockWindowSessionImpl> subWindow = sptr<MockWindowSessionImpl>::MakeSptr(option);
+    ASSERT_NE(nullptr, subWindow);
+    window_->subWindowSessionMap_.clear();
+    window_->subWindowSessionMap_[window_->GetPersistentId()].push_back(subWindow);
+
+    std::shared_ptr<AppExecFwk::Configuration> configuration = std::make_shared<AppExecFwk::Configuration>();
+    std::shared_ptr<Global::Resource::ResourceManager> resourceManager;
+    EXPECT_CALL(*subWindow, UpdateConfigurationForSpecified(_, _)).Times(0);
+    window_->UpdateConfigurationForSpecified(configuration, resourceManager);
+
+    window_->subWindowSessionMap_.clear();
+}
+
+/**
+ * @tc.name: UpdateConfigurationForSpecifiedWithNullContext
+ * @tc.desc: UpdateConfigurationForSpecified with null context, do not notify sub windows
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowExtensionSessionImplTest, UpdateConfigurationForSpecifiedWithNullContext, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, window_);
+    ASSERT_EQ(nullptr, window_->context_);
+
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("BrandColorSubWindow");
+    option->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    sptr<MockWindowSessionImpl> subWindow = sptr<MockWindowSessionImpl>::MakeSptr(option);
+    ASSERT_NE(nullptr, subWindow);
+    window_->subWindowSessionMap_.clear();
+    window_->subWindowSessionMap_[window_->GetPersistentId()].push_back(subWindow);
+
+    std::shared_ptr<AppExecFwk::Configuration> configuration = std::make_shared<AppExecFwk::Configuration>();
+    std::shared_ptr<Global::Resource::ResourceManager> resourceManager;
+    EXPECT_CALL(*subWindow, UpdateConfigurationForSpecified(_, _)).Times(0);
+    window_->UpdateConfigurationForSpecified(configuration, resourceManager);
+
+    window_->subWindowSessionMap_.clear();
+}
+
+/**
+ * @tc.name: UpdateConfigurationSyncWithBrandColorFollowUEC
+ * @tc.desc: UpdateConfigurationSync with brand color strategy FOLLOW_UEC, notify sub windows
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowExtensionSessionImplTest, UpdateConfigurationSyncWithBrandColorFollowUEC, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, window_);
+    auto context = std::make_shared<MockAbilityContextImpl>();
+    ASSERT_NE(nullptr, context);
+    context->brandColorStrategy_ = AppExecFwk::BrandColorStrategy::BRAND_COLOR_FOLLOW_UEC;
+    window_->context_ = context;
+
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("BrandColorSubWindow");
+    option->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    sptr<MockWindowSessionImpl> subWindow = sptr<MockWindowSessionImpl>::MakeSptr(option);
+    ASSERT_NE(nullptr, subWindow);
+    window_->subWindowSessionMap_.clear();
+    window_->subWindowSessionMap_[window_->GetPersistentId()].push_back(subWindow);
+    window_->subWindowSessionMap_[window_->GetPersistentId()].push_back(nullptr);
+
+    std::shared_ptr<AppExecFwk::Configuration> configuration = std::make_shared<AppExecFwk::Configuration>();
+    EXPECT_CALL(*subWindow, UpdateConfigurationSync(_)).Times(1);
+    window_->UpdateConfigurationSync(configuration);
+
+    window_->subWindowSessionMap_.clear();
+}
+
+/**
+ * @tc.name: UpdateConfigurationSyncWithBrandColorFollowSystem
+ * @tc.desc: UpdateConfigurationSync with brand color strategy FOLLOW_SYSTEM, do not notify sub windows
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowExtensionSessionImplTest, UpdateConfigurationSyncWithBrandColorFollowSystem, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, window_);
+    auto context = std::make_shared<MockAbilityContextImpl>();
+    ASSERT_NE(nullptr, context);
+    context->brandColorStrategy_ = AppExecFwk::BrandColorStrategy::BRAND_COLOR_FOLLOW_SYSTEM;
+    window_->context_ = context;
+
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("BrandColorSubWindow");
+    option->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    sptr<MockWindowSessionImpl> subWindow = sptr<MockWindowSessionImpl>::MakeSptr(option);
+    ASSERT_NE(nullptr, subWindow);
+    window_->subWindowSessionMap_.clear();
+    window_->subWindowSessionMap_[window_->GetPersistentId()].push_back(subWindow);
+
+    std::shared_ptr<AppExecFwk::Configuration> configuration = std::make_shared<AppExecFwk::Configuration>();
+    EXPECT_CALL(*subWindow, UpdateConfigurationSync(_)).Times(0);
+    window_->UpdateConfigurationSync(configuration);
+
+    window_->subWindowSessionMap_.clear();
+}
+
+/**
+ * @tc.name: UpdateConfigurationSyncWithNullContext
+ * @tc.desc: UpdateConfigurationSync with null context, do not notify sub windows
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowExtensionSessionImplTest, UpdateConfigurationSyncWithNullContext, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, window_);
+    ASSERT_EQ(nullptr, window_->context_);
+
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("BrandColorSubWindow");
+    option->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    sptr<MockWindowSessionImpl> subWindow = sptr<MockWindowSessionImpl>::MakeSptr(option);
+    ASSERT_NE(nullptr, subWindow);
+    window_->subWindowSessionMap_.clear();
+    window_->subWindowSessionMap_[window_->GetPersistentId()].push_back(subWindow);
+
+    std::shared_ptr<AppExecFwk::Configuration> configuration = std::make_shared<AppExecFwk::Configuration>();
+    EXPECT_CALL(*subWindow, UpdateConfigurationSync(_)).Times(0);
+    window_->UpdateConfigurationSync(configuration);
+
+    window_->subWindowSessionMap_.clear();
 }
 
 /**
@@ -1438,7 +1689,7 @@ HWTEST_F(WindowExtensionSessionImplTest, UpdateSessionViewportConfig1, TestSize.
     SessionViewportConfig config;
     window_->lastDensity_ = 1.0f;
     window_->lastOrientation_ = 0;
-    config.isDensityFollowHost_ = true;
+    config.dpiFollowStrategy_ = DpiFollowStrategy::FOLLOW_HOST_DPI_UEA;
     config.density_ = 1.0f;
     config.orientation_ = 0;
     ASSERT_EQ(window_->UpdateSessionViewportConfig(config), WSError::WS_OK);
@@ -1458,7 +1709,7 @@ HWTEST_F(WindowExtensionSessionImplTest, UpdateSessionViewportConfig1, TestSize.
     ASSERT_EQ(window_->UpdateSessionViewportConfig(config), WSError::WS_OK);
     usleep(WAIT_SYNC_IN_NS);
 
-    config.isDensityFollowHost_ = false;
+    config.dpiFollowStrategy_ = DpiFollowStrategy::NONE;
     window_->lastDensity_ = 0.0f;
     window_->lastOrientation_ = 0;
     config.density_ = 1.0f;
@@ -1476,7 +1727,7 @@ HWTEST_F(WindowExtensionSessionImplTest, UpdateSessionViewportConfig2, TestSize.
 {
     ASSERT_NE(nullptr, window_);
     SessionViewportConfig config;
-    config.isDensityFollowHost_ = true;
+    config.dpiFollowStrategy_ = DpiFollowStrategy::FOLLOW_HOST_DPI_UEA;
     config.density_ = -1.0f;
     ASSERT_EQ(window_->UpdateSessionViewportConfig(config), WSError::WS_ERROR_INVALID_PARAM);
 }
@@ -1536,7 +1787,7 @@ HWTEST_F(WindowExtensionSessionImplTest, UpdateSystemViewportConfig1, TestSize.L
 HWTEST_F(WindowExtensionSessionImplTest, UpdateSystemViewportConfig2, TestSize.Level1)
 {
     ASSERT_NE(nullptr, window_);
-    window_->isDensityFollowHost_ = true;
+    window_->dpiFollowStrategy_ = DpiFollowStrategy::FOLLOW_HOST_DPI_UEA;
     window_->UpdateSystemViewportConfig();
     usleep(WAIT_SYNC_IN_NS);
 }
@@ -1549,7 +1800,7 @@ HWTEST_F(WindowExtensionSessionImplTest, UpdateSystemViewportConfig2, TestSize.L
 HWTEST_F(WindowExtensionSessionImplTest, UpdateSystemViewportConfig3, TestSize.Level1)
 {
     ASSERT_NE(nullptr, window_->property_);
-    window_->isDensityFollowHost_ = false;
+    window_->dpiFollowStrategy_ = DpiFollowStrategy::NONE;
     window_->property_->SetDisplayId(0);
     window_->UpdateSystemViewportConfig();
     usleep(WAIT_SYNC_IN_NS);
@@ -1728,7 +1979,7 @@ HWTEST_F(WindowExtensionSessionImplTest, NotifyOccupiedAreaChangeInfo01, TestSiz
 {
     sptr<OccupiedAreaChangeInfo> info = new(std::nothrow) OccupiedAreaChangeInfo();
     ASSERT_NE(nullptr, info);
-    window_->NotifyOccupiedAreaChangeInfo(info, nullptr, {}, {});
+    window_->NotifyOccupiedAreaChangeInfo(info, nullptr, {});
 }
 
 /**
@@ -1743,7 +1994,7 @@ HWTEST_F(WindowExtensionSessionImplTest, NotifyOccupiedAreaChangeInfo02, TestSiz
     window_->RegisterOccupiedAreaChangeListener(iOccupiedAreaChangeListener);
     sptr<OccupiedAreaChangeInfo> info = new(std::nothrow) OccupiedAreaChangeInfo();
     ASSERT_NE(nullptr, info);
-    window_->NotifyOccupiedAreaChangeInfo(info, nullptr, {}, {});
+    window_->NotifyOccupiedAreaChangeInfo(info, nullptr, {});
 }
 
 /**
@@ -1894,7 +2145,7 @@ HWTEST_F(WindowExtensionSessionImplTest, NotifyDensityFollowHost01, TestSize.Lev
     ASSERT_NE(nullptr, window_->property_);
     window_->property_->SetDisplayId(displayId);
 
-    auto isFollowHost = true;
+    DpiFollowStrategy dpiFollowStrategy = DpiFollowStrategy::FOLLOW_HOST_DPI_UEA;
     auto densityValue = 0.1f;
 
     window_->uiContent_ = std::make_unique<Ace::UIContentMocker>();
@@ -1908,7 +2159,7 @@ HWTEST_F(WindowExtensionSessionImplTest, NotifyDensityFollowHost01, TestSize.Lev
     window_->property_->SetWindowRect(preRect);
     EXPECT_CALL(*content, UpdateViewportConfig(Field(&Ace::ViewportConfig::density_, densityValue), _, _, _, _));
 
-    ASSERT_EQ(window_->NotifyDensityFollowHost(isFollowHost, densityValue), WSError::WS_OK);
+    EXPECT_EQ(window_->NotifyDensityFollowHost(dpiFollowStrategy, densityValue), WSError::WS_OK);
     usleep(WAIT_SYNC_IN_NS);
 }
 
@@ -1924,6 +2175,7 @@ HWTEST_F(WindowExtensionSessionImplTest, NotifyDensityFollowHost02, TestSize.Lev
     window_->property_->SetDisplayId(displayId);
 
     auto isFollowHost = false;
+    DpiFollowStrategy dpiFollowStrategy = DpiFollowStrategy::NONE;
     auto densityValue = 0.1f;
 
     auto display = SingletonContainer::Get<DisplayManager>().GetDisplayById(window_->property_->GetDisplayId());
@@ -1942,8 +2194,8 @@ HWTEST_F(WindowExtensionSessionImplTest, NotifyDensityFollowHost02, TestSize.Lev
     window_->property_->SetWindowRect(preRect);
     EXPECT_CALL(*content, UpdateViewportConfig(Field(&Ace::ViewportConfig::density_, vpr), _, _, _, _));
 
-    window_->isDensityFollowHost_ = true;
-    ASSERT_EQ(window_->NotifyDensityFollowHost(isFollowHost, densityValue), WSError::WS_OK);
+    window_->dpiFollowStrategy_ = DpiFollowStrategy::FOLLOW_HOST_DPI_UEA;
+    EXPECT_EQ(window_->NotifyDensityFollowHost(dpiFollowStrategy, densityValue), WSError::WS_OK);
     usleep(WAIT_SYNC_IN_NS);
 }
 
@@ -1958,14 +2210,14 @@ HWTEST_F(WindowExtensionSessionImplTest, NotifyDensityFollowHost03, TestSize.Lev
     ASSERT_NE(nullptr, window_->property_);
     window_->property_->SetDisplayId(displayId);
 
-    auto isFollowHost = false;
+    DpiFollowStrategy dpiFollowStrategy = DpiFollowStrategy::NONE;
     auto densityValue = 0.1f;
     window_->uiContent_ = std::make_unique<Ace::UIContentMocker>();
     ASSERT_NE(nullptr, window_->uiContent_);
     Ace::UIContentMocker* content = reinterpret_cast<Ace::UIContentMocker*>(window_->uiContent_.get());
     EXPECT_CALL(*content, UpdateViewportConfig(_, _, _, _, _)).Times(0);
 
-    ASSERT_EQ(window_->NotifyDensityFollowHost(isFollowHost, densityValue), WSError::WS_OK);
+    EXPECT_EQ(window_->NotifyDensityFollowHost(dpiFollowStrategy, densityValue), WSError::WS_OK);
     usleep(WAIT_SYNC_IN_NS);
 }
 
@@ -1980,11 +2232,11 @@ HWTEST_F(WindowExtensionSessionImplTest, NotifyDensityFollowHost04, TestSize.Lev
     ASSERT_NE(nullptr, window_->property_);
     window_->property_->SetDisplayId(displayId);
 
-    auto isFollowHost = true;
+    DpiFollowStrategy dpiFollowStrategy = DpiFollowStrategy::FOLLOW_HOST_DPI_UEA;
     auto densityValue = 0.0f;
-    ASSERT_EQ(window_->NotifyDensityFollowHost(isFollowHost, densityValue), WSError::WS_ERROR_INVALID_PARAM);
+    EXPECT_EQ(window_->NotifyDensityFollowHost(dpiFollowStrategy, densityValue), WSError::WS_ERROR_INVALID_PARAM);
     densityValue = -0.1f;
-    ASSERT_EQ(window_->NotifyDensityFollowHost(isFollowHost, densityValue), WSError::WS_ERROR_INVALID_PARAM);
+    EXPECT_EQ(window_->NotifyDensityFollowHost(dpiFollowStrategy, densityValue), WSError::WS_ERROR_INVALID_PARAM);
 }
 
 /**
@@ -1999,7 +2251,7 @@ HWTEST_F(WindowExtensionSessionImplTest, NotifyDensityFollowHost05, TestSize.Lev
     window_->property_->SetDisplayId(displayId);
     window_->property_->windowRect_ = {1, 1, 1, 1};
 
-    auto isFollowHost = true;
+    DpiFollowStrategy dpiFollowStrategy = DpiFollowStrategy::FOLLOW_HOST_DPI_UEA;
     auto densityValue = 0.1f;
     window_->uiContent_ = std::make_unique<Ace::UIContentMocker>();
     ASSERT_NE(nullptr, window_->uiContent_);
@@ -2007,23 +2259,23 @@ HWTEST_F(WindowExtensionSessionImplTest, NotifyDensityFollowHost05, TestSize.Lev
     EXPECT_CALL(*content, UpdateViewportConfig(_, _, _, _, _)).Times(3);
 
     window_->hostDensityValue_ = densityValue;
-    ASSERT_EQ(window_->NotifyDensityFollowHost(isFollowHost, densityValue), WSError::WS_OK);
-    ASSERT_FALSE(window_->isDensityFollowHost_);
+    EXPECT_EQ(window_->NotifyDensityFollowHost(dpiFollowStrategy, densityValue), WSError::WS_OK);
+    EXPECT_FALSE(window_->dpiFollowStrategy_.load() == dpiFollowStrategy);
 
     window_->hostDensityValue_ = 0.2f;
-    ASSERT_EQ(window_->NotifyDensityFollowHost(isFollowHost, densityValue), WSError::WS_OK);
-    ASSERT_TRUE(window_->isDensityFollowHost_);
+    EXPECT_EQ(window_->NotifyDensityFollowHost(dpiFollowStrategy, densityValue), WSError::WS_OK);
+    EXPECT_TRUE(window_->dpiFollowStrategy_.load() == dpiFollowStrategy);
     ASSERT_EQ(window_->hostDensityValue_, densityValue);
 
     densityValue = FLT_MAX;
-    ASSERT_EQ(window_->NotifyDensityFollowHost(isFollowHost, densityValue), WSError::WS_OK);
-    ASSERT_TRUE(window_->isDensityFollowHost_);
+    EXPECT_EQ(window_->NotifyDensityFollowHost(dpiFollowStrategy, densityValue), WSError::WS_OK);
+    EXPECT_TRUE(window_->dpiFollowStrategy_.load() == dpiFollowStrategy);
     ASSERT_EQ(window_->hostDensityValue_, densityValue);
 
     densityValue = FLT_MIN;
-    window_->isDensityFollowHost_ = false;
-    ASSERT_EQ(window_->NotifyDensityFollowHost(isFollowHost, densityValue), WSError::WS_OK);
-    ASSERT_TRUE(window_->isDensityFollowHost_);
+    window_->dpiFollowStrategy_.store(DpiFollowStrategy::NONE);
+    EXPECT_EQ(window_->NotifyDensityFollowHost(dpiFollowStrategy, densityValue), WSError::WS_OK);
+    EXPECT_TRUE(window_->dpiFollowStrategy_.load() == dpiFollowStrategy);
     ASSERT_EQ(window_->hostDensityValue_, densityValue);
     usleep(WAIT_SYNC_IN_NS);
 }
@@ -2037,7 +2289,7 @@ HWTEST_F(WindowExtensionSessionImplTest, GetVirtualPixelRatio01, TestSize.Level1
 {
     sptr<DisplayInfo> displayInfo = new DisplayInfo();
     displayInfo->SetVirtualPixelRatio(3.25f);
-    window_->isDensityFollowHost_ = true;
+    window_->dpiFollowStrategy_.store(DpiFollowStrategy::FOLLOW_HOST_DPI_UEA);
     window_->hostDensityValue_ = 2.0f;
     ASSERT_EQ(window_->hostDensityValue_, window_->GetVirtualPixelRatio(displayInfo));
 }
@@ -2052,7 +2304,7 @@ HWTEST_F(WindowExtensionSessionImplTest, GetVirtualPixelRatio02, TestSize.Level1
     auto systemDensity = 3.25;
     sptr<DisplayInfo> displayInfo = new DisplayInfo();
     displayInfo->SetVirtualPixelRatio(systemDensity);
-    window_->isDensityFollowHost_ = false;
+    window_->dpiFollowStrategy_.store(DpiFollowStrategy::NONE);
     window_->hostDensityValue_ = 2.0f;
     ASSERT_EQ(systemDensity, window_->GetVirtualPixelRatio(displayInfo));
 }
@@ -2067,7 +2319,7 @@ HWTEST_F(WindowExtensionSessionImplTest, GetVirtualPixelRatio03, TestSize.Level1
     auto systemDensity = 3.25;
     sptr<DisplayInfo> displayInfo = new DisplayInfo();
     displayInfo->SetVirtualPixelRatio(systemDensity);
-    window_->isDensityFollowHost_ = true;
+    window_->dpiFollowStrategy_.store(DpiFollowStrategy::FOLLOW_HOST_DPI_UEA);
     ASSERT_EQ(systemDensity, window_->GetVirtualPixelRatio(displayInfo));
 }
 
@@ -2847,22 +3099,22 @@ HWTEST_F(WindowExtensionSessionImplTest, UpdateExtensionDensity, TestSize.Level1
     auto vpr = display->GetDisplayInfo()->GetVirtualPixelRatio();
     SessionViewportConfig config;
     config.displayId_ = window->property_->GetDisplayId();
-    config.isDensityFollowHost_ = true;
+    config.dpiFollowStrategy_ = DpiFollowStrategy::FOLLOW_HOST_DPI_UEA;
     config.density_ = 2.0f;
     window->UpdateExtensionDensity(config);
-    EXPECT_TRUE(window->isDensityFollowHost_);
+    EXPECT_TRUE(window->dpiFollowStrategy_.load() == config.dpiFollowStrategy_);
     if (window->hostDensityValue_ != std::nullopt) {
         EXPECT_NEAR(config.density_, window->hostDensityValue_->load(), 0.00001f);
     }
-    config.isDensityFollowHost_ = false;
+    config.dpiFollowStrategy_ = DpiFollowStrategy::NONE;
     window->UpdateExtensionDensity(config);
-    EXPECT_FALSE(window->isDensityFollowHost_);
+    EXPECT_TRUE(window->dpiFollowStrategy_.load() == config.dpiFollowStrategy_);
     EXPECT_NEAR(config.density_, vpr, 0.00001f);
     sptr<CompatibleModeProperty> compatibleModeProperty = sptr<CompatibleModeProperty>::MakeSptr();
     compatibleModeProperty->SetIsAdaptToSimulationScale(true);
     window->property_->SetCompatibleModeProperty(compatibleModeProperty);
     window->UpdateExtensionDensity(config);
-    EXPECT_FALSE(window->isDensityFollowHost_);
+    EXPECT_TRUE(window->dpiFollowStrategy_.load() == config.dpiFollowStrategy_);
     EXPECT_NEAR(config.density_, COMPACT_SIMULATION_SCALE_DPI, 0.00001f);
 }
 
@@ -2880,7 +3132,7 @@ HWTEST_F(WindowExtensionSessionImplTest, UpdateExtensionDensity_DensityCustomize
     window->customizedDensity_ = 2.0f;
 
     SessionViewportConfig config;
-    config.isDensityFollowHost_ = false;
+    config.dpiFollowStrategy_ = DpiFollowStrategy::NONE;
     config.density_ = 3.0f;
     window->UpdateExtensionDensity(config);
     EXPECT_NEAR(config.density_, window->customizedDensity_, 0.00001f);
@@ -2900,7 +3152,7 @@ HWTEST_F(WindowExtensionSessionImplTest, UpdateExtensionDensity_DensityCustomize
     window->customizedDensity_ = 2.0f;
 
     SessionViewportConfig config;
-    config.isDensityFollowHost_ = true;
+    config.dpiFollowStrategy_ = DpiFollowStrategy::FOLLOW_HOST_DPI_UEA;
     config.density_ = 3.0f;
     window->UpdateExtensionDensity(config);
     EXPECT_NEAR(3.0f, window->hostDensityValue_->load(), 0.00001f);
@@ -4007,6 +4259,111 @@ HWTEST_F(WindowExtensionSessionImplTest, OnHostWindowStatusChangeWithListener, T
 }
 
 /**
+ * @tc.name: SetWindowStartDensity01
+ * @tc.desc: SetWindowStartDensity handler_ is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowExtensionSessionImplTest, SetWindowStartDensity01, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("SetWindowStartDensity01");
+    sptr<WindowExtensionSessionImpl> window = sptr<WindowExtensionSessionImpl>::MakeSptr(option);
+    // system app by default mock; handler_ is null
+    window->handler_ = nullptr;
+    EXPECT_EQ(WSError::WS_ERROR_NULLPTR, window->SetWindowStartDensity(2.0f));
+}
+
+/**
+ * @tc.name: SetWindowStartDensity02
+ * @tc.desc: SetWindowStartDensity success path stores density
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowExtensionSessionImplTest, SetWindowStartDensity02, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("SetWindowStartDensity02");
+    sptr<WindowExtensionSessionImpl> window = sptr<WindowExtensionSessionImpl>::MakeSptr(option);
+    auto runner = AppExecFwk::EventRunner::Create("SetWindowStartDensity02");
+    window->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner);
+
+    // default windowStartDensity_ is -1.0f
+    EXPECT_FLOAT_EQ(window->windowStartDensity_, -1.0f);
+    ASSERT_EQ(WSError::WS_OK, window->SetWindowStartDensity(2.5f));
+    usleep(WAIT_SYNC_IN_NS);
+    // async task should have stored the density
+    EXPECT_FLOAT_EQ(window->windowStartDensity_, 2.5f);
+}
+
+/**
+ * @tc.name: GetVirtualPixelRatio_WindowStartDensity
+ * @tc.desc: GetVirtualPixelRatio returns windowStartDensity_ when > 0
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowExtensionSessionImplTest, GetVirtualPixelRatio_WindowStartDensity, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("GetVirtualPixelRatio_WindowStartDensity");
+    sptr<WindowExtensionSessionImpl> window = sptr<WindowExtensionSessionImpl>::MakeSptr(option);
+    sptr<DisplayInfo> displayInfo = sptr<DisplayInfo>::MakeSptr();
+    displayInfo->SetVirtualPixelRatio(3.0f);
+
+    // windowStartDensity_ > 0 takes priority over follow-host and system density
+    window->isDensityCustomized_ = false;
+    window->windowStartDensity_ = 2.5f;
+    window->dpiFollowStrategy_.store(DpiFollowStrategy::FOLLOW_HOST_DPI_UEA);
+    window->hostDensityValue_ = 1.5f;
+    EXPECT_FLOAT_EQ(2.5f, window->GetVirtualPixelRatio(displayInfo));
+
+    // windowStartDensity_ <= 0 falls through to follow-host path
+    window->windowStartDensity_ = -1.0f;
+    EXPECT_FLOAT_EQ(1.5f, window->GetVirtualPixelRatio(displayInfo));
+
+    // isDensityCustomized_ takes priority over windowStartDensity_
+    window->isDensityCustomized_ = true;
+    window->customizedDensity_ = 4.0f;
+    window->windowStartDensity_ = 2.5f;
+    EXPECT_FLOAT_EQ(4.0f, window->GetVirtualPixelRatio(displayInfo));
+}
+
+/**
+ * @tc.name: UpdateExtensionDensity_WindowStartDensity
+ * @tc.desc: UpdateExtensionDensity sets config.density_ to windowStartDensity_ when > 0
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowExtensionSessionImplTest, UpdateExtensionDensity_WindowStartDensity, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("UpdateExtensionDensity_WindowStartDensity");
+    sptr<WindowExtensionSessionImpl> window = sptr<WindowExtensionSessionImpl>::MakeSptr(option);
+
+    // Case 1: windowStartDensity_ > 0 and not customized -> density_ = windowStartDensity_
+    window->isDensityCustomized_ = false;
+    window->windowStartDensity_ = 2.5f;
+    SessionViewportConfig config;
+    config.dpiFollowStrategy_ = DpiFollowStrategy::FOLLOW_HOST_DPI_UEA;
+    config.density_ = 3.0f;
+    window->UpdateExtensionDensity(config);
+    EXPECT_FLOAT_EQ(config.density_, 2.5f);
+    // hostDensityValue_ should be set from original config density since isFollowHost
+    ASSERT_TRUE(window->hostDensityValue_.has_value());
+    EXPECT_FLOAT_EQ(window->hostDensityValue_->load(), 3.0f);
+
+    // Case 2: windowStartDensity_ <= 0, isFollowHost -> density_ unchanged (returns early)
+    window->windowStartDensity_ = -1.0f;
+    config.density_ = 3.0f;
+    window->UpdateExtensionDensity(config);
+    EXPECT_FLOAT_EQ(config.density_, 3.0f);
+
+    // Case 3: isDensityCustomized_ takes priority over windowStartDensity_
+    window->isDensityCustomized_ = true;
+    window->customizedDensity_ = 4.0f;
+    window->windowStartDensity_ = 2.5f;
+    config.density_ = 3.0f;
+    window->UpdateExtensionDensity(config);
+    EXPECT_FLOAT_EQ(config.density_, 4.0f);
+}
+
+/**
  * @tc.name: GetWindowPropertyInfo
  * @tc.desc: GetWindowPropertyInfo test
  * @tc.type: FUNC
@@ -4024,6 +4381,47 @@ HWTEST_F(WindowExtensionSessionImplTest, GetWindowPropertyInfo, TestSize.Level1)
     ASSERT_NE(nullptr, window->hostSession_);
     window->property_->SetPersistentId(1);
     EXPECT_EQ(WMError::WM_OK, window->GetWindowPropertyInfo(windowPropertyInfo, true));
+}
+
+/**
+ * @tc.name: RegisterAbilityDataConsumer01
+ * @tc.desc: RegisterAbilityDataConsumer with valid callback
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowExtensionSessionImplTest, RegisterAbilityDataConsumer01, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, window_);
+    ASSERT_NE(nullptr, window_->dataHandler_);
+    DataConsumeCallback callback = [](SubSystemId id, uint32_t customId, AAFwk::Want&& data,
+        std::optional<AAFwk::Want>& reply) -> int32_t {
+        return static_cast<int32_t>(DataHandlerErr::OK);
+    };
+    EXPECT_EQ(WMError::WM_OK, window_->RegisterAbilityDataConsumer(callback));
+    DataConsumeCallback duplicateCallback = [](SubSystemId id, uint32_t customId, AAFwk::Want&& data,
+        std::optional<AAFwk::Want>& reply) -> int32_t {
+        return static_cast<int32_t>(DataHandlerErr::OK);
+    };
+    EXPECT_EQ(WMError::WM_ERROR_INVALID_OPERATION, window_->RegisterAbilityDataConsumer(duplicateCallback));
+    EXPECT_EQ(WMError::WM_OK, window_->UnregisterAbilityDataConsumer());
+    EXPECT_EQ(WMError::WM_OK, window_->RegisterAbilityDataConsumer(callback));
+    EXPECT_EQ(WMError::WM_OK, window_->UnregisterAbilityDataConsumer());
+}
+
+/**
+ * @tc.name: RegisterAbilityDataConsumer02
+ * @tc.desc: RegisterAbilityDataConsumer with null data handler
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowExtensionSessionImplTest, RegisterAbilityDataConsumer02, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, window_);
+    window_->dataHandler_ = nullptr;
+    DataConsumeCallback callback = [](SubSystemId id, uint32_t customId, AAFwk::Want&& data,
+        std::optional<AAFwk::Want>& reply) -> int32_t {
+        return static_cast<int32_t>(DataHandlerErr::OK);
+    };
+    EXPECT_EQ(WMError::WM_ERROR_NULLPTR, window_->RegisterAbilityDataConsumer(callback));
+    EXPECT_EQ(WMError::WM_ERROR_NULLPTR, window_->UnregisterAbilityDataConsumer());
 }
 }
 } // namespace Rosen

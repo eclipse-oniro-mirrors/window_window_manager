@@ -111,6 +111,7 @@ const std::string KEYBOARD_EFFECT_OPTION_CHANGE_CB = "keyboardEffectOptionChange
 const std::string SESSION_LOCK_STATE_CHANGE_CB = "sessionLockStateChange";
 const std::string SET_WINDOW_CORNER_RADIUS_CB = "setWindowCornerRadius";
 const std::string HIGHLIGHT_CHANGE_CB = "highlightChange";
+const std::string DPI_FORCE_SCALE_CHANGE_CB = "dpiForceScaleChange";
 const std::string SET_PARENT_SESSION_CB = "setParentSession";
 const std::string UPDATE_FLAG_CB = "updateFlag";
 const std::string Z_LEVEL_CHANGE_CB = "zLevelChange";
@@ -222,6 +223,7 @@ const std::map<std::string, ListenerFuncType> ListenerFuncMap {
     {SESSION_LOCK_STATE_CHANGE_CB,          ListenerFuncType::SESSION_LOCK_STATE_CHANGE_CB},
     {SET_WINDOW_CORNER_RADIUS_CB,           ListenerFuncType::SET_WINDOW_CORNER_RADIUS_CB},
     {HIGHLIGHT_CHANGE_CB,                   ListenerFuncType::HIGHLIGHT_CHANGE_CB},
+    {DPI_FORCE_SCALE_CHANGE_CB,               ListenerFuncType::DPI_FORCE_SCALE_CHANGE_CB},
     {FOLLOW_PARENT_RECT_CB,                 ListenerFuncType::FOLLOW_PARENT_RECT_CB},
     {SET_PARENT_SESSION_CB,                 ListenerFuncType::SET_PARENT_SESSION_CB},
     {UPDATE_FLAG_CB,                        ListenerFuncType::UPDATE_FLAG_CB},
@@ -530,6 +532,12 @@ napi_value JsSceneSession::Create(napi_env env, const sptr<SceneSession>& sessio
     napi_set_named_property(env, objValue, "isDecorEnable",
         CreateJsValue(env, session->GetSessionProperty()->IsDecorEnable()));
     ParseMetadataConfiguration(env, objValue, session);
+    napi_set_named_property(env, objValue, "dpiForceScale",
+        CreateJsValue(env, session->GetDpiForceScale()));
+    napi_set_named_property(env, objValue, "isDpiForceScale",
+        CreateJsValue(env, session->GetIsDpiForceScale()));
+    napi_set_named_property(env, objValue, "windowStartDensity",
+        CreateJsValue(env, session->GetWindowStartDensity()));
     sptr<WindowSessionProperty> sessionProperty = session->GetSessionProperty();
     if (sessionProperty != nullptr) {
         napi_set_named_property(env, objValue, "screenId",
@@ -646,7 +654,9 @@ void JsSceneSession::BindNativeMethod(napi_env env, napi_value objValue, const c
     BindNativeFunction(env, objValue, "setFloatingScale", moduleName, JsSceneSession::SetFloatingScale);
     BindNativeFunction(env, objValue, "setIsMidScene", moduleName, JsSceneSession::SetIsMidScene);
     BindNativeFunction(env, objValue, "setIsGamePrelaunch", moduleName, JsSceneSession::SetIsGamePrelaunch);
+    BindNativeFunction(env, objValue, "setIsGameBackgroundRunning", moduleName, JsSceneSession::SetIsGameBackgroundRunning);
     BindNativeFunction(env, objValue, "setScale", moduleName, JsSceneSession::SetScale);
+    BindNativeFunction(env, objValue, "setDpiForceScale", moduleName, JsSceneSession::SetDpiForceScale);
     BindNativeFunction(env, objValue, "setWindowLastSafeRect", moduleName, JsSceneSession::SetWindowLastSafeRect);
     BindNativeFunction(env, objValue, "getParentWindowRect", moduleName, JsSceneSession::GetParentWindowRect);
     BindNativeFunction(env, objValue, "setMovable", moduleName, JsSceneSession::SetMovable);
@@ -748,6 +758,8 @@ void JsSceneSession::BindNativeMethod(napi_env env, napi_value objValue, const c
         JsSceneSession::UpdateSceneLastUsedPosition);
     BindNativeFunction(env, objValue, "updateCallerPersistentId", moduleName,
         JsSceneSession::UpdateCallerPersistentId);
+    BindNativeFunction(env, objValue, "updateDensity", moduleName,
+        JsSceneSession::UpdateDensity);
 }
 
 void JsSceneSession::BindNativeMethodForKeyboard(napi_env env, napi_value objValue, const char* moduleName)
@@ -2950,6 +2962,13 @@ napi_value JsSceneSession::SetIsGamePrelaunch(napi_env env, napi_callback_info i
     return (me != nullptr) ? me->OnSetIsGamePrelaunch(env, info) : nullptr;
 }
 
+napi_value JsSceneSession::SetIsGameBackgroundRunning(napi_env env, napi_callback_info info)
+{
+    TLOGD(WmsLogTag::WMS_LIFE, "[NAPI]");
+    JsSceneSession* me = CheckParamsAndGetThis<JsSceneSession>(env, info);
+    return (me != nullptr) ? me->OnSetIsGameBackgroundRunning(env, info) : nullptr;
+}
+
 napi_value JsSceneSession::SetSCBKeepKeyboard(napi_env env, napi_callback_info info)
 {
     TLOGD(WmsLogTag::DEFAULT, "[NAPI]");
@@ -3686,6 +3705,9 @@ void JsSceneSession::ProcessRegisterCallback(ListenerFuncType listenerFuncType)
             break;
         case static_cast<uint32_t>(ListenerFuncType::HIGHLIGHT_CHANGE_CB):
             ProcessSetHighlightChangeRegister();
+            break;
+        case static_cast<uint32_t>(ListenerFuncType::DPI_FORCE_SCALE_CHANGE_CB):
+            ProcessDpiForceScaleChangeRegister();
             break;
         case static_cast<uint32_t>(ListenerFuncType::FOLLOW_PARENT_RECT_CB):
             ProcessFollowParentRectRegister();
@@ -5395,7 +5417,7 @@ sptr<SceneSession> JsSceneSession::GenSceneSession(SessionInfo& info, bool needA
 void JsSceneSession::ReuseSession(sptr<SceneSession>& sceneSession, SessionInfo& info)
 {
     if (info.reuse || info.isAtomicService_ || !info.specifiedFlag_.empty()) {
-        TLOGI(WmsLogTag::WMS_LIFE, "session need to be reusesd.");
+        TLOGI(WmsLogTag::WMS_LIFE, "session need to be reusesd, collaboratorType: %{public}d", info.collaboratorType_);
         if (CheckCollaboratorType(info.collaboratorType_)) {
             sceneSession = SceneSessionManager::GetInstance().FindSessionByAffinity(info.sessionAffinity);
         } else {
@@ -6370,6 +6392,37 @@ napi_value JsSceneSession::OnSetIsGamePrelaunch(napi_env env, napi_callback_info
     return NapiGetUndefined(env);
 }
 
+napi_value JsSceneSession::OnSetIsGameBackgroundRunning(napi_env env, napi_callback_info info)
+{
+    size_t argc = ARGC_FOUR;
+    napi_value argv[ARGC_FOUR] = {nullptr};
+    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+    if (argc < ARGC_ONE) {
+        TLOGE(WmsLogTag::WMS_LIFE, "Argc is invalid: %{public}zu", argc);
+        napi_throw(env, CreateJsError(env, static_cast<int32_t>(WSErrorCode::WS_ERROR_INVALID_PARAM),
+            "Input parameter is missing or invalid"));
+        return NapiGetUndefined(env);
+    }
+
+    bool isGameBackgroundRunning = false;
+    if (!ConvertFromJsValue(env, argv[0], isGameBackgroundRunning)) {
+        TLOGE(WmsLogTag::WMS_LIFE, "Failed to convert parameter to isGamePrelaunch");
+        napi_throw(env, CreateJsError(env, static_cast<int32_t>(WSErrorCode::WS_ERROR_INVALID_PARAM),
+            "Input parameter is missing or invalid"));
+        return NapiGetUndefined(env);
+    }
+
+    auto session = weakSession_.promote();
+    if (session == nullptr) {
+        TLOGE(WmsLogTag::WMS_LIFE, "session is nullptr, id:%{public}d", persistentId_);
+        return NapiGetUndefined(env);
+    }
+    session->SetIsGameBackgroundRunning(isGameBackgroundRunning);
+    TLOGI(WmsLogTag::WMS_LIFE, "[gameprelaunch]id: %{public}d, isGameBackgroundRunning: %{public}d",
+        session->GetPersistentId(), isGameBackgroundRunning);
+    return NapiGetUndefined(env);
+}
+
 napi_value JsSceneSession::OnSetSCBKeepKeyboard(napi_env env, napi_callback_info info)
 {
     size_t argc = 4;
@@ -6727,6 +6780,61 @@ napi_value JsSceneSession::OnSetScale(napi_env env, napi_callback_info info)
     }
     session->SetScale(static_cast<float_t>(scaleX), static_cast<float_t>(scaleY), static_cast<float_t>(pivotX),
         static_cast<float_t>(pivotY));
+    return NapiGetUndefined(env);
+}
+
+napi_value JsSceneSession::SetDpiForceScale(napi_env env, napi_callback_info info)
+{
+    TLOGI(WmsLogTag::WMS_ATTRIBUTE, "[NAPI]");
+    JsSceneSession* me = CheckParamsAndGetThis<JsSceneSession>(env, info);
+    return (me != nullptr) ? me->OnSetDpiForceScale(env, info) : nullptr;
+}
+
+napi_value JsSceneSession::OnSetDpiForceScale(napi_env env, napi_callback_info info)
+{
+    size_t argc = ARG_COUNT_3;
+    napi_value argv[ARG_COUNT_3] = {nullptr};
+    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+    if (argc < ARG_COUNT_3) { // ARG_COUNT_3: dpiForceScale, isDpiForceScale, windowStartDensity
+        TLOGE(WmsLogTag::WMS_ATTRIBUTE, "Argc is invalid: %{public}zu", argc);
+        napi_throw(env, CreateJsError(env, static_cast<int32_t>(WSErrorCode::WS_ERROR_INVALID_PARAM),
+            "Input parameter is missing or invalid"));
+        return NapiGetUndefined(env);
+    }
+    double_t dpiForceScale = 1.0;
+    if (!ConvertFromJsValue(env, argv[ARG_INDEX_0], dpiForceScale)) {
+        TLOGE(WmsLogTag::WMS_ATTRIBUTE, "Failed to convert parameter to dpiForceScale");
+        napi_throw(env, CreateJsError(env, static_cast<int32_t>(WSErrorCode::WS_ERROR_INVALID_PARAM),
+            "Input parameter is missing or invalid"));
+        return NapiGetUndefined(env);
+    }
+    bool isDpiForceScale = false;
+    if (!ConvertFromJsValue(env, argv[ARG_INDEX_1], isDpiForceScale)) {
+        TLOGE(WmsLogTag::WMS_ATTRIBUTE, "Failed to convert parameter to isDpiForceScale");
+        napi_throw(env, CreateJsError(env, static_cast<int32_t>(WSErrorCode::WS_ERROR_INVALID_PARAM),
+            "Input parameter is missing or invalid"));
+        return NapiGetUndefined(env);
+    }
+    double_t windowStartDensity = 0.0;
+    if (!ConvertFromJsValue(env, argv[ARG_INDEX_2], windowStartDensity)) {
+        TLOGE(WmsLogTag::WMS_ATTRIBUTE, "Failed to convert parameter to windowStartDensity");
+        napi_throw(env, CreateJsError(env, static_cast<int32_t>(WSErrorCode::WS_ERROR_INVALID_PARAM),
+            "Input parameter is missing or invalid"));
+        return NapiGetUndefined(env);
+    }
+    auto session = weakSession_.promote();
+    if (session == nullptr) {
+        TLOGE(WmsLogTag::WMS_ATTRIBUTE, "session is nullptr, id:%{public}d", persistentId_);
+        return NapiGetUndefined(env);
+    }
+    session->SetDpiForceScale(static_cast<float_t>(dpiForceScale));
+    session->SetIsDpiForceScale(isDpiForceScale);
+    session->SetWindowStartDensity(static_cast<float_t>(windowStartDensity));
+    // Initialization: TS already knows the value (it computed it). Only notify client.
+    session->NotifyDpiForceScaleToClient();
+    TLOGI(WmsLogTag::WMS_ATTRIBUTE, "[DpiForceScale] SetDpiForceScale id:%{public}d, scale=%{public}f, "
+        "isDpiForceScale=%{public}d, windowStartDensity=%{public}f",
+        persistentId_, session->GetDpiForceScale(), session->GetIsDpiForceScale(), session->GetWindowStartDensity());
     return NapiGetUndefined(env);
 }
 
@@ -8405,7 +8513,7 @@ void JsSceneSession::RegisterUpdateAppUseControlCallback()
         }
         jsSceneSession->OnUpdateAppUseControl(type, isNeedControl, isControlRecentOnly);
     });
-    TLOGI(WmsLogTag::WMS_LIFE, "success");
+    TLOGD(WmsLogTag::WMS_LIFE, "success");
 }
 
 void JsSceneSession::OnUpdateAppUseControl(ControlAppType type, bool isNeedControl, bool isControlRecentOnly)
@@ -9126,6 +9234,26 @@ void JsSceneSession::ProcessSetHighlightChangeRegister()
         return;
     }
     session->SetHighlightChangeNotifyFunc(func);
+}
+
+void JsSceneSession::ProcessDpiForceScaleChangeRegister()
+{
+    NotifyDpiForceScaleChangeFunc func =
+        [weakThis = wptr(this), where = __func__](float dpiForceScale, bool isDpiForceScale,
+            float windowStartDensity) {
+            auto jsSceneSession = weakThis.promote();
+            if (!jsSceneSession) {
+                TLOGNE(WmsLogTag::WMS_MAIN, "%{public}s: jsSceneSession is null", where);
+                return;
+            }
+            jsSceneSession->NotifyDpiForceScaleChange(dpiForceScale, isDpiForceScale, windowStartDensity);
+        };
+    auto session = weakSession_.promote();
+    if (session == nullptr) {
+        TLOGE(WmsLogTag::WMS_MAIN, "session is nullptr");
+        return;
+    }
+    session->SetDpiForceScaleChangeNotifyFunc(func);
 }
 
 void JsSceneSession::NotifyHighlightChange(bool isHighlight)
@@ -10079,38 +10207,48 @@ napi_value JsSceneSession::NotifyPreCalcWindowProperty(napi_env env, napi_callba
 
 napi_value JsSceneSession::OnNotifyPreCalcWindowProperty(napi_env env, napi_callback_info info)
 {
-    size_t argc = ARGC_FOUR;
-    napi_value argv[ARGC_FOUR] = { nullptr };
+    size_t argc = ARGC_FIVE;
+    napi_value argv[ARGC_FIVE] = { nullptr };
     napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-    if (argc != ARGC_THREE) {
+    if (argc != ARGC_FIVE) {
         TLOGE(WmsLogTag::WMS_ROTATION, "Argc count is invalid: %{public}zu", argc);
         napi_throw(env, CreateJsError(env, static_cast<int32_t>(WSErrorCode::WS_ERROR_INVALID_PARAM),
             "Input Parameter is missing or invalid"));
         return NapiGetUndefined(env);
     }
     uint32_t rotation = 0;
+    int32_t posX = 0;
+    int32_t posY = 0;
     uint32_t width = 0;
     uint32_t height = 0;
-    if (!ConvertFromJsValue(env, argv[0], rotation)) {
+    if (!ConvertFromJsValue(env, argv[ARG_INDEX_0], rotation)) {
         TLOGE(WmsLogTag::WMS_ROTATION, "Failed to convert parameter to callbackType: rotation");
         return NapiGetUndefined(env);
     }
-    if (!ConvertFromJsValue(env, argv[ARGC_ONE], width)) {
+    if (!ConvertFromJsValue(env, argv[ARG_INDEX_1], posX)) {
+        TLOGE(WmsLogTag::WMS_ROTATION, "Failed to convert parameter to callbackType: posX");
+        return NapiGetUndefined(env);
+    }
+    if (!ConvertFromJsValue(env, argv[ARG_INDEX_2], posY)) {
+        TLOGE(WmsLogTag::WMS_ROTATION, "Failed to convert parameter to callbackType: posY");
+        return NapiGetUndefined(env);
+    }
+    if (!ConvertFromJsValue(env, argv[ARG_INDEX_3], width)) {
         TLOGE(WmsLogTag::WMS_ROTATION, "Failed to convert parameter to callbackType: width");
         return NapiGetUndefined(env);
     }
-    if (!ConvertFromJsValue(env, argv[ARGC_TWO], height)) {
+    if (!ConvertFromJsValue(env, argv[ARG_INDEX_4], height)) {
         TLOGE(WmsLogTag::WMS_ROTATION, "Failed to convert parameter to callbackType: height");
         return NapiGetUndefined(env);
     }
-    TLOGI(WmsLogTag::WMS_ROTATION, "[%{public}u, %{public}u, %{public}u]",
-        rotation, width, height);
+    TLOGI(WmsLogTag::WMS_ROTATION, "[%{public}u, %{public}d, %{public}d, %{public}u, %{public}u]",
+        rotation, posX, posY, width, height);
     auto session = weakSession_.promote();
     if (session == nullptr) {
         TLOGE(WmsLogTag::WMS_ROTATION, "session is nullptr, id:%{public}d", persistentId_);
         return NapiGetUndefined(env);
     }
-    session->preWindowPropertyFuture_.SetValue(PreWindowProperty(rotation, width, height));
+    session->preWindowPropertyFuture_.SetValue(PreWindowProperty(rotation, posX, posY, width, height));
     return NapiGetUndefined(env);
 }
 
@@ -10189,6 +10327,32 @@ napi_value JsSceneSession::OnUpdateSceneLastUsedPosition(napi_env env, napi_call
     return NapiGetUndefined(env);
 }
 
+void JsSceneSession::NotifyDpiForceScaleChange(float dpiForceScale, bool isDpiForceScale, float windowStartDensity)
+{
+    TLOGI(WmsLogTag::WMS_MAIN, "dpiForceScale: %{public}f, isDpiForceScale: %{public}d, id: %{public}d",
+        dpiForceScale, isDpiForceScale, persistentId_);
+    auto task = [weakThis = wptr(this), dpiForceScale, isDpiForceScale, windowStartDensity,
+                 env = env_, persistentId = persistentId_, where = __func__] {
+        auto jsSceneSession = weakThis.promote();
+        if (!jsSceneSession || jsSceneSessionMap_.find(persistentId) == jsSceneSessionMap_.end()) {
+            TLOGNE(WmsLogTag::WMS_MAIN, "%{public}s: jsSceneSession id: %{public}d has been destroyed",
+                where, persistentId);
+            return;
+        }
+        auto jsCallBack = jsSceneSession->GetJSCallback(DPI_FORCE_SCALE_CHANGE_CB);
+        if (!jsCallBack) {
+            TLOGNE(WmsLogTag::WMS_MAIN, "%{public}s: jsCallBack is nullptr", where);
+            return;
+        }
+        napi_value jsDpiForceScale = CreateJsValue(env, dpiForceScale);
+        napi_value jsIsDpiForceScale = CreateJsValue(env, isDpiForceScale);
+        napi_value jsWindowStartDensity = CreateJsValue(env, windowStartDensity);
+        napi_value argv[] = { jsDpiForceScale, jsIsDpiForceScale, jsWindowStartDensity };
+        napi_call_function(env, NapiGetUndefined(env), jsCallBack->GetNapiValue(), ArraySize(argv), argv, nullptr);
+    };
+    taskScheduler_->PostMainThreadTask(task, "NotifyDpiForceScaleChange");
+}
+
 napi_value JsSceneSession::UpdateCallerPersistentId(napi_env env, napi_callback_info info)
 {
     TLOGD(WmsLogTag::WMS_LIFE, "[NAPI]");
@@ -10224,6 +10388,30 @@ napi_value JsSceneSession::OnUpdateCallerPersistentId(napi_env env, napi_callbac
 
     TLOGD(WmsLogTag::WMS_LIFE, "id:%{public}d, callerPersistentId:%{public}d", persistentId_, callerPersistentId);
     session->UpdateCallerPersistentId(callerPersistentId);
+    return NapiGetUndefined(env);
+}
+
+napi_value JsSceneSession::UpdateDensity(napi_env env, napi_callback_info info)
+{
+    TLOGD(WmsLogTag::WMS_ATTRIBUTE, "[NAPI]");
+    JsSceneSession* me = CheckParamsAndGetThis<JsSceneSession>(env, info);
+    return (me != nullptr) ? me->OnUpdateDensity(env, info) : nullptr;
+}
+
+napi_value JsSceneSession::OnUpdateDensity(napi_env env, napi_callback_info info)
+{
+    auto session = weakSession_.promote();
+    if (session == nullptr) {
+        TLOGE(WmsLogTag::WMS_ATTRIBUTE, "session is nullptr, id:%{public}d", persistentId_);
+        napi_throw(env, CreateJsError(env, static_cast<int32_t>(WSErrorCode::WS_ERROR_STATE_ABNORMALLY)));
+        return NapiGetUndefined(env);
+    }
+    if (session->UpdateDensity() != WSError::WS_OK) {
+        TLOGE(WmsLogTag::WMS_ATTRIBUTE, "update density failed, id:%{public}d", persistentId_);
+        napi_throw(env, CreateJsError(env, static_cast<int32_t>(WSErrorCode::WS_ERROR_STATE_ABNORMALLY)));
+        return NapiGetUndefined(env);
+    }
+    TLOGI(WmsLogTag::WMS_ATTRIBUTE, "update density success, id:%{public}d", persistentId_);
     return NapiGetUndefined(env);
 }
 

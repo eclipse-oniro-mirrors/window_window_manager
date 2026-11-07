@@ -26,6 +26,10 @@ namespace OHOS::Rosen {
 std::unordered_map<int32_t, sptr<SessionManagerLite>> SessionManagerLite::sessionManagerLiteMap_ = {};
 std::mutex SessionManagerLite::sessionManagerLiteMapMutex_;
 
+std::unordered_set<int32_t> SessionManagerLite::activeUserIds_ = {};
+std::mutex SessionManagerLite::activeUserIdsMutex_;
+bool SessionManagerLite::activeUserIdsInitialized_ = false;
+
 SessionManagerServiceLiteRecoverListener::SessionManagerServiceLiteRecoverListener(int32_t userId) : userId_(userId) {}
 
 int32_t SessionManagerServiceLiteRecoverListener::OnRemoteRequest(uint32_t code,
@@ -329,6 +333,115 @@ void SessionManagerLite::RegisterUserSwitchListener(const UserSwitchCallbackFunc
     userSwitchCallbackFunc_ = callbackFunc;
 }
 
+void SessionManagerLite::RegisterUserAddedListener(const UserAddedCallbackFunc& callbackFunc)
+{
+    TLOGD(WmsLogTag::WMS_MULTI_USER, "enter, userId=%{public}d", userId_);
+    std::lock_guard<std::mutex> lock(userAddedCallbackFuncMutex_);
+    userAddedCallbackFunc_ = callbackFunc;
+}
+
+void SessionManagerLite::RegisterUserRemovedListener(const UserRemovedCallbackFunc& callbackFunc)
+{
+    TLOGD(WmsLogTag::WMS_MULTI_USER, "enter, userId=%{public}d", userId_);
+    std::lock_guard<std::mutex> lock(userRemovedCallbackFuncMutex_);
+    userRemovedCallbackFunc_ = callbackFunc;
+}
+
+void SessionManagerLite::UpdateActiveUserIds(int32_t userId, bool isConnected)
+{
+    if (userId < INVALID_USER_ID || userId_ != INVALID_USER_ID) {
+        TLOGD(WmsLogTag::WMS_MULTI_USER, "Skip update, userId=%{public}d, instanceUserId=%{public}d",
+            userId, userId_);
+        return;
+    }
+
+    UserAddedCallbackFunc addedCallback = nullptr;
+    UserRemovedCallbackFunc removedCallback = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(activeUserIdsMutex_);
+        if (isConnected) {
+            activeUserIds_.insert(userId);
+            TLOGI(WmsLogTag::WMS_MULTI_USER, "User %{public}d added to activeUserIds, total: %{public}zu",
+                userId, activeUserIds_.size());
+            {
+                std::lock_guard<std::mutex> lock(userAddedCallbackFuncMutex_);
+                addedCallback = userAddedCallbackFunc_;
+            }
+        } else {
+            activeUserIds_.erase(userId);
+            TLOGI(WmsLogTag::WMS_MULTI_USER, "User %{public}d removed from activeUserIds, total: %{public}zu",
+                userId, activeUserIds_.size());
+            {
+                std::lock_guard<std::mutex> lock(userRemovedCallbackFuncMutex_);
+                removedCallback = userRemovedCallbackFunc_;
+            }
+        }
+    }
+    if (addedCallback) {
+        addedCallback(userId);
+    }
+    if (removedCallback) {
+        removedCallback(userId);
+    }
+}
+
+void SessionManagerLite::GetActiveUserIds(std::vector<int32_t>& userIds)
+{
+    {
+        std::lock_guard<std::mutex> lock(activeUserIdsMutex_);
+        if (activeUserIdsInitialized_) {
+            userIds.assign(activeUserIds_.begin(), activeUserIds_.end());
+            return;
+        }
+    }
+
+    InitializeActiveUserIds();
+
+    std::lock_guard<std::mutex> lock(activeUserIdsMutex_);
+    userIds.assign(activeUserIds_.begin(), activeUserIds_.end());
+}
+
+void SessionManagerLite::InitializeActiveUserIds()
+{
+    TLOGI(WmsLogTag::WMS_MULTI_USER, "InitializeActiveUserIds");
+
+    {
+        std::lock_guard<std::mutex> lock(activeUserIdsMutex_);
+        if (activeUserIdsInitialized_) {
+            TLOGD(WmsLogTag::WMS_MULTI_USER, "Already initialized by another thread");
+            return;
+        }
+    }
+    RegisterSMSRecoverListener();
+    auto msmProxy = GetMockSessionManagerServiceProxy();
+    if (!msmProxy) {
+        TLOGE(WmsLogTag::WMS_MULTI_USER, "GetMockSessionManagerServiceProxy failed");
+        return;
+    }
+
+    std::vector<int32_t> userIdsVec;
+    ErrCode err = msmProxy->GetActiveUserIds(userIdsVec);
+    if (err != ERR_OK) {
+        TLOGE(WmsLogTag::WMS_MULTI_USER, "GetActiveUserIds IPC failed: %{public}d", err);
+        return;
+    }
+
+    SetAllActiveUserIds(userIdsVec);
+    TLOGI(WmsLogTag::WMS_MULTI_USER, "Initialized with %{public}zu users", userIdsVec.size());
+}
+
+void SessionManagerLite::SetAllActiveUserIds(const std::vector<int32_t>& userIds)
+{
+    std::lock_guard<std::mutex> lock(activeUserIdsMutex_);
+    for (int32_t userId : userIds) {
+        if (userId > INVALID_USER_ID) {
+            activeUserIds_.insert(userId);
+        }
+    }
+    activeUserIdsInitialized_ = true;
+    TLOGI(WmsLogTag::WMS_MULTI_USER, "SetAllActiveUserIds with %{public}zu users", activeUserIds_.size());
+}
+
 void SessionManagerLite::OnWMSConnectionChanged(
     int32_t userId, int32_t screenId, bool isConnected,
     int32_t pid, int32_t fromUserId, int32_t fromPid,
@@ -365,7 +478,9 @@ void SessionManagerLite::OnWMSConnectionChanged(
             currentServer_.userId, currentServer_.screenId, currentServer_.pid, isWMSConnected_);
     }
     bool isUserSwitched = fromUserId != INVALID_USER_ID;
+    UpdateActiveUserIds(userId, isConnected);
     if (isConnected && isUserSwitched) {
+        UpdateActiveUserIds(fromUserId, false);
         // Notify the user that the old wms has been disconnected.
         OnWMSConnectionChangedCallback(fromUserId, screenId, false, fromPid);
         if (userId_ == INVALID_USER_ID && shouldUpdateCurrentState) {
@@ -407,6 +522,12 @@ void SessionManagerLite::OnUserSwitch(const sptr<ISessionManagerService>& sessio
     }
 }
 
+bool SessionManagerLite::IsSelfRouteRequest() const
+{
+    return userId_ != INVALID_USER_ID && userId_ != SYSTEM_USERID &&
+        userId_ == GetUserIdByUid(getuid());
+}
+
 WMError SessionManagerLite::InitSessionManagerServiceProxy()
 {
     {
@@ -428,7 +549,7 @@ WMError SessionManagerLite::InitSessionManagerServiceProxy()
     }
     sptr<IRemoteObject> remoteObject = nullptr;
     ret = static_cast<WMError>(
-        userId_ == INVALID_USER_ID
+        (userId_ == INVALID_USER_ID || IsSelfRouteRequest())
             ? mockSMSProxy->GetSessionManagerService(remoteObject)
             : mockSMSProxy->GetSessionManagerServiceByUserId(userId_, remoteObject));
     if (ret != WMError::WM_OK) {
@@ -743,6 +864,11 @@ void SessionManagerLite::OnFoundationDied()
     {
         std::lock_guard<std::mutex> lock(screenSMLiteProxyMutex_);
         screenSessionManagerLiteProxy_ = nullptr;
+    }
+    {
+        std::lock_guard<std::mutex> lock(activeUserIdsMutex_);
+        activeUserIds_.clear();
+        activeUserIdsInitialized_ = false;
     }
 }
 } // namespace OHOS::Rosen

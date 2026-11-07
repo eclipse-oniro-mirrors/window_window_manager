@@ -131,7 +131,7 @@ using NotifyCreateSubSessionFunc = std::function<void(const sptr<SceneSession>& 
 using NotifyRecoverSceneSessionFunc =
     std::function<void(const sptr<SceneSession>& session, const SessionInfo& sessionInfo)>;
 using NotifyRestoreSessionToForegroundFunc =
-    std::function<void(int32_t persistentId, DisplayId screenId)>;
+    std::function<void(int32_t persistentId)>;
 using ProcessStatusBarEnabledChangeFunc = std::function<void(bool enable, const std::string& bundleName)>;
 using ProcessGestureNavigationEnabledChangeFunc = std::function<void(bool enable, const std::string& bundleName,
     GestureBackType type)>;
@@ -163,7 +163,9 @@ using NotifyRootSceneAvoidAreaChangeFunc = std::function<void(const sptr<AvoidAr
     const sptr<OccupiedAreaChangeInfo>& info)>;
 using NotifySupportRotationRegisteredFunc = std::function<void()>;
 using NotifySensorRotationChangeFunc = std::function<void(float sensorRotation)>;
-using NotifySmartSensorRotationChangeFunc = std::function<void(float sensorRotation)>;
+using NotifySmartSensorRotationChangeFunc = std::function<void(float sensorRotation, int16_t reason)>;
+using NotifyDisplayPowerEventChangeFunc = std::function<void(ScreenId screenId,
+    DisplayPowerEvent event, EventStatus status)>;
 using NotifyWatchGestureConsumeResultFunc = std::function<void(int32_t keyCode, bool isConsumed)>;
 using NotifyWatchFocusActiveChangeFunc = std::function<void(bool isActive)>;
 using GetRSNodeByStringIDFunc = std::function<std::shared_ptr<Rosen::RSNode>(const std::string& id)>;
@@ -189,6 +191,7 @@ using NotifySetSpecificWindowZIndexFunc = std::function<void(WindowType windowTy
     SetSpecificZIndexReason reason)>;
 using NotifyMoveMainWindowToTargetDisplayFunc = std::function<void(DisplayId displayId, int32_t windowId,
     bool isFromScreenVirtual, bool isToScreenVirtual)>;
+using NotifySetWindowPositionFunc = std::function<void(const WindowPositionInfo& windowPositionInfo)>;
 using MinimizeAllFunc = std::function<void(DisplayId displayId, int32_t excludeWindlowId)>;
 using PageEnableFunc = std::function<void(const std::string& bundleName, int32_t windowId,
     const std::string& action, const std::string& message)>;
@@ -216,6 +219,12 @@ public:
      * Fold Screen Status Change Report
      */
     void OnScreenFoldStatusChanged(const std::vector<std::string>& screenFoldInfo) override;
+};
+
+class DisplayPowerEventListener : public IDisplayPowerEventListener {
+public:
+    void OnDisplayPowerEvent(DisplayPowerEvent event, EventStatus status) override;
+    void OnSpecifiedDisplayPowerEvent(ScreenId screenId, DisplayPowerEvent event, EventStatus status) override;
 };
 
 class ScreenConnectionChangeListener : public IScreenConnectionChangeListener {
@@ -360,15 +369,15 @@ public:
         bool byForeground = true, FocusChangeReason reason = FocusChangeReason::SA_REQUEST) override;
     void RequestAllAppSessionUnfocus();
     WSError ShiftAppWindowFocus(int32_t sourcePersistentId, int32_t targetPersistentId) override;
-    void GetFocusWindowInfo(FocusChangeInfo& focusInfo, DisplayId displayId = DEFAULT_DISPLAY_ID) override;
+    void GetFocusWindowInfo(FocusChangeInfo& focusInfo, DisplayId displayId = DISPLAY_ID_INVALID) override;
     void GetFocusWindowInfoByAbilityToken(FocusChangeInfo& focusInfo,
         const sptr<IRemoteObject>& abilityToken) override;
     void GetAllGroupInfo(std::unordered_map<DisplayId, DisplayGroupId>& displayId2GroupIdMap,
                          std::vector<sptr<FocusChangeInfo>>& allFocusInfoList) override;
-    WSError GetFocusSessionToken(sptr<IRemoteObject>& token, DisplayId displayId = DEFAULT_DISPLAY_ID) override;
-    WSError GetFocusSessionElement(AppExecFwk::ElementName& element, DisplayId displayId = DEFAULT_DISPLAY_ID) override;
+    WSError GetFocusSessionToken(sptr<IRemoteObject>& token, DisplayId displayId = DISPLAY_ID_INVALID) override;
+    WSError GetFocusSessionElement(AppExecFwk::ElementName& element, DisplayId displayId = DISPLAY_ID_INVALID) override;
     WSError IsFocusWindowParent(const sptr<IRemoteObject>& token, bool& isParent);
-    WSError AddFocusGroup(DisplayGroupId displayGroupId, DisplayId displayId);
+    WSError AddFocusGroup(DisplayGroupId displayGroupId, DisplayId displayId, DisplayGroupType displayGroupType);
     WSError RemoveFocusGroup(DisplayGroupId displayGroupId, DisplayId displayId);
     WSError SendPointerEventForHover(const std::shared_ptr<MMI::PointerEvent>& pointerEvent);
 
@@ -378,8 +387,10 @@ public:
     WSError SetSpecificWindowZIndex(WindowType windowType, int32_t zIndex) override;
     WSError ResetSpecificWindowZIndex(int32_t pid) override;
     WSError MoveMainWindowToTargetDisplay(DisplayId displayId, int32_t windowId) override;
+    WSError SetWindowPosition(const WindowPositionInfo& windowPositionInfo) override;
     void SetSpecificWindowZIndexListener(const NotifySetSpecificWindowZIndexFunc& func);
     void SetMoveMainWindowToTargetDisplayListener(NotifyMoveMainWindowToTargetDisplayFunc&& func);
+    void SetWindowPositionListener(NotifySetWindowPositionFunc&& listener);
 
     WSError UpdateWindowMode(int32_t persistentId, const WindowModeInfo& windowModeInfo);
     WSError SendTouchEvent(const std::shared_ptr<MMI::PointerEvent>& pointerEvent, uint32_t zIndex);
@@ -462,9 +473,14 @@ public:
         int32_t fingerId) override;
     void SetFocusedSessionDisplayIdIfNeeded(sptr<SceneSession>& newSession);
     std::vector<std::string> trayAppList_;
-    WMError GetWindowLimits(int32_t windowId, WindowLimits& windowLimits, float targetDensity = 0.0f);
+    WMError GetWindowLimits(int32_t windowId, WindowLimits& windowLimits, float targetDensity = 0.0f,
+        const ScreenProperty& targetScreenProperty = ScreenProperty());
     WindowLimits RecalcWindowLimitsByDensity(const sptr<SceneSession>& sceneSession,
         float targetDensity) const;
+    void RecalcWindowLimitsByScreen(WindowLimits& windowLimits,
+        const ScreenProperty& targetScreenProperty, float targetDensity) const;
+    void CapMinLimitsByWorkArea(WindowLimits& windowLimits, const ScreenProperty& targetScreenProperty,
+        float ratioOfWorkArea, float targetDensity) const;
     void RegisterVirtualPixelChangeCallback(NotifyVirtualPixelChangeFunc&& func);
     NotifyVirtualPixelChangeFunc onVirtualPixelChangeCallback_;
     void ConfigDockAutoHide(bool isDockAutoHide);
@@ -695,6 +711,8 @@ public:
     int32_t GetOrResetRsCmdBlockingCount();
     void RegisterGetRsCmdBlockingCountFunc(const sptr<SceneSession>& sceneSession);
     void RegisterUpdateAppHookDisplayInfoFunc(const sptr<SceneSession>& sceneSession);
+    void RegisterAdaptiveResolutionConfigFunc(const sptr<SceneSession>& sceneSession);
+    void RegisterAdaptiveResolutionMonitorFunc(const sptr<SceneSession>& sceneSession);
     void RunAfterNVsyncs(uint32_t vsyncCount, OnCallback&& callback);
 
     /*
@@ -773,6 +791,8 @@ public:
     void SetSupportRotationRegisteredListener(NotifySupportRotationRegisteredFunc&& func);
     void SetSensorRotationChangeListener(NotifySensorRotationChangeFunc&& func);
     void SetSmartSensorRotationChangeListener(NotifySmartSensorRotationChangeFunc&& func);
+    void SetDisplayPowerEventChangeListener(NotifyDisplayPowerEventChangeFunc&& func);
+    void NotifyDisplayPowerEventChanged(ScreenId screenId, DisplayPowerEvent event, EventStatus status);
     WMError NotifyRotationProperty(int32_t persistentId, uint32_t rotation, uint32_t width, uint32_t height);
 
     /*
@@ -857,6 +877,40 @@ public:
         std::vector<AppWindowShowingInfo>& windowInfos) override;
     WMError UpdateRogWindowConfig(const RogWindowConfig& windowConfig);
     void RegisterUpdateRogWindowConfigCallback(UpdateRogWindowConfigCallbackFunc&& func);
+    WMError HandleAdaptiveResolutionConfig(const sptr<SceneSession>& sceneSession, int32_t callingUid,
+        const GameAdaptiveResolutionConfig& config);
+    WMError CheckAdaptiveResolutionEnable(const sptr<SceneSession>& sceneSession, int32_t callingUid,
+        int32_t persistentId);
+    void ResetAdaptiveWindowGravity(const sptr<SceneSession>& sceneSession);
+    void CancelAdaptiveResolutionOnFmwSwitch();
+    void RestoreAdaptiveResolutionOnFmwSwitch();
+    bool UpdateAdaptiveResolutionMaps(int32_t windowId, int32_t callingUid,
+        const GameAdaptiveResolutionConfig& config);
+    WMError SetGameAdaptiveResolutionForWindow(const GameAdaptiveResolutionConfig& config) override;
+    void NotifyGameAdaptiveAgents(bool cancelled, int32_t windowId);
+    bool IsWindowFullScreen(const sptr<SceneSession>& sceneSession);
+    void CheckAdaptiveResolutionOnModeChange(const sptr<SceneSession>& sceneSession, WindowMode newMode);
+    void CheckAdaptiveResolutionOnHookWindowChange(const sptr<SceneSession>& sceneSession,
+        bool enableHookWindow);
+    void ClearAdaptiveResolutionConfig(int32_t persistentId);
+    void ClearAdaptiveResolutionConfigByUid(int32_t uid);
+    // All cancel paths funnel into CancelAdaptiveResolutionInternal.
+    void CancelAdaptiveResolutionByUid(int32_t uid);
+    void CancelAdaptiveResolutionByWindow(int32_t windowId);
+    void CancelAdaptiveResolutionInternal(int32_t uid, const std::vector<int32_t>& windowIds);
+    void NotifyAdaptiveResolutionAvailable(int32_t uid, bool displayHooked);
+    void TryNotifyAdaptiveResolutionAvailable(const sptr<SceneSession>& sceneSession, bool fullscreenNow);
+    bool TryRestoreAdaptiveResolutionWindow(const sptr<SceneSession>& sceneSession,
+        bool fullscreenNow, bool displayHooked);
+    bool IsAdaptiveResolutionRestorable(const sptr<SceneSession>& sceneSession,
+        bool fullscreenNow, bool displayHooked);
+    bool IsWindowPendingRestore(int32_t uid, int32_t windowId);
+    void EraseCancelledGameWindow(int32_t uid, int32_t windowId);
+    void RecordPendingAdaptiveWindow(int32_t uid, int32_t windowId);
+    std::vector<int32_t> EraseAdaptiveResolutionWindowsByUid(int32_t uid);
+    void ClearAdaptiveResolutionHookInDms(int32_t uid);
+    static DMAdaptiveResolutionConfig ToDmAdaptiveResolutionConfig(
+        const GameAdaptiveResolutionConfig& config);
     sptr<SceneSession> RequestSceneSession(const SessionInfo& sessionInfo,
         sptr<WindowSessionProperty> property = nullptr);
     void UpdateSceneSessionWant(const SessionInfo& sessionInfo);
@@ -941,7 +995,8 @@ public:
     int32_t GenerateScbRequestId();
     void NotifyAmsPendingSessionWhenFail(uint32_t resultCode, std::string resultMessage,
         int32_t requestId, int32_t persistentId);
-    WSError PendingSessionToBackgroundByPersistentId(const int32_t persistentId, bool shouldBackToCaller = true);
+    WSError PendingSessionToBackgroundByPersistentId(const int32_t persistentId, bool shouldBackToCaller = true,
+        uint32_t reason = 0);
     WMError UpdateKioskAppList(const std::vector<std::string>& kioskAppList);
     WMError EnterKioskMode(const sptr<IRemoteObject>& token, KioskType kioskType = KioskType::DEFAULT);
     WMError ExitKioskMode();
@@ -1002,7 +1057,7 @@ public:
     bool RegisterMotionSensor(int32_t motionType);
     bool UnregisterMotionSensor(int32_t motionType);
     void OnMotionRotationChanged(float sensorRotation) override;
-    void OnMotionSmartRotationChanged(float sensorRotation) override;
+    void OnMotionSmartRotationChanged(float sensorRotation, int16_t reason) override;
 
     std::vector<sptr<SceneSession>> GetSceneSessions(ScreenId screenId);
     WMError UpdateScreenLockState(int32_t persistentId);
@@ -1016,12 +1071,20 @@ public:
      * Compatible Mode
      */
     void RegisterPageEnableFunc(PageEnableFunc&& func);
+    WMError IsHookExtensionWindow(const std::string& bundleName, bool& isHook) override;
+    WMError SetHookExtensionWindowList(const std::vector<std::string>& bundleNames);
 
 protected:
     SceneSessionManager();
     virtual ~SceneSessionManager();
 
 private:
+    friend class DisplayChangeListener;
+    friend class ScreenConnectionChangeListener;
+    // Invalidate the per-user default display id cache. Hooked to user switch,
+    // screen connect/disconnect, display change and fold change so the next default display
+    // lookup re-resolves the authoritative value instead of returning a stale id.
+    void InvalidateDefaultDisplayIdCache();
     std::atomic<bool> enterRecent_ { false };
     std::atomic<bool> scbIsRecent_ { false };
     bool isKeyboardPanelEnabled_ = false;
@@ -1284,10 +1347,15 @@ private:
     bool CheckBlockingFocus(const sptr<SceneSession>& session, bool includingAppSession);
     WSError ShiftFocus(DisplayId displayId, const sptr<SceneSession>& nextSession, bool isProactiveUnfocus,
         FocusChangeReason reason = FocusChangeReason::DEFAULT);
+    void HandleSCBFocusChange(const sptr<SceneSession>& focusedSession, const sptr<SceneSession>& nextSession);
     void UpdateFocusStatus(DisplayId displayId, const sptr<SceneSession>& sceneSession, bool isFocused,
-        const sptr<FocusNotifyInfo>& focusNotifyInfo);
+        const sptr<FocusNotifyInfo>& focusNotifyInfo, int32_t otherWindowId = INVALID_WINDOW_ID,
+        int32_t otherUid = -1, int32_t otherPid = -1);
+    void ProcessModalFocusNotify(const sptr<SceneSession>& sceneSession, const sptr<Session>& modal,
+        const sptr<SceneSession>& modalSession);
     void NotifyFocusStatus(const sptr<SceneSession>& sceneSession, bool isFocused, const sptr<FocusGroup>& focusGroup,
-        const sptr<FocusNotifyInfo>& focusNotifyInfo);
+        const sptr<FocusNotifyInfo>& focusNotifyInfo, int32_t otherWindowId = INVALID_WINDOW_ID,
+        int32_t otherUid = -1, int32_t otherPid = -1);
     sptr<FocusNotifyInfo> GetFocusNotifyInfo(DisplayId displayId, const sptr<SceneSession>& nextSession,
         FocusChangeReason reason = FocusChangeReason::DEFAULT);
     void NotifyRssThawApp(const int32_t uid, const std::string& bundleName, const std::string& reason);
@@ -1483,12 +1551,13 @@ private:
      * UIExtension
      */
     void DestroyUIServiceExtensionSubWindow(const sptr<SceneSession>& sceneSession);
-    WSError CheckSubSessionStartedByExtension(const sptr<IRemoteObject>& token,
+    WSErrorResult CheckSubSessionStartedByExtension(const sptr<IRemoteObject>& token,
         const sptr<WindowSessionProperty>& property);
     void SetExtensionSubSessionDisplayId(const sptr<WindowSessionProperty>& property,
         const sptr<ISessionStage>& sessionStage);
     void ReportSubWindowCreationFailure(int32_t pid, const std::string& abilityName,
         const std::string& parentBundleName, const std::string& hostBundleName);
+    void ReportScbSystemSceneSubWindowCreate(const std::string& bundleName, const std::string& abilityName);
 
     /*
      * Multi User
@@ -1603,6 +1672,7 @@ private:
     NotifySupportRotationRegisteredFunc supportRotationRegisteredListener_;
     NotifySensorRotationChangeFunc sensorRotationChangeListener_;
     NotifySmartSensorRotationChangeFunc smartSensorRotationChangeListener_;
+    NotifyDisplayPowerEventChangeFunc displayPowerEventChangeListener_;
 
     /*
      * PiP Window
@@ -1626,10 +1696,25 @@ private:
     bool needBlockNotifyUnfocusStatus_ { false };
 
     /*
+     * Set Window Position Validation
+     */
+    WSError CheckSetWindowPositionPermission(const std::vector<WindowPositionParams>& windowPositions,
+        const uint32_t callingTokenId);
+    WSError CheckSetWindowPositionWindowId(const WindowPositionParams& position, const int32_t callingPid,
+        bool& needTopmostOnRemove);
+    WSError CheckSetWindowPositionInsertAfter(const WindowPositionParams& position);
+    WSError CheckSetWindowPositionDisplaySupport(const sptr<SceneSession>& sceneSession,
+        const std::string& targetName, const int32_t targetId);
+    WSError CheckSetWindowPositionSessions(const WindowPositionInfo& windowPositionInfo,
+        const int32_t callingPid, const uint32_t callingTokenId);
+    void UpdateMainWindowTopmostState(const std::vector<WindowPositionParams>& windowPositions);
+
+    /*
      * Window Hierarchy
      */
     NotifySetSpecificWindowZIndexFunc setSpecificWindowZIndexFunc_;
     NotifyMoveMainWindowToTargetDisplayFunc moveMainWindowToTargetDisplayFunc_;
+    NotifySetWindowPositionFunc setWindowPositionFunc_;
     std::unordered_map<WindowType, int32_t> specificZIndexByPidMap_;
     std::mutex specificZIndexByPidMapMutex_;
 
@@ -1664,9 +1749,17 @@ private:
     /*
      * Multi User
      */
+    DisplayId ResolveDefaultDisplayId(DisplayId displayId);
+    DisplayId GetInstanceUserDefaultDisplay();
+    DisplayId GetDefaultDisplayIdByUserId(int32_t userId);
     static constexpr int32_t DEFAULT_USERID = -1;
     std::atomic<int32_t> currentUserId_ { DEFAULT_USERID };
     std::atomic<bool> isUserBackground_ { false };
+    // Event-driven cache: userId -> default display id. Populated on cache miss by falling back to
+    // the authoritative DMS resolution (GetDefaultDisplaySync), cleared on user switch / screen
+    // connect-disconnect / display property change / fold change (lazy re-resolution). O(1) read on hit.
+    std::unordered_map<int32_t, DisplayId> userDefaultDisplayIdCache_;
+    std::mutex userDefaultDisplayIdCacheMutex_;
 
     std::atomic<int32_t> flushWindowInfoCount_ { 0 };
     std::atomic<bool> isDelayFlushWindowInfoMode_ { false };
@@ -2188,6 +2281,8 @@ private:
     PageEnableFunc pageEnableFunc_;
     WSError NotifyPageEnableFunc(const std::string& bundleName, int32_t windowId,
         const std::string& action, const std::string& message);
+    std::shared_mutex compatibleHookExtensionBundleNameMutex_;
+    std::unordered_set<std::string> compatibleHookExtensionBundleNames_;
 
     /*
      * Float view
@@ -2201,6 +2296,12 @@ private:
     RogWindowConfig rogWindowConfig_;
     std::mutex updateRogWindowConfigCallbackMutex_;
     UpdateRogWindowConfigCallbackFunc updateRogWindowConfigCallback_;
+
+    std::mutex adaptiveResolutionMutex_;
+    // windowId -> game uid
+    std::map<int32_t, int32_t> adaptiveResolutionWindows_;
+    // uid -> window ids pending restore or a rejected enable
+    std::map<int32_t, std::set<int32_t>> cancelledGameWindowsByUid_;
 };
 } // namespace OHOS::Rosen
 

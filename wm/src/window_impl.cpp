@@ -3003,14 +3003,14 @@ WMError WindowImpl::UnregisterScreenshotListener(const sptr<IScreenshotListener>
 
 WMError WindowImpl::RegisterScreenshotAppEventListener(const IScreenshotAppEventListenerSptr& listener)
 {
-    TLOGI(WmsLogTag::WMS_ATTRIBUTE, "winId: %{public}u start register", GetWindowId());
+    TLOGI(WmsLogTag::WMS_ATTRIBUTE, "winId: %{public}u, register", GetWindowId());
     std::lock_guard<std::recursive_mutex> lock(globalMutex_);
     return RegisterListener(screenshotAppEventListeners_[GetWindowId()], listener);
 }
 
 WMError WindowImpl::UnregisterScreenshotAppEventListener(const IScreenshotAppEventListenerSptr& listener)
 {
-    TLOGI(WmsLogTag::WMS_ATTRIBUTE, "winId: %{public}u start unregister", GetWindowId());
+    TLOGI(WmsLogTag::WMS_ATTRIBUTE, "winId: %{public}u, unregister", GetWindowId());
     std::lock_guard<std::recursive_mutex> lock(globalMutex_);
     return UnregisterListener(screenshotAppEventListeners_[GetWindowId()], listener);
 }
@@ -4820,11 +4820,21 @@ Orientation WindowImpl::GetRequestedOrientation()
 
 WMError WindowImpl::SetTouchHotAreas(const std::vector<Rect>& rects)
 {
+    return SetTouchHotAreasImpl(rects, PropertyChangeAction::ACTION_UPDATE_TOUCH_HOT_AREA);
+}
+
+WMError WindowImpl::SetTouchableAreas(const std::vector<Rect>& rects)
+{
+    return SetTouchHotAreasImpl(rects, PropertyChangeAction::ACTION_UPDATE_TOUCH_HOT_AREA_NEED_PERMISSION);
+}
+
+WMError WindowImpl::SetTouchHotAreasImpl(const std::vector<Rect>& rects, PropertyChangeAction action)
+{
     std::vector<Rect> lastTouchHotAreas;
     property_->GetTouchHotAreas(lastTouchHotAreas);
 
     property_->SetTouchHotAreas(rects);
-    WMError result = UpdateProperty(PropertyChangeAction::ACTION_UPDATE_TOUCH_HOT_AREA);
+    WMError result = UpdateProperty(action);
     if (result != WMError::WM_OK) {
         property_->SetTouchHotAreas(lastTouchHotAreas);
     }

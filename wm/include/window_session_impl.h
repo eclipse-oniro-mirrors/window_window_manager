@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (c) 2023 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -165,6 +165,9 @@ public:
     bool IsTopmost() const override;
     WMError SetMainWindowTopmost(bool isTopmost) override;
     bool IsMainWindowTopmost() const override;
+    // Keeps the local property in sync when the server changes the topmost state on its own,
+    // for example through setWindowPosition. No ipc is sent.
+    void UpdateMainWindowTopmostProperty(bool isTopmost);
     WMError SetSubWindowModal(bool isModal, ModalityType modalityType = ModalityType::WINDOW_MODALITY) override;
     WMError SetWindowModal(bool isModal) override;
     void SetSubWindowZLevelToProperty();
@@ -187,6 +190,7 @@ public:
     bool IsPhonePadOrPcWindow() const override;
     bool IsPcOrFreeMultiWindowCapabilityEnabled() const override;
     bool IsPcOrPadFreeMultiWindowMode() const override;
+    bool IsDisplayInFreeMultiWindow() const;
     bool IsPadAndNotFreeMultiWindowCompatibleMode() const override;
     bool IsSceneBoardEnabled() const override;
     bool GetCompatibleModeInPc() const override;
@@ -296,7 +300,7 @@ public:
         bool notifyInputMethod = true) override;
     void NotifyOccupiedAreaChangeInfoInner(sptr<OccupiedAreaChangeInfo> info);
     void NotifyOccupiedAreaChangeInfo(sptr<OccupiedAreaChangeInfo> info,
-        const std::shared_ptr<RSTransaction>& rsTransaction, const Rect& callingSessionRect,
+        const std::shared_ptr<RSTransaction>& rsTransaction,
         const std::map<AvoidAreaType, AvoidArea>& avoidAreas) override;
     void NotifyKeyboardWillShow(const KeyboardAnimationInfo& keyboardAnimationInfo);
     void NotifyKeyboardWillHide(const KeyboardAnimationInfo& keyboardAnimationInfo);
@@ -547,7 +551,8 @@ public:
         const sptr<IExtensionSecureLimitChangeListener>& listener) override;
     virtual WMError GetCallingWindowWindowStatus(uint32_t callingWindowId, WindowStatus& windowStatus) const override;
     virtual WMError GetCallingWindowRect(uint32_t callingWindowId, Rect& rect) const override;
-    virtual void SetUiDvsyncSwitch(bool dvsyncSwitch, FromWhom fromWhom = DEFAULT_FROMWHOM) override;
+    virtual void SetUiDvsyncSwitch(bool dvsyncSwitch, FromWhom fromWhom = DEFAULT_FROMWHOM,
+        DvsyncDisableReason disableReason = DEFAULT_DVSYNCDISABLEREASON) override;
     virtual void SetTouchEvent(int32_t touchType) override;
     WMError SetContinueState(int32_t continueState) override;
     virtual WMError CheckAndModifyWindowRect(uint32_t& width, uint32_t& height)
@@ -595,6 +600,12 @@ public:
         bool isLayoutFullScreen) override { return WSError::WS_OK; }
     WMError UpdateWindowModeForUITest(int32_t updateMode) override { return WMError::WM_OK; }
     WSError UpdateAppHookWindowInfo(const HookWindowInfo& hookWindowInfo) override { return WSError::WS_DO_NOTHING; }
+    WSError NotifyAdaptiveResolutionChanged(GameAdaptiveResolutionStatus status,
+        const GameAdaptiveResolutionConfig& config) override;
+    // Main-thread body: the push arrives on a sessionStage binder thread; viewport
+    // and surface updates must run on the main thread (ArkUI frame transaction).
+    void HandleAdaptiveResolutionChanged(GameAdaptiveResolutionStatus status,
+        const GameAdaptiveResolutionConfig& config);
     WSError SetForceSplitEnable(bool isForceSplitEnabled, bool needUpdateViewport, SelectMode selectMode) override
         { return WSError::WS_DO_NOTHING; }
     void SetNotifySizeChangeFlag(bool flag);
@@ -611,7 +622,7 @@ public:
     {
         windowSystemConfig_.freeMultiWindowEnable_ = enable;
     }
-    virtual void UpdateSubWindowDragEnabledByDecorVisible(bool decorVisible) {}
+    virtual void UpdateSubWindowDragEnabled(bool freeMultiWindowEnable) {}
     void SwitchSubWindow(bool freeMultiWindowEnable, int32_t parentId);
     void SwitchSystemWindow(bool freeMultiWindowEnable, int32_t parentId);
     void UpdateSubWindowPropertyWhenTriggerMode(const sptr<WindowSessionProperty>& property, int32_t parentId);
@@ -650,6 +661,7 @@ public:
     WMError SetWindowDefaultDensityEnabled(bool enabled) override;
     void SetDefaultDensityEnabledValue(bool enabled);
     bool IsStageDefaultDensityEnabled();
+    virtual float GetExtensionCustomDensity() { return UNDEFINED_DENSITY; }
     WSError NotifyDisplayIdChange(DisplayId displayId);
     WSError NotifyScreenshotAppEvent(ScreenshotEventType type) override;
     bool IsDeviceFeatureCapableFor(const std::string& feature) const override;
@@ -756,6 +768,10 @@ public:
     WSError UpdateLSState(bool isLSState) override;
     bool GetLSState() const;
 
+    /**
+     * Background reason
+     */
+    uint32_t backgroundReason_ = 0;
 protected:
     RSSurfaceNodeType GetRSSurfaceNodeType(WindowType type);
     WMError Connect();
@@ -767,6 +783,7 @@ protected:
     void NotifyAfterInactive();
     void NotifyBeforeDestroy(std::string windowName);
     void NotifyAfterDestroy();
+    void DisableUiDvsyncSwitchApiIfNeeded(DvsyncDisableReason reason);
     template<typename T> WMError RegisterListener(std::vector<sptr<T>>& holder, const sptr<T>& listener);
     template<typename T> WMError RegisterListener(std::vector<std::pair<sptr<T>, bool>>& holder,
         const std::pair<sptr<T>, bool>& listener)
@@ -874,7 +891,7 @@ protected:
     virtual void UpdateSupportWindowModesWhenSwitchFreeMultiWindow() {}
 
     void ClearVsyncStation();
-    void ReleaseSurfaceNode();
+    void ReleaseRSContext();
     WMError WindowSessionCreateCheck(std::string& errMsg);
     void UpdateDecorEnableToAce(bool isDecorEnable);
     bool NeedShowDecorInOtherDisplay(bool decorVisible);
@@ -996,6 +1013,7 @@ protected:
     bool isIgnoreSafeAreaNeedNotify_ = false;
     bool isIgnoreSafeArea_ = false;
     std::atomic_bool isFocused_ = false;
+    std::atomic_bool isUiDvsyncSwitchApiEnabled_ = false;
     std::atomic_bool isHighlighted_ = false;
     std::atomic_bool shouldReNotifyHighlight_ = false;
     static std::atomic<int64_t> updateFocusTimeStamp_;
@@ -1091,7 +1109,10 @@ protected:
     sptr<FutureCallback> getRotationResultFuture_ = nullptr;
     sptr<FutureCallback> updateRectCallback_ = nullptr;
     void UpdateVirtualPixelRatio(const sptr<Display>& display);
-    virtual WMError GetVirtualPixelRatio(float& vpr);
+    // displayInfo is an optional in/out parameter: a provided non-null value is used directly
+    // (no display fetch); otherwise the display info is resolved from the display manager and
+    // written back through the pointer when given.
+    virtual WMError GetVirtualPixelRatio(float& vpr, sptr<DisplayInfo>* displayInfo = nullptr);
     void SetCurrentTransform(const Transform& transform);
     Transform GetCurrentTransform() const;
     void NotifyAfterUIContentReady();
@@ -1108,6 +1129,43 @@ protected:
     std::atomic_bool hasSetEnableDrag_ = false;
     void HookWindowSizeByHookWindowInfo(Rect& rect) const;
     void SetAppHookWindowInfo(const HookWindowInfo& hookWindowInfo);
+    /*
+     * Adaptive resolution: render at a lower resolution and scale the surface back.
+     */
+    void ApplyAdaptiveResolutionConfig(const GameAdaptiveResolutionConfig& config);
+    GameAdaptiveResolutionConfig GetAdaptiveResolutionConfig() const;
+    bool IsAdaptiveResolutionEnabled() const;
+    float GetAdaptiveInputScaleRatio() const;
+    void HookWindowSizeByAdaptiveResolution(Rect& rect) const;
+    void HookAvoidAreaForHookedViewport(AvoidArea& avoidArea) const;
+    void HookAvoidAreasForHookedViewport(std::map<AvoidAreaType, AvoidArea>& avoidAreas) const;
+    sptr<OccupiedAreaChangeInfo> HookOccupiedAreaInfoForHookedViewport(
+        const sptr<OccupiedAreaChangeInfo>& info) const;
+    // Keyboard rects are screen-global; for the fullscreen-only hook they equal window-local.
+    KeyboardAnimationInfo HookKeyboardAnimationInfoForHookedViewport(
+        const KeyboardAnimationInfo& info) const;
+    KeyboardPanelInfo HookKeyboardPanelInfoForHookedViewport(const KeyboardPanelInfo& info) const;
+    void ScaleAvoidAreaForHookedViewport(AvoidArea& avoidArea, float scaleRatio) const;
+    void ScaleAvoidAreaRectForHookedViewport(Rect& rect, float scaleRatio) const;
+    // Refresh viewport/surface/avoid areas to the new hook state; notifyListeners
+    // only gates the window callbacks, never the refresh itself.
+    void RefreshAdaptiveResolution(bool notifyListeners);
+    void NotifyAvoidAreasForHookedViewport();
+    bool UpdateAdaptiveSurfaceScale(const Rect& realRect, const Rect& hookedRect);
+    bool ScalePointerEventForHookedViewport(const std::shared_ptr<MMI::PointerEvent>& pointerEvent);
+    void ScalePointerItemForHookedViewport(MMI::PointerEvent::PointerItem& item, float scaleRatio) const;
+    void ScalePointerEventInPlace(const std::shared_ptr<MMI::PointerEvent>& pointerEvent, float scaleRatio) const;
+    // Returns the event for hit testing: a scaled copy when the input hook is active,
+    // or the original event otherwise (no copy on the normal path).
+    std::shared_ptr<MMI::PointerEvent> GetPointerEventForHitTest(
+        const std::shared_ptr<MMI::PointerEvent>& pointerEvent);
+    std::atomic<bool> adaptiveResolutionActive_{ false };
+    mutable std::mutex adaptiveResolutionMutex_;
+    GameAdaptiveResolutionConfig adaptiveResolutionConfig_;
+    std::atomic<bool> adaptiveSurfaceScaleApplied_{ false };
+    uint64_t adaptiveSurfaceNodeId_ = 0;
+    float adaptiveSurfaceScaleX_ = 1.0f;
+    float adaptiveSurfaceScaleY_ = 1.0f;
     virtual WMError GetSelectMode(SelectMode& selectMode) { return WMError::WM_OK; }
     virtual WMError GetForceSplitEnable(bool& enable) { return WMError::WM_OK; }
 
@@ -1116,6 +1174,8 @@ protected:
      */
     virtual void UpdateDefaultStatusBarColor() { return; }
     WMError UpdateStatusBarColorByColorMode(uint32_t& contentColor);
+    WMError SubscribeTitleButtonsRectChange();
+    void UpdateAvoidAreaForTitleButton(Rect& titleButtonRect);
     std::map<AvoidAreaType, AvoidArea> lastAvoidAreaMap_;
     mutable std::mutex lastAvoidAreaMapMutex_;
     uint32_t GetStatusBarHeight() const override;
@@ -1197,6 +1257,7 @@ protected:
     /*
      * RS Client Multi Instance
      */
+    mutable std::mutex rsContextMutex_;
     std::shared_ptr<RSUIDirector> rsUIDirector_;
     std::shared_ptr<RSUIContext> rsUIContext_;
 

@@ -85,6 +85,7 @@ public:
     std::vector<DisplayPhysicalResolution> GetAllDisplayPhysicalResolution();
     sptr<Display> GetDisplayById(DisplayId displayId);
     sptr<Display> GetDisplayById(DisplayId displayId, bool isGetActualInfo);
+    sptr<Display> GetDisplayById(DisplayId displayId, bool isGetActualInfo, bool skipCache);
     sptr<DisplayInfo> GetVisibleAreaDisplayInfoById(DisplayId displayId);
     DMError GetExpandAvailableArea(DisplayId displayId, DMRect& area);
     DMError HasPrivateWindow(DisplayId displayId, bool& hasPrivateWindow);
@@ -168,6 +169,7 @@ private:
     void NotifyPrivateStateWindowListChanged(DisplayId id, std::vector<std::string> privacyWindowList);
     void NotifyScreenshot(sptr<ScreenshotInfo> info);
     void NotifyDisplayPowerEvent(DisplayPowerEvent event, EventStatus status);
+    void NotifySpecifiedDisplayPowerEvent(DisplayId displayId, DisplayPowerEvent event, EventStatus status);
     void NotifyDisplayStateChanged(DisplayId id, DisplayState state);
     void NotifyDisplayChangedEvent(sptr<DisplayInfo> info, DisplayChangeEvent event);
     void NotifyDisplayCreate(sptr<DisplayInfo> info);
@@ -331,6 +333,12 @@ public:
     virtual void NotifyDisplayStateChanged(DisplayId id, DisplayState state) override
     {
         pImpl_->NotifyDisplayStateChanged(id, state);
+    }
+
+    virtual void NotifySpecifiedDisplayPowerEvent(DisplayId displayId,
+        DisplayPowerEvent event, EventStatus status) override
+    {
+        pImpl_->NotifySpecifiedDisplayPowerEvent(displayId, event, status);
     }
 private:
     sptr<Impl> pImpl_;
@@ -790,6 +798,11 @@ sptr<Display> DisplayManager::Impl::GetDisplayById(DisplayId displayId)
 
 sptr<Display> DisplayManager::Impl::GetDisplayById(DisplayId displayId, bool isGetActualInfo)
 {
+    return DisplayManager::Impl::GetDisplayById(displayId, isGetActualInfo, false);
+}
+
+sptr<Display> DisplayManager::Impl::GetDisplayById(DisplayId displayId, bool isGetActualInfo, bool skipCache)
+{
     if (displayId == DISPLAY_ID_INVALID) {
         TLOGE(WmsLogTag::DMS, "screen id is invalid");
         return nullptr;
@@ -799,7 +812,7 @@ sptr<Display> DisplayManager::Impl::GetDisplayById(DisplayId displayId, bool isG
     {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
         auto iter = displayMap_.find(displayId);
-        if (iter != displayMap_.end() && !isGetActualInfo) {
+        if (iter != displayMap_.end() && !isGetActualInfo && !skipCache) {
             static uint32_t getDisplayIntervalUs_ = (std::string(program_invocation_name) != "com.ohos.sceneboard")
                                                         ? APP_GET_DISPLAY_INTERVAL_US
                                                         : SCB_GET_DISPLAY_INTERVAL_US;
@@ -876,12 +889,17 @@ sptr<Display> DisplayManager::GetDisplayById(DisplayId displayId)
 
 sptr<Display> DisplayManager::GetDisplayById(DisplayId displayId, bool isGetActualInfo)
 {
+    return GetDisplayById(displayId, isGetActualInfo, false);
+}
+
+sptr<Display> DisplayManager::GetDisplayById(DisplayId displayId, bool isGetActualInfo, bool skipCache)
+{
     if (g_dmIsDestroyed) {
         TLOGI(WmsLogTag::DMS, "DM has been destructed");
         return nullptr;
     }
     std::lock_guard<std::recursive_mutex> lock(mutex_);
-    return pImpl_->GetDisplayById(displayId, isGetActualInfo);
+    return pImpl_->GetDisplayById(displayId, isGetActualInfo, skipCache);
 }
 
 sptr<DisplayInfo> DisplayManager::GetVisibleAreaDisplayInfoById(DisplayId displayId)
@@ -2469,6 +2487,23 @@ void DisplayManager::Impl::NotifyDisplayStateChanged(DisplayId id, DisplayState 
     }
     TLOGW(WmsLogTag::DMS, "callback_ target is not set!");
 }
+
+void DisplayManager::Impl::NotifySpecifiedDisplayPowerEvent(DisplayId displayId,
+    DisplayPowerEvent event, EventStatus status)
+{
+    std::set<sptr<IDisplayPowerEventListener>> powerEventListeners;
+    {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        powerEventListeners = powerEventListeners_;
+    }
+    TLOGD(WmsLogTag::DMS,
+        "[UL_POWER_IVI]NotifyDisplayPowerEvent event:%{public}u, status:%{public}u, size:%{public}zu",
+        event, status, powerEventListeners.size());
+    for (auto& listener : powerEventListeners) {
+        listener->OnSpecifiedDisplayPowerEvent(displayId, event, status);
+    }
+}
+ 
 
 void DisplayManager::Impl::NotifyDisplayCreate(sptr<DisplayInfo> info)
 {

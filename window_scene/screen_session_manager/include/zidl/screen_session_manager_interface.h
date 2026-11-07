@@ -49,6 +49,9 @@ public:
     virtual void UpdateDisplayHookInfo(int32_t uid, bool enable, const DMHookInfo& hookInfo) {}
     virtual void GetDisplayHookInfo(int32_t uid, DMHookInfo& hookInfo) {}
     virtual void NotifyIsFullScreenInForceSplitMode(int32_t uid, bool isFullScreen) {}
+    virtual void UpdateAdaptiveResolutionHook(int32_t uid, bool enable,
+        const DMAdaptiveResolutionConfig& config) {}
+    virtual bool IsDisplayHookedByUid(int32_t uid) { return false; }
 
     virtual ScreenId CreateVirtualScreen(VirtualScreenOption option,
         const sptr<IRemoteObject>& displayManagerAgent) { return SCREEN_ID_INVALID; }
@@ -467,6 +470,12 @@ public:
     virtual DMError GetBundleName(DisplayId displayId, std::string& bundleName) { return DMError::DM_OK; }
     virtual sptr<IRemoteObject> GetRenderSession(ScreenId screenId) { return nullptr; }
     virtual void SetHoverBlockList(const std::vector<std::string>& hoverBlockList) {}
+    virtual bool WakeUpBegin(DisplayId displayId, PowerStateChangeReason reason) { return false; }
+    virtual bool WakeUpEnd(DisplayId displayId) { return false; }
+    virtual bool SuspendBegin(DisplayId displayId, PowerStateChangeReason reason) { return false; }
+    virtual bool SuspendEnd(DisplayId displayId) { return false; }
+    virtual bool SetScreenPowerForSpecifiedId(DisplayId, ScreenPowerState, PowerStateChangeReason) { return false; }
+    virtual bool SetDisplayState(DisplayId displayId, DisplayState state) { return false; }
 };
 } // namespace Rosen
 } // namespace OHOS

@@ -140,7 +140,7 @@ public:
     ScreenId CreateVirtualScreen(VirtualScreenOption option, const sptr<IRemoteObject>& displayManagerAgent) override;
     std::vector<uint64_t> FilterMissionIdsBySurfaceNodeIds(const std::vector<uint64_t>& missionIds,
         const std::vector<uint64_t>& surfaceNodeIds);
-    void SetVirtualScreenUser(sptr<ScreenSession> screenSession, int32_t userId);
+    bool SetVirtualScreenUser(ScreenId screenId, int32_t userId);
     ScreenId GetAssociatedScreenId(const VirtualScreenOption& option);
     virtual DMError SetVirtualScreenSurface(ScreenId screenId, sptr<IBufferProducer> surface) override;
     virtual DMError AddVirtualScreenSurface(ScreenId screenId, sptr<IBufferProducer> surface,
@@ -163,6 +163,7 @@ public:
         bool forceMirror = false) override;
     virtual DMError MakeMirrorForRecord(const std::vector<ScreenId>& mainScreenIds,
         std::vector<ScreenId>& mirrorScreenIds, ScreenId& screenGroupId) override;
+    virtual void GetVirtualScreenUser(int32_t& userId, ScreenId screenId);
     virtual DMError QueryMultiScreenCapture(const std::vector<ScreenId>& displayIdList, DMRect& rect) override;
     std::vector<DisplayId> GetAllValidDisplayIds(const std::vector<DisplayId>& displayIds);
     virtual DMError MakeMirror(ScreenId mainScreenId, std::vector<ScreenId> mirrorScreenIds,
@@ -191,6 +192,7 @@ public:
     virtual sptr<DisplayInfo> GetVisibleAreaDisplayInfoById(DisplayId displayId) override;
     sptr<DisplayInfo> GetDisplayInfoByScreen(ScreenId screenId) override;
     std::vector<DisplayId> GetAllDisplayIds(int32_t userId = CONCURRENT_USER_ID_DEFAULT) override;
+    std::vector<DisplayId> GetAllDisplayIdsInner(const std::vector<DisplayId>& filterScreenIds, const int32_t& userId);
     virtual sptr<ScreenInfo> GetScreenInfoById(ScreenId screenId, bool isNeedUnused = false) override;
     virtual DMError GetAllScreenInfos(std::vector<sptr<ScreenInfo>>& screenInfos, bool isNeedUnused = false) override;
     virtual DMError GetScreenSupportedColorGamuts(ScreenId screenId,
@@ -280,6 +282,9 @@ public:
     void UpdateDisplayHookInfo(int32_t uid, bool enable, const DMHookInfo& hookInfo) override;
     void GetDisplayHookInfo(int32_t uid, DMHookInfo& hookInfo) override;
     void NotifyIsFullScreenInForceSplitMode(int32_t uid, bool isFullScreen) override;
+    void UpdateAdaptiveResolutionHook(int32_t uid, bool enable,
+        const DMAdaptiveResolutionConfig& config) override;
+    bool IsDisplayHookedByUid(int32_t uid) override;
 
     void OnScreenConnect(const sptr<ScreenInfo> screenInfo);
     void OnScreenDisconnect(ScreenId screenId);
@@ -301,6 +306,9 @@ public:
     /**
      * On/Off screen
      */
+    bool WakeUpBegin(DisplayId displayId, PowerStateChangeReason reason) override;
+    bool DoWakeUpBegin(DisplayId displayId, PowerStateChangeReason reason);
+    bool WakeUpEnd(DisplayId displayId) override;
     bool WakeUpBegin(PowerStateChangeReason reason) override;
     bool DoWakeUpBegin(PowerStateChangeReason reason);
     bool WakeUpEnd() override;
@@ -308,6 +316,9 @@ public:
     bool SuspendBegin(PowerStateChangeReason reason) override;
     bool DoSuspendBegin(PowerStateChangeReason reason);
     bool SuspendEnd() override;
+    bool SuspendBegin(DisplayId displayId, PowerStateChangeReason reason) override;
+    bool DoSuspendBegin(DisplayId displayId, PowerStateChangeReason reason);
+    bool SuspendEnd(DisplayId displayId) override;
     bool IsPreBright(PowerStateChangeReason reason);
     void BlockScreenOnByCV(void);
     void BlockScreenOffByCV(void);
@@ -320,13 +331,20 @@ public:
     bool DoSetDisplayState(DisplayState state);
     bool SetScreenPowerForAll(ScreenPowerState state, PowerStateChangeReason reason) override;
     bool DoSetScreenPowerForAll(ScreenPowerState state, PowerStateChangeReason reason, bool isApAod = false);
+    bool SetScreenPowerForSpecifiedId(DisplayId displayId, ScreenPowerState state,
+        PowerStateChangeReason reason) override;
+    bool SetDisplayState(DisplayId displayId, DisplayState state) override;
+    bool DoSetDisplayState(DisplayId displayId, DisplayState state);
     ScreenPowerState GetScreenPower(ScreenId screenId) override;
     void NotifyDisplayEvent(DisplayEvent event) override;
     bool NotifyDisplayPowerEvent(DisplayPowerEvent event, EventStatus status, PowerStateChangeReason reason);
+    bool NotifySpecifiedDisplayPowerEvent(DisplayId displayId, DisplayPowerEvent event, EventStatus status,
+        PowerStateChangeReason reason);
     bool TryToCancelScreenOff() override;
 
     void DisablePowerOffRenderControl(ScreenId screenId) override;
     bool SetVirtualScreenStatus(ScreenId screenId, VirtualScreenStatus screenStatus) override;
+    void PauseMirrorByRecordPolicy();
     sptr<ScreenSession> GetOrCreateFakeScreenSession(sptr<ScreenSession> screenSession,
         sptr<IRemoteObject> connectToRenderToken = nullptr);
     void InitFakeScreenSession(sptr<ScreenSession> screenSession, sptr<IRemoteObject> connectToRenderToken = nullptr);
@@ -385,6 +403,7 @@ public:
         PowerStateChangeReason reason = PowerStateChangeReason::STATE_CHANGE_REASON_UNKNOWN, bool isApAod = false);
     void CallRsSetScreenPowerStatusSyncWithFallback(ScreenId screenId, ScreenPowerStatus status,
         PowerStateChangeReason reason = PowerStateChangeReason::STATE_CHANGE_REASON_UNKNOWN, bool isApAod = false);
+    void CallRsSetScreenPowerStatusForConcurrent(ScreenId screenId, ScreenPowerStatus status);
     void CallRsSetScreenPowerStatusSyncForFold(ScreenPowerStatus status, bool isApAod = false);
     void TryToRecoverFoldDisplayMode(ScreenPowerStatus status);
     bool GetScreenLcdStatus(ScreenId screenId, PanelPowerStatus& status);
@@ -415,6 +434,8 @@ public:
     void InitExtendScreenDpiOptions();
     void RegisterSettingRotationObserver();
     void NotifyBrightnessInfoChanged(ScreenId screenId, const BrightnessInfo& info);
+    void NotifyBrightnessInfoChangedDefault(ScreenId screenId, const BrightnessInfo& info);
+    void NotifyBrightnessInfoChangedForConcurrrentUser(ScreenId screenId, const BrightnessInfo& info);
 
     void OnConnect(ScreenId screenId) override {}
     void OnDisconnect(ScreenId screenId) override {}
@@ -458,6 +479,8 @@ public:
     DMError GetAvailableArea(DisplayId displayId, DMRect& area) override;
     DMError GetExpandAvailableArea(DisplayId displayId, DMRect& area) override;
     void NotifyAvailableAreaChanged(DMRect area, DisplayId displayId);
+    void NotifyHookAvailableAreaChanged(DMRect area, DisplayId displayId);
+    void NotifyHookAvailableAreaChanged(DMRect area, DisplayId displayId, int32_t uid);
     void NotifyAvailableAttributeChanged(const DMRect& area, DisplayId displayId);
     void NotifyFoldToExpandCompletion(bool foldToExpand) override;
     void NotifyScreenConnectCompletion(ScreenId screenId) override;
@@ -655,8 +678,11 @@ public:
         int32_t pid;
     };
     const std::map<DisplayId, std::map<int32_t, UserInfo>> GetDisplayConcurrentUserMap() const;
-    int32_t GetForegroundConcurrentUser(DisplayId displayId) const;
+    int32_t GetForegroundConcurrentUser(DisplayId displayId);
     void GetForegroundConcurrentUser(int32_t uid, std::shared_ptr<UserInfo>& uInfo) const;
+    int32_t GetForegroundConcurrentUserWithVirtualScreen(DisplayId displayId);
+    bool IsDisplayAccessAllowed(const DisplayId& displayId);
+    bool CheckVirtualScreenUser(const sptr<ScreenSession>& screenSession, int32_t userId);
     void SetDisplayConcurrentUserMap(DisplayId displayId, int32_t userId, bool isForeground, int32_t pid);
     void RemoveUserByPid(int32_t pid);
     bool CheckPidInDeathPidVector(int32_t pid) const;
@@ -753,6 +779,7 @@ protected:
     int32_t connectScreenNumber_ = 0;
 
 private:
+    DisplayId GetDefaultDisplayIdByUserId(int32_t userId = CONCURRENT_USER_ID_DEFAULT);
     void SaveScreenCapabilityToDB();
     void UpdateSessionByActiveModeChange(sptr<ScreenSession> screenSession, RSScreenModeInfo screenMode);
     int32_t GetActiveIdxInModes(const std::vector<sptr<SupportedScreenModes>>& modes,
@@ -856,6 +883,9 @@ private:
         const std::map<DisplayId, sptr<DisplayInfo>>& displayInfoMap, DisplayStateChangeType type);
     void NotifyCaptureStatusChanged();
     void NotifyCaptureStatusChanged(bool isCapture);
+    void NotifyCaptureWhenSnapShot(bool isCapture, DisplayId displayId);
+    void NotifyCaptureStatusChangedForDisplay(bool isCapture, DisplayId displayId);
+    void NotifyPrivateWindowStateChangedForDisplay(bool hasPrivate, DisplayId displayId);
     DMError DoMakeMirror(ScreenId mainScreenId, std::vector<ScreenId> mirrorScreenIds,
         DMRect mainScreenRegion, ScreenId& screenGroupId,
         const RotationOption& rotationOption = {Rotation::ROTATION_0, false},
@@ -878,6 +908,10 @@ private:
     int Dump(int fd, const std::vector<std::u16string>& args) override;
     sptr<DisplayInfo> HookDisplayInfoByUid(sptr<DisplayInfo> displayInfo, const sptr<ScreenSession>& screenSession,
         int32_t uid = INVALID_UID);
+    void ApplyHookInfoToDisplayInfo(sptr<DisplayInfo>& displayInfo, const sptr<ScreenSession>& screenSession,
+        const DMHookInfo& info);
+    bool IsAdaptiveResolutionActive(int32_t uid, DMAdaptiveResolutionConfig& config);
+    void ApplyAdaptiveResolutionHook(const sptr<DisplayInfo>& displayInfo, int32_t uid);
     bool IsValidDisplayOrientation(uint32_t displayOrientation);
     sptr<DisplayInfo> FindDisplayInfoInSession(const sptr<ScreenSession>& screenSession, DisplayId displayId,
         bool isGetActualInfo = false);
@@ -910,6 +944,7 @@ private:
     DMError ValidateVirtualScreenId(ScreenId screenId);
     void RemoveScreenFromAgentMap(ScreenId screenId);
     void ProcessVirtualScreenDestroy(ScreenId screenId, ScreenId rsScreenId, sptr<ScreenSession> screen);
+    void VirtualScreenDestroyForConcurrentUser(ScreenId screenId);
     void SetMultiScreenRelativePositionInner(sptr<ScreenSession>& firstScreenSession,
         sptr<ScreenSession>& secondScreenSession, MultiScreenPositionOptions mainScreenOptions,
         MultiScreenPositionOptions secondScreenOption);
@@ -929,10 +964,6 @@ private:
 #endif // DEVICE_STATUS_ENABLE
     void NotifyUnfreezed(const std::set<int32_t>& unfreezedPidList, const sptr<ScreenSession>& screenSession);
     void SubmitUnfreezeBatch();
-    void NotifyUnfreezedAgents(const int32_t& pid, const std::set<int32_t>& unfreezedPidList,
-        const std::set<DisplayManagerAgentType>& pidAgentTypes, const sptr<ScreenSession>& screenSession);
-    void NotifyUnfreezedAttributeAgents(const int32_t& pid, const std::set<int32_t>& unfreezedPidList,
-        const sptr<ScreenSession>& screenSession);
     int NotifyPowerEventForDualDisplay(DisplayPowerEvent event, EventStatus status,
         PowerStateChangeReason reason);
     bool IsExtendMode();
@@ -946,12 +977,18 @@ private:
      */
     void SetGotScreenOffAndWakeUpBlock();
     void WakeUpPictureFrameBlock(DisplayEvent event);
+    void SetTpFeatureWhenScreenConnect(sptr<ScreenSession> screenSession);
+    void SetTpFeatureWhenScreenDisconnect();
 
     /**
      * multi user concurrency
      */
     bool ActiveUser(int32_t newUserId, int32_t& oldUserId, int32_t newScbPid);
     DisplayId GetUserDisplayId(int32_t targetUserId) const;
+    std::vector<DisplayId> GetUserDisplayIds(int32_t targetUserId) const;
+    DisplayId GetUserDefaultDisplayIdForConcurrentUser(int32_t targetUserId) const;
+    std::vector<DisplayId> GetUserVirtualDisplayIds(int32_t targetUserId) const;
+    DMError DoMakeMirrorConcurrentUserCheck(const ScreenId& mainScreenId, std::vector<ScreenId>& mirrorScreenIds);
 
     void GetRotationCorrectionWhiteListFromDatabase();
     bool GetRotationCorrectionWhiteConfigByBundleName(const std::string& bundleName,
@@ -1152,6 +1189,12 @@ private:
      */
     std::map<DisplayId, std::map<int32_t, UserInfo>> displayConcurrentUserMap_;
     mutable std::mutex displayConcurrentUserMapMutex_;
+
+    std::map<int32_t, std::vector<DisplayId>> concurrentUserVirtualScreenMap_;
+    mutable std::mutex concurrentUserVirtualScreenMapMutex_;
+ 
+    mutable std::mutex saUserVirtualScreensMutex_;
+    std::vector<DisplayId> SAUserVirtualScreens_;
     std::vector<int32_t> deathPidVector_ {};
 
     std::map<int32_t, sptr<IScreenSessionManagerClient>> clientProxyMap_;
@@ -1185,8 +1228,11 @@ private:
     std::atomic<ScreenId> defaultRsScreenId_ { SCREEN_ID_INVALID };
     std::map<sptr<IRemoteObject>, std::vector<ScreenId>> screenAgentMap_;
     std::map<ScreenId, sptr<ScreenSessionGroup>> smsScreenGroupMap_;
-    std::map<uint32_t, DMHookInfo> displayHookMap_;
+    std::map<uint32_t, std::map<DisplayId, DMHookInfo>> displayHookMap_;
     std::map<int32_t, int32_t> uidAndPidMap_;
+    std::shared_mutex adaptiveResolutionMutex_;
+    // uid -> active config
+    std::map<int32_t, DMAdaptiveResolutionConfig> adaptiveResolutionMap_;
 
     bool userSwitching_ = false;
     bool isAutoRotationOpen_ = false;
@@ -1456,6 +1502,14 @@ private:
     bool IsResolutionEffectOwnedByAnyOf(const std::vector<ScreenId>& screenIds) const;
     void MarkResolutionEffectApplied(ScreenId ownerId);
     void MarkResolutionEffectIdle();
+    // Aligns the multiinput cursor params (mirrorWidth/Height) of a screen — and of its physical
+    // backing session — with the mirror region that screen currently holds. Deliberately not
+    // owner-keyed: the params are supposed to describe the stored region, but several writers
+    // break that pairing — creation-time mode dims, the mode-switch property swap moving params
+    // alone, region-only plain mirror switches — so a mismatch is the stale state this cleans;
+    // writers that keep the pairing (this machinery, SuperFoldStateManager's fold-state refresh)
+    // make it idempotent.
+    void ReconcileMirrorCursorParams(const sptr<ScreenSession>& screenSession);
     std::atomic<bool> curResolutionEffectEnable_ = false;
     std::atomic<ScreenId> resolutionEffectOwnerId_ { SCREEN_ID_INVALID };
     void SetOptionConfig(ScreenId screenId, VirtualScreenOption option);
@@ -1467,6 +1521,8 @@ private:
     bool CanWakeUpDevice();
     void ScreenDisconnectWakeUpDevice();
     DMError SetFoldDisplayModeForSuperMultiDevice(const FoldDisplayMode displayMode, std::string& reason);
+
+    void NotifyWMSScreenConnected(int32_t userId, DisplayId defaultId, bool isColdStart);
 
     // custom resolution
     void RegisterSettingCustomResolutionObserver();

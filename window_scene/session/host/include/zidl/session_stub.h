@@ -40,6 +40,7 @@ private:
     int HandleShow(MessageParcel& data, MessageParcel& reply);
     int HandleHide(MessageParcel& data, MessageParcel& reply);
     int HandleDrawingCompleted(MessageParcel& data, MessageParcel& reply);
+    int HandleStartWithSnapshot(MessageParcel& data, MessageParcel& reply);
     int HandleRemoveStartingWindow(MessageParcel& data, MessageParcel& reply);
 
     // scene session
@@ -200,6 +201,7 @@ private:
     int HandleNotifyAppForceLandscapeConfigEnableUpdated(MessageParcel& data, MessageParcel& reply);
     int HandleNotifyPageEnable(MessageParcel& data, MessageParcel& reply);
     int HandleNotifySplitRatioChanged(MessageParcel& data, MessageParcel& reply);
+    int HandleUpdateAdaptiveResolutionConfig(MessageParcel& data, MessageParcel& reply);
 
     int HandleRestartApp(MessageParcel& data, MessageParcel& reply);
 

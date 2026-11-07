@@ -171,7 +171,7 @@ void RootScene::UpdateViewportConfig(const Rect& rect, WindowSizeChangeReason re
         TLOGE(WmsLogTag::WMS_ATTRIBUTE, "uiContent_ is nullptr: reason=%{public}u", reason);
         return;
     }
-    auto density = GetDisplayDensity();
+    auto density = GetDisplayDensity(GetDisplayId());
     Ace::ViewportConfig config;
     config.SetSize(rect.width_, rect.height_);
     config.SetPosition(rect.posX_, rect.posY_);
@@ -418,9 +418,9 @@ void RootScene::SetFrameLayoutFinishCallback(std::function<void()>&& callback)
     TLOGI(WmsLogTag::WMS_LAYOUT, "end");
 }
 
-void RootScene::SetUiDvsyncSwitch(bool dvsyncSwitch, FromWhom fromWhom)
+void RootScene::SetUiDvsyncSwitch(bool dvsyncSwitch, FromWhom fromWhom, DvsyncDisableReason disableReason)
 {
-    vsyncStation_->SetUiDvsyncSwitch(dvsyncSwitch, fromWhom);
+    vsyncStation_->SetUiDvsyncSwitch(dvsyncSwitch, fromWhom, disableReason);
 }
 
 void RootScene::SetTouchEvent(int32_t touchType)

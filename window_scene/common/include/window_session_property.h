@@ -415,6 +415,8 @@ public:
     RealTimeSwitchInfo GetRealTimeSwitchInfo() const;
     void SetPageCompatibleMode(CompatibleStyleMode compatibleMode);
     CompatibleStyleMode GetPageCompatibleMode() const;
+    void SetHookSceneMessage(const std::string& hookSceneMessage);
+    std::string GetHookSceneMessage() const;
     void SetCombinedCompatibleConfig(const std::vector<std::string>& combinedCompatibleConfig);
     std::vector<std::string> GetCombinedCompatibleConfig() const;
     void SetSelectMode(SelectMode selectMode);
@@ -585,7 +587,7 @@ private:
     WindowLimits limitsVP_ = WindowLimits::DEFAULT_VP_LIMITS();
     WindowLimits userLimits_ = WindowLimits::DEFAULT_VP_LIMITS();
     WindowLimits configLimitsVP_ = WindowLimits::DEFAULT_VP_LIMITS();
-    WindowLimits limitsForAttachedWindows_ = WindowLimits::DEFAULT_VP_LIMITS();
+    WindowLimits limitsForAttachedWindows_ = WindowLimits::DEFAULT_VP_LIMITS(true);
     float lastVpr_ = 0.0f;
     PiPTemplateInfo pipTemplateInfo_ = {};
     FloatingBallTemplateInfo fbTemplateInfo_ = {};
@@ -636,6 +638,8 @@ private:
     mutable std::shared_mutex compatibleModePropertyMutex_;
     bool isFullScreenInForceSplitMode_ = false;
     CompatibleStyleMode pageCompatibleMode_ = CompatibleStyleMode::INVALID_VALUE;
+    std::string hookSceneMessage_ = "";
+    mutable std::mutex hookSceneMessageMutex_;
     std::vector<std::string> combinedCompatibleConfig_;
     mutable std::mutex combinedCompatibleConfigMutex_;
     uint8_t backgroundAlpha_ = 0xff; // default alpha is opaque.
@@ -1026,6 +1030,8 @@ struct SystemSessionConfig : public Parcelable {
     bool statusBarHeightMode_ = false;  // true: display height, false: component height
     PiPMultiConfig pipMultiConfig_ = GetDefaultPiPMultiConfig();
     std::set<ScreenId> supportMultiWindowScreenSet_;
+    bool limitsThresholdEnable_ = false;
+    int32_t limitsThresholdPercentage_ = 0;
 
     void ConvertSupportUIExtensionSubWindow(const std::string& itemValue);
     void ConvertSupportCreateFloatView(const std::string& itemValue);
@@ -1121,6 +1127,9 @@ struct SystemSessionConfig : public Parcelable {
                 return false;
             }
         }
+        if (!parcel.WriteBool(limitsThresholdEnable_) || !parcel.WriteInt32(limitsThresholdPercentage_)) {
+            return false;
+        }
         return true;
     }
 
@@ -1191,6 +1200,8 @@ struct SystemSessionConfig : public Parcelable {
         for (uint32_t i = 0; i < screenSetSize; ++i) {
             config->supportMultiWindowScreenSet_.insert(static_cast<ScreenId>(parcel.ReadUint64()));
         }
+        config->limitsThresholdEnable_ = parcel.ReadBool();
+        config->limitsThresholdPercentage_ = parcel.ReadInt32();
         return config;
     }
         

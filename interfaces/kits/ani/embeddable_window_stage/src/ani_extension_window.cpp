@@ -419,10 +419,13 @@ ani_object AniExtensionWindow::OnCreateSubWindowWithOptions(ani_env* env, ani_st
     option->SetOnlySupportSceneBoard(true);
     option->SetIsUIExtFirstSubWindow(true);
     option->SetFollowCreatorLifecycle(static_cast<bool>(followCreatorLifecycle));
-    auto window = Window::Create(windowName, option, extensionWindow_->GetWindow()->GetContext());
+    std::string errMsg;
+    auto window = Window::Create(windowName, option, errMsg, extensionWindow_->GetWindow()->GetContext());
     if (window == nullptr) {
         TLOGI(WmsLogTag::WMS_UIEXT, "create sub window failed");
-        return AniWindowUtils::AniThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
+        std::string msg = "[window][createSubWindowWithOptions]msg: " +
+            (errMsg.empty() ? "Create sub window failed." : errMsg);
+        return AniWindowUtils::AniThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY, msg);
     }
     if (!window->IsTopmost()) {
         extensionWindow_->GetWindow()->NotifyModalUIExtensionMayBeCovered(false);
@@ -681,7 +684,7 @@ static void UnregisterExtWindowCallback(ani_env* env, ani_object obj, ani_long n
     }
     WmErrorCode ret = aniExtWinPtr->UnregisterListener(env, type, callback);
     if (ret != WmErrorCode::WM_OK) {
-        TLOGE(WmsLogTag::WMS_UIEXT, "[ANI]Unregister failde: %{public}d", static_cast<int32_t>(ret));
+        TLOGE(WmsLogTag::WMS_UIEXT, "[ANI]Unregister failed: %{public}d", static_cast<int32_t>(ret));
         AniWindowUtils::AniThrowError(env, ret);
     }
 }
@@ -801,7 +804,7 @@ static void ExtWindowOnRectChange(ani_env* env, ani_object obj, ani_long nativeO
 
     WmErrorCode ret = aniExtWinPtr->OnRegisterRectChangeCallback(env, reason, callback);
     if (ret != WmErrorCode::WM_OK) {
-        TLOGE(WmsLogTag::WMS_UIEXT, "[ANI]Register failde: %{public}d", static_cast<int32_t>(ret));
+        TLOGE(WmsLogTag::WMS_UIEXT, "[ANI]Register failed: %{public}d", static_cast<int32_t>(ret));
         AniWindowUtils::AniThrowError(env, ret);
     }
 }
@@ -821,7 +824,7 @@ static void ExtWindowOffRectChange(ani_env* env, ani_object obj, ani_long native
     }
     WmErrorCode ret = aniExtWinPtr->OnUnRegisterRectChangeCallback(env, callback);
     if (ret != WmErrorCode::WM_OK) {
-        TLOGE(WmsLogTag::WMS_UIEXT, "[ANI]Unregister failde: %{public}d", static_cast<int32_t>(ret));
+        TLOGE(WmsLogTag::WMS_UIEXT, "[ANI]Unregister failed: %{public}d", static_cast<int32_t>(ret));
         AniWindowUtils::AniThrowError(env, ret);
     }
 }

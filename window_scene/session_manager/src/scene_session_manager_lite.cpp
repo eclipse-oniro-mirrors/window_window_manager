@@ -229,6 +229,11 @@ WMError SceneSessionManagerLite::UpdateWindowModeByIdForUITest(int32_t windowId,
     return SceneSessionManager::GetInstance().UpdateWindowModeByIdForUITest(windowId, updateMode);
 }
 
+WMError SceneSessionManagerLite::SetGameAdaptiveResolutionForWindow(const GameAdaptiveResolutionConfig& config)
+{
+    return SceneSessionManager::GetInstance().SetGameAdaptiveResolutionForWindow(config);
+}
+
 WMError SceneSessionManagerLite::CheckUIExtensionCreation(int32_t windowId, uint32_t tokenId,
     const AppExecFwk::ElementName& element, AppExecFwk::ExtensionAbilityType extensionAbilityType, int32_t& pid)
 {
@@ -463,10 +468,10 @@ WSError SceneSessionManagerLite::GetRecentMainSessionInfoList(std::vector<Recent
 }
 
 WSError SceneSessionManagerLite::PendingSessionToBackgroundByPersistentId(const int32_t persistentId,
-    bool shouldBackToCaller)
+    bool shouldBackToCaller, uint32_t reason)
 {
     return SceneSessionManager::GetInstance().PendingSessionToBackgroundByPersistentId(persistentId,
-        shouldBackToCaller);
+        shouldBackToCaller, reason);
 }
 
 WSErrorResult SceneSessionManagerLite::RestoreSessionToForeground(int32_t persistentId)

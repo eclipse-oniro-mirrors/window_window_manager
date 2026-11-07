@@ -184,6 +184,8 @@ using NotifyRecoverWindowEffectFunc = std::function<void(bool recoverCorner, boo
 using NotifySessionBlackListFunc = std::function<WMError(int32_t persistentId,
     const std::unordered_set<std::string>& privacyWindowTags)>;
 using NotifyPreCalcWindowPropertyFunc = std::function<void()>;
+using NotifyDpiForceScaleChangeFunc = std::function<void(float dpiForceScale, bool isDpiForceScale,
+    float windowStartDensity)>;
 using CheckAndGetRogScaleFunc = std::function<bool(const std::string bundleName,
     float& scale)>;
 
@@ -562,6 +564,8 @@ public:
     WMError StartMovingWithOptions(const StartMovingOptions& options) override;
     WSError StartMovingWithCoordinate(int32_t offsetX, int32_t offsetY,
         int32_t pointerPosX, int32_t pointerPosY, DisplayId displayId) override;
+    void ScaleStartMovingCoordinate(int32_t& offsetX, int32_t& offsetY,
+        int32_t& pointerPosX, int32_t& pointerPosY, WSRect& winRect);
 
     /*
      * Sub Window
@@ -1169,6 +1173,24 @@ public:
 
     WSError NotifyClientToUpdateLSState(bool isLSState);
 
+    /*
+     * dpi force scale for PC Window
+     */
+    void UpdateDpiForceScale();
+    void SetDpiForceScaleChangeNotifyFunc(const NotifyDpiForceScaleChangeFunc& func);
+    // Notify client (app process) of dpiForceScale change for coordinate conversion.
+    void NotifyDpiForceScaleToClient();
+    // Notify TS (SCB) of dpiForceScale change so it can update scale/hookInfo.
+    void NotifyDpiForceScaleToTs();
+    bool GetIsDpiForceScale() const { return isDpiForceScale_; }
+    float GetDpiForceScale() const { return dpiForceScale_; }
+    float GetWindowStartDensity() const { return windowStartDensity_; }
+    void SetDpiForceScale(float scale) { dpiForceScale_ = scale; }
+    void SetIsDpiForceScale(bool isDpiForceScale) { isDpiForceScale_ = isDpiForceScale; }
+    void SetWindowStartDensity(float density) { windowStartDensity_ = density; }
+    float GetScreenDensityById(DisplayId displayId);
+    float GetCoordinateScaleFactor() const override;
+
 protected:
     void NotifyIsCustomAnimationPlaying(bool isPlaying);
     std::string GetRatioPreferenceKey();
@@ -1300,6 +1322,16 @@ protected:
         SizeChangeReason reason = SizeChangeReason::UNDEFINED, DisplayId displayId = DISPLAY_ID_INVALID) {}
     virtual void UpdateSessionRectInner(const WSRect& rect, SizeChangeReason reason,
         const MoveConfiguration& moveConfiguration);
+
+    /**
+     * @brief Converts a rectangle to screen coordinates for move-to-global
+     *        requests when required by the session layout.
+     *
+     * @param rect The rectangle to convert.
+     * @return The converted rectangle, or the original rectangle when no conversion is required.
+     */
+    virtual WSRect ConvertToScreenCoordinates(const WSRect& rect) { return rect; }
+
     void NotifySessionDisplayIdChange(uint64_t displayId);
     virtual void CheckAndMoveDisplayIdRecursively(uint64_t displayId);
     void SetShouldFollowParentWhenShow(bool shouldFollow) { shouldFollowParentWhenShow_ = shouldFollow; }
@@ -1411,7 +1443,7 @@ private:
     template<typename T>
     Rect CalculateAvoidAreaByScale(WSRectT<T>& avoidAreaRect) const;
     WSError GetScale(float& scaleX, float& scaleY) const;
-    bool CheckAndGetRogScale(float& scale) const;
+    bool CheckAndGetRogScale(float& scale) const override;
     WSError GetScaleInRog(float& scaleX, float& scaleY) const;
 
     /*
@@ -1510,6 +1542,8 @@ private:
     bool IsFullScreenMovable() const;
     bool IsSplitMovable() const;
     void HandleCastScreenConnection(SessionInfo& info, sptr<SceneSession> session);
+    WMError CheckUpdatePropertyPermission(WSPropertyChangeAction action,
+        const sptr<WindowSessionProperty>& property, bool isSystemCalling);
     WMError HandleUpdatePropertyByAction(const sptr<WindowSessionProperty>& property,
         WSPropertyChangeAction action);
     WMError HandleActionUpdateTurnScreenOn(const sptr<WindowSessionProperty>& property,
@@ -1822,6 +1856,13 @@ private:
     bool isLayoutFullScreen_ { false };
     bool isDefaultDensityEnabled_ = false;
 
+    /*
+     * dpi force scale for PC Window
+     */
+    bool isDpiForceScale_ {false};
+    float dpiForceScale_ {1.0f};
+    float windowStartDensity_ {0.0f};
+    NotifyDpiForceScaleChangeFunc dpiForceScaleChangeFunc_ = nullptr;
     /**
      * Window pattern
      */

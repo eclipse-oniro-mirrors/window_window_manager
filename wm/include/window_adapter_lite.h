@@ -41,7 +41,7 @@ public:
     static WindowAdapterLite& GetInstance(const int32_t userId);
 
     using WMSConnectionChangedCallbackFunc = std::function<void(int32_t, int32_t, bool, int32_t)>;
-    virtual void GetFocusWindowInfo(FocusChangeInfo& focusInfo, DisplayId displayId = DEFAULT_DISPLAY_ID);
+    virtual void GetFocusWindowInfo(FocusChangeInfo& focusInfo, DisplayId displayId = DISPLAY_ID_INVALID);
     virtual void GetAllGroupInfo(std::unordered_map<DisplayId, DisplayGroupId>& displayId2GroupIdMap,
                                  std::vector<sptr<FocusChangeInfo>>& allFocusInfoList);
     virtual WMError RegisterWindowManagerAgent(WindowManagerAgentType type,
@@ -55,6 +55,7 @@ public:
     virtual WMError CheckWindowId(int32_t windowId, int32_t& pid);
     virtual WMError GetVisibilityWindowInfo(std::vector<sptr<WindowVisibilityInfo>>& infos);
     virtual WMError UpdateScreenLockStatusForApp(const std::string& bundleName, bool isRelease);
+    virtual WMError SetGameAdaptiveResolutionForWindow(const GameAdaptiveResolutionConfig& config);
     virtual void ClearWMSProxy();
     virtual WMError GetWindowModeType(WindowModeType& windowModeType);
     virtual WMError UpdateAnimationSpeedWithPid(pid_t pid, float speed);

@@ -41,6 +41,7 @@ public:
         sptr<WindowSessionProperty> property = nullptr, sptr<IRemoteObject> token = nullptr,
         const std::string& identityToken = "") override;
     WSError DrawingCompleted() override;
+    WSError StartWithSnapshot() override;
     WSError ChangeSessionVisibilityWithStatusBar(const sptr<AAFwk::SessionInfo> abilitySessionInfo,
         bool visible) override;
     WSError PendingSessionActivation(const sptr<AAFwk::SessionInfo> abilitySessionInfo) override;
@@ -248,6 +249,7 @@ public:
     WSError NotifyCompatibleModeChange(CompatibleStyleMode mode) override;
     WSError NotifyPageEnable(const std::string& action, const std::string& message) override;
     WMError NotifySplitRatioChanged(float newRatio) override;
+    WMError UpdateAdaptiveResolutionConfig(const GameAdaptiveResolutionConfig& config) override;
 
     /**
      * Restart app

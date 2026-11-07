@@ -145,9 +145,16 @@ int32_t ClawWindowShellCommand::RunAsHelpCommand()
             {HELP_MSG},
         };
         PrintError(errorInfo);
-    } else {
-        std::cout << HELP_MSG << std::endl;
+        return ERR_OK;
     }
+    if (!argList_.empty()) {
+        WmToolErrorInfo errorInfo = {ERR_INVALID_INPUT,
+            "Invalid options or parameters for help command.",
+            "Wrong options or too many parameters.", {INVALID_PARAM_SOLUTION, HELP_MSG}};
+        PrintError(errorInfo);
+        return ERR_INVALID_VALUE;
+    }
+    std::cout << HELP_MSG << std::endl;
     return ERR_OK;
 }
 
@@ -384,10 +391,6 @@ void ClawWindowShellCommand::FillWindowMetaInfoJson(const WindowMetaInfo& metaIn
         {"appIndex", metaInfo.appIndex},
         {"pid", metaInfo.pid},
         {"windowType", static_cast<uint32_t>(metaInfo.windowType)},
-        {"parentWindowId", metaInfo.parentWindowId},
-        {"surfaceNodeId", metaInfo.surfaceNodeId},
-        {"leashWinSurfaceNodeId", metaInfo.leashWinSurfaceNodeId},
-        {"isPrivacyMode", metaInfo.isPrivacyMode},
         {"windowMode", static_cast<uint32_t>(metaInfo.windowMode)},
         {"windowModeInfo", {
             {"windowMode", static_cast<uint32_t>(metaInfo.windowModeInfo.windowMode)},
@@ -397,8 +400,6 @@ void ClawWindowShellCommand::FillWindowMetaInfoJson(const WindowMetaInfo& metaIn
         {"isMidScene", metaInfo.isMidScene},
         {"isFocused", metaInfo.isFocused},
         {"isTouchable", metaInfo.isTouchable},
-        {"mainWindowPersistentId", metaInfo.mainWindowPersistentId},
-        {"controlAppType", static_cast<uint32_t>(metaInfo.controlAppType)},
     };
 }
 

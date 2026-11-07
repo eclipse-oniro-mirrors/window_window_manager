@@ -126,19 +126,19 @@ HWTEST_F(SceneSessionManagerExtensionTest, CheckSubSessionStartedByExtension, Te
     sptr<IRemoteObject> token;
     sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
     property->SetParentPersistentId(100000);
-    EXPECT_EQ(ssm_->CheckSubSessionStartedByExtension(token, property), WSError::WS_ERROR_NULLPTR);
+    EXPECT_EQ(ssm_->CheckSubSessionStartedByExtension(token, property).errCode, WSError::WS_ERROR_NULLPTR);
     property->SetParentPersistentId(parentSession->GetPersistentId());
 
     info.isSystem_ = true;
     parentSession->sessionInfo_ = info;
     ssm_->sceneSessionMap_.insert({ parentSession->GetPersistentId(), parentSession });
-    EXPECT_EQ(ssm_->CheckSubSessionStartedByExtension(token, property), WSError::WS_ERROR_INVALID_WINDOW);
+    EXPECT_EQ(ssm_->CheckSubSessionStartedByExtension(token, property).errCode, WSError::WS_ERROR_INVALID_WINDOW);
     info.isSystem_ = false;
     parentSession->sessionInfo_ = info;
     ssm_->sceneSessionMap_.insert({ parentSession->GetPersistentId(), parentSession });
 
     LOCK_GUARD_EXPR(SCENE_GUARD, parentSession->SetCallingPid(IPCSkeleton::GetCallingPid()));
-    EXPECT_EQ(ssm_->CheckSubSessionStartedByExtension(token, property), WSError::WS_OK);
+    EXPECT_EQ(ssm_->CheckSubSessionStartedByExtension(token, property).errCode, WSError::WS_OK);
     LOCK_GUARD_EXPR(SCENE_GUARD, parentSession->SetCallingPid(IPCSkeleton::GetCallingPid() + 1));
 
     AAFwk::UIExtensionSessionInfo extensionSessionInfo;
@@ -146,20 +146,20 @@ HWTEST_F(SceneSessionManagerExtensionTest, CheckSubSessionStartedByExtension, Te
     extensionSessionInfo.persistentId = property->GetParentPersistentId();
     extensionSessionInfo.hostWindowId = property->GetParentPersistentId();
     AAFwk::MockAbilityManagerClient::SetUIExtensionSessionInfo(extensionSessionInfo);
-    EXPECT_EQ(ssm_->CheckSubSessionStartedByExtension(token, property), WSError::WS_OK);
+    EXPECT_EQ(ssm_->CheckSubSessionStartedByExtension(token, property).errCode, WSError::WS_OK);
     MockUIExtSessionPermission::SetIsSystemCallingFlag(false);
     extensionSessionInfo.hostWindowId = property->GetParentPersistentId() + 1;
     AAFwk::MockAbilityManagerClient::SetUIExtensionSessionInfo(extensionSessionInfo);
-    EXPECT_EQ(ssm_->CheckSubSessionStartedByExtension(token, property), WSError::WS_ERROR_INVALID_WINDOW);
+    EXPECT_EQ(ssm_->CheckSubSessionStartedByExtension(token, property).errCode, WSError::WS_ERROR_INVALID_WINDOW);
     extensionSessionInfo.hostWindowId = INVALID_SESSION_ID;
     AAFwk::MockAbilityManagerClient::SetUIExtensionSessionInfo(extensionSessionInfo);
-    EXPECT_EQ(ssm_->CheckSubSessionStartedByExtension(token, property), WSError::WS_ERROR_INVALID_WINDOW);
+    EXPECT_EQ(ssm_->CheckSubSessionStartedByExtension(token, property).errCode, WSError::WS_ERROR_INVALID_WINDOW);
     extensionSessionInfo.persistentId = INVALID_SESSION_ID;
     AAFwk::MockAbilityManagerClient::SetUIExtensionSessionInfo(extensionSessionInfo);
-    EXPECT_EQ(ssm_->CheckSubSessionStartedByExtension(token, property), WSError::WS_ERROR_INVALID_WINDOW);
+    EXPECT_EQ(ssm_->CheckSubSessionStartedByExtension(token, property).errCode, WSError::WS_ERROR_INVALID_WINDOW);
 
     MockUIExtSessionPermission::SetIsSystemCallingFlag(true);
-    EXPECT_EQ(ssm_->CheckSubSessionStartedByExtension(token, property), WSError::WS_OK);
+    EXPECT_EQ(ssm_->CheckSubSessionStartedByExtension(token, property).errCode, WSError::WS_OK);
 
     MockUIExtSessionPermission::ClearAllFlag();
     AAFwk::MockAbilityManagerClient::ClearAll();
@@ -243,6 +243,55 @@ HWTEST_F(SceneSessionManagerExtensionTest, CreateAndConnectSpecificSession_TestH
         systemConfig, renderSession, surfaceNode, token);
     ASSERT_EQ(WSError::WS_OK, res.errCode);
     MockUIExtSessionPermission::ClearAllFlag();
+}
+
+/**
+ * @tc.name: SetHookExtensionWindowList01
+ * @tc.desc: SetHookExtensionWindowList and IsHookExtensionWindow test
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerExtensionTest, SetHookExtensionWindowList01, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    const std::string notExistBundleName = "not.exist.bundle";
+    std::vector<std::string> bundleNames;
+    ASSERT_EQ(ssm_->SetHookExtensionWindowList(bundleNames), WMError::WM_OK);
+
+    // empty list: no bundle is a hook extension window
+    bool isHook = true;
+    EXPECT_EQ(ssm_->IsHookExtensionWindow(BUNDLE_NAME, isHook), WMError::WM_OK);
+    EXPECT_FALSE(isHook);
+
+    // bundles in the list are hook extension windows, repeated bundle name is ignored
+    bundleNames = { BUNDLE_NAME, BUNDLE_NAME_TEST, BUNDLE_NAME };
+    EXPECT_EQ(ssm_->SetHookExtensionWindowList(bundleNames), WMError::WM_OK);
+    EXPECT_EQ(ssm_->compatibleHookExtensionBundleNames_.size(), 2U);
+    isHook = false;
+    EXPECT_EQ(ssm_->IsHookExtensionWindow(BUNDLE_NAME, isHook), WMError::WM_OK);
+    EXPECT_TRUE(isHook);
+    isHook = false;
+    EXPECT_EQ(ssm_->IsHookExtensionWindow(BUNDLE_NAME_TEST, isHook), WMError::WM_OK);
+    EXPECT_TRUE(isHook);
+    isHook = true;
+    EXPECT_EQ(ssm_->IsHookExtensionWindow(notExistBundleName, isHook), WMError::WM_OK);
+    EXPECT_FALSE(isHook);
+
+    // update the list: the removed bundle is no longer a hook extension window
+    bundleNames = { BUNDLE_NAME_TEST };
+    EXPECT_EQ(ssm_->SetHookExtensionWindowList(bundleNames), WMError::WM_OK);
+    isHook = true;
+    EXPECT_EQ(ssm_->IsHookExtensionWindow(BUNDLE_NAME, isHook), WMError::WM_OK);
+    EXPECT_FALSE(isHook);
+    isHook = false;
+    EXPECT_EQ(ssm_->IsHookExtensionWindow(BUNDLE_NAME_TEST, isHook), WMError::WM_OK);
+    EXPECT_TRUE(isHook);
+
+    // empty list clears all hook extension windows
+    bundleNames.clear();
+    EXPECT_EQ(ssm_->SetHookExtensionWindowList(bundleNames), WMError::WM_OK);
+    isHook = true;
+    EXPECT_EQ(ssm_->IsHookExtensionWindow(BUNDLE_NAME_TEST, isHook), WMError::WM_OK);
+    EXPECT_FALSE(isHook);
 }
 } // namespace
 } // namespace Rosen

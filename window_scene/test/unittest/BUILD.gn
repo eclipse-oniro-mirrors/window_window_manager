@@ -33,6 +33,7 @@ group("unittest") {
     ":ws_scene_persistent_storage_test",
     ":ws_scene_session_converter_test",
     ":ws_scene_session_manager_lite_test",
+    ":ws_scene_session_manager_adaptive_test",
     ":ws_scene_session_manager_stub_lifecycle_test",
     ":ws_scene_session_manager_supplement_test",
     ":ws_scene_system_ability_listener_test",
@@ -42,6 +43,8 @@ group("unittest") {
     ":ws_session_manager_agent_controller_multi_user_test",
     ":ws_session_permission_test",
     ":ws_session_stub_mock_test",
+    ":ws_session_adaptive_test",
+    ":ws_session_adaptive_ipc_test",
     ":ws_session_utils_test",
     ":ws_ssmgr_specific_window_test",
     ":ws_task_scheduler_test",
@@ -87,6 +90,7 @@ group("unittest") {
       ":ws_move_drag_controller_test",
       ":ws_multi_instance_manager_test",
       ":ws_pc_fold_screen_controller_test",
+      ":ws_persistent_id_allocator_test",
       ":ws_scene_screen_change_listener_test",
       ":ws_scene_session_lifecycle_test",
       ":ws_scene_session_manager_kiosk_test",
@@ -101,6 +105,8 @@ group("unittest") {
       ":ws_scene_session_manager_stub_test2",
       ":ws_scene_session_manager_motion_test",
       ":ws_scene_session_manager_three_test",
+      ":ws_scene_session_manager_four_test",
+      ":ws_scene_session_manager_five_test",
       ":ws_scene_session_manager_outline_test",
       ":ws_scene_session_manager_test",
       ":ws_scene_session_manager_two_test",
@@ -343,6 +349,21 @@ ohos_unittest("ws_session_permission_test") {
   deps = [ ":ws_unittest_common" ]
 
   external_deps = test_external_deps
+}
+
+ohos_unittest("ws_persistent_id_allocator_test") {
+  module_out_path = module_out_path
+
+  sources = [ "persistent_id_allocator_test.cpp" ]
+
+  deps = [ ":ws_unittest_common" ]
+
+  external_deps = test_external_deps
+  external_deps += [
+    "init:libbegetutil",
+    "preferences:native_preferences",
+    "samgr:samgr_proxy",
+  ]
 }
 
 ohos_unittest("ws_session_listener_controller_test") {
@@ -765,6 +786,74 @@ ohos_unittest("ws_scene_session_manager_three_test") {
   ]
 }
 
+ohos_unittest("ws_scene_session_manager_four_test") {
+  module_out_path = module_out_path
+
+  include_dirs = [
+    "${window_base_path}/test/common/utils/include/",
+    "${window_base_path}/window_scene/test/mock",
+    "${window_base_path}/window_scene/session/host/include/",
+  ]
+
+  sources = [
+    "${window_base_path}/window_scene/test/mock/mock_accesstoken_kit.cpp",
+    "scene_session_manager_test14.cpp",
+  ]
+
+  cflags_cc = [ "-Wno-thread-safety" ]
+
+  deps = [ ":ws_unittest_common" ]
+
+  external_deps = test_external_deps
+  external_deps += [
+    "ability_base:configuration",
+    "ability_base:session_info",
+    "ability_runtime:ability_context_native",
+    "ability_runtime:ability_manager",
+    "ability_runtime:app_context",
+    "ability_runtime:mission_info",
+    "ability_runtime:runtime",
+    "bundle_framework:appexecfwk_base",
+    "bundle_framework:appexecfwk_core",
+    "eventhandler:libeventhandler",
+    "safwk:system_ability_fwk",
+  ]
+}
+
+ohos_unittest("ws_scene_session_manager_five_test") {
+  module_out_path = module_out_path
+
+  include_dirs = [
+    "${window_base_path}/test/common/utils/include/",
+    "${window_base_path}/window_scene/test/mock",
+    "${window_base_path}/window_scene/session/host/include/",
+  ]
+
+  sources = [
+    "${window_base_path}/window_scene/test/mock/mock_accesstoken_kit.cpp",
+    "scene_session_manager_test15.cpp",
+  ]
+
+  cflags_cc = [ "-Wno-thread-safety" ]
+
+  deps = [ ":ws_unittest_common" ]
+
+  external_deps = test_external_deps
+  external_deps += [
+    "ability_base:configuration",
+    "ability_base:session_info",
+    "ability_runtime:ability_context_native",
+    "ability_runtime:ability_manager",
+    "ability_runtime:app_context",
+    "ability_runtime:mission_info",
+    "ability_runtime:runtime",
+    "bundle_framework:appexecfwk_base",
+    "bundle_framework:appexecfwk_core",
+    "eventhandler:libeventhandler",
+    "safwk:system_ability_fwk",
+  ]
+}
+
 ohos_unittest("ws_scene_session_manager_outline_test") {
   module_out_path = module_out_path
 
@@ -1106,6 +1195,94 @@ ohos_unittest("ws_motion_manager_test") {
   defines = [ "WM_SUBSCRIBE_MOTION_ENABLE" ]
 }
 
+ohos_unittest("ws_session_adaptive_ipc_test") {
+  module_out_path = module_out_path
+  include_dirs = [
+    "${window_base_path}/test/common/utils/include/",
+    "${window_base_path}/test/common/mock",
+    "${window_base_path}/window_scene/test/mock"
+  ]
+  sources = [
+    "${window_base_path}/window_scene/test/mock/mock_accesstoken_kit.cpp",
+    "session_adaptive_ipc_test.cpp"
+    ]
+
+  cflags_cc = [ "-Wno-thread-safety" ]
+
+  deps = [
+    ":ws_unittest_common",
+    "${window_base_path}/test/common/utils:libtestutil",
+  ]
+
+  external_deps = test_external_deps
+  external_deps += [
+    "ability_base:session_info",
+    "ability_runtime:ability_context_native",
+    "ability_runtime:mission_info",
+    "bundle_framework:appexecfwk_base",
+    "bundle_framework:appexecfwk_core",
+  ]
+}
+
+ohos_unittest("ws_session_adaptive_test") {
+  module_out_path = module_out_path
+  include_dirs = [
+    "${window_base_path}/test/common/utils/include/",
+    "${window_base_path}/window_scene/test/mock"
+  ]
+  sources = [
+    "${window_base_path}/window_scene/test/mock/mock_accesstoken_kit.cpp",
+    "session_adaptive_test.cpp"
+    ]
+
+  cflags_cc = [ "-Wno-thread-safety" ]
+
+  deps = [
+    ":ws_unittest_common",
+    "${window_base_path}/test/common/utils:libtestutil",
+  ]
+
+  external_deps = test_external_deps
+  external_deps += [
+    "ability_base:session_info",
+    "ability_runtime:ability_context_native",
+    "ability_runtime:mission_info",
+    "bundle_framework:appexecfwk_base",
+    "bundle_framework:appexecfwk_core",
+  ]
+}
+
+ohos_unittest("ws_scene_session_manager_adaptive_test") {
+  module_out_path = module_out_path
+  include_dirs = [
+    "${window_base_path}/test/common/utils/include/",
+    "${window_base_path}/window_scene/test/mock"
+  ]
+  sources = [
+    "${window_base_path}/window_scene/test/mock/mock_accesstoken_kit.cpp",
+    "scene_session_manager_adaptive_test.cpp"
+    ]
+
+  cflags_cc = [ "-Wno-thread-safety" ]
+
+  deps = [
+    ":ws_unittest_common",
+    "${window_base_path}/test/common/utils:libtestutil",
+  ]
+
+  public_deps =
+      [ "${window_base_path}/window_scene/interfaces/innerkits:libwsutils" ]
+
+  external_deps = test_external_deps
+  external_deps += [
+    "ability_base:session_info",
+    "ability_runtime:ability_context_native",
+    "ability_runtime:mission_info",
+    "bundle_framework:appexecfwk_base",
+    "bundle_framework:appexecfwk_core",
+  ]
+}
+
 ohos_unittest("ws_scene_session_manager_supplement_test") {
   module_out_path = module_out_path
   include_dirs = [
@@ -1184,6 +1361,18 @@ ohos_unittest("ws_session_specific_window_test") {
 
 ohos_unittest("ws_scene_session_lifecycle_test") {
   module_out_path = module_out_path
+
+  sanitize = {
+    cfi = true
+    cfi_cross_dso = true
+    cfi_vcall_icall_only = true
+    debug = false
+  }
+
+  include_dirs = [
+    "${window_base_path}/test/common/utils/include/",
+    "${window_base_path}/window_scene/test/mock",
+  ]
 
   sources = [ "scene_session_lifecycle_test.cpp" ]
 

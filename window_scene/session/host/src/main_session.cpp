@@ -696,6 +696,39 @@ WMError MainSession::NotifySplitRatioChanged(float newRatio)
     return WMError::WM_OK;
 }
 
+WMError MainSession::UpdateAdaptiveResolutionConfig(const GameAdaptiveResolutionConfig& config)
+{
+    if (config.windowId_ != persistentId_) {
+        TLOGE(WmsLogTag::WMS_COMPAT, "[UpdateAdaptiveResolutionConfig] id: %{public}d, "
+            "mismatched windowId: %{public}d", persistentId_, config.windowId_);
+        return WMError::WM_ERROR_INVALID_PARAM;
+    }
+    if (!adaptiveResolutionConfigFunc_) {
+        TLOGE(WmsLogTag::WMS_COMPAT, "[UpdateAdaptiveResolutionConfig] id: %{public}d, "
+            "config func is null", persistentId_);
+        return WMError::WM_ERROR_NULLPTR;
+    }
+    return adaptiveResolutionConfigFunc_(persistentId_, GetCallingUid(), config);
+}
+
+WSError MainSession::NotifyAdaptiveResolutionChanged(GameAdaptiveResolutionStatus status,
+    const GameAdaptiveResolutionConfig& config)
+{
+    PostTask([weakThis = wptr(this), status, config]() {
+        auto session = weakThis.promote();
+        if (!session) {
+            TLOGE(WmsLogTag::WMS_COMPAT, "[NotifyAdaptiveResolutionChanged] session is null");
+            return;
+        }
+        if (!session->sessionStage_) {
+            TLOGE(WmsLogTag::WMS_COMPAT, "[NotifyAdaptiveResolutionChanged] sessionStage_ is nullptr!");
+            return;
+        }
+        session->sessionStage_->NotifyAdaptiveResolutionChanged(status, config);
+        }, "NotifyAdaptiveResolutionChanged");
+    return WSError::WS_OK;
+}
+
 WSError MainSession::NotifyPageEnable(const std::string& action, const std::string& message)
 {
     TLOGI(WmsLogTag::WMS_COMPAT, "action:%{public}zu, message:%{public}zu", action.length(), message.length());
@@ -767,6 +800,8 @@ WSError MainSession::UpdateHookWindowInfo(const HookWindowInfo& hookWindowInfo)
     newInfo.notifyWindowChange = false;
     newInfo.drawableRectHook = hookWindowInfo.drawableRectHook;
     property->SetHookWindowInfo(newInfo);
+    // Adaptive: window-hook/adaptive-hook mutual exclusion monitor.
+    NotifyAdaptiveResolutionHookWindowChange(hookWindowInfo.enableHookWindow);
     if (preInfo.enableHookWindow != hookWindowInfo.enableHookWindow ||
         !MathHelper::NearZero(preInfo.widthHookRatio - hookWindowInfo.widthHookRatio) ||
         preInfo.drawableRectHook != hookWindowInfo.drawableRectHook) {
@@ -836,8 +871,11 @@ WSError MainSession::RequestUpdateAttachedWindowLimits(int32_t sourcePersistentI
 
     // Update own limits first (skip if excluded - i.e., when propagating from/to self)
     if (excludePersistentId != winId) {
-        TLOGD(WmsLogTag::WMS_LAYOUT, "Main window id=%{public}d updating limits from source id=%{public}d",
-            winId, sourcePersistentId);
+        TLOGD(WmsLogTag::WMS_LAYOUT, "Main window id=%{public}d updating limits from source id=%{public}d: "
+            "maxW=%{public}u, maxH=%{public}u, minW=%{public}u, minH=%{public}u, pixelUnit=%{public}u, "
+            "densitySnapshot=%{public}f", winId, sourcePersistentId, attachedWindowLimits.maxWidth_,
+            attachedWindowLimits.maxHeight_, attachedWindowLimits.minWidth_, attachedWindowLimits.minHeight_,
+            static_cast<uint32_t>(attachedWindowLimits.pixelUnit_), attachedWindowLimits.vpRatio_);
         const auto& property = GetSessionProperty();
         property->SetAttachedWindowLimits(sourcePersistentId, attachedWindowLimits);
         AttachLimitOptions limitOptions;

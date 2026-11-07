@@ -104,6 +104,7 @@ ohos_source_set("mock_session_manager_service_stub") {
   external_deps = [
     "hilog:libhilog",
     "ipc:ipc_core",
+    "c_utils:utils",
   ]
   part_name = "window_manager"
   subsystem_name = "window"
@@ -125,6 +126,7 @@ ohos_source_set("mock_session_manager_service_proxy") {
   external_deps = [
     "hilog:libhilog",
     "ipc:ipc_core",
+    "c_utils:utils",
   ]
   part_name = "window_manager"
   subsystem_name = "window"
@@ -136,6 +138,7 @@ ohos_source_set("mock_session_manager_service_proxy") {
     "${window_base_path}/window_scene/screen_session_manager/src/zidl/screen_session_manager_lite_stub.cpp",
     "${window_base_path}/window_scene/session_manager/src/zidl/scene_session_manager_proxy.cpp",
     "src/mock_session_manager_service.cpp",
+    "src/persistent_id_manager.cpp",
     "src/zidl/session_manager_service_recover_proxy.cpp",
   ]
 
@@ -171,6 +174,7 @@ ohos_static_library("sms_static") {
     "ability_base:want",
     "ability_runtime:mission_info",
     "ability_runtime:ability_manager",
+    "ability_runtime:app_manager",
     "accessibility:accessibility_common",
     "bundle_framework:appexecfwk_base",
     "bundle_framework:appexecfwk_core",
@@ -225,6 +229,7 @@ ohos_shared_library("sms") {
   external_deps = [
     "ability_base:session_info",
     "ability_base:want",
+    "ability_runtime:app_manager",
     "ability_runtime:mission_info",
     "bundle_framework:appexecfwk_base",
     "bundle_framework:appexecfwk_core",

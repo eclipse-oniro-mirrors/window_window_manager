@@ -406,7 +406,7 @@ enum class SceneType : uint8_t {
 };
 
 struct SessionViewportConfig {
-    bool isDensityFollowHost_ = false;
+    DpiFollowStrategy dpiFollowStrategy_ = DpiFollowStrategy::NONE;
     float density_ = 1.0f; // Indicates the host's density, if following the host, use it, otherwise get it from DMS.
     uint64_t displayId_ = 0;
     int32_t orientation_ = 0;
@@ -571,6 +571,7 @@ struct SessionInfo {
     bool isAsyncModalBinding_ = false;
     uint32_t parentWindowType_ = 1; // WINDOW_TYPE_APP_MAIN_WINDOW
     SessionViewportConfig config_;
+    std::string brandColorStr_ = "";
 
     /*
      * Multi Instance
@@ -606,6 +607,11 @@ struct SessionInfo {
      */
     bool isGamePrelaunch_ = false;
     bool reuseSessionInGamePreLaunch_ = false;
+
+    /**
+     * Game Background Running
+     */
+    bool isGameBackgroundRunning_ = false;
 
     AAFwk::Want GetWantSafely() const
     {
@@ -1670,6 +1676,21 @@ enum class LifeCycleChangeReason {
 
     GAME_PRELAUNCH_BACKGROUND,
 
+    /**
+     * active reason
+     */
+    EXIT_SPLIT,
+    RECOVER,
+    EXIT_MIDSCENE,
+    SCREEN_UNLOCK,
+    SWITCH_FREE_WINDOWS_MODE,
+    SESSION_STATE_CHANGE,
+
+    SCREEN_OFF,
+    SCREEN_ON,
+
+    GAME_BACKGROUND_RUNNING,
+
     REASON_END,
 };
 
@@ -1744,6 +1765,7 @@ enum class SidebarBlurType : uint32_t {
     INITIAL,
     DEFAULT_FLOAT,
     DEFAULT_MAXIMIZE,
+    DEFAULT_MAXIMIZE_NOANIMATE,
     END,
 };
 
@@ -1758,14 +1780,18 @@ enum class KioskType : int32_t {
 
 struct PreWindowProperty {
     uint32_t rotation = 0;
+    int32_t posX = 0;
+    int32_t posY = 0;
     uint32_t width = 0;
     uint32_t height = 0;
 
     PreWindowProperty() {}
 
-    PreWindowProperty(uint32_t rotation, uint32_t width, uint32_t height)
+    PreWindowProperty(uint32_t rotation, int32_t posX, int32_t posY, uint32_t width, uint32_t height)
     {
         this->rotation = rotation;
+        this->posX = posX;
+        this->posY = posY;
         this->width = width;
         this->height = height;
     }
@@ -1837,7 +1863,7 @@ struct RogWindowConfig {
 
     bool IsValid() const
     {
-        return width > 0 && height > 0 && dpi > 0 && scale > 0 && !xhdpiAppList.empty();
+        return width > 0 && height > 0 && dpi > 0 && scale > 0;
     }
 
     std::string ToString() const

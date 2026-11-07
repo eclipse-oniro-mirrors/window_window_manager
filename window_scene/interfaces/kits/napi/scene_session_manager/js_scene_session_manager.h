@@ -58,8 +58,10 @@ enum class ListenerFunctionType : uint32_t {
     NOTIFY_SUPPORT_ROTATION_REGISTERED_CB,
     SENSOR_ROTATION_CHANGE_CB,
     SMART_SENSOR_ROTATION_CHANGE_CB,
+    DISPLAY_POWER_EVENT_CHANGE_CB,
     MINIMIZE_ALL_CB,
     MOVE_MAIN_WINDOW_TO_TARGET_DISPLAY_CB,
+    SET_WINDOW_POSITION_CB,
     NOTIFY_PAGE_ENABLE_REGISTERED_CB,
     GET_FLOAT_VIEW_LIMIT_CB,
     UPDATE_ROG_WINDOW_CONFIG_CB,
@@ -125,6 +127,7 @@ public:
     static napi_value UpdateDisplayHookInfo(napi_env env, napi_callback_info info);
     static napi_value UpdateAppHookDisplayInfo(napi_env env, napi_callback_info info);
     static napi_value NotifyHookOrientationChange(napi_env env, napi_callback_info info);
+    static napi_value SetHookExtensionWindowList(napi_env env, napi_callback_info info);
     static napi_value InitScheduleUtils(napi_env env, napi_callback_info info);
     static napi_value SetAppForceLandscapeConfig(napi_env env, napi_callback_info info);
     static napi_value SwitchFreeMultiWindow(napi_env env, napi_callback_info info);
@@ -294,6 +297,7 @@ private:
     napi_value OnUpdateDisplayHookInfo(napi_env env, napi_callback_info info);
     napi_value OnUpdateAppHookDisplayInfo(napi_env env, napi_callback_info info);
     napi_value OnNotifyHookOrientationChange(napi_env env, napi_callback_info info);
+    napi_value OnSetHookExtensionWindowList(napi_env env, napi_callback_info info);
     napi_value OnInitScheduleUtils(napi_env env, napi_callback_info info);
     napi_value OnSetAppForceLandscapeConfig(napi_env env, napi_callback_info info);
     napi_value OnIsScbCoreEnabled(napi_env env, napi_callback_info info);
@@ -407,7 +411,7 @@ private:
     napi_value OnGetBatchAbilityInfos(napi_env env, napi_callback_info info);
     void OnRecoverSceneSession(const sptr<SceneSession>& sceneSession, const SessionInfo& sessionInfo);
     void ProcessRecoverSceneSessionRegister();
-    void OnRestoreSessionToForeground(int32_t persistentId, DisplayId screenId);
+    void OnRestoreSessionToForeground(int32_t persistentId);
     void ProcessRestoreSessionToForegroundRegister();
 
     /*
@@ -477,6 +481,8 @@ private:
     void RegisterMoveMainWindowToTargetDisplayCallback();
     void OnMoveMainWindowToTargetDisplay(DisplayId displayId, int32_t windowId,
         bool isFromScreenVirtual, bool isToScreenVirtual);
+    void RegisterSetWindowPositionCallback();
+    void OnSetWindowPosition(const WindowPositionInfo& windowPositionInfo);
 
     napi_env env_;
     std::mutex jsCbMapMutex_;
@@ -496,7 +502,9 @@ private:
     void ProcessSensorRotationRegister();
     void OnSensorRotationChange(float sensorRotation);
     void ProcessSmartSensorRotationRegister();
-    void OnSmartSensorRotationChange(float sensorRotation);
+    void OnSmartSensorRotationChange(float sensorRotation, bool isSwitchUser, int16_t reason);
+    void ProcessDisplayPowerEventRegister();
+    void OnDisplayPowerEventChange(ScreenId screenId, DisplayPowerEvent event, EventStatus status);
 
     /*
      * Window Pattern

@@ -193,6 +193,7 @@ void PictureInPictureManager::AttachAutoStartController(int32_t handleId,
     EvictOldestControllerIfNeeded(controller);
     std::lock_guard<std::mutex> lock(AutoStartControllerMapMutex_);
     autoStartControllerMap_[handleId] = pipController;
+    TLOGI(WmsLogTag::WMS_PIP, "autoStartControllerMap_.size: %{public}zu", autoStartControllerMap_.size());
     auto it = mainWindowToAutoStartControllersMap_.find(controller->GetMainWindowId());
     if (it != mainWindowToAutoStartControllersMap_.end()) {
         for (const auto& wptr : it->second) {
@@ -300,7 +301,8 @@ sptr<Window> PictureInPictureManager::GetCurrentWindowByMainWindowId(uint32_t wi
 }
 
 sptr<Window> PictureInPictureManager::GetSameGroupWindowByMainWindowId(uint32_t windowId,
-    PiPTemplateType type)
+                                                                       PiPTemplateType type,
+                                                                       PiPWindowState& preState)
 {
     std::lock_guard<std::mutex> lock(controllerMapMutex_);
     PiPGroupConfig group;
@@ -319,6 +321,7 @@ sptr<Window> PictureInPictureManager::GetSameGroupWindowByMainWindowId(uint32_t 
         }
     }
     if (firstController != nullptr) {
+        preState = firstController->GetControllerState();
         return firstController->GetPipWindow();
     }
     return nullptr;
