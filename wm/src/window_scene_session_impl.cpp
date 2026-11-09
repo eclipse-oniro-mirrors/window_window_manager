@@ -7649,12 +7649,12 @@ void WindowSceneSessionImpl::NotifyIsFullScreenInForceSplitMode(bool isFullScree
 
 WMError WindowSceneSessionImpl::NotifySplitRatioChanged(float newRatio)
 {
-    TLOGI(WmsLogTag::WMS_COMPAT, "windowId: %{public}u, new ratio is: %{public}f", GetWindowId(), newRatio);
     const auto& property = GetProperty();
     if (property == nullptr) {
-        TLOGE(WmsLogTag::WMS_COMPAT, "windowId: %{public}u, property is null", GetWindowId());
+        TLOGE(WmsLogTag::WMS_COMPAT, "property is null, new ratio is: %{public}f", newRatio);
         return WMError::WM_ERROR_NULLPTR;
     }
+    TLOGI(WmsLogTag::WMS_COMPAT, "windowId: %{public}u, new ratio is: %{public}f", GetWindowId(), newRatio);
     auto hookWindowInfo = property->GetHookWindowInfo();
     if (!hookWindowInfo.enableHookWindow || !WindowHelper::IsMainWindow(GetType())
         || MathHelper::NearEqual(hookWindowInfo.widthHookRatio, newRatio)) {
