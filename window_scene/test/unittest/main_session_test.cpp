@@ -1414,8 +1414,10 @@ HWTEST_F(MainSessionTest, SetForceSplitEnable02, TestSize.Level1)
     EXPECT_EQ(ret, WSError::WS_ERROR_NULLPTR);
 
     // valid property with null sessionStage: property updated, async stage call skipped
+    // NOTE: assign property_ directly; SetSessionProperty does property_->CopyFrom(...)
+    // which dereferences the nulled property_ above and crashes
     sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
-    session->SetSessionProperty(property);
+    session->property_ = property;
     session->sessionStage_ = nullptr;
 
     ret = session->SetForceSplitEnable(true, false, SelectMode::SQUARE_MODE);
