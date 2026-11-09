@@ -15,7 +15,6 @@
 
 #include <gtest/gtest.h>
 #include <message_parcel.h>
-#include <limits>
 #include "window_session_property.h"
 
 using namespace testing;
@@ -3130,93 +3129,6 @@ HWTEST_F(WindowSessionPropertyTest, LastDragRatioMap001, TestSize.Level1)
 
     property->SetLastDragRatioMap({});
     EXPECT_EQ(property->GetLastDragRatioMap().size(), 0);
-}
-
-/**
- * @tc.name: MarshallingUnmarshallingSelectModeAndLastDragRatio001
- * @tc.desc: selectMode and lastDragRatioMap roundtrip through Marshalling/Unmarshalling
- * @tc.type: FUNC
- */
-HWTEST_F(WindowSessionPropertyTest, MarshallingUnmarshallingSelectModeAndLastDragRatio001, TestSize.Level1)
-{
-    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
-    ASSERT_NE(nullptr, property);
-    property->SetSelectMode(SelectMode::SQUARE_MODE);
-    property->SetLastDragRatioMap({
-        { SelectMode::WIDE_MODE, 0.5f },
-        { SelectMode::SQUARE_MODE, 0.6f },
-    });
-
-    Parcel parcel;
-    ASSERT_EQ(true, property->Marshalling(parcel));
-    sptr<WindowSessionProperty> targetProperty = property->Unmarshalling(parcel);
-    ASSERT_NE(nullptr, targetProperty);
-    EXPECT_EQ(SelectMode::SQUARE_MODE, targetProperty->GetSelectMode());
-    auto lastDragRatioMap = targetProperty->GetLastDragRatioMap();
-    EXPECT_EQ(2, lastDragRatioMap.size());
-    EXPECT_FLOAT_EQ(0.5f, lastDragRatioMap[SelectMode::WIDE_MODE]);
-    EXPECT_FLOAT_EQ(0.6f, lastDragRatioMap[SelectMode::SQUARE_MODE]);
-}
-
-/**
- * @tc.name: CopyFromSelectModeAndLastDragRatio
- * @tc.desc: test CopyFrom with selectMode and lastDragRatioMap
- * @tc.type: FUNC
- */
-HWTEST_F(WindowSessionPropertyTest, CopyFromSelectModeAndLastDragRatio, TestSize.Level1)
-{
-    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
-    ASSERT_NE(nullptr, property);
-    property->SetSelectMode(SelectMode::WIDE_MODE);
-    property->SetLastDragRatioMap({
-        { SelectMode::WIDE_MODE, 0.5f },
-        { SelectMode::SQUARE_MODE, 0.6f },
-    });
-
-    WindowSessionProperty targetProperty;
-    targetProperty.CopyFrom(property);
-    EXPECT_EQ(SelectMode::WIDE_MODE, targetProperty.GetSelectMode());
-    auto lastDragRatioMap = targetProperty.GetLastDragRatioMap();
-    EXPECT_EQ(2, lastDragRatioMap.size());
-    EXPECT_FLOAT_EQ(0.5f, lastDragRatioMap[SelectMode::WIDE_MODE]);
-    EXPECT_FLOAT_EQ(0.6f, lastDragRatioMap[SelectMode::SQUARE_MODE]);
-}
-
-/**
- * @tc.name: UnmarshallingLastDragRatioMapDefensive
- * @tc.desc: UnmarshallingLastDragRatioMap drops data on exhausted/oversize/truncated parcel
- * @tc.type: FUNC
- */
-HWTEST_F(WindowSessionPropertyTest, UnmarshallingLastDragRatioMapDefensive, TestSize.Level1)
-{
-    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
-    ASSERT_NE(nullptr, property);
-    property->SetLastDragRatio(SelectMode::WIDE_MODE, 0.5f);
-
-    // size read fails on exhausted parcel: existing map is untouched
-    Parcel emptyParcel;
-    WindowSessionProperty::UnmarshallingLastDragRatioMap(emptyParcel, property);
-    EXPECT_EQ(1, property->GetLastDragRatioMap().size());
-
-    // oversize map: dropped as a whole
-    Parcel oversizeParcel;
-    oversizeParcel.WriteUint32(LAST_DRAG_RATIO_MAP_MAX_SIZE + 1);
-    for (uint32_t i = 0; i <= LAST_DRAG_RATIO_MAP_MAX_SIZE; i++) {
-        oversizeParcel.WriteUint32(static_cast<uint32_t>(SelectMode::WIDE_MODE));
-        oversizeParcel.WriteFloat(0.6f);
-    }
-    WindowSessionProperty::UnmarshallingLastDragRatioMap(oversizeParcel, property);
-    EXPECT_EQ(1, property->GetLastDragRatioMap().size());
-    EXPECT_FLOAT_EQ(0.5f, property->GetLastDragRatioMap()[SelectMode::WIDE_MODE]);
-
-    // truncated entries (size=2 but only one entry present): drop whole map, no partial write
-    Parcel truncatedParcel;
-    truncatedParcel.WriteUint32(2);
-    truncatedParcel.WriteUint32(static_cast<uint32_t>(SelectMode::SQUARE_MODE));
-    truncatedParcel.WriteFloat(0.6f);
-    WindowSessionProperty::UnmarshallingLastDragRatioMap(truncatedParcel, property);
-    EXPECT_EQ(1, property->GetLastDragRatioMap().size());
-    EXPECT_EQ(0, property->GetLastDragRatioMap().count(SelectMode::SQUARE_MODE));
 }
 } // namespace
 } // namespace Rosen

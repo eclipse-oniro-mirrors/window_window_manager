@@ -19,7 +19,6 @@
 #include "session_proxy.h"
 #include "ws_common.h"
 #include <gtest/gtest.h>
-#include <limits>
 
 using namespace testing;
 using namespace testing::ext;
@@ -121,76 +120,28 @@ HWTEST_F(SessionProxyPropertyTest, UpdateSessionPropertyByAction, TestSize.Level
     MockMessageParcel::ClearAllErrorFlag();
 }
 
-/**
- * @tc.name: ReadLastDragRatioMap01
- * @tc.desc: valid entries are deserialized into lastDragRatioMap
- * @tc.type: FUNC
- */
-HWTEST_F(SessionProxyPropertyTest, ReadLastDragRatioMap01, TestSize.Level1)
-{
-    MessageParcel reply;
-    reply.WriteUint32(2); // lastDragRatioMap size
-    reply.WriteUint32(static_cast<uint32_t>(SelectMode::WIDE_MODE));
-    reply.WriteFloat(0.4f);
-    reply.WriteUint32(static_cast<uint32_t>(SelectMode::SQUARE_MODE));
-    reply.WriteFloat(0.6f);
-
-    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
-    ASSERT_NE(property, nullptr);
-    ReadLastDragRatioMap(reply, property);
-
-    auto lastDragRatioMap = property->GetLastDragRatioMap();
-    ASSERT_EQ(lastDragRatioMap.size(), 2); // WIDE_MODE + SQUARE_MODE
-    EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::WIDE_MODE], 0.4f);
-    EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::SQUARE_MODE], 0.6f);
-}
-
-/**
- * @tc.name: ReadLastDragRatioMap02
- * @tc.desc: entries with invalid selectMode are filtered while the stream stays aligned
- * @tc.type: FUNC
- */
-HWTEST_F(SessionProxyPropertyTest, ReadLastDragRatioMap02, TestSize.Level1)
-{
-    constexpr uint32_t invalidSelectMode = 99;
-    MessageParcel reply;
-    reply.WriteUint32(3); // lastDragRatioMap size
-    reply.WriteUint32(static_cast<uint32_t>(SelectMode::WIDE_MODE));
-    reply.WriteFloat(0.4f);
-    reply.WriteUint32(invalidSelectMode);
-    reply.WriteFloat(0.7f);
-    reply.WriteUint32(static_cast<uint32_t>(SelectMode::SQUARE_MODE));
-    reply.WriteFloat(0.6f);
-
-    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
-    ASSERT_NE(property, nullptr);
-    ReadLastDragRatioMap(reply, property);
-
-    auto lastDragRatioMap = property->GetLastDragRatioMap();
-    ASSERT_EQ(lastDragRatioMap.size(), 2); // invalid entry filtered
-    EXPECT_EQ(lastDragRatioMap.count(static_cast<SelectMode>(invalidSelectMode)), 0);
-    EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::WIDE_MODE], 0.4f);
-    EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::SQUARE_MODE], 0.6f);
-}
+// NOTE: this target links mock_message_parcel.cpp, whose Parcel::Write* are no-ops, so no real
+// bytes can be fed to ReadLastDragRatioMap here. Data-driven cases (valid entries, selectMode
+// whitelist, ratio range/NaN filtering, boundary values) live in window_session_property_test2.cpp
+// (target ws_window_session_property_test2, real Parcel). The cases below exercise the
+// read-failure guard: the parcel is effectively empty, the size read fails and the property
+// must stay untouched.
 
 /**
  * @tc.name: ReadLastDragRatioMap03
- * @tc.desc: truncated parcel drops the whole map and keeps property untouched
+ * @tc.desc: size read failure drops the whole map and keeps existing property untouched
  * @tc.type: FUNC
  */
 HWTEST_F(SessionProxyPropertyTest, ReadLastDragRatioMap03, TestSize.Level1)
 {
-    MessageParcel reply;
-    reply.WriteUint32(2); // claims two entries but only one is present
-    reply.WriteUint32(static_cast<uint32_t>(SelectMode::WIDE_MODE));
-    reply.WriteFloat(0.4f);
+    MessageParcel reply; // mocked writes are no-ops: parcel stays empty, size read fails
 
     sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
     ASSERT_NE(property, nullptr);
     property->SetLastDragRatioMap({ { SelectMode::SQUARE_MODE, 0.6f } });
     ReadLastDragRatioMap(reply, property);
 
-    // entry read failure: no partial write, existing map kept as is
+    // read failure: no partial write, existing map kept as is
     auto lastDragRatioMap = property->GetLastDragRatioMap();
     ASSERT_EQ(lastDragRatioMap.size(), 1);
     EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::SQUARE_MODE], 0.6f);
@@ -198,7 +149,7 @@ HWTEST_F(SessionProxyPropertyTest, ReadLastDragRatioMap03, TestSize.Level1)
 
 /**
  * @tc.name: ReadLastDragRatioMap04
- * @tc.desc: size read failure and out-of-range size skip writing
+ * @tc.desc: size read failure on empty parcel skips writing, fresh property stays empty
  * @tc.type: FUNC
  */
 HWTEST_F(SessionProxyPropertyTest, ReadLastDragRatioMap04, TestSize.Level1)
@@ -206,63 +157,9 @@ HWTEST_F(SessionProxyPropertyTest, ReadLastDragRatioMap04, TestSize.Level1)
     sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
     ASSERT_NE(property, nullptr);
 
-    // empty parcel: size read fails
     MessageParcel emptyParcel;
     ReadLastDragRatioMap(emptyParcel, property);
     EXPECT_EQ(property->GetLastDragRatioMap().size(), 0);
-
-    // zero size: skip
-    MessageParcel zeroSizeParcel;
-    zeroSizeParcel.WriteUint32(0);
-    ReadLastDragRatioMap(zeroSizeParcel, property);
-    EXPECT_EQ(property->GetLastDragRatioMap().size(), 0);
-
-    // oversize: skip
-    MessageParcel oversizeParcel;
-    oversizeParcel.WriteUint32(LAST_DRAG_RATIO_MAP_MAX_SIZE + 1);
-    for (uint32_t i = 0; i <= LAST_DRAG_RATIO_MAP_MAX_SIZE; i++) {
-        oversizeParcel.WriteUint32(static_cast<uint32_t>(SelectMode::WIDE_MODE));
-        oversizeParcel.WriteFloat(0.4f);
-    }
-    ReadLastDragRatioMap(oversizeParcel, property);
-    EXPECT_EQ(property->GetLastDragRatioMap().size(), 0);
-}
-
-/**
- * @tc.name: ReadLastDragRatioMap05
- * @tc.desc: entries with ratio outside [SMALL_SPLIT_RATIO, LARGE_SPLIT_RATIO] or NaN are filtered
- *          while the stream stays aligned; boundary ratios are kept
- * @tc.type: FUNC
- */
-HWTEST_F(SessionProxyPropertyTest, ReadLastDragRatioMap05, TestSize.Level1)
-{
-    MessageParcel reply;
-    reply.WriteUint32(2); // lastDragRatioMap size
-    reply.WriteUint32(static_cast<uint32_t>(SelectMode::WIDE_MODE));
-    reply.WriteFloat(0.75f); // above LARGE_SPLIT_RATIO: filtered
-    reply.WriteUint32(static_cast<uint32_t>(SelectMode::SQUARE_MODE));
-    reply.WriteFloat(0.2f); // below SMALL_SPLIT_RATIO: filtered
-
-    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
-    ASSERT_NE(property, nullptr);
-    ReadLastDragRatioMap(reply, property);
-    EXPECT_EQ(property->GetLastDragRatioMap().size(), 0);
-
-    // NaN ratio is filtered, boundary ratios are kept
-    MessageParcel nanParcel;
-    nanParcel.WriteUint32(3);
-    nanParcel.WriteUint32(static_cast<uint32_t>(SelectMode::WIDE_MODE));
-    nanParcel.WriteFloat(std::numeric_limits<float>::quiet_NaN());
-    nanParcel.WriteUint32(static_cast<uint32_t>(SelectMode::SQUARE_MODE));
-    nanParcel.WriteFloat(SMALL_SPLIT_RATIO);
-    nanParcel.WriteUint32(static_cast<uint32_t>(SelectMode::WIDE_MODE));
-    nanParcel.WriteFloat(LARGE_SPLIT_RATIO);
-    ReadLastDragRatioMap(nanParcel, property);
-
-    auto lastDragRatioMap = property->GetLastDragRatioMap();
-    ASSERT_EQ(lastDragRatioMap.size(), 2);
-    EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::SQUARE_MODE], SMALL_SPLIT_RATIO);
-    EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::WIDE_MODE], LARGE_SPLIT_RATIO);
 }
 } // namespace
 } // namespace Rosen

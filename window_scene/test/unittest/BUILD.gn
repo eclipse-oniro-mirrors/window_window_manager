@@ -147,6 +147,7 @@ group("unittest") {
       ":ws_window_event_channel_test",
       ":ws_window_manager_service_dump_test",
       ":ws_window_session_property_test",
+      ":ws_window_session_property_test2",
       "animation:ws_session_proxy_animation_test",
       "animation:ws_ui_effect_controller_proxy_test",
       "animation:ws_ui_effect_controller_test",
@@ -1399,6 +1400,16 @@ ohos_unittest("ws_window_session_property_test") {
   module_out_path = module_out_path
 
   sources = [ "window_session_property_test.cpp" ]
+
+  deps = [ ":ws_unittest_common" ]
+
+  external_deps = test_external_deps
+}
+
+ohos_unittest("ws_window_session_property_test2") {
+  module_out_path = module_out_path
+
+  sources = [ "window_session_property_test2.cpp" ]
 
   deps = [ ":ws_unittest_common" ]
 
