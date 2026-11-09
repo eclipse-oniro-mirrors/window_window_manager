@@ -1746,7 +1746,7 @@ bool WindowSessionProperty::Marshalling(Parcel& parcel) const
         parcel.WriteBool(dockHoverShowEnabled_) &&
         MarshallingSupportWindowModes(parcel) &&
         MarshallingFvTemplateInfo(parcel) &&
-        parcel.WriteString(GetHookSceneMessage());
+        parcel.WriteString(GetHookSceneMessage()) &&
         parcel.WriteUint32(static_cast<uint32_t>(GetSelectMode())) &&
         MarshallingLastDragRatioMap(parcel);
 }
