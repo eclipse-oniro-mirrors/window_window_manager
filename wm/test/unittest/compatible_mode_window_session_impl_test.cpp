@@ -504,10 +504,15 @@ HWTEST_F(CompatibleModeWindowSessionImplTest, NotifySplitRatioChanged09, TestSiz
     option->SetWindowName("NotifySplitRatioChanged09");
     option->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
     sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
+    // Temporarily null property_ to exercise the guard path of NotifySplitRatioChanged, then
+    // restore it before teardown: property_ is a lifetime non-null invariant and
+    // ~WindowSceneSessionImpl dereferences it via GetPersistentId/GetWindowName.
+    auto savedProperty = window->property_;
     window->property_ = nullptr;
 
     auto ret = window->NotifySplitRatioChanged(1.0f / 3.0f);
     EXPECT_EQ(ret, WMError::WM_ERROR_NULLPTR);
+    window->property_ = savedProperty;
     GTEST_LOG_(INFO) << "CompatibleModeWindowSessionImplTest: NotifySplitRatioChanged09 end";
 }
 
