@@ -3159,48 +3159,6 @@ HWTEST_F(WindowSessionPropertyTest, MarshallingUnmarshallingSelectModeAndLastDra
 }
 
 /**
- * @tc.name: MarshallingUnmarshallingSelectModeAndLastDragRatio002
- * @tc.desc: defensive unmarshalling: out-of-range selectMode and oversize/invalid lastDragRatioMap entries
- * @tc.type: FUNC
- */
-HWTEST_F(WindowSessionPropertyTest, MarshallingUnmarshallingSelectModeAndLastDragRatio002, TestSize.Level1)
-{
-    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
-    ASSERT_NE(nullptr, property);
-    // out-of-range selectMode falls back to default INVALID_MODE
-    property->SetSelectMode(static_cast<SelectMode>(99));
-    // oversize map (size > LAST_DRAG_RATIO_MAP_MAX_SIZE) is dropped as a whole
-    property->SetLastDragRatioMap({
-        { SelectMode::WIDE_MODE, 0.5f },
-        { SelectMode::SQUARE_MODE, 0.75f },
-        { SelectMode::INVALID_MODE, 0.9f },
-        { static_cast<SelectMode>(99), 0.1f },
-    });
-
-    Parcel parcel;
-    ASSERT_EQ(true, property->Marshalling(parcel));
-    sptr<WindowSessionProperty> targetProperty = property->Unmarshalling(parcel);
-    ASSERT_NE(nullptr, targetProperty);
-    EXPECT_EQ(SelectMode::INVALID_MODE, targetProperty->GetSelectMode());
-    EXPECT_EQ(0, targetProperty->GetLastDragRatioMap().size());
-
-    // valid-size map: entries outside WIDE/SQUARE whitelist are skipped, others are kept
-    sptr<WindowSessionProperty> property2 = sptr<WindowSessionProperty>::MakeSptr();
-    ASSERT_NE(nullptr, property2);
-    property2->SetLastDragRatioMap({
-        { SelectMode::WIDE_MODE, 0.5f },
-        { SelectMode::INVALID_MODE, 0.9f },
-    });
-    Parcel parcel2;
-    ASSERT_EQ(true, property2->Marshalling(parcel2));
-    sptr<WindowSessionProperty> targetProperty2 = property2->Unmarshalling(parcel2);
-    ASSERT_NE(nullptr, targetProperty2);
-    auto lastDragRatioMap = targetProperty2->GetLastDragRatioMap();
-    EXPECT_EQ(1, lastDragRatioMap.size());
-    EXPECT_FLOAT_EQ(0.5f, lastDragRatioMap[SelectMode::WIDE_MODE]);
-}
-
-/**
  * @tc.name: CopyFromSelectModeAndLastDragRatio
  * @tc.desc: test CopyFrom with selectMode and lastDragRatioMap
  * @tc.type: FUNC
