@@ -1748,7 +1748,7 @@ bool WindowSessionProperty::Marshalling(Parcel& parcel) const
         MarshallingFvTemplateInfo(parcel) &&
         parcel.WriteString(GetHookSceneMessage()) &&
         parcel.WriteUint32(static_cast<uint32_t>(GetSelectMode())) &&
-        MarshallingLastDragRatioMap(parcel);
+        MarshallingSplitRatios(parcel);
 }
 
 WindowSessionProperty* WindowSessionProperty::Unmarshalling(Parcel& parcel)
@@ -1886,7 +1886,7 @@ WindowSessionProperty* WindowSessionProperty::Unmarshalling(Parcel& parcel)
     if (parcel.ReadUint32(selectModeValue) && selectModeValue <= static_cast<uint32_t>(SelectMode::INVALID_MODE)) {
         property->SetSelectMode(static_cast<SelectMode>(selectModeValue));
     }
-    UnmarshallingLastDragRatioMap(parcel, property);
+    UnmarshallingSplitRatios(parcel, property);
     return property;
 }
 
@@ -2020,7 +2020,8 @@ void WindowSessionProperty::CopyFrom(const sptr<WindowSessionProperty>& property
         supportedWindowModes_ = property->supportedWindowModes_;
     }
     SetSelectMode(property->GetSelectMode());
-    SetLastDragRatioMap(property->GetLastDragRatioMap());
+    auto [wideSplitRatio, squareSplitRatio] = property->GetSplitRatios();
+    SetSplitRatios(wideSplitRatio, squareSplitRatio);
 }
 
 bool WindowSessionProperty::Write(Parcel& parcel, WSPropertyChangeAction action)
@@ -2927,71 +2928,63 @@ SelectMode WindowSessionProperty::GetSelectMode() const
 
 void WindowSessionProperty::SetLastDragRatio(SelectMode selectMode, float ratio)
 {
-    std::lock_guard<std::mutex> lock(lastDragRatioMapMutex_);
-    lastDragRatioMap_[selectMode] = ratio;
-}
-
-void WindowSessionProperty::SetLastDragRatioMap(const std::unordered_map<SelectMode, float>& lastDragRatioMap)
-{
-    std::lock_guard<std::mutex> lock(lastDragRatioMapMutex_);
-    lastDragRatioMap_ = lastDragRatioMap;
-}
-
-std::unordered_map<SelectMode, float> WindowSessionProperty::GetLastDragRatioMap() const
-{
-    std::lock_guard<std::mutex> lock(lastDragRatioMapMutex_);
-    return lastDragRatioMap_;
-}
-
-bool WindowSessionProperty::MarshallingLastDragRatioMap(Parcel& parcel) const
-{
-    auto lastDragRatioMap = GetLastDragRatioMap();
-    if (!parcel.WriteUint32(static_cast<uint32_t>(lastDragRatioMap.size()))) {
-        return false;
+    std::lock_guard<std::mutex> lock(splitRatioMutex_);
+    if (selectMode == SelectMode::WIDE_MODE) {
+        wideSplitRatio_ = ratio;
+    } else if (selectMode == SelectMode::SQUARE_MODE) {
+        squareSplitRatio_ = ratio;
+    } else {
+        TLOGW(WmsLogTag::WMS_COMPAT, "invalid selectMode: %{public}u, skip set last drag ratio",
+            static_cast<uint32_t>(selectMode));
     }
-    for (const auto& [selectMode, ratio] : lastDragRatioMap) {
-        if (!parcel.WriteUint32(static_cast<uint32_t>(selectMode)) || !parcel.WriteFloat(ratio)) {
-            return false;
-        }
-    }
-    return true;
 }
 
-void WindowSessionProperty::UnmarshallingLastDragRatioMap(Parcel& parcel, WindowSessionProperty* property)
+void WindowSessionProperty::SetSplitRatios(float wideSplitRatio, float squareSplitRatio)
 {
-    uint32_t lastDragRatioMapSize = 0;
-    if (!parcel.ReadUint32(lastDragRatioMapSize)) {
-        TLOGE(WmsLogTag::WMS_COMPAT, "read lastDragRatioMap size failed");
+    std::lock_guard<std::mutex> lock(splitRatioMutex_);
+    wideSplitRatio_ = wideSplitRatio;
+    squareSplitRatio_ = squareSplitRatio;
+}
+
+std::pair<float, float> WindowSessionProperty::GetSplitRatios() const
+{
+    std::lock_guard<std::mutex> lock(splitRatioMutex_);
+    return { wideSplitRatio_, squareSplitRatio_ };
+}
+
+bool WindowSessionProperty::IsValidSplitRatio(float ratio)
+{
+    // ratio must fall in [SMALL_SPLIT_RATIO, LARGE_SPLIT_RATIO], same range check as
+    // JsSceneSessionManager::OnSetAppForceLandscapeConfig; NaN is rejected explicitly since
+    // it passes both MathHelper comparisons
+    return !std::isnan(ratio) && !MathHelper::LessNotEqual(ratio, SMALL_SPLIT_RATIO) &&
+        !MathHelper::GreatNotEqual(ratio, LARGE_SPLIT_RATIO);
+}
+
+bool WindowSessionProperty::MarshallingSplitRatios(Parcel& parcel) const
+{
+    auto [wideSplitRatio, squareSplitRatio] = GetSplitRatios();
+    return parcel.WriteFloat(wideSplitRatio) && parcel.WriteFloat(squareSplitRatio);
+}
+
+void WindowSessionProperty::UnmarshallingSplitRatios(Parcel& parcel, WindowSessionProperty* property)
+{
+    float wideSplitRatio = INVALID_SPLIT_RATIO;
+    float squareSplitRatio = INVALID_SPLIT_RATIO;
+    if (!parcel.ReadFloat(wideSplitRatio) || !parcel.ReadFloat(squareSplitRatio)) {
+        // parcel misaligned or exhausted: drop both values instead of writing partial data
+        TLOGE(WmsLogTag::WMS_COMPAT, "read split ratios failed");
         return;
     }
-    if (lastDragRatioMapSize == 0 || lastDragRatioMapSize > LAST_DRAG_RATIO_MAP_MAX_SIZE) {
-        return;
+    if (!IsValidSplitRatio(wideSplitRatio)) {
+        TLOGW(WmsLogTag::WMS_COMPAT, "invalid wide split ratio: %{public}f, reset to invalid", wideSplitRatio);
+        wideSplitRatio = INVALID_SPLIT_RATIO;
     }
-    std::unordered_map<SelectMode, float> lastDragRatioMap;
-    for (uint32_t i = 0; i < lastDragRatioMapSize; i++) {
-        uint32_t selectModeValue = 0;
-        float ratio = INVALID_SPLIT_RATIO;
-        if (!parcel.ReadUint32(selectModeValue) || !parcel.ReadFloat(ratio)) {
-            // parcel misaligned or exhausted: drop the whole map instead of writing partial data
-            TLOGE(WmsLogTag::WMS_COMPAT, "read lastDragRatio entry failed, index: %{public}u", i);
-            return;
-        }
-        if (selectModeValue != static_cast<uint32_t>(SelectMode::WIDE_MODE) &&
-            selectModeValue != static_cast<uint32_t>(SelectMode::SQUARE_MODE)) {
-            TLOGW(WmsLogTag::WMS_COMPAT, "invalid selectMode: %{public}u, skip entry", selectModeValue);
-            continue;
-        }
-        // ratio must fall in [SMALL_SPLIT_RATIO, LARGE_SPLIT_RATIO], same range check as
-        // JsSceneSessionManager::OnSetAppForceLandscapeConfig; NaN is rejected explicitly since
-        // it passes both MathHelper comparisons
-        if (std::isnan(ratio) || MathHelper::LessNotEqual(ratio, SMALL_SPLIT_RATIO) ||
-            MathHelper::GreatNotEqual(ratio, LARGE_SPLIT_RATIO)) {
-            TLOGW(WmsLogTag::WMS_COMPAT, "invalid ratio: %{public}f, skip entry", ratio);
-            continue;
-        }
-        lastDragRatioMap[static_cast<SelectMode>(selectModeValue)] = ratio;
+    if (!IsValidSplitRatio(squareSplitRatio)) {
+        TLOGW(WmsLogTag::WMS_COMPAT, "invalid square split ratio: %{public}f, reset to invalid", squareSplitRatio);
+        squareSplitRatio = INVALID_SPLIT_RATIO;
     }
-    property->SetLastDragRatioMap(lastDragRatioMap);
+    property->SetSplitRatios(wideSplitRatio, squareSplitRatio);
 }
 
 bool WindowSessionProperty::GetPcAppInpadCompatibleMode() const

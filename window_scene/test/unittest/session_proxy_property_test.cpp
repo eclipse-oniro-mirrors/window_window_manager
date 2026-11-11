@@ -25,9 +25,6 @@ using namespace testing::ext;
 
 namespace OHOS {
 namespace Rosen {
-// defined in session_proxy.cpp (external linkage); declared here for direct unit testing
-void ReadLastDragRatioMap(MessageParcel& reply, sptr<WindowSessionProperty> property);
-
 class SessionProxyPropertyTest : public testing::Test {
 public:
     SessionProxyPropertyTest() {}
@@ -120,46 +117,49 @@ HWTEST_F(SessionProxyPropertyTest, UpdateSessionPropertyByAction, TestSize.Level
     MockMessageParcel::ClearAllErrorFlag();
 }
 
-// NOTE: this target links mock_message_parcel.cpp, whose Parcel::Write* are no-ops, so no real
-// bytes can be fed to ReadLastDragRatioMap here. Data-driven cases (valid entries, selectMode
-// whitelist, ratio range/NaN filtering, boundary values) live in window_session_property_test2.cpp
-// (target ws_window_session_property_test2, real Parcel). The cases below exercise the
-// read-failure guard: the parcel is effectively empty, the size read fails and the property
-// must stay untouched.
+// NOTE: the Connect reply path in session_proxy.cpp delegates split-ratio deserialization to
+// WindowSessionProperty::UnmarshallingSplitRatios. This target links mock_message_parcel.cpp,
+// whose Parcel::Write* are no-ops, so no real bytes can be fed here; data-driven cases
+// (valid pairs, ratio range/NaN filtering, boundary values) live in
+// window_session_property_test2.cpp (target ws_window_session_property_test2, real Parcel).
+// The cases below exercise the read-failure guard of the delegated reader: the parcel is
+// effectively empty, both float reads fail and the property must stay untouched.
 
 /**
- * @tc.name: ReadLastDragRatioMap03
- * @tc.desc: size read failure drops the whole map and keeps existing property untouched
+ * @tc.name: ReadSplitRatios03
+ * @tc.desc: read failure drops both ratios and keeps existing property untouched
  * @tc.type: FUNC
  */
-HWTEST_F(SessionProxyPropertyTest, ReadLastDragRatioMap03, TestSize.Level1)
+HWTEST_F(SessionProxyPropertyTest, ReadSplitRatios03, TestSize.Level1)
 {
-    MessageParcel reply; // mocked writes are no-ops: parcel stays empty, size read fails
+    MessageParcel reply; // mocked writes are no-ops: parcel stays empty, float reads fail
 
     sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
     ASSERT_NE(property, nullptr);
-    property->SetLastDragRatioMap({ { SelectMode::SQUARE_MODE, 0.6f } });
-    ReadLastDragRatioMap(reply, property);
+    property->SetSplitRatios(INVALID_SPLIT_RATIO, 0.6f);
+    WindowSessionProperty::UnmarshallingSplitRatios(reply, property);
 
-    // read failure: no partial write, existing map kept as is
-    auto lastDragRatioMap = property->GetLastDragRatioMap();
-    ASSERT_EQ(lastDragRatioMap.size(), 1);
-    EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::SQUARE_MODE], 0.6f);
+    // read failure: no partial write, existing ratios kept as is
+    auto [wideRatio, squareRatio] = property->GetSplitRatios();
+    EXPECT_FLOAT_EQ(wideRatio, INVALID_SPLIT_RATIO);
+    EXPECT_FLOAT_EQ(squareRatio, 0.6f);
 }
 
 /**
- * @tc.name: ReadLastDragRatioMap04
- * @tc.desc: size read failure on empty parcel skips writing, fresh property stays empty
+ * @tc.name: ReadSplitRatios04
+ * @tc.desc: read failure on empty parcel skips writing, fresh property stays invalid
  * @tc.type: FUNC
  */
-HWTEST_F(SessionProxyPropertyTest, ReadLastDragRatioMap04, TestSize.Level1)
+HWTEST_F(SessionProxyPropertyTest, ReadSplitRatios04, TestSize.Level1)
 {
     sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
     ASSERT_NE(property, nullptr);
 
     MessageParcel emptyParcel;
-    ReadLastDragRatioMap(emptyParcel, property);
-    EXPECT_EQ(property->GetLastDragRatioMap().size(), 0);
+    WindowSessionProperty::UnmarshallingSplitRatios(emptyParcel, property);
+    auto [wideRatio, squareRatio] = property->GetSplitRatios();
+    EXPECT_FLOAT_EQ(wideRatio, INVALID_SPLIT_RATIO);
+    EXPECT_FLOAT_EQ(squareRatio, INVALID_SPLIT_RATIO);
 }
 } // namespace
 } // namespace Rosen

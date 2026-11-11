@@ -1850,7 +1850,8 @@ void Session::InitSessionPropertyWhenConnect(const sptr<WindowSessionProperty>& 
         property->SetForceSplitEnable(GetSessionProperty()->GetForceSplitEnable());
         property->SetSelectMode(GetSessionProperty()->GetSelectMode());
         property->SetHookWindowInfo(GetSessionProperty()->GetHookWindowInfo());
-        property->SetLastDragRatioMap(GetSessionProperty()->GetLastDragRatioMap());
+        auto [wideSplitRatio, squareSplitRatio] = GetSessionProperty()->GetSplitRatios();
+        property->SetSplitRatios(wideSplitRatio, squareSplitRatio);
     }
     property->SetSkipSelfWhenShowOnVirtualScreen(GetSessionProperty()->GetSkipSelfWhenShowOnVirtualScreen());
     property->SetSkipEventOnCastPlus(GetSessionProperty()->GetSkipEventOnCastPlus());

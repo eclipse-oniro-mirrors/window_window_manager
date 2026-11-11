@@ -23,10 +23,11 @@ using namespace testing::ext;
 
 namespace OHOS {
 namespace Rosen {
-// defined in session_proxy.cpp (external linkage); declared here for direct unit testing.
-// data-driven ReadLastDragRatioMap cases live in this target because
-// ws_session_proxy_property_test links mock_message_parcel.cpp, whose Parcel writes are no-ops
-void ReadLastDragRatioMap(MessageParcel& reply, sptr<WindowSessionProperty> property);
+// The Connect reply path (session_proxy.cpp) delegates to
+// WindowSessionProperty::UnmarshallingSplitRatios, so the data-driven deserialization cases
+// (valid pairs, ratio range/NaN filtering, boundary values, truncated parcel) live in this
+// target: ws_session_proxy_property_test links mock_message_parcel.cpp, whose Parcel writes
+// are no-ops and cannot feed real bytes.
 
 class WindowSessionPropertyTest2 : public testing::Test {
 public:
@@ -40,196 +41,145 @@ void WindowSessionPropertyTest2::TearDownTestCase() {}
 
 namespace {
 /**
- * @tc.name: MarshallingUnmarshallingSelectModeAndLastDragRatio001
- * @tc.desc: selectMode and lastDragRatioMap roundtrip through Marshalling/Unmarshalling
+ * @tc.name: MarshallingUnmarshallingSelectModeAndSplitRatio001
+ * @tc.desc: selectMode and split ratios roundtrip through Marshalling/Unmarshalling
  * @tc.type: FUNC
  */
-HWTEST_F(WindowSessionPropertyTest2, MarshallingUnmarshallingSelectModeAndLastDragRatio001, TestSize.Level1)
+HWTEST_F(WindowSessionPropertyTest2, MarshallingUnmarshallingSelectModeAndSplitRatio001, TestSize.Level1)
 {
     sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
     ASSERT_NE(nullptr, property);
     property->SetSelectMode(SelectMode::SQUARE_MODE);
-    property->SetLastDragRatioMap({
-        { SelectMode::WIDE_MODE, 0.5f },
-        { SelectMode::SQUARE_MODE, 0.6f },
-    });
+    property->SetSplitRatios(0.5f, 0.6f);
 
     Parcel parcel;
     ASSERT_EQ(true, property->Marshalling(parcel));
     sptr<WindowSessionProperty> targetProperty = property->Unmarshalling(parcel);
     ASSERT_NE(nullptr, targetProperty);
     EXPECT_EQ(SelectMode::SQUARE_MODE, targetProperty->GetSelectMode());
-    auto lastDragRatioMap = targetProperty->GetLastDragRatioMap();
-    EXPECT_EQ(2, lastDragRatioMap.size());
-    EXPECT_FLOAT_EQ(0.5f, lastDragRatioMap[SelectMode::WIDE_MODE]);
-    EXPECT_FLOAT_EQ(0.6f, lastDragRatioMap[SelectMode::SQUARE_MODE]);
+    auto [wideRatio, squareRatio] = targetProperty->GetSplitRatios();
+    EXPECT_FLOAT_EQ(0.5f, wideRatio);
+    EXPECT_FLOAT_EQ(0.6f, squareRatio);
 }
 
 /**
- * @tc.name: MarshallingUnmarshallingSelectModeAndLastDragRatio002
- * @tc.desc: defensive unmarshalling: out-of-range selectMode and oversize/invalid lastDragRatioMap entries
+ * @tc.name: MarshallingUnmarshallingSelectModeAndSplitRatio002
+ * @tc.desc: defensive unmarshalling: out-of-range selectMode falls back to INVALID_MODE,
+ *           out-of-range ratios are reset to INVALID_SPLIT_RATIO, boundary ratios are kept
  * @tc.type: FUNC
  */
-HWTEST_F(WindowSessionPropertyTest2, MarshallingUnmarshallingSelectModeAndLastDragRatio002, TestSize.Level1)
+HWTEST_F(WindowSessionPropertyTest2, MarshallingUnmarshallingSelectModeAndSplitRatio002, TestSize.Level1)
 {
     sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
     ASSERT_NE(nullptr, property);
     // out-of-range selectMode falls back to default INVALID_MODE
     property->SetSelectMode(static_cast<SelectMode>(99));
-    // oversize map (size > LAST_DRAG_RATIO_MAP_MAX_SIZE) is dropped as a whole
-    property->SetLastDragRatioMap({
-        { SelectMode::WIDE_MODE, 0.5f },
-        { SelectMode::SQUARE_MODE, 0.75f },
-        { SelectMode::INVALID_MODE, 0.9f },
-        { static_cast<SelectMode>(99), 0.1f },
-    });
+    // ratios outside [SMALL_SPLIT_RATIO, LARGE_SPLIT_RATIO] are reset to INVALID_SPLIT_RATIO
+    property->SetSplitRatios(0.75f, 0.2f);
 
     Parcel parcel;
     ASSERT_EQ(true, property->Marshalling(parcel));
     sptr<WindowSessionProperty> targetProperty = property->Unmarshalling(parcel);
     ASSERT_NE(nullptr, targetProperty);
     EXPECT_EQ(SelectMode::INVALID_MODE, targetProperty->GetSelectMode());
-    EXPECT_EQ(0, targetProperty->GetLastDragRatioMap().size());
+    auto [wideRatio, squareRatio] = targetProperty->GetSplitRatios();
+    EXPECT_FLOAT_EQ(INVALID_SPLIT_RATIO, wideRatio);
+    EXPECT_FLOAT_EQ(INVALID_SPLIT_RATIO, squareRatio);
 
-    // valid-size map: entries outside WIDE/SQUARE whitelist are skipped, others are kept
+    // boundary ratios survive the roundtrip
     sptr<WindowSessionProperty> property2 = sptr<WindowSessionProperty>::MakeSptr();
     ASSERT_NE(nullptr, property2);
-    property2->SetLastDragRatioMap({
-        { SelectMode::WIDE_MODE, 0.5f },
-        { SelectMode::INVALID_MODE, 0.9f },
-    });
+    property2->SetSplitRatios(SMALL_SPLIT_RATIO, LARGE_SPLIT_RATIO);
     Parcel parcel2;
     ASSERT_EQ(true, property2->Marshalling(parcel2));
     sptr<WindowSessionProperty> targetProperty2 = property2->Unmarshalling(parcel2);
     ASSERT_NE(nullptr, targetProperty2);
-    auto lastDragRatioMap = targetProperty2->GetLastDragRatioMap();
-    EXPECT_EQ(1, lastDragRatioMap.size());
-    EXPECT_FLOAT_EQ(0.5f, lastDragRatioMap[SelectMode::WIDE_MODE]);
+    auto [wideRatio2, squareRatio2] = targetProperty2->GetSplitRatios();
+    EXPECT_FLOAT_EQ(SMALL_SPLIT_RATIO, wideRatio2);
+    EXPECT_FLOAT_EQ(LARGE_SPLIT_RATIO, squareRatio2);
 }
 
 /**
- * @tc.name: CopyFromSelectModeAndLastDragRatio
- * @tc.desc: test CopyFrom with selectMode and lastDragRatioMap
+ * @tc.name: CopyFromSelectModeAndSplitRatios
+ * @tc.desc: test CopyFrom with selectMode and split ratios
  * @tc.type: FUNC
  */
-HWTEST_F(WindowSessionPropertyTest2, CopyFromSelectModeAndLastDragRatio, TestSize.Level1)
+HWTEST_F(WindowSessionPropertyTest2, CopyFromSelectModeAndSplitRatios, TestSize.Level1)
 {
     sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
     ASSERT_NE(nullptr, property);
     property->SetSelectMode(SelectMode::WIDE_MODE);
-    property->SetLastDragRatioMap({
-        { SelectMode::WIDE_MODE, 0.5f },
-        { SelectMode::SQUARE_MODE, 0.6f },
-    });
+    property->SetSplitRatios(0.5f, 0.6f);
 
     WindowSessionProperty targetProperty;
     targetProperty.CopyFrom(property);
     EXPECT_EQ(SelectMode::WIDE_MODE, targetProperty.GetSelectMode());
-    auto lastDragRatioMap = targetProperty.GetLastDragRatioMap();
-    EXPECT_EQ(2, lastDragRatioMap.size());
-    EXPECT_FLOAT_EQ(0.5f, lastDragRatioMap[SelectMode::WIDE_MODE]);
-    EXPECT_FLOAT_EQ(0.6f, lastDragRatioMap[SelectMode::SQUARE_MODE]);
+    auto [wideRatio, squareRatio] = targetProperty.GetSplitRatios();
+    EXPECT_FLOAT_EQ(0.5f, wideRatio);
+    EXPECT_FLOAT_EQ(0.6f, squareRatio);
 }
 
 /**
- * @tc.name: UnmarshallingLastDragRatioMapDefensive
- * @tc.desc: UnmarshallingLastDragRatioMap drops data on exhausted/oversize/truncated parcel
+ * @tc.name: UnmarshallingSplitRatiosDefensive
+ * @tc.desc: UnmarshallingSplitRatios drops data on exhausted/truncated parcel, filters NaN
+ *           and out-of-range values, keeps boundary values
  * @tc.type: FUNC
  */
-HWTEST_F(WindowSessionPropertyTest2, UnmarshallingLastDragRatioMapDefensive, TestSize.Level1)
+HWTEST_F(WindowSessionPropertyTest2, UnmarshallingSplitRatiosDefensive, TestSize.Level1)
 {
     sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
     ASSERT_NE(nullptr, property);
     property->SetLastDragRatio(SelectMode::WIDE_MODE, 0.5f);
 
-    // size read fails on exhausted parcel: existing map is untouched
+    // both reads fail on exhausted parcel: existing ratios are untouched
     Parcel emptyParcel;
-    WindowSessionProperty::UnmarshallingLastDragRatioMap(emptyParcel, property);
-    EXPECT_EQ(1, property->GetLastDragRatioMap().size());
+    WindowSessionProperty::UnmarshallingSplitRatios(emptyParcel, property);
+    auto [wideRatio, squareRatio] = property->GetSplitRatios();
+    EXPECT_FLOAT_EQ(0.5f, wideRatio);
+    EXPECT_FLOAT_EQ(INVALID_SPLIT_RATIO, squareRatio);
 
-    // oversize map: dropped as a whole
-    Parcel oversizeParcel;
-    oversizeParcel.WriteUint32(LAST_DRAG_RATIO_MAP_MAX_SIZE + 1);
-    for (uint32_t i = 0; i <= LAST_DRAG_RATIO_MAP_MAX_SIZE; i++) {
-        oversizeParcel.WriteUint32(static_cast<uint32_t>(SelectMode::WIDE_MODE));
-        oversizeParcel.WriteFloat(0.6f);
-    }
-    WindowSessionProperty::UnmarshallingLastDragRatioMap(oversizeParcel, property);
-    EXPECT_EQ(1, property->GetLastDragRatioMap().size());
-    EXPECT_FLOAT_EQ(0.5f, property->GetLastDragRatioMap()[SelectMode::WIDE_MODE]);
-
-    // truncated entries (size=2 but only one entry present): drop whole map, no partial write
+    // truncated parcel (only the wide float present): no partial write
     Parcel truncatedParcel;
-    truncatedParcel.WriteUint32(2);
-    truncatedParcel.WriteUint32(static_cast<uint32_t>(SelectMode::SQUARE_MODE));
     truncatedParcel.WriteFloat(0.6f);
-    WindowSessionProperty::UnmarshallingLastDragRatioMap(truncatedParcel, property);
-    EXPECT_EQ(1, property->GetLastDragRatioMap().size());
-    EXPECT_EQ(0, property->GetLastDragRatioMap().count(SelectMode::SQUARE_MODE));
+    WindowSessionProperty::UnmarshallingSplitRatios(truncatedParcel, property);
+    auto [wideRatio2, squareRatio2] = property->GetSplitRatios();
+    EXPECT_FLOAT_EQ(0.5f, wideRatio2);
+    EXPECT_FLOAT_EQ(INVALID_SPLIT_RATIO, squareRatio2);
+
+    // NaN wide ratio is filtered, valid square ratio is applied
+    Parcel nanParcel;
+    nanParcel.WriteFloat(std::numeric_limits<float>::quiet_NaN());
+    nanParcel.WriteFloat(0.6f);
+    WindowSessionProperty::UnmarshallingSplitRatios(nanParcel, property);
+    auto [wideRatio3, squareRatio3] = property->GetSplitRatios();
+    EXPECT_FLOAT_EQ(INVALID_SPLIT_RATIO, wideRatio3);
+    EXPECT_FLOAT_EQ(0.6f, squareRatio3);
+
+    // boundary ratios are kept
+    Parcel boundaryParcel;
+    boundaryParcel.WriteFloat(SMALL_SPLIT_RATIO);
+    boundaryParcel.WriteFloat(LARGE_SPLIT_RATIO);
+    WindowSessionProperty::UnmarshallingSplitRatios(boundaryParcel, property);
+    auto [wideRatio4, squareRatio4] = property->GetSplitRatios();
+    EXPECT_FLOAT_EQ(SMALL_SPLIT_RATIO, wideRatio4);
+    EXPECT_FLOAT_EQ(LARGE_SPLIT_RATIO, squareRatio4);
 }
 
 /**
- * @tc.name: ReadLastDragRatioMapRealParcel01
- * @tc.desc: valid entries are deserialized into lastDragRatioMap (real parcel data;
- *           moved here from session_proxy_property_test whose Parcel writes are mocked no-ops)
+ * @tc.name: IsValidSplitRatioBoundary
+ * @tc.desc: IsValidSplitRatio accepts [SMALL_SPLIT_RATIO, LARGE_SPLIT_RATIO] and rejects
+ *           NaN, zero and out-of-range values
  * @tc.type: FUNC
  */
-HWTEST_F(WindowSessionPropertyTest2, ReadLastDragRatioMapRealParcel01, TestSize.Level1)
+HWTEST_F(WindowSessionPropertyTest2, IsValidSplitRatioBoundary, TestSize.Level1)
 {
-    MessageParcel reply;
-    reply.WriteUint32(2); // lastDragRatioMap size
-    reply.WriteUint32(static_cast<uint32_t>(SelectMode::WIDE_MODE));
-    reply.WriteFloat(0.4f);
-    reply.WriteUint32(static_cast<uint32_t>(SelectMode::SQUARE_MODE));
-    reply.WriteFloat(0.6f);
-
-    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
-    ASSERT_NE(nullptr, property);
-    ReadLastDragRatioMap(reply, property);
-
-    auto lastDragRatioMap = property->GetLastDragRatioMap();
-    ASSERT_EQ(2, lastDragRatioMap.size());
-    EXPECT_FLOAT_EQ(0.4f, lastDragRatioMap[SelectMode::WIDE_MODE]);
-    EXPECT_FLOAT_EQ(0.6f, lastDragRatioMap[SelectMode::SQUARE_MODE]);
-}
-
-/**
- * @tc.name: ReadLastDragRatioMapRealParcel02
- * @tc.desc: entries with invalid selectMode, ratio outside [SMALL_SPLIT_RATIO, LARGE_SPLIT_RATIO]
- *           or NaN are filtered while the stream stays aligned; boundary ratio is kept
- * @tc.type: FUNC
- */
-HWTEST_F(WindowSessionPropertyTest2, ReadLastDragRatioMapRealParcel02, TestSize.Level1)
-{
-    MessageParcel reply;
-    reply.WriteUint32(3); // lastDragRatioMap size
-    reply.WriteUint32(99); // selectMode outside whitelist: filtered
-    reply.WriteFloat(0.5f);
-    reply.WriteUint32(static_cast<uint32_t>(SelectMode::WIDE_MODE));
-    reply.WriteFloat(0.75f); // above LARGE_SPLIT_RATIO: filtered
-    reply.WriteUint32(static_cast<uint32_t>(SelectMode::SQUARE_MODE));
-    reply.WriteFloat(0.6f); // valid: kept
-
-    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
-    ASSERT_NE(nullptr, property);
-    ReadLastDragRatioMap(reply, property);
-    auto lastDragRatioMap = property->GetLastDragRatioMap();
-    ASSERT_EQ(1, lastDragRatioMap.size());
-    EXPECT_FLOAT_EQ(0.6f, lastDragRatioMap[SelectMode::SQUARE_MODE]);
-
-    // NaN and below-range ratios are filtered, boundary ratio is kept
-    MessageParcel mixedParcel;
-    mixedParcel.WriteUint32(3);
-    mixedParcel.WriteUint32(static_cast<uint32_t>(SelectMode::WIDE_MODE));
-    mixedParcel.WriteFloat(std::numeric_limits<float>::quiet_NaN()); // NaN: filtered
-    mixedParcel.WriteUint32(static_cast<uint32_t>(SelectMode::SQUARE_MODE));
-    mixedParcel.WriteFloat(0.2f); // below SMALL_SPLIT_RATIO: filtered
-    mixedParcel.WriteUint32(static_cast<uint32_t>(SelectMode::WIDE_MODE));
-    mixedParcel.WriteFloat(LARGE_SPLIT_RATIO); // boundary: kept
-    ReadLastDragRatioMap(mixedParcel, property);
-    lastDragRatioMap = property->GetLastDragRatioMap();
-    ASSERT_EQ(1, lastDragRatioMap.size());
-    EXPECT_FLOAT_EQ(LARGE_SPLIT_RATIO, lastDragRatioMap[SelectMode::WIDE_MODE]);
+    EXPECT_TRUE(WindowSessionProperty::IsValidSplitRatio(SMALL_SPLIT_RATIO));
+    EXPECT_TRUE(WindowSessionProperty::IsValidSplitRatio(MIDDLE_SPLIT_RATIO));
+    EXPECT_TRUE(WindowSessionProperty::IsValidSplitRatio(LARGE_SPLIT_RATIO));
+    EXPECT_FALSE(WindowSessionProperty::IsValidSplitRatio(INVALID_SPLIT_RATIO));
+    EXPECT_FALSE(WindowSessionProperty::IsValidSplitRatio(0.2f));
+    EXPECT_FALSE(WindowSessionProperty::IsValidSplitRatio(0.75f));
+    EXPECT_FALSE(WindowSessionProperty::IsValidSplitRatio(std::numeric_limits<float>::quiet_NaN()));
 }
 } // namespace
 } // namespace Rosen

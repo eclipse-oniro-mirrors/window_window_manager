@@ -3030,14 +3030,12 @@ void WindowSessionImpl::SetForceSplitConfig(const AppForceLandscapeConfig& confi
         forceSplitConfig.lastWideDragRatio = config.lastWideDragRatio_;
         forceSplitConfig.lastSquareDragRatio = config.lastSquareDragRatio_;
         if (property_ != nullptr) {
-            auto lastDragRatioMap = property_->GetLastDragRatioMap();
-            auto wideIter = lastDragRatioMap.find(SelectMode::WIDE_MODE);
-            if (wideIter != lastDragRatioMap.end()) {
-                forceSplitConfig.lastWideDragRatio = wideIter->second;
+            auto [wideSplitRatio, squareSplitRatio] = property_->GetSplitRatios();
+            if (wideSplitRatio != INVALID_SPLIT_RATIO) {
+                forceSplitConfig.lastWideDragRatio = wideSplitRatio;
             }
-            auto squareIter = lastDragRatioMap.find(SelectMode::SQUARE_MODE);
-            if (squareIter != lastDragRatioMap.end()) {
-                forceSplitConfig.lastSquareDragRatio = squareIter->second;
+            if (squareSplitRatio != INVALID_SPLIT_RATIO) {
+                forceSplitConfig.lastSquareDragRatio = squareSplitRatio;
             }
         }
     }

@@ -3095,40 +3095,32 @@ HWTEST_F(WindowSessionPropertyTest, UnmarshallingSupportWindowModes004, TestSize
 }
 
 /**
- * @tc.name: LastDragRatioMap001
- * @tc.desc: SetLastDragRatio, SetLastDragRatioMap and GetLastDragRatioMap
+ * @tc.name: SplitRatios001
+ * @tc.desc: SetLastDragRatio dispatch, SetSplitRatios and GetSplitRatios
  * @tc.type: FUNC
  */
-HWTEST_F(WindowSessionPropertyTest, LastDragRatioMap001, TestSize.Level1)
+HWTEST_F(WindowSessionPropertyTest, SplitRatios001, TestSize.Level1)
 {
     sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
     ASSERT_NE(nullptr, property);
 
-    EXPECT_EQ(property->GetLastDragRatioMap().size(), 0);
+    auto [initWideRatio, initSquareRatio] = property->GetSplitRatios();
+    EXPECT_FLOAT_EQ(initWideRatio, INVALID_SPLIT_RATIO);
+    EXPECT_FLOAT_EQ(initSquareRatio, INVALID_SPLIT_RATIO);
 
     property->SetLastDragRatio(SelectMode::WIDE_MODE, 0.4f);
     property->SetLastDragRatio(SelectMode::SQUARE_MODE, 0.6f);
-    property->SetLastDragRatio(SelectMode::WIDE_MODE, 0.75f);
-    auto lastDragRatioMap = property->GetLastDragRatioMap();
-    EXPECT_EQ(lastDragRatioMap.size(), 2);
-    EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::WIDE_MODE], 0.75f);
-    EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::SQUARE_MODE], 0.6f);
+    property->SetLastDragRatio(SelectMode::WIDE_MODE, 0.5f);
+    // INVALID_MODE is not storable: the write must be a no-op
+    property->SetLastDragRatio(SelectMode::INVALID_MODE, 0.9f);
+    auto [wideRatio, squareRatio] = property->GetSplitRatios();
+    EXPECT_FLOAT_EQ(wideRatio, 0.5f);
+    EXPECT_FLOAT_EQ(squareRatio, 0.6f);
 
-    property->SetLastDragRatioMap({
-        { SelectMode::WIDE_MODE, 0.5f },
-        { SelectMode::INVALID_MODE, 0.9f },
-    });
-    lastDragRatioMap = property->GetLastDragRatioMap();
-    EXPECT_EQ(lastDragRatioMap.size(), 2);
-    EXPECT_EQ(lastDragRatioMap.count(SelectMode::SQUARE_MODE), 0);
-    EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::WIDE_MODE], 0.5f);
-    EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::INVALID_MODE], 0.9f);
-
-    lastDragRatioMap[SelectMode::WIDE_MODE] = 0.1f;
-    EXPECT_FLOAT_EQ(property->GetLastDragRatioMap()[SelectMode::WIDE_MODE], 0.5f);
-
-    property->SetLastDragRatioMap({});
-    EXPECT_EQ(property->GetLastDragRatioMap().size(), 0);
+    property->SetSplitRatios(0.4f, INVALID_SPLIT_RATIO);
+    auto [resetWideRatio, resetSquareRatio] = property->GetSplitRatios();
+    EXPECT_FLOAT_EQ(resetWideRatio, 0.4f);
+    EXPECT_FLOAT_EQ(resetSquareRatio, INVALID_SPLIT_RATIO);
 }
 } // namespace
 } // namespace Rosen

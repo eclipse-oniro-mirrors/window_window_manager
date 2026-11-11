@@ -927,21 +927,18 @@ HWTEST_F(WindowRecoverSessionTest, RecoverSupportedWindowModes003, TestSize.Leve
 }
 
 /**
- * @tc.name: ReconnectRestoreSelectModeAndLastDragRatio
- * @tc.desc: selectMode and lastDragRatioMap are restored into session property after Reconnect
+ * @tc.name: ReconnectRestoreSelectModeAndSplitRatios
+ * @tc.desc: selectMode and split ratios are restored into session property after Reconnect
  * @tc.type: FUNC
  */
-HWTEST_F(WindowRecoverSessionTest, ReconnectRestoreSelectModeAndLastDragRatio, TestSize.Level1)
+HWTEST_F(WindowRecoverSessionTest, ReconnectRestoreSelectModeAndSplitRatios, TestSize.Level1)
 {
     auto surfaceNode = CreateRSSurfaceNode();
     sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
     ASSERT_NE(nullptr, property);
     // client-side property carries the cached force-split state back on recovery
     property->SetSelectMode(SelectMode::SQUARE_MODE);
-    property->SetLastDragRatioMap({
-        { SelectMode::WIDE_MODE, 0.5f },
-        { SelectMode::SQUARE_MODE, 0.6f },
-    });
+    property->SetSplitRatios(0.5f, 0.6f);
     sptr<SessionStageMocker> mockSessionStage = sptr<SessionStageMocker>::MakeSptr();
     ASSERT_NE(nullptr, mockSessionStage);
     sptr<TestWindowEventChannel> testWindowEventChannel = sptr<TestWindowEventChannel>::MakeSptr();
@@ -951,16 +948,17 @@ HWTEST_F(WindowRecoverSessionTest, ReconnectRestoreSelectModeAndLastDragRatio, T
     auto sessionProperty = mainSession_->GetSessionProperty();
     ASSERT_NE(nullptr, sessionProperty);
     ASSERT_EQ(SelectMode::INVALID_MODE, sessionProperty->GetSelectMode());
-    ASSERT_EQ(0, sessionProperty->GetLastDragRatioMap().size());
+    auto [initWideRatio, initSquareRatio] = sessionProperty->GetSplitRatios();
+    ASSERT_FLOAT_EQ(INVALID_SPLIT_RATIO, initWideRatio);
+    ASSERT_FLOAT_EQ(INVALID_SPLIT_RATIO, initSquareRatio);
 
     auto result = mainSession_->Reconnect(mockSessionStage, testWindowEventChannel, surfaceNode, property);
     EXPECT_EQ(result, WSError::WS_OK);
 
     EXPECT_EQ(SelectMode::SQUARE_MODE, sessionProperty->GetSelectMode());
-    auto lastDragRatioMap = sessionProperty->GetLastDragRatioMap();
-    EXPECT_EQ(2, lastDragRatioMap.size());
-    EXPECT_FLOAT_EQ(0.5f, lastDragRatioMap[SelectMode::WIDE_MODE]);
-    EXPECT_FLOAT_EQ(0.6f, lastDragRatioMap[SelectMode::SQUARE_MODE]);
+    auto [wideRatio, squareRatio] = sessionProperty->GetSplitRatios();
+    EXPECT_FLOAT_EQ(0.5f, wideRatio);
+    EXPECT_FLOAT_EQ(0.6f, squareRatio);
 }
 
 } // namespace

@@ -231,8 +231,8 @@ public:
     static void UnmarshallingHookWindowInfo(Parcel& parcel, WindowSessionProperty* property);
     bool MarshallingSupportWindowModes(Parcel& parcel) const;
     static void UnmarshallingSupportWindowModes(Parcel& parcel, WindowSessionProperty* property);
-    bool MarshallingLastDragRatioMap(Parcel& parcel) const;
-    static void UnmarshallingLastDragRatioMap(Parcel& parcel, WindowSessionProperty* property);
+    bool MarshallingSplitRatios(Parcel& parcel) const;
+    static void UnmarshallingSplitRatios(Parcel& parcel, WindowSessionProperty* property);
 
     void SetTextFieldPositionY(double textFieldPositionY);
     void SetTextFieldHeight(double textFieldHeight);
@@ -324,8 +324,11 @@ public:
     HookWindowInfo GetHookWindowInfo() const;
     void SetWidthHookRatio(float ratio);
     void SetLastDragRatio(SelectMode selectMode, float ratio);
-    void SetLastDragRatioMap(const std::unordered_map<SelectMode, float>& lastDragRatioMap);
-    std::unordered_map<SelectMode, float> GetLastDragRatioMap() const;
+    void SetSplitRatios(float wideSplitRatio, float squareSplitRatio);
+    // returns a consistent snapshot: {wideSplitRatio, squareSplitRatio}
+    std::pair<float, float> GetSplitRatios() const;
+    // ratio must fall in [SMALL_SPLIT_RATIO, LARGE_SPLIT_RATIO]; NaN is rejected explicitly
+    static bool IsValidSplitRatio(float ratio);
     void SetRotationLocked(bool locked);
     bool GetRotationLocked() const;
     void SetDragDisabledAreas(const std::vector<Rect>& areas);
@@ -744,8 +747,10 @@ private:
     HookWindowInfo hookWindowInfo_;
     mutable std::mutex selectModeMutex_;
     SelectMode selectMode_ = SelectMode::INVALID_MODE;
-    mutable std::mutex lastDragRatioMapMutex_;
-    std::unordered_map<SelectMode, float> lastDragRatioMap_;
+    // last drag split ratio per select mode; INVALID_SPLIT_RATIO means never dragged
+    mutable std::mutex splitRatioMutex_;
+    float wideSplitRatio_ = INVALID_SPLIT_RATIO;
+    float squareSplitRatio_ = INVALID_SPLIT_RATIO;
     bool isPcAppInpadCompatibleMode_ = false;
     bool isPcAppInpadSpecificSystemBarInvisible_ = false;
     bool isPcAppInpadOrientationLandscape_ = false;

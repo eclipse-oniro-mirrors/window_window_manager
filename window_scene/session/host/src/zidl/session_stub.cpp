@@ -546,14 +546,11 @@ int WriteCombinedCompatibleConfig(MessageParcel& reply, sptr<WindowSessionProper
     return ERR_NONE;
 }
 
-void WriteLastDragRatioMap(MessageParcel& reply, sptr<WindowSessionProperty> property)
+void WriteSplitRatios(MessageParcel& reply, sptr<WindowSessionProperty> property)
 {
-    auto lastDragRatioMap = property->GetLastDragRatioMap();
-    reply.WriteUint32(static_cast<uint32_t>(lastDragRatioMap.size()));
-    for (const auto& lastDragRatio : lastDragRatioMap) {
-        reply.WriteUint32(static_cast<uint32_t>(lastDragRatio.first));
-        reply.WriteFloat(lastDragRatio.second);
-    }
+    auto [wideSplitRatio, squareSplitRatio] = property->GetSplitRatios();
+    reply.WriteFloat(wideSplitRatio);
+    reply.WriteFloat(squareSplitRatio);
 }
 
 int SessionStub::HandleConnect(MessageParcel& data, MessageParcel& reply)
@@ -660,7 +657,7 @@ int SessionStub::HandleConnect(MessageParcel& data, MessageParcel& reply)
         reply.WriteBool(property->GetForceSplitEnable());
         HookWindowInfo hookWindowInfo = property->GetHookWindowInfo();
         reply.WriteParcelable(&hookWindowInfo);
-        WriteLastDragRatioMap(reply, property);
+        WriteSplitRatios(reply, property);
         reply.WriteParcelable(property->GetCompatibleModeProperty());
         reply.WriteBool(property->GetUseControlState());
         reply.WriteString(property->GetAncoRealBundleName());

@@ -7683,7 +7683,7 @@ WMError WindowSceneSessionImpl::NotifySplitRatioChanged(float newRatio)
         // update window hook info
         hookWindowInfo.widthHookRatio = newRatio;
         SetAppHookWindowInfo(hookWindowInfo);
-        // keep the session-local lastDragRatioMap in sync with the host side, so that
+        // keep the session-local split ratios in sync with the host side, so that
         // SetForceSplitConfig sees the latest per-mode ratio during this process's lifetime
         property->SetLastDragRatio(property->GetSelectMode(), newRatio);
     }

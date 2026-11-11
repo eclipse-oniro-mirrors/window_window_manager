@@ -681,17 +681,7 @@ WMError MainSession::NotifySplitRatioChanged(float newRatio)
         TLOGE(WmsLogTag::WMS_COMPAT, "id: %{public}d, split ratio change callback is null", persistentId_);
         return WMError::WM_ERROR_NULLPTR;
     }
-    float wideRatio = INVALID_SPLIT_RATIO;
-    float squareRatio = INVALID_SPLIT_RATIO;
-    auto lastDragRatioMap = property->GetLastDragRatioMap();
-    auto wideIter = lastDragRatioMap.find(SelectMode::WIDE_MODE);
-    if (wideIter != lastDragRatioMap.end()) {
-        wideRatio = wideIter->second;
-    }
-    auto squareIter = lastDragRatioMap.find(SelectMode::SQUARE_MODE);
-    if (squareIter != lastDragRatioMap.end()) {
-        squareRatio = squareIter->second;
-    }
+    auto [wideRatio, squareRatio] = property->GetSplitRatios();
     splitRatioChangeCallback_(wideRatio, squareRatio);
     return WMError::WM_OK;
 }

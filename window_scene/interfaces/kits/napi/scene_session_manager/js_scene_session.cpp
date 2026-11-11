@@ -10102,15 +10102,11 @@ void JsSceneSession::ProcessSplitRatioChangeRegister()
     });
     auto property = session->GetSessionProperty();
     if (property != nullptr) {
-        auto lastDragRatioMap = property->GetLastDragRatioMap();
-        auto wideIter = lastDragRatioMap.find(SelectMode::WIDE_MODE);
-        auto squareIter = lastDragRatioMap.find(SelectMode::SQUARE_MODE);
-        TLOGI(WmsLogTag::WMS_COMPAT, "windowId: %{public}d, lastDragRatioMap size: %{public}zu",
-            persistentId_, lastDragRatioMap.size());
+        auto [wideRatio, squareRatio] = property->GetSplitRatios();
+        TLOGI(WmsLogTag::WMS_COMPAT, "windowId: %{public}d, wideSplitRatio: %{public}f, "
+            "squareSplitRatio: %{public}f", persistentId_, wideRatio, squareRatio);
         // Read-only resync for TS reconnect (e.g. sceneboard crash): push the persisted per-mode ratios directly
-        if (wideIter != lastDragRatioMap.end() || squareIter != lastDragRatioMap.end()) {
-            float wideRatio = (wideIter != lastDragRatioMap.end()) ? wideIter->second : INVALID_SPLIT_RATIO;
-            float squareRatio = (squareIter != lastDragRatioMap.end()) ? squareIter->second : INVALID_SPLIT_RATIO;
+        if (wideRatio != INVALID_SPLIT_RATIO || squareRatio != INVALID_SPLIT_RATIO) {
             OnSplitRatioChange(wideRatio, squareRatio);
         }
     }

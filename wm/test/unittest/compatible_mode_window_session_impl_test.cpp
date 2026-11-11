@@ -377,9 +377,9 @@ HWTEST_F(CompatibleModeWindowSessionImplTest, NotifySplitRatioChanged05, TestSiz
 
     auto updatedHookInfo = window->property_->GetHookWindowInfo();
     EXPECT_FLOAT_EQ(updatedHookInfo.widthHookRatio, 1.0f / 3.0f);
-    auto lastDragRatioMap = window->property_->GetLastDragRatioMap();
-    ASSERT_EQ(lastDragRatioMap.count(SelectMode::WIDE_MODE), 1);
-    EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::WIDE_MODE], 1.0f / 3.0f);
+    auto [wideRatio05, squareRatio05] = window->property_->GetSplitRatios();
+    EXPECT_FLOAT_EQ(wideRatio05, 1.0f / 3.0f);
+    EXPECT_FLOAT_EQ(squareRatio05, INVALID_SPLIT_RATIO);
     GTEST_LOG_(INFO) << "CompatibleModeWindowSessionImplTest: NotifySplitRatioChanged05 end";
 }
 
@@ -414,9 +414,9 @@ HWTEST_F(CompatibleModeWindowSessionImplTest, NotifySplitRatioChanged06, TestSiz
 
     auto updatedHookInfo = window->property_->GetHookWindowInfo();
     EXPECT_FLOAT_EQ(updatedHookInfo.widthHookRatio, 1.0f / 2.0f);
-    auto lastDragRatioMap = window->property_->GetLastDragRatioMap();
-    ASSERT_EQ(lastDragRatioMap.count(SelectMode::SQUARE_MODE), 1);
-    EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::SQUARE_MODE], 1.0f / 2.0f);
+    auto [wideRatio06, squareRatio06] = window->property_->GetSplitRatios();
+    EXPECT_FLOAT_EQ(wideRatio06, INVALID_SPLIT_RATIO);
+    EXPECT_FLOAT_EQ(squareRatio06, 1.0f / 2.0f);
     GTEST_LOG_(INFO) << "CompatibleModeWindowSessionImplTest: NotifySplitRatioChanged06 end";
 }
 
@@ -451,9 +451,9 @@ HWTEST_F(CompatibleModeWindowSessionImplTest, NotifySplitRatioChanged07, TestSiz
 
     auto updatedHookInfo = window->property_->GetHookWindowInfo();
     EXPECT_FLOAT_EQ(updatedHookInfo.widthHookRatio, 2.0f / 3.0f);
-    auto lastDragRatioMap = window->property_->GetLastDragRatioMap();
-    ASSERT_EQ(lastDragRatioMap.count(SelectMode::WIDE_MODE), 1);
-    EXPECT_FLOAT_EQ(lastDragRatioMap[SelectMode::WIDE_MODE], 2.0f / 3.0f);
+    auto [wideRatio07, squareRatio07] = window->property_->GetSplitRatios();
+    EXPECT_FLOAT_EQ(wideRatio07, 2.0f / 3.0f);
+    EXPECT_FLOAT_EQ(squareRatio07, INVALID_SPLIT_RATIO);
     GTEST_LOG_(INFO) << "CompatibleModeWindowSessionImplTest: NotifySplitRatioChanged07 end";
 }
 
@@ -487,8 +487,10 @@ HWTEST_F(CompatibleModeWindowSessionImplTest, NotifySplitRatioChanged08, TestSiz
 
     auto hookInfo = window->property_->GetHookWindowInfo();
     EXPECT_FLOAT_EQ(hookInfo.widthHookRatio, 1.0f);
-    // host reported failure: local lastDragRatioMap must stay untouched
-    EXPECT_EQ(window->property_->GetLastDragRatioMap().size(), 0);
+    // host reported failure: local split ratios must stay untouched
+    auto [wideRatio08, squareRatio08] = window->property_->GetSplitRatios();
+    EXPECT_FLOAT_EQ(wideRatio08, INVALID_SPLIT_RATIO);
+    EXPECT_FLOAT_EQ(squareRatio08, INVALID_SPLIT_RATIO);
     GTEST_LOG_(INFO) << "CompatibleModeWindowSessionImplTest: NotifySplitRatioChanged08 end";
 }
 
