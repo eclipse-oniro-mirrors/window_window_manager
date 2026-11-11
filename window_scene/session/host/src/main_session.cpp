@@ -809,19 +809,19 @@ WSError MainSession::SetForceSplitEnable(bool isForceSplitEnabled, bool needUpda
 {
     TLOGI(WmsLogTag::WMS_COMPAT, "isForceSplitEnabled: %{public}d, needUpdateViewport: %{public}d, "
         "selectMode: %{public}u", isForceSplitEnabled, needUpdateViewport, selectMode);
-    auto property = GetSessionProperty();
-    if (property == nullptr) {
-        TLOGE(WmsLogTag::WMS_COMPAT, "id: %{public}d property is nullptr", persistentId_);
-        return WSError::WS_ERROR_NULLPTR;
-    }
-    property->SetSelectMode(selectMode);
-    property->SetForceSplitEnable(isForceSplitEnabled);
     PostTask([weakThis = wptr(this), isForceSplitEnabled, needUpdateViewport, selectMode]() {
         auto session = weakThis.promote();
         if (!session) {
             TLOGE(WmsLogTag::WMS_COMPAT, "session is null");
             return;
         }
+        auto property = session->GetSessionProperty();
+        if (property == nullptr) {
+            TLOGE(WmsLogTag::WMS_COMPAT, "id: %{public}d property is nullptr", session->persistentId_);
+            return;
+        }
+        property->SetSelectMode(selectMode);
+        property->SetForceSplitEnable(isForceSplitEnabled);
         if (!session->sessionStage_) {
             TLOGE(WmsLogTag::WMS_COMPAT, "sessionStage_ is nullptr!");
             return;

@@ -1378,7 +1378,8 @@ HWTEST_F(MainSessionTest, UpdateHookWindowInfo04, TestSize.Level1)
 
 /**
  * @tc.name: SetForceSplitEnable01
- * @tc.desc: Test SetForceSplitEnable when property is nullptr
+ * @tc.desc: Test SetForceSplitEnable when property is nullptr: the guard runs inside the
+ *          posted task, the call itself returns WS_OK without crashing
  * @tc.type: FUNC
  */
 HWTEST_F(MainSessionTest, SetForceSplitEnable01, TestSize.Level1)
@@ -1390,14 +1391,16 @@ HWTEST_F(MainSessionTest, SetForceSplitEnable01, TestSize.Level1)
     ASSERT_NE(session, nullptr);
     session->property_ = nullptr;
 
+    // handler_ is null in unit tests, so PostTask runs the task inline; the nullptr
+    // property guard trips inside the task and the call still returns WS_OK
     auto ret = session->SetForceSplitEnable(true, false, SelectMode::WIDE_MODE);
-    EXPECT_EQ(ret, WSError::WS_ERROR_NULLPTR);
+    EXPECT_EQ(ret, WSError::WS_OK);
 }
 
 /**
  * @tc.name: SetForceSplitEnable02
- * @tc.desc: Test SetForceSplitEnable returns WS_ERROR_NULLPTR when property is nullptr,
- *          and returns WS_OK when sessionStage is nullptr
+ * @tc.desc: Test SetForceSplitEnable returns WS_OK when property is nullptr (guard moved
+ *          into the posted task), and updates property when sessionStage is nullptr
  * @tc.type: FUNC
  */
 HWTEST_F(MainSessionTest, SetForceSplitEnable02, TestSize.Level1)
@@ -1408,12 +1411,14 @@ HWTEST_F(MainSessionTest, SetForceSplitEnable02, TestSize.Level1)
     sptr<MainSession> session = sptr<MainSession>::MakeSptr(info, nullptr);
     ASSERT_NE(session, nullptr);
 
-    // property is nullptr: expect explicit WS_ERROR_NULLPTR instead of silent WS_OK
+    // property is nullptr: the task (inline in unit tests) skips the update and logs,
+    // the call itself no longer returns WS_ERROR_NULLPTR synchronously
     session->property_ = nullptr;
     auto ret = session->SetForceSplitEnable(true, false, SelectMode::SQUARE_MODE);
-    EXPECT_EQ(ret, WSError::WS_ERROR_NULLPTR);
+    EXPECT_EQ(ret, WSError::WS_OK);
 
-    // valid property with null sessionStage: property updated, async stage call skipped
+    // valid property with null sessionStage: property updated by the inline task,
+    // async stage call skipped
     // NOTE: assign property_ directly; SetSessionProperty does property_->CopyFrom(...)
     // which dereferences the nulled property_ above and crashes
     sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();

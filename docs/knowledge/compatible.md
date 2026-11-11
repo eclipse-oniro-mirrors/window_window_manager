@@ -192,9 +192,14 @@ WSError MainSession::UpdateHookWindowInfo(const HookWindowInfo& hookWindowInfo)
 
 ### 5.2 MainSession::SetForceSplitEnable（`main_session.cpp`）
 
-1. `property->SetSelectMode(selectMode)` —— selectMode 落窗口 property（`selectModeMutex_` 保护）。
-2. `property->SetForceSplitEnable(isForceSplitEnabled)` —— 落窗口 property（`window_session_property.cpp:2858`，IPC 序列化/反序列化支持见 `:1860`）。
-3. `PostTask`（task 名 `"SetForceSplitEnable"`）内 `sessionStage_->SetForceSplitEnable(isForceSplitEnabled, needUpdateViewport, selectMode)` —— IPC 通知 app（ArkUI）开启/关闭分栏。
+函数体仅 `PostTask`（task 名 `"SetForceSplitEnable"`）后**恒返回 `WS_OK`**，副作用全部在 task 内（`Session::PostTask` 在 `handler_` 为空或当前已在 runner 线程时**内联同步执行**——单测环境无 handler，因此对单测是同步语义）：
+
+1. property 判空 guard：为空则记日志跳过，**不再同步返回 `WS_ERROR_NULLPTR`**（唯一调用方 NAPI `OnSetForceSplitEnable` 忽略返回值，生产无可观察差异）。
+2. `property->SetSelectMode(selectMode)` —— selectMode 落窗口 property（`selectModeMutex_` 保护）。
+3. `property->SetForceSplitEnable(isForceSplitEnabled)` —— 落窗口 property（`window_session_property.cpp:2858`，IPC 序列化/反序列化支持见 `:1860`）。
+4. `sessionStage_->SetForceSplitEnable(isForceSplitEnabled, needUpdateViewport, selectMode)` —— IPC 通知 app（ArkUI）开启/关闭分栏。
+
+property 写入与 stage IPC 同在 task 内且写在前，保证 app 侧感知 mode 切换前 WMS property 已落库（依赖 `GetSelectMode()` 分派的 `NotifySplitRatioChanged` 不会读到旧 mode）；代价是 NAPI 调用返回瞬间 property 尚未更新，生产上无读取方依赖该时点。
 
 ### 5.3 IPC（WMS → app）与查询（app → WMS）
 
@@ -332,7 +337,7 @@ hdc shell "chmod +x /data/local/tmp/wm_ut/ws_main_session_test && \
 |----------|----------|
 | 窗口 hook 逻辑（`MainSession::UpdateHookWindowInfo`/`UpdateAppHookWindowInfo`） | `ws_main_session_test` 的 UpdateHookWindowInfo01-04 + `ws_compatible_mode_main_session_test` |
 | 屏幕 hook 逻辑（SSM/Session/DM） | `ws_scene_session_manager_one_test` 的 UpdateAppHookDisplayInfo001-002 + `ws_session_test`（prelaunch）+ `ws_layout_test`（pending）；动 DM 侧另加 `ws_screen_session_manager_test_eight` |
-| 分栏逻辑（`SetForceSplitEnable`/selectMode/全屏联动） | `ws_main_session_test` 的 SetForceSplitEnable01-05 + NotifyIsFullScreenInForceSplitMode |
+| 分栏逻辑（`SetForceSplitEnable`/selectMode/全屏联动） | `ws_main_session_test` 的 SetForceSplitEnable01-04 + NotifyIsFullScreenInForceSplitMode |
 | IPC 协议（proxy/stub/Parcelable 字段） | 上表对应行 + `ws_session_stage_proxy_test` + `ws_session_stage_stub_test`（两侧必须同时改、同时测） |
 | property 序列化 | `ws_window_session_property_test`（+ `ws_compatible_mode_property_test`） |
 
