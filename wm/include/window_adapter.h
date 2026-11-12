@@ -123,7 +123,8 @@ public:
     virtual void GetAllGroupInfo(std::unordered_map<DisplayId, DisplayGroupId>& displayId2GroupIdMap,
         std::vector<sptr<FocusChangeInfo>>& allFocusInfoList);
     virtual void GetFocusWindowInfoByAbilityToken(FocusChangeInfo& focusInfo, const sptr<IRemoteObject>& abilityToken);
-    virtual WMError UpdateSessionAvoidAreaListener(int32_t persistentId, bool haveListener);
+    virtual WMError UpdateSessionAvoidAreaListener(int32_t persistentId, bool haveListener,
+        AvoidAreaListenerType listenerType = AvoidAreaListenerType::AVOID_AREA_CHANGE);
     virtual WMError UpdateSessionTouchOutsideListener(int32_t& persistentId, bool haveListener);
     virtual WMError NotifyWindowExtensionVisibilityChange(int32_t pid, int32_t uid, bool visible);
     virtual WMError UpdateSessionWindowVisibilityListener(int32_t persistentId, bool haveListener);

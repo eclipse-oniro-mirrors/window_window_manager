@@ -562,7 +562,8 @@ public:
      */
     WSError GetIsLayoutFullScreen(bool& isLayoutFullScreen);
     WSError SetMaximizeFullScreen(int32_t persistentId, bool isMaximizeFullScreen);
-    WSError UpdateSessionAvoidAreaListener(int32_t persistentId, bool haveListener) override;
+    WSError UpdateSessionAvoidAreaListener(int32_t persistentId, bool haveListener,
+        AvoidAreaListenerType listenerType = AvoidAreaListenerType::AVOID_AREA_CHANGE) override;
     void RegisterNotifyRootSceneAvoidAreaChangeFunc(NotifyRootSceneAvoidAreaChangeFunc&& func);
     void UpdateRootSceneAvoidArea();
     bool GetImmersiveState(ScreenId screenId);
@@ -2030,6 +2031,7 @@ private:
     std::unordered_map<DisplayId, std::tuple<bool, WSRect, WSRect>> floatNavagationInfoMap_;
     std::unordered_map<DisplayId, bool> statusBarDefaultVisibilityPerDisplay_;
     std::set<int32_t> avoidAreaListenerSessionSet_;
+    std::set<int32_t> avoidAreaInsetsListenerSessionSet_;
     static constexpr int32_t INVALID_STATUS_BAR_AVOID_HEIGHT = -1;
     std::unordered_map<DisplayId, int32_t> statusBarAvoidHeight_;
     std::unordered_map<DisplayId, bool> statusBarConstantlyShowMap_;

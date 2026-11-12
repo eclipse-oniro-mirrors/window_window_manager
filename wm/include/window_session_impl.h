@@ -635,6 +635,10 @@ public:
     WMError SetAvoidAreaOption(uint32_t avoidAreaOption) override;
     WMError GetAvoidAreaOption(uint32_t& avoidAreaOption) override;
     void NotifyAvoidAreaChange(const sptr<AvoidArea>& avoidArea, AvoidAreaType type);
+    void NotifyAvoidAreaInsetsChange();
+    bool ShouldSkipAvoidAreaUpdate(AvoidAreaType type, int32_t apiVersion = API_VERSION_INVALID) const;
+    std::map<AvoidAreaType, AvoidArea> GetRawAvoidAreaMapCopy() const;
+    bool UpdateRawAvoidAreaMap(AvoidAreaType type, const AvoidArea& avoidArea);
     WSError UpdateAvoidArea(const sptr<AvoidArea>& avoidArea, AvoidAreaType type) override;
     bool IsSystemWindow() const override { return WindowHelper::IsSystemWindow(GetType()); }
     bool IsAppWindow() const override { return WindowHelper::IsAppWindow(GetType()); }
@@ -647,13 +651,16 @@ public:
     WMError SetSystemBarProperty(WindowType type, const SystemBarProperty& property) override;
     WMError SetFloatNavigationAvoidAreaEnabled(bool enable) override;
     WMError GetFloatNavigationAvoidAreaEnabled(bool& enable) const override;
-    bool IsFloatNavigationAvoidAreaEnabled(AvoidAreaType type)
+    bool IsFloatNavigationAvoidAreaEnabled(AvoidAreaType type) const
     {
         return type != AvoidAreaType::TYPE_FLOAT_NAVIGATION ||
             (type == AvoidAreaType::TYPE_FLOAT_NAVIGATION && floatNavigationAvoidAreaEnabled_);
     }
     bool UpdateLastAvoidAreaIfChanged(AvoidAreaType type, const AvoidArea& avoidArea);
     std::map<AvoidAreaType, AvoidArea> GetLastAvoidAreaMapCopy() const;
+    WMError GetAvoidAreaInsets(AvoidAreaInsets& insets) override;
+    WMError RegisterAvoidAreaInsetsChangeListener(const sptr<IAvoidAreaInsetsChangedListener>& listener) override;
+    WMError UnregisterAvoidAreaInsetsChangeListener(const sptr<IAvoidAreaInsetsChangedListener>& listener) override;
 
     /*
      * Window Property
@@ -1178,6 +1185,8 @@ protected:
     void UpdateAvoidAreaForTitleButton(Rect& titleButtonRect);
     std::map<AvoidAreaType, AvoidArea> lastAvoidAreaMap_;
     mutable std::mutex lastAvoidAreaMapMutex_;
+    std::map<AvoidAreaType, AvoidArea> rawAvoidAreaMap_;
+    mutable std::mutex rawAvoidAreaMapMutex_;
     uint32_t GetStatusBarHeight() const override;
     WindowType rootHostWindowType_ = WindowType::APP_MAIN_WINDOW_BASE;
     SystemBarSettingFlag systemBarSettingFlag_ = SystemBarSettingFlag::DEFAULT_SETTING;
@@ -1283,6 +1292,9 @@ private:
         std::vector<std::pair<sptr<IWindowChangeListener>, bool>>> GetListeners();
     template<typename T>
     EnableIfSame<T, IAvoidAreaChangedListener, std::vector<sptr<IAvoidAreaChangedListener>>> GetListeners();
+    template<typename T>
+    EnableIfSame<T, IAvoidAreaInsetsChangedListener,
+        std::vector<sptr<IAvoidAreaInsetsChangedListener>>> GetListeners();
     template<typename T>
     EnableIfSame<T, IDialogDeathRecipientListener, std::vector<sptr<IDialogDeathRecipientListener>>> GetListeners();
     template<typename T>
@@ -1446,6 +1458,7 @@ private:
     static std::recursive_mutex windowChangeListenerMutex_;
     static std::recursive_mutex windowCrossAxisListenerMutex_;
     static std::recursive_mutex avoidAreaChangeListenerMutex_;
+    static std::recursive_mutex avoidAreaInsetsChangeListenerMutex_;
     static std::recursive_mutex dialogDeathRecipientListenerMutex_;
     static std::recursive_mutex dialogTargetTouchListenerMutex_;
     static std::recursive_mutex occupiedAreaChangeListenerMutex_;
@@ -1487,6 +1500,7 @@ private:
     static std::map<int32_t, std::vector<std::pair<sptr<IWindowChangeListener>, bool>>> windowChangeListeners_;
     static std::map<int32_t, std::vector<sptr<IWindowCrossAxisListener>>> windowCrossAxisListeners_;
     static std::map<int32_t, std::vector<sptr<IAvoidAreaChangedListener>>> avoidAreaChangeListeners_;
+    static std::map<int32_t, std::vector<sptr<IAvoidAreaInsetsChangedListener>>> avoidAreaInsetsChangeListeners_;
     static std::map<int32_t, std::vector<sptr<IDialogDeathRecipientListener>>> dialogDeathRecipientListeners_;
     static std::map<int32_t, std::vector<sptr<IDialogTargetTouchListener>>> dialogTargetTouchListener_;
     static std::map<int32_t, std::vector<sptr<IOccupiedAreaChangeListener>>> occupiedAreaChangeListeners_;

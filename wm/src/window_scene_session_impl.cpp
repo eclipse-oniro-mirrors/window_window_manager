@@ -168,7 +168,6 @@ const std::unordered_set<WindowType> INVALID_SCB_WINDOW_TYPE = {
 constexpr float INVALID_DEFAULT_DENSITY = 1.0f;
 constexpr uint32_t FORCE_LIMIT_MIN_FLOATING_WIDTH = 40;
 constexpr uint32_t FORCE_LIMIT_MIN_FLOATING_HEIGHT = 40;
-constexpr int32_t API_VERSION_18 = 18;
 constexpr uint32_t REASON_MAXIMIZE_MODE_CHANGE = 1;
 constexpr int32_t SIDEBAR_BLUR_ANIMATION_DURATION = 150;
 const std::string COOPERATION_DISPLAY_NAME = "Cooperation";
@@ -3977,19 +3976,14 @@ WMError WindowSceneSessionImpl::GetSubWindowZLevel(int32_t& zLevel)
 WMError WindowSceneSessionImpl::GetAvoidAreaByType(AvoidAreaType type, AvoidArea& avoidArea,
     const Rect& rect, int32_t apiVersion)
 {
-    uint32_t currentApiVersion = GetTargetAPIVersionByApplicationInfo();
-    apiVersion = (apiVersion == API_VERSION_INVALID) ? static_cast<int32_t>(currentApiVersion) : apiVersion;
-    if (apiVersion < API_VERSION_18 && WindowHelper::IsSystemWindow(property_->GetWindowType())) {
-        TLOGI(WmsLogTag::WMS_IMMS, "win %{public}u type %{public}d api %{public}u not supported",
-            GetWindowId(), type, apiVersion);
-        return WMError::WM_OK;
-    }
     if (IsWindowSessionInvalid()) {
+        TLOGE(WmsLogTag::WMS_IMMS, "win is invalid, type %{public}d", static_cast<int32_t>(type));
         return WMError::WM_ERROR_INVALID_WINDOW;
     }
-    if (!IsFloatNavigationAvoidAreaEnabled(type)) {
-        TLOGI(WmsLogTag::WMS_IMMS, "win %{public}u type not supported", GetWindowId());
-        return WMError::WM_DO_NOTHING;
+    if (ShouldSkipAvoidAreaUpdate(type, apiVersion)) {
+        TLOGI(WmsLogTag::WMS_IMMS, "win %{public}u type %{public}d api %{public}d not supported",
+            GetWindowId(), static_cast<int32_t>(type), apiVersion);
+        return WMError::WM_OK;
     }
     auto hostSession = GetHostSession();
     CHECK_HOST_SESSION_RETURN_ERROR_IF_NULL(hostSession, WMError::WM_ERROR_NULLPTR);

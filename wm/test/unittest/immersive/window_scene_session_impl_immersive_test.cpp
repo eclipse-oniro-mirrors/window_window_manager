@@ -36,6 +36,11 @@ namespace OHOS {
 namespace Rosen {
 using Mocker = SingletonMocker<WindowAdapter, MockWindowAdapter>;
 
+class MockAvoidAreaInsetsChangedListener : public IAvoidAreaInsetsChangedListener {
+public:
+    MOCK_METHOD0(OnAvoidAreaInsetsChanged, void());
+};
+
 class WindowSceneSessionImplImmersiveTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -44,6 +49,7 @@ public:
     void TearDown() override;
 
     std::shared_ptr<AbilityRuntime::AbilityContext> abilityContext_;
+    std::unique_ptr<Mocker> m = std::make_unique<Mocker>();
 
 private:
     static constexpr uint32_t WAIT_SYNC_IN_NS = 200000;
@@ -531,7 +537,6 @@ HWTEST_F(WindowSceneSessionImplImmersiveTest, GetWindowStateSnapshot, TestSize.L
     option->SetWindowName("GetWindowStateSnapshot");
     option->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
     sptr<WindowImpl> window = sptr<WindowImpl>::MakeSptr(option);
-    std::unique_ptr<Mocker> m = std::make_unique<Mocker>();
 
     window->property_ = sptr<WindowProperty>::MakeSptr();
     window->property_->SetWindowId(1);
@@ -548,6 +553,295 @@ HWTEST_F(WindowSceneSessionImplImmersiveTest, GetWindowStateSnapshot, TestSize.L
         .WillOnce(Return(WMError::WM_OK));
     errCode = window->GetWindowStateSnapshot(winStateSnapshotJsonStr);
     EXPECT_EQ(errCode, WMError::WM_OK);
+}
+
+/**
+ * @tc.name: ShouldSkipAvoidAreaUpdate
+ * @tc.desc: Test ShouldSkipAvoidAreaUpdate for system window api version and avoidAreaOption.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplImmersiveTest, ShouldSkipAvoidAreaUpdate, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("ShouldSkipAvoidAreaUpdate");
+    sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
+    window->property_->SetPersistentId(1);
+
+    EXPECT_FALSE(window->ShouldSkipAvoidAreaUpdate(AvoidAreaType::TYPE_CUTOUT));
+
+    window->floatNavigationAvoidAreaEnabled_ = false;
+    EXPECT_TRUE(window->ShouldSkipAvoidAreaUpdate(AvoidAreaType::TYPE_FLOAT_NAVIGATION));
+    window->floatNavigationAvoidAreaEnabled_ = true;
+    EXPECT_FALSE(window->ShouldSkipAvoidAreaUpdate(AvoidAreaType::TYPE_FLOAT_NAVIGATION));
+
+    window->property_->SetWindowType(WindowType::WINDOW_TYPE_FLOAT);
+    EXPECT_TRUE(window->ShouldSkipAvoidAreaUpdate(AvoidAreaType::TYPE_CUTOUT, 15));
+    EXPECT_TRUE(window->ShouldSkipAvoidAreaUpdate(AvoidAreaType::TYPE_CUTOUT, 18));
+    window->property_->SetAvoidAreaOption(1);
+    EXPECT_FALSE(window->ShouldSkipAvoidAreaUpdate(AvoidAreaType::TYPE_CUTOUT, 18));
+    EXPECT_TRUE(window->ShouldSkipAvoidAreaUpdate(AvoidAreaType::TYPE_CUTOUT, 15));
+}
+
+/**
+ * @tc.name: GetAvoidAreaInsets
+ * @tc.desc: Test GetAvoidAreaInsets with cache, fallback and failure.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplImmersiveTest, GetAvoidAreaInsets, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("GetAvoidAreaInsets");
+    sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
+    window->property_->SetPersistentId(1);
+
+    AvoidAreaInsets insets;
+    EXPECT_EQ(WMError::WM_ERROR_INVALID_WINDOW, window->GetAvoidAreaInsets(insets));
+
+    SessionInfo sessionInfo = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
+    sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
+    window->hostSession_ = session;
+
+    EXPECT_CALL(*session, GetAllAvoidAreas(testing::_))
+        .WillOnce(testing::Return(WSError::WS_ERROR_IPC_FAILED));
+    insets = AvoidAreaInsets{};
+    EXPECT_EQ(WMError::WM_ERROR_SYSTEM_ABNORMALLY, window->GetAvoidAreaInsets(insets));
+
+    AvoidArea area;
+    area.leftRect_ = Rect{ 0, 0, 30, 0 };
+    area.topRect_ = Rect{ 0, 0, 0, 40 };
+    std::map<AvoidAreaType, AvoidArea> allAvoidAreas = { { AvoidAreaType::TYPE_SYSTEM, area } };
+    EXPECT_CALL(*session, GetAllAvoidAreas(testing::_))
+        .WillOnce(testing::DoAll(testing::SetArgReferee<0>(allAvoidAreas), testing::Return(WSError::WS_OK)));
+
+    insets = AvoidAreaInsets{};
+    EXPECT_EQ(WMError::WM_OK, window->GetAvoidAreaInsets(insets));
+    EXPECT_EQ(insets.left, 30u);
+    EXPECT_EQ(insets.top, 40u);
+
+    EXPECT_CALL(*session, GetAllAvoidAreas(testing::_)).Times(0);
+    insets = AvoidAreaInsets{};
+    EXPECT_EQ(WMError::WM_OK, window->GetAvoidAreaInsets(insets));
+    EXPECT_EQ(insets.left, 30u);
+}
+
+/**
+ * @tc.name: RegisterAvoidAreaInsetsChangeListener
+ * @tc.desc: Test register listener triggers IPC only on first registration.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplImmersiveTest, RegisterAvoidAreaInsetsChangeListener, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("RegisterInsetsListener");
+    sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
+    window->property_->SetPersistentId(1);
+
+    EXPECT_EQ(WMError::WM_ERROR_NULLPTR, window->RegisterAvoidAreaInsetsChangeListener(nullptr));
+
+    sptr<IAvoidAreaInsetsChangedListener> listener1 = sptr<MockAvoidAreaInsetsChangedListener>::MakeSptr();
+    sptr<IAvoidAreaInsetsChangedListener> listener2 = sptr<MockAvoidAreaInsetsChangedListener>::MakeSptr();
+
+    EXPECT_CALL(m->Mock(), UpdateSessionAvoidAreaListener(1, true, AvoidAreaListenerType::AVOID_AREA_INSETS_CHANGE))
+        .Times(1);
+    EXPECT_EQ(WMError::WM_OK, window->RegisterAvoidAreaInsetsChangeListener(listener1));
+    EXPECT_EQ(WMError::WM_OK, window->RegisterAvoidAreaInsetsChangeListener(listener2));
+}
+
+/**
+ * @tc.name: UnregisterAvoidAreaInsetsChangeListener
+ * @tc.desc: Test unregister listener triggers IPC only on last removal.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplImmersiveTest, UnregisterAvoidAreaInsetsChangeListener, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("UnregisterInsetsListener");
+    sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
+    window->property_->SetPersistentId(1);
+
+    EXPECT_EQ(WMError::WM_ERROR_NULLPTR, window->UnregisterAvoidAreaInsetsChangeListener(nullptr));
+
+    sptr<IAvoidAreaInsetsChangedListener> listener1 = sptr<MockAvoidAreaInsetsChangedListener>::MakeSptr();
+    sptr<IAvoidAreaInsetsChangedListener> listener2 = sptr<MockAvoidAreaInsetsChangedListener>::MakeSptr();
+
+    EXPECT_CALL(m->Mock(), UpdateSessionAvoidAreaListener(1, true, AvoidAreaListenerType::AVOID_AREA_INSETS_CHANGE))
+        .Times(1);
+    window->RegisterAvoidAreaInsetsChangeListener(listener1);
+    window->RegisterAvoidAreaInsetsChangeListener(listener2);
+
+    EXPECT_CALL(m->Mock(), UpdateSessionAvoidAreaListener(1, false, AvoidAreaListenerType::AVOID_AREA_INSETS_CHANGE))
+        .Times(0);
+    window->UnregisterAvoidAreaInsetsChangeListener(listener1);
+
+    EXPECT_CALL(m->Mock(), UpdateSessionAvoidAreaListener(1, false, AvoidAreaListenerType::AVOID_AREA_INSETS_CHANGE))
+        .Times(1);
+    window->UnregisterAvoidAreaInsetsChangeListener(listener2);
+}
+
+/**
+ * @tc.name: RecoverSessionListenerForInsets
+ * @tc.desc: Test RecoverSessionListener restores insets listener to server.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplImmersiveTest, RecoverSessionListenerForInsets, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("RecoverInsetsListener");
+    sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
+    window->property_->SetPersistentId(1);
+
+    sptr<IAvoidAreaInsetsChangedListener> listener = sptr<MockAvoidAreaInsetsChangedListener>::MakeSptr();
+    EXPECT_CALL(m->Mock(), UpdateSessionAvoidAreaListener(1, true, AvoidAreaListenerType::AVOID_AREA_INSETS_CHANGE))
+        .Times(1);
+    window->RegisterAvoidAreaInsetsChangeListener(listener);
+
+    EXPECT_CALL(m->Mock(), UpdateSessionAvoidAreaListener(1, true, AvoidAreaListenerType::AVOID_AREA_INSETS_CHANGE))
+        .Times(1);
+    window->RecoverSessionListener();
+}
+
+/**
+ * @tc.name: NotifyAvoidAreaInsetsChange
+ * @tc.desc: Test NotifyAvoidAreaInsetsChange triggers registered listener.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplImmersiveTest, NotifyAvoidAreaInsetsChange, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("NotifyInsetsChange");
+    sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
+    window->property_->SetPersistentId(1);
+
+    auto listener = sptr<MockAvoidAreaInsetsChangedListener>::MakeSptr();
+    EXPECT_CALL(*listener, OnAvoidAreaInsetsChanged()).Times(2);
+    window->RegisterAvoidAreaInsetsChangeListener(listener);
+    window->NotifyAvoidAreaInsetsChange();
+}
+
+/**
+ * @tc.name: UpdateLastAvoidAreaIfChangedSkipped
+ * @tc.desc: Test UpdateLastAvoidAreaIfChanged returns false when ShouldSkipAvoidAreaUpdate is true.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplImmersiveTest, UpdateLastAvoidAreaIfChangedSkipped, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("UpdateLastAvoidAreaIfChangedSkipped");
+    sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
+    window->property_->SetPersistentId(1);
+
+    window->floatNavigationAvoidAreaEnabled_ = false;
+    AvoidArea area;
+    area.leftRect_ = Rect{ 0, 0, 10, 20 };
+    EXPECT_FALSE(window->UpdateLastAvoidAreaIfChanged(AvoidAreaType::TYPE_FLOAT_NAVIGATION, area));
+}
+
+/**
+ * @tc.name: GetRawAvoidAreaMapCopy
+ * @tc.desc: Test GetRawAvoidAreaMapCopy returns cached data.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplImmersiveTest, GetRawAvoidAreaMapCopy, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("GetRawAvoidAreaMapCopy");
+    sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
+    window->property_->SetPersistentId(1);
+
+    auto map = window->GetRawAvoidAreaMapCopy();
+    EXPECT_TRUE(map.empty());
+
+    AvoidArea area;
+    area.leftRect_ = Rect{ 0, 0, 10, 20 };
+    window->UpdateRawAvoidAreaMap(AvoidAreaType::TYPE_SYSTEM, area);
+    map = window->GetRawAvoidAreaMapCopy();
+    EXPECT_FALSE(map.empty());
+    EXPECT_EQ(map.size(), 1u);
+}
+
+/**
+ * @tc.name: GetAvoidAreaInsetsEmptyRect
+ * @tc.desc: Test GetAvoidAreaInsets skips uninitialized rects in avoid area.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplImmersiveTest, GetAvoidAreaInsetsEmptyRect, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("GetAvoidAreaInsetsEmptyRect");
+    sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
+    window->property_->SetPersistentId(1);
+
+    SessionInfo sessionInfo = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
+    sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
+    window->hostSession_ = session;
+
+    AvoidArea area;
+    area.leftRect_ = Rect{ 0, 0, 30, 0 };
+    area.topRect_ = Rect{ 0, 0, 0, 40 };
+    area.rightRect_ = Rect{ 0, 0, 0, 0 };
+    area.bottomRect_ = Rect{ 0, 0, 0, 0 };
+    std::map<AvoidAreaType, AvoidArea> allAvoidAreas = { { AvoidAreaType::TYPE_SYSTEM, area } };
+    EXPECT_CALL(*session, GetAllAvoidAreas(testing::_))
+        .WillOnce(testing::DoAll(testing::SetArgReferee<0>(allAvoidAreas), testing::Return(WSError::WS_OK)));
+
+    AvoidAreaInsets insets;
+    EXPECT_EQ(WMError::WM_OK, window->GetAvoidAreaInsets(insets));
+    EXPECT_EQ(insets.left, 30u);
+    EXPECT_EQ(insets.top, 40u);
+    EXPECT_EQ(insets.right, 0u);
+    EXPECT_EQ(insets.bottom, 0u);
+}
+
+/**
+ * @tc.name: UpdateAvoidAreaTriggersInsetsChange
+ * @tc.desc: Test UpdateAvoidArea triggers NotifyAvoidAreaInsetsChange via UpdateRawAvoidAreaMap.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplImmersiveTest, UpdateAvoidAreaTriggersInsetsChange, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("UpdateAvoidAreaTriggersInsetsChange");
+    sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
+    window->property_->SetPersistentId(1);
+
+    auto listener = sptr<MockAvoidAreaInsetsChangedListener>::MakeSptr();
+    EXPECT_CALL(m->Mock(), UpdateSessionAvoidAreaListener(1, true, AvoidAreaListenerType::AVOID_AREA_INSETS_CHANGE))
+        .Times(1);
+    window->RegisterAvoidAreaInsetsChangeListener(listener);
+
+    sptr<AvoidArea> avoidArea = new AvoidArea();
+    avoidArea->leftRect_ = Rect{ 0, 0, 10, 20 };
+    EXPECT_CALL(*listener, OnAvoidAreaInsetsChanged()).Times(1);
+    window->UpdateAvoidArea(avoidArea, AvoidAreaType::TYPE_SYSTEM);
+}
+
+/**
+ * @tc.name: UpdateViewportConfigTriggersInsetsChange
+ * @tc.desc: Test UpdateViewportConfig with avoid area changes triggers NotifyAvoidAreaInsetsChange once.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplImmersiveTest, UpdateViewportConfigTriggersInsetsChange, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("UpdateViewportConfigTriggersInsetsChange");
+    sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
+    window->property_->SetPersistentId(1);
+
+    auto listener = sptr<MockAvoidAreaInsetsChangedListener>::MakeSptr();
+    EXPECT_CALL(m->Mock(), UpdateSessionAvoidAreaListener(1, true, AvoidAreaListenerType::AVOID_AREA_INSETS_CHANGE))
+        .Times(1);
+    window->RegisterAvoidAreaInsetsChangeListener(listener);
+
+    std::map<AvoidAreaType, AvoidArea> avoidAreas;
+    AvoidArea area1;
+    area1.leftRect_ = Rect{ 0, 0, 10, 20 };
+    avoidAreas[AvoidAreaType::TYPE_SYSTEM] = area1;
+    AvoidArea area2;
+    area2.topRect_ = Rect{ 0, 0, 0, 30 };
+    avoidAreas[AvoidAreaType::TYPE_CUTOUT] = area2;
+
+    EXPECT_CALL(*listener, OnAvoidAreaInsetsChanged()).Times(1);
+    window->UpdateViewportConfig({ 0, 0, 100, 100 }, WindowSizeChangeReason::UNDEFINED, nullptr, nullptr, avoidAreas);
 }
 } // namespace
 } // namespace Rosen

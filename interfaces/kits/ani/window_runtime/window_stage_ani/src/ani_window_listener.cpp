@@ -137,6 +137,27 @@ void AniWindowListener::OnAvoidAreaChanged(const AvoidArea avoidArea, AvoidAreaT
     eventHandler_->PostTask(task, __func__, 0, AppExecFwk::EventQueue::Priority::IMMEDIATE);
 }
 
+void AniWindowListener::OnAvoidAreaInsetsChanged()
+{
+    TLOGI(WmsLogTag::WMS_IMMS, "[ANI]");
+    auto task = [self = weakRef_, vm = vm_] {
+        auto thisListener = self.promote();
+        auto aniVm = AniVm(vm);
+        auto eng = aniVm.GetAniEnv();
+        if (!thisListener || !eng || !thisListener->aniCallback_) {
+            TLOGE(WmsLogTag::WMS_IMMS, "[ANI]this listener, eng or callback is nullptr");
+            return;
+        }
+        AniWindowUtils::CallAniFunctionVoid(eng, "@ohos.window.window", "runAvoidAreaInsetsChangeCallback",
+            nullptr, thisListener->aniCallback_);
+    };
+    if (!eventHandler_) {
+        TLOGE(WmsLogTag::WMS_IMMS, "get main event handler failed!");
+        return;
+    }
+    eventHandler_->PostTask(task, __func__, 0, AppExecFwk::EventQueue::Priority::IMMEDIATE);
+}
+
 void AniWindowListener::OnSystemDensityChanged(float density)
 {
     TLOGI(WmsLogTag::DEFAULT, "[ANI]");

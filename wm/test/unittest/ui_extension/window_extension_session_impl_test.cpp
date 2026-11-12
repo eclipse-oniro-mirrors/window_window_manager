@@ -4156,7 +4156,7 @@ HWTEST_F(WindowExtensionSessionImplTest, GetAvoidAreaByType, TestSize.Level1)
     window->state_ = WindowState::STATE_SHOWN;
     window->floatNavigationAvoidAreaEnabled_ = false;
     AvoidArea avoidArea;
-    EXPECT_EQ(window->GetAvoidAreaByType(AvoidAreaType::TYPE_FLOAT_NAVIGATION, avoidArea), WMError::WM_DO_NOTHING);
+    EXPECT_EQ(window->GetAvoidAreaByType(AvoidAreaType::TYPE_FLOAT_NAVIGATION, avoidArea), WMError::WM_OK);
     window->floatNavigationAvoidAreaEnabled_ = true;
     EXPECT_EQ(window->GetAvoidAreaByType(AvoidAreaType::TYPE_SYSTEM, avoidArea), WMError::WM_OK);
     window->floatNavigationAvoidAreaEnabled_ = false;

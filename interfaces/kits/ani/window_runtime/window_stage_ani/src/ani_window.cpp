@@ -2497,6 +2497,32 @@ ani_object AniWindow::OnGetUIContext(ani_env* env)
     return uicontent->GetUIAniContext();
 }
 
+ani_object AniWindow::GetAvoidAreaInsets(ani_env* env, ani_object obj, ani_long nativeObj)
+{
+    TLOGI(WmsLogTag::WMS_IMMS, "[ANI]");
+    AniWindow* aniWindow = reinterpret_cast<AniWindow*>(nativeObj);
+    return aniWindow != nullptr ? aniWindow->OnGetAvoidAreaInsets(env) : nullptr;
+}
+
+ani_object AniWindow::OnGetAvoidAreaInsets(ani_env* env)
+{
+    TLOGI(WmsLogTag::WMS_IMMS, "[ANI]");
+    auto window = GetWindow();
+    if (!window) {
+        TLOGE(WmsLogTag::WMS_IMMS, "[ANI] window is nullptr");
+        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.getAvoidAreaInsets", WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
+        return AniWindowUtils::AniThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
+    }
+    AvoidAreaInsets insets;
+    WmErrorCode ret = WM_JS_TO_ERROR_CODE_MAP.at(window->GetAvoidAreaInsets(insets));
+    if (ret != WmErrorCode::WM_OK) {
+        TLOGE(WmsLogTag::WMS_IMMS, "[ANI] get failed, ret: %{public}d", ret);
+        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.getAvoidAreaInsets", ret);
+        return AniWindowUtils::AniThrowError(env, ret);
+    }
+    return AniWindowUtils::CreateAniAvoidAreaInsets(env, insets);
+}
+
 ani_object AniWindow::GetWindowAvoidArea(ani_env* env, ani_object obj, ani_long nativeObj, ani_int type)
 {
     TLOGI(WmsLogTag::WMS_IMMS, "[ANI] type:%{public}d", static_cast<int32_t>(type));
@@ -8087,6 +8113,8 @@ ani_status OHOS::Rosen::ANI_Window_Constructor(ani_vm *vm, uint32_t *result)
             reinterpret_cast<void *>(AniWindow::GetWindowAvoidArea)},
         ani_native_function {"getWindowAvoidAreaIgnoringVisibilitySync", "li:C{@ohos.window.window.AvoidArea}",
             reinterpret_cast<void *>(AniWindow::GetWindowAvoidAreaIgnoringVisibility)},
+        ani_native_function {"getAvoidAreaInsetsSync", "l:C{@ohos.window.window.AvoidAreaInsets}",
+            reinterpret_cast<void *>(AniWindow::GetAvoidAreaInsets)},
         ani_native_function {"setWaterMarkFlagSync", "lz:",
             reinterpret_cast<void *>(AniWindow::SetWaterMarkFlag)},
         ani_native_function {"raiseMainWindowAboveTargetSync", "li:",

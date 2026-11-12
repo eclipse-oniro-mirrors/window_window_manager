@@ -76,6 +76,7 @@ const std::map<std::string, RegisterListenerType> WINDOW_LISTENER_MAP {
     {FREE_WINDOW_MODE_CHANGE_CB, RegisterListenerType::FREE_WINDOW_MODE_CHANGE_CB},
     {PARENT_LIFECYCLE_EVENT_CB, RegisterListenerType::PARENT_LIFECYCLE_EVENT_CB},
     {WINDOW_FOCUS_STATE_CHANGE_CB, RegisterListenerType::WINDOW_FOCUS_STATE_CHANGE_CB},
+    {AVOID_AREA_INSETS_CHANGE_CB, RegisterListenerType::AVOID_AREA_INSETS_CHANGE_CB},
 };
 const std::map<std::string, RegisterListenerType> WINDOW_STAGE_LISTENER_MAP {
     // white register list for window stage
@@ -411,6 +412,21 @@ WmErrorCode JsWindowRegisterManager::ProcessFocusStateChangeRegister(sptr<JsWind
         ret = MappingWmErrorCodeSafely(window->UnregisterFocusStateChangedListener(thisListener));
     }
     return ret;
+}
+
+WmErrorCode JsWindowRegisterManager::ProcessAvoidAreaInsetsChangeRegister(sptr<JsWindowListener> listener,
+    sptr<Window> window, bool isRegister, napi_env env, napi_value parameter)
+{
+    TLOGD(WmsLogTag::WMS_IMMS, "called");
+    if (!window) {
+        TLOGE(WmsLogTag::WMS_IMMS, "window is nullptr");
+        return WmErrorCode::WM_ERROR_STATE_ABNORMALLY;
+    }
+    sptr<IAvoidAreaInsetsChangedListener> thisListener(listener);
+    if (isRegister) {
+        return MappingWmErrorCodeSafely(window->RegisterAvoidAreaInsetsChangeListener(thisListener));
+    }
+    return MappingWmErrorCodeSafely(window->UnregisterAvoidAreaInsetsChangeListener(thisListener));
 }
 
 WmErrorCode JsWindowRegisterManager::ProcessTouchOutsideRegister(sptr<JsWindowListener> listener,
@@ -860,6 +876,8 @@ WmErrorCode JsWindowRegisterManager::ProcessListener(RegisterListenerType regist
                 return ProcessParentLifecycleEventRegister(windowManagerListener, window, isRegister, env, parameter);
             case static_cast<uint32_t>(RegisterListenerType::WINDOW_FOCUS_STATE_CHANGE_CB):
                 return ProcessFocusStateChangeRegister(windowManagerListener, window, isRegister, env, parameter);
+            case static_cast<uint32_t>(RegisterListenerType::AVOID_AREA_INSETS_CHANGE_CB):
+                return ProcessAvoidAreaInsetsChangeRegister(windowManagerListener, window, isRegister, env, parameter);
             default:
                 WLOGFE("RegisterListenerType %{public}u is not supported",
                     static_cast<uint32_t>(registerListenerType));

@@ -787,12 +787,37 @@ HWTEST_F(SceneSessionManagerStubTest, TransIdUpdateSessionAvoidAreaListener, Tes
     data.WriteInt32(persistentId);
     bool haveAvoidAreaListener = false;
     data.WriteBool(haveAvoidAreaListener);
+    data.WriteUint32(static_cast<uint32_t>(AvoidAreaListenerType::AVOID_AREA_INSETS_CHANGE));
 
     uint32_t code =
         static_cast<uint32_t>(ISceneSessionManager::SceneSessionManagerMessage::TRANS_ID_UPDATE_AVOIDAREA_LISTENER);
 
     int res = stub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(res, ERR_NONE);
+}
+
+/**
+ * @tc.name: TransIdUpdateSessionAvoidAreaListenerInvalid
+ * @tc.desc: test TransIdUpdateSessionAvoidAreaListener with missing listenerType field.
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerStubTest, TransIdUpdateSessionAvoidAreaListenerInvalid, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(SceneSessionManagerStub::GetDescriptor());
+    int32_t persistentId = 65535;
+    data.WriteInt32(persistentId);
+    bool haveAvoidAreaListener = false;
+    data.WriteBool(haveAvoidAreaListener);
+
+    uint32_t code =
+        static_cast<uint32_t>(ISceneSessionManager::SceneSessionManagerMessage::TRANS_ID_UPDATE_AVOIDAREA_LISTENER);
+
+    int res = stub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
 }
 
 /**

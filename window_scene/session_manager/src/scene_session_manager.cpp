@@ -5238,6 +5238,7 @@ WSError SceneSessionManager::RequestSceneSessionDestruction(const sptr<SceneSess
         }
         RequestSessionUnfocus(persistentId, FocusChangeReason::SCB_SESSION_REQUEST_UNFOCUS);
         avoidAreaListenerSessionSet_.erase(persistentId);
+        avoidAreaInsetsListenerSessionSet_.erase(persistentId);
         screenshotListenerSessionSet_.erase(persistentId);
         screenshotAppEventListenerSessionSet_.erase(persistentId);
         RemoveSessionFromBlackList(sceneSession);
@@ -15357,12 +15358,13 @@ WSError SceneSessionManager::IsFocusWindowParent(const sptr<IRemoteObject>& toke
     }, __func__);
 }
 
-WSError SceneSessionManager::UpdateSessionAvoidAreaListener(int32_t persistentId, bool haveListener)
+WSError SceneSessionManager::UpdateSessionAvoidAreaListener(int32_t persistentId, bool haveListener,
+    AvoidAreaListenerType listenerType)
 {
     const auto callingPid = IPCSkeleton::GetCallingRealPid();
-    auto task = [this, persistentId, haveListener, callingPid, where = __func__]() {
-        TLOGNI(WmsLogTag::WMS_IMMS, "%{public}s win %{public}d haveListener %{public}d",
-            where, persistentId, haveListener);
+    auto task = [this, persistentId, haveListener, listenerType, callingPid, where = __func__]() {
+        TLOGNI(WmsLogTag::WMS_IMMS, "%{public}s win %{public}d haveListener %{public}d type %{public}u",
+            where, persistentId, haveListener, static_cast<uint32_t>(listenerType));
         auto sceneSession = GetSceneSession(persistentId);
         if (sceneSession == nullptr) {
             TLOGND(WmsLogTag::WMS_IMMS, "%{public}s sceneSession is nullptr", where);
@@ -15372,12 +15374,14 @@ WSError SceneSessionManager::UpdateSessionAvoidAreaListener(int32_t persistentId
             TLOGNE(WmsLogTag::WMS_IMMS, "%{public}s Permission denied, not called by the same process", where);
             return WSError::WS_ERROR_INVALID_PERMISSION;
         }
-        if (haveListener) {
-            avoidAreaListenerSessionSet_.insert(persistentId);
-            UpdateAvoidArea(persistentId);
-        } else {
-            avoidAreaListenerSessionSet_.erase(persistentId);
+        auto& listenerSet = (listenerType == AvoidAreaListenerType::AVOID_AREA_INSETS_CHANGE) ?
+            avoidAreaInsetsListenerSessionSet_ : avoidAreaListenerSessionSet_;
+        if (!haveListener) {
+            listenerSet.erase(persistentId);
+            return WSError::WS_OK;
         }
+        listenerSet.insert(persistentId);
+        UpdateAvoidArea(persistentId);
         return WSError::WS_OK;
     };
     return taskScheduler_->PostSyncTask(task, "UpdateSessionAvoidAreaListener:PID:" + std::to_string(persistentId));
@@ -15430,7 +15434,10 @@ void SceneSessionManager::UpdateAvoidSessionAvoidArea(WindowType type)
     AvoidArea avoidArea = rootSceneSession_->GetAvoidAreaByType(avoidType);
     rootSceneSession_->UpdateAvoidArea(new AvoidArea(avoidArea), avoidType);
 
-    for (auto persistentId : avoidAreaListenerSessionSet_) {
+    std::set<int32_t> listenerSet;
+    listenerSet.insert(avoidAreaListenerSessionSet_.begin(), avoidAreaListenerSessionSet_.end());
+    listenerSet.insert(avoidAreaInsetsListenerSessionSet_.begin(), avoidAreaInsetsListenerSessionSet_.end());
+    for (auto persistentId : listenerSet) {
         auto sceneSession = GetSceneSession(persistentId);
         if (sceneSession == nullptr || !IsSessionVisibleForeground(sceneSession)) {
             continue;
@@ -15464,7 +15471,9 @@ void SceneSessionManager::UpdateNormalSessionAvoidArea(
         needUpdate = false;
         return;
     }
-    if (avoidAreaListenerSessionSet_.find(persistentId) == avoidAreaListenerSessionSet_.end()) {
+    bool hasListener = avoidAreaListenerSessionSet_.find(persistentId) != avoidAreaListenerSessionSet_.end() ||
+        avoidAreaInsetsListenerSessionSet_.find(persistentId) != avoidAreaInsetsListenerSessionSet_.end();
+    if (!hasListener) {
         TLOGD(WmsLogTag::WMS_IMMS,
             "win %{public}d not in avoidAreaListenerNodes, cannot update avoid area", persistentId);
         needUpdate = false;
@@ -15708,7 +15717,10 @@ WSError SceneSessionManager::NotifyAINavigationBarShowStatus(bool isVisible, WSR
         if (isNeedUpdate) {
             TLOGNI(WmsLogTag::WMS_IMMS, "%{public}s isVisible %{public}u bar area %{public}s",
                 where, isVisible, barArea.ToString().c_str());
-            for (auto persistentId : avoidAreaListenerSessionSet_) {
+            std::set<int32_t> listenerSet;
+            listenerSet.insert(avoidAreaListenerSessionSet_.begin(), avoidAreaListenerSessionSet_.end());
+            listenerSet.insert(avoidAreaInsetsListenerSessionSet_.begin(), avoidAreaInsetsListenerSessionSet_.end());
+            for (auto persistentId : listenerSet) {
                 NotifySessionNavigationBarChange(persistentId, AvoidAreaType::TYPE_NAVIGATION_INDICATOR);
             }
             rootSceneSession_->UpdateAvoidArea(
@@ -15765,7 +15777,10 @@ WSError SceneSessionManager::NotifyFloatNavigationInfo(DisplayId displayId, bool
             TLOGNI(WmsLogTag::WMS_IMMS, "%{public}s displayId %{public}" PRIu64 " visible %{public}d "
                 "portraitRect %{public}s, landspaceRect %{public}s",
                 where, displayId, visible, portraitRect.ToString().c_str(), landspaceRect.ToString().c_str());
-            for (auto persistentId : avoidAreaListenerSessionSet_) {
+            std::set<int32_t> listenerSet;
+            listenerSet.insert(avoidAreaListenerSessionSet_.begin(), avoidAreaListenerSessionSet_.end());
+            listenerSet.insert(avoidAreaInsetsListenerSessionSet_.begin(), avoidAreaInsetsListenerSessionSet_.end());
+            for (auto persistentId : listenerSet) {
                 NotifySessionNavigationBarChange(persistentId, AvoidAreaType::TYPE_FLOAT_NAVIGATION);
             }
             rootSceneSession_->UpdateAvoidArea(

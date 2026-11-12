@@ -215,6 +215,7 @@ std::map<int32_t, std::vector<sptr<IDisplayMoveListener>>> WindowSessionImpl::di
 std::map<int32_t, std::vector<std::pair<sptr<IWindowChangeListener>, bool>>> WindowSessionImpl::windowChangeListeners_;
 std::map<int32_t, std::vector<sptr<IWindowCrossAxisListener>>> WindowSessionImpl::windowCrossAxisListeners_;
 std::map<int32_t, std::vector<sptr<IAvoidAreaChangedListener>>> WindowSessionImpl::avoidAreaChangeListeners_;
+std::map<int32_t, std::vector<sptr<IAvoidAreaInsetsChangedListener>>> WindowSessionImpl::avoidAreaInsetsChangeListeners_;
 std::map<int32_t, std::vector<sptr<IDialogDeathRecipientListener>>> WindowSessionImpl::dialogDeathRecipientListeners_;
 std::map<int32_t, std::vector<sptr<IDialogTargetTouchListener>>> WindowSessionImpl::dialogTargetTouchListener_;
 std::map<int32_t, std::vector<sptr<IOccupiedAreaChangeListener>>> WindowSessionImpl::occupiedAreaChangeListeners_;
@@ -273,6 +274,7 @@ std::recursive_mutex WindowSessionImpl::windowStageLifeCycleListenerMutex_;
 std::recursive_mutex WindowSessionImpl::windowChangeListenerMutex_;
 std::recursive_mutex WindowSessionImpl::windowCrossAxisListenerMutex_;
 std::recursive_mutex WindowSessionImpl::avoidAreaChangeListenerMutex_;
+std::recursive_mutex WindowSessionImpl::avoidAreaInsetsChangeListenerMutex_;
 std::recursive_mutex WindowSessionImpl::dialogDeathRecipientListenerMutex_;
 std::recursive_mutex WindowSessionImpl::dialogTargetTouchListenerMutex_;
 std::recursive_mutex WindowSessionImpl::occupiedAreaChangeListenerMutex_;
@@ -2433,17 +2435,19 @@ void WindowSessionImpl::UpdateViewportConfig(const Rect& rect, WindowSizeChangeR
 {
     // update avoid areas to listeners
     if (reason != WindowSizeChangeReason::OCCUPIED_AREA_CHANGE) {
+        bool anyChanged = false;
         for (const auto& [type, avoidArea] : avoidAreas) {
             TLOGD(WmsLogTag::WMS_IMMS, "avoid type %{public}u area %{public}s",
                 type, avoidArea.ToString().c_str());
-            if (!IsFloatNavigationAvoidAreaEnabled(type)) {
-                continue;
-            }
+            anyChanged |= UpdateRawAvoidAreaMap(type, avoidArea);
             if (UpdateLastAvoidAreaIfChanged(type, avoidArea)) {
                 sptr<AvoidArea> notifyArea = new AvoidArea(avoidArea);
                 HookAvoidAreaForHookedViewport(*notifyArea);
                 NotifyAvoidAreaChange(notifyArea, type);
             }
+        }
+        if (anyChanged) {
+            NotifyAvoidAreaInsetsChange();
         }
     }
 
@@ -5970,6 +5974,14 @@ void WindowSessionImpl::RecoverSessionListener()
         }
     }
     {
+        std::lock_guard<std::recursive_mutex> lockListener(avoidAreaInsetsChangeListenerMutex_);
+        if (avoidAreaInsetsChangeListeners_.find(persistentId) != avoidAreaInsetsChangeListeners_.end() &&
+            !avoidAreaInsetsChangeListeners_[persistentId].empty()) {
+            SingletonContainer::Get<WindowAdapter>().UpdateSessionAvoidAreaListener(persistentId, true,
+                AvoidAreaListenerType::AVOID_AREA_INSETS_CHANGE);
+        }
+    }
+    {
         std::lock_guard<std::recursive_mutex> lockListener(touchOutsideListenerMutex_);
         if (touchOutsideListeners_.find(persistentId) != touchOutsideListeners_.end() &&
             !touchOutsideListeners_[persistentId].empty()) {
@@ -6431,6 +6443,10 @@ void WindowSessionImpl::ClearListenersById(int32_t persistentId)
     {
         std::lock_guard<std::recursive_mutex> lockListener(avoidAreaChangeListenerMutex_);
         ClearUselessListeners(avoidAreaChangeListeners_, persistentId);
+    }
+    {
+        std::lock_guard<std::recursive_mutex> lockListener(avoidAreaInsetsChangeListenerMutex_);
+        ClearUselessListeners(avoidAreaInsetsChangeListeners_, persistentId);
     }
     {
         std::lock_guard<std::recursive_mutex> lockListener(dialogDeathRecipientListenerMutex_);
@@ -7839,6 +7855,17 @@ EnableIfSame<T, IAvoidAreaChangedListener,
     return windowChangeListeners;
 }
 
+template<typename T>
+EnableIfSame<T, IAvoidAreaInsetsChangedListener,
+    std::vector<sptr<IAvoidAreaInsetsChangedListener>>> WindowSessionImpl::GetListeners()
+{
+    std::vector<sptr<IAvoidAreaInsetsChangedListener>> windowChangeListeners;
+    for (auto& listener : avoidAreaInsetsChangeListeners_[GetPersistentId()]) {
+        windowChangeListeners.push_back(listener);
+    }
+    return windowChangeListeners;
+}
+
 void WindowSessionImpl::NotifyAvoidAreaChange(const sptr<AvoidArea>& avoidArea, AvoidAreaType type)
 {
     if (type == AvoidAreaType::TYPE_TITLE_BUTTON) {
@@ -7868,6 +7895,17 @@ void WindowSessionImpl::NotifyAvoidAreaChange(const sptr<AvoidArea>& avoidArea, 
     }
 }
 
+void WindowSessionImpl::NotifyAvoidAreaInsetsChange()
+{
+    std::lock_guard<std::recursive_mutex> lockListener(avoidAreaInsetsChangeListenerMutex_);
+    auto listeners = GetListeners<IAvoidAreaInsetsChangedListener>();
+    for (auto& listener : listeners) {
+        if (listener) {
+            listener->OnAvoidAreaInsetsChanged();
+        }
+    }
+}
+
 WSError WindowSessionImpl::NotifyTransferComponentData(const AAFwk::WantParams& wantParams)
 {
     return WSError::WS_OK;
@@ -7881,6 +7919,9 @@ WSErrorCode WindowSessionImpl::NotifyTransferComponentDataSync(const AAFwk::Want
 
 bool WindowSessionImpl::UpdateLastAvoidAreaIfChanged(AvoidAreaType type, const AvoidArea& avoidArea)
 {
+    if (ShouldSkipAvoidAreaUpdate(type)) {
+        return false;
+    }
     std::lock_guard<std::mutex> lock(lastAvoidAreaMapMutex_);
     auto iter = lastAvoidAreaMap_.find(type);
     if ((iter != lastAvoidAreaMap_.end() && iter->second == avoidArea) ||
@@ -7901,6 +7942,119 @@ std::map<AvoidAreaType, AvoidArea> WindowSessionImpl::GetLastAvoidAreaMapCopy() 
     return lastAvoidAreaMapCopy;
 }
 
+std::map<AvoidAreaType, AvoidArea> WindowSessionImpl::GetRawAvoidAreaMapCopy() const
+{
+    std::lock_guard<std::mutex> lock(rawAvoidAreaMapMutex_);
+    return rawAvoidAreaMap_;
+}
+
+bool WindowSessionImpl::UpdateRawAvoidAreaMap(AvoidAreaType type, const AvoidArea& avoidArea)
+{
+    if (type == AvoidAreaType::TYPE_KEYBOARD || type == AvoidAreaType::TYPE_TITLE_BUTTON) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(rawAvoidAreaMapMutex_);
+    auto iter = rawAvoidAreaMap_.find(type);
+    if (iter != rawAvoidAreaMap_.end() && iter->second == avoidArea) {
+        return false;
+    }
+    rawAvoidAreaMap_[type] = avoidArea;
+    return true;
+}
+
+bool WindowSessionImpl::ShouldSkipAvoidAreaUpdate(AvoidAreaType type, int32_t apiVersion) const
+{
+    if (!IsFloatNavigationAvoidAreaEnabled(type)) {
+        return true;
+    }
+    uint32_t currentApiVersion = GetTargetAPIVersionByApplicationInfo();
+    apiVersion = (apiVersion == API_VERSION_INVALID) ? static_cast<int32_t>(currentApiVersion) : apiVersion;
+    if ((apiVersion < API_VERSION_18 || !property_->GetAvoidAreaOption()) &&
+        WindowHelper::IsSystemWindow(GetType())) {
+        return true;
+    }
+    return false;
+}
+
+WMError WindowSessionImpl::GetAvoidAreaInsets(AvoidAreaInsets& insets)
+{
+    if (IsWindowSessionInvalid()) {
+        return WMError::WM_ERROR_INVALID_WINDOW;
+    }
+    auto rawMap = GetRawAvoidAreaMapCopy();
+    if (rawMap.empty()) {
+        auto hostSession = GetHostSession();
+        CHECK_HOST_SESSION_RETURN_ERROR_IF_NULL(hostSession, WMError::WM_ERROR_NULLPTR);
+        std::map<AvoidAreaType, AvoidArea> allAvoidAreas;
+        if (hostSession->GetAllAvoidAreas(allAvoidAreas) != WSError::WS_OK) {
+            return WMError::WM_ERROR_SYSTEM_ABNORMALLY;
+        }
+        for (const auto& [type, avoidArea] : allAvoidAreas) {
+            UpdateRawAvoidAreaMap(type, avoidArea);
+        }
+        rawMap = GetRawAvoidAreaMapCopy();
+    }
+    Rect windowRect = GetRect();
+    auto updateInset = [](uint32_t& inset, const Rect& rect, int32_t value) {
+        if (!rect.IsUninitializedRect()) {
+            inset = std::max(inset, static_cast<uint32_t>(std::max(value, 0)));
+        }
+    };
+    for (const auto& [type, area] : rawMap) {
+        updateInset(insets.left, area.leftRect_, area.leftRect_.posX_ + static_cast<int32_t>(area.leftRect_.width_));
+        updateInset(insets.top, area.topRect_, area.topRect_.posY_ + static_cast<int32_t>(area.topRect_.height_));
+        updateInset(insets.right, area.rightRect_, static_cast<int32_t>(windowRect.width_) - area.rightRect_.posX_);
+        updateInset(insets.bottom, area.bottomRect_, static_cast<int32_t>(windowRect.height_) - area.bottomRect_.posY_);
+    }
+    return WMError::WM_OK;
+}
+
+WMError WindowSessionImpl::RegisterAvoidAreaInsetsChangeListener(
+    const sptr<IAvoidAreaInsetsChangedListener>& listener)
+{
+    auto persistentId = GetPersistentId();
+    TLOGI(WmsLogTag::WMS_IMMS, "win %{public}d", persistentId);
+    if (!listener) {
+        TLOGE(WmsLogTag::WMS_IMMS, "listener is null");
+        return WMError::WM_ERROR_NULLPTR;
+    }
+    {
+        std::lock_guard<std::recursive_mutex> lockListener(avoidAreaInsetsChangeListenerMutex_);
+        WMError ret = RegisterListener(avoidAreaInsetsChangeListeners_[persistentId], listener);
+        if (ret != WMError::WM_OK) {
+            return ret;
+        }
+        if (avoidAreaInsetsChangeListeners_[persistentId].size() != 1) {
+            return WMError::WM_OK;
+        }
+    }
+    return SingletonContainer::Get<WindowAdapter>().UpdateSessionAvoidAreaListener(persistentId, true,
+        AvoidAreaListenerType::AVOID_AREA_INSETS_CHANGE);
+}
+
+WMError WindowSessionImpl::UnregisterAvoidAreaInsetsChangeListener(
+    const sptr<IAvoidAreaInsetsChangedListener>& listener)
+{
+    auto persistentId = GetPersistentId();
+    TLOGI(WmsLogTag::WMS_IMMS, "win %{public}d", persistentId);
+    if (!listener) {
+        TLOGE(WmsLogTag::WMS_IMMS, "listener is null");
+        return WMError::WM_ERROR_NULLPTR;
+    }
+    {
+        std::lock_guard<std::recursive_mutex> lockListener(avoidAreaInsetsChangeListenerMutex_);
+        WMError ret = UnregisterListenerInMap(avoidAreaInsetsChangeListeners_, persistentId, listener);
+        if (ret != WMError::WM_OK) {
+            return ret;
+        }
+        if (!avoidAreaInsetsChangeListeners_[persistentId].empty()) {
+            return WMError::WM_OK;
+        }
+    }
+    return SingletonContainer::Get<WindowAdapter>().UpdateSessionAvoidAreaListener(persistentId, false,
+        AvoidAreaListenerType::AVOID_AREA_INSETS_CHANGE);
+}
+
 WSError WindowSessionImpl::UpdateAvoidArea(const sptr<AvoidArea>& avoidArea, AvoidAreaType type)
 {
     auto task = [weak = wptr(this), avoidArea, type] {
@@ -7908,8 +8062,8 @@ WSError WindowSessionImpl::UpdateAvoidArea(const sptr<AvoidArea>& avoidArea, Avo
         if (!window || !avoidArea) {
             return;
         }
-        if (!window->IsFloatNavigationAvoidAreaEnabled(type)) {
-            return;
+        if (window->UpdateRawAvoidAreaMap(type, *avoidArea)) {
+            window->NotifyAvoidAreaInsetsChange();
         }
         if (window->UpdateLastAvoidAreaIfChanged(type, *avoidArea)) {
             sptr<AvoidArea> notifyArea = new AvoidArea(*avoidArea);

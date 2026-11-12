@@ -98,9 +98,13 @@ HWTEST_F(SceneSessionManagerImmersiveTest, UpdateSessionAvoidAreaListener, TestS
     info.abilityName_ = "BackgroundTask02";
     info.bundleName_ = "BackgroundTask02";
     sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    sceneSession->callingPid_ = IPCSkeleton::GetCallingRealPid();
     ssm_->sceneSessionMap_.insert({100, sceneSession});
     ssm_->UpdateSessionAvoidAreaListener(persistentId, true);
     ssm_->UpdateSessionAvoidAreaListener(persistentId, false);
+
+    ssm_->UpdateSessionAvoidAreaListener(persistentId, true, AvoidAreaListenerType::AVOID_AREA_INSETS_CHANGE);
+    ssm_->UpdateSessionAvoidAreaListener(persistentId, false, AvoidAreaListenerType::AVOID_AREA_INSETS_CHANGE);
 }
 
 /**

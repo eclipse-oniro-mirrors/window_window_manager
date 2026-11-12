@@ -438,6 +438,17 @@ public:
 };
 
 /**
+ * @class IAvoidAreaInsetsChangedListener
+ *
+ * @brief Listener for avoid area insets changes (excluding keyboard).
+ *        The callback is a void signal; caller should invoke getAvoidAreaInsets() to obtain latest insets.
+ */
+class IAvoidAreaInsetsChangedListener : virtual public RefBase {
+public:
+    virtual void OnAvoidAreaInsetsChanged() {}
+};
+
+/**
  * @class IWindowDragListener
  *
  * @brief IWindowDragListener is used to observe the drag status when drag window.
@@ -1760,6 +1771,36 @@ public:
      */
     virtual WMError GetAvoidAreaByTypeIgnoringVisibility(AvoidAreaType type, AvoidArea& avoidArea,
         const Rect& rect = Rect::EMPTY_RECT) { return WMError::WM_ERROR_DEVICE_NOT_SUPPORT; }
+
+    /**
+     * @brief Get aggregated avoid area insets of the window (excluding keyboard).
+     *
+     * @param insets Output aggregated insets.
+     * @return WM_OK means get success, others means get failed.
+     */
+    virtual WMError GetAvoidAreaInsets(AvoidAreaInsets& insets) { return WMError::WM_OK; }
+
+    /**
+     * @brief Register avoid area insets change listener.
+     *
+     * @param listener IAvoidAreaInsetsChangedListener.
+     * @return WM_OK means register success, others means register failed.
+     */
+    virtual WMError RegisterAvoidAreaInsetsChangeListener(const sptr<IAvoidAreaInsetsChangedListener>& listener)
+    {
+        return WMError::WM_OK;
+    }
+
+    /**
+     * @brief Unregister avoid area insets change listener.
+     *
+     * @param listener IAvoidAreaInsetsChangedListener.
+     * @return WM_OK means unregister success, others means unregister failed.
+     */
+    virtual WMError UnregisterAvoidAreaInsetsChangeListener(const sptr<IAvoidAreaInsetsChangedListener>& listener)
+    {
+        return WMError::WM_OK;
+    }
 
     /**
      * @brief Set whether the system or app sub window can obtain area

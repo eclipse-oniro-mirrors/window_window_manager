@@ -1142,6 +1142,38 @@ ani_object AniWindowUtils::CreateAniAvoidArea(ani_env* env, const AvoidArea& avo
     return aniAvoidArea;
 }
 
+ani_object AniWindowUtils::CreateAniAvoidAreaInsets(ani_env* env, const AvoidAreaInsets& insets)
+{
+    TLOGI(WmsLogTag::DEFAULT, "[ANI]");
+    ani_class aniClass;
+    ani_status ret = env->FindClass("@ohos.window.window.AvoidAreaInsetsInternal", &aniClass);
+    if (ret != ANI_OK) {
+        TLOGE(WmsLogTag::DEFAULT, "[ANI] class not found");
+        return AniWindowUtils::CreateAniUndefined(env);
+    }
+    ani_method aniCtor;
+    ret = env->Class_FindMethod(aniClass, "<ctor>", nullptr, &aniCtor);
+    if (ret != ANI_OK) {
+        TLOGE(WmsLogTag::DEFAULT, "[ANI] ctor not found");
+        return AniWindowUtils::CreateAniUndefined(env);
+    }
+    ani_object aniInsets;
+    ret = env->Object_New(aniClass, aniCtor, &aniInsets);
+    if (ret != ANI_OK) {
+        TLOGE(WmsLogTag::DEFAULT, "[ANI] fail to new obj");
+        return AniWindowUtils::CreateAniUndefined(env);
+    }
+    CallAniMethodVoid(env, aniInsets, aniClass, "<set>left", nullptr,
+        static_cast<ani_int>(insets.left));
+    CallAniMethodVoid(env, aniInsets, aniClass, Builder::BuildSetterName("top").c_str(), nullptr,
+        static_cast<ani_int>(insets.top));
+    CallAniMethodVoid(env, aniInsets, aniClass, Builder::BuildSetterName("right").c_str(), nullptr,
+        static_cast<ani_int>(insets.right));
+    CallAniMethodVoid(env, aniInsets, aniClass, Builder::BuildSetterName("bottom").c_str(), nullptr,
+        static_cast<ani_int>(insets.bottom));
+    return aniInsets;
+}
+
 ani_object AniWindowUtils::CreateAniTitleButtonRect(ani_env* env, const TitleButtonRect& rect)
 {
     TLOGI(WmsLogTag::DEFAULT, "[ANI]");

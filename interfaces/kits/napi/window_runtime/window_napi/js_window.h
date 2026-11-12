@@ -269,6 +269,9 @@ public:
     static napi_value GetAvoidArea(napi_env env, napi_callback_info info);
     static napi_value GetWindowAvoidAreaSync(napi_env env, napi_callback_info info);
     static napi_value GetWindowAvoidAreaIgnoringVisibilitySync(napi_env env, napi_callback_info info);
+    static napi_value GetAvoidAreaInsets(napi_env env, napi_callback_info info);
+    static napi_value OnAvoidAreaInsetsChange(napi_env env, napi_callback_info info);
+    static napi_value OffAvoidAreaInsetsChange(napi_env env, napi_callback_info info);
     static napi_value SetSpecificSystemBarEnabled(napi_env env, napi_callback_info info);
     static napi_value SetSystemAvoidAreaEnabled(napi_env env, napi_callback_info info);
     static napi_value IsSystemAvoidAreaEnabled(napi_env env, napi_callback_info info);
@@ -559,6 +562,9 @@ private:
     napi_value OnGetAvoidArea(napi_env env, napi_callback_info info);
     napi_value OnGetWindowAvoidAreaSync(napi_env env, napi_callback_info info);
     napi_value OnGetWindowAvoidAreaIgnoringVisibilitySync(napi_env env, napi_callback_info info);
+    napi_value OnGetAvoidAreaInsets(napi_env env, napi_callback_info info);
+    napi_value OnRegisterAvoidAreaInsetsChange(napi_env env, napi_callback_info info);
+    napi_value OnUnregisterAvoidAreaInsetsChange(napi_env env, napi_callback_info info);
     napi_value OnSetSpecificSystemBarEnabled(napi_env env, napi_callback_info info);
     napi_value OnSetImmersiveModeEnabledState(napi_env env, napi_callback_info info);
     napi_value OnGetImmersiveModeEnabledState(napi_env env, napi_callback_info info);

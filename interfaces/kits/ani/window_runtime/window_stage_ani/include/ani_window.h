@@ -100,6 +100,7 @@ public:
     static void SetTouchableAreas(ani_env* env, ani_object obj, ani_long nativeObj, ani_array rects);
     static ani_object GetUIContext(ani_env* env, ani_object obj, ani_long nativeObj);
     static ani_object GetWindowAvoidArea(ani_env* env, ani_object obj, ani_long nativeObj, ani_int type);
+    static ani_object GetAvoidAreaInsets(ani_env* env, ani_object obj, ani_long nativeObj);
     static ani_object GetWindowAvoidAreaIgnoringVisibility(ani_env* env, ani_object obj,
         ani_long nativeObj, ani_int type);
     static void RegisterWindowCallback(ani_env* env, ani_object obj, ani_long nativeObj, ani_string type,
@@ -330,6 +331,7 @@ private:
     ani_boolean OnGetWindowDecorVisible(ani_env* env);
     ani_object OnGetUIContext(ani_env* env);
     ani_object OnGetWindowAvoidArea(ani_env* env, ani_int type);
+    ani_object OnGetAvoidAreaInsets(ani_env* env);
     ani_object OnGetWindowAvoidAreaIgnoringVisibility(ani_env* env, ani_int type);
     void OnRegisterWindowCallback(ani_env* env, ani_string type, ani_ref callback, ani_long timeout);
     void OnUnregisterWindowCallback(ani_env* env, ani_string type, ani_ref callback);
