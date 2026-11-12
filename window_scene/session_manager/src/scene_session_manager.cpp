@@ -23980,7 +23980,7 @@ void SceneSessionManager::RegisterGetFloatViewLimitCallback(GetFloatViewLimitFun
     getFloatViewLimitFunc_ = std::move(func);
 }
 
-void SceneSessionManager::NotifyStackRecoverFromAMS(int32_t persistentId, bool isStackRecover)
+WSError SceneSessionManager::NotifyStackRecoverFromAMS(int32_t persistentId, bool isStackRecover)
 {
     if (!SessionPermission::IsSACalling()) {
         TLOGE(WmsLogTag::WMS_MAIN, "permission denied, not SA calling, id %{public}d", persistentId);
