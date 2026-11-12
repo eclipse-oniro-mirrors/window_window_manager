@@ -137,7 +137,8 @@ public:
     void NotifyScreenshot(DisplayId displayId);
     virtual bool RegisterClientDeathListener(sptr<IRemoteObject> reverseDeathObject) override;
     void NotifyRecordingDisplayChanged(const std::vector<DisplayId>& displayIds);
-    ScreenId CreateVirtualScreen(VirtualScreenOption option, const sptr<IRemoteObject>& displayManagerAgent) override;
+    ScreenId CreateVirtualScreen(VirtualScreenOption option, const sptr<IRemoteObject>& displayManagerAgent,
+        DMError* errorCode = nullptr) override;
     std::vector<uint64_t> FilterMissionIdsBySurfaceNodeIds(const std::vector<uint64_t>& missionIds,
         const std::vector<uint64_t>& surfaceNodeIds);
     bool SetVirtualScreenUser(ScreenId screenId, int32_t userId);
@@ -1229,7 +1230,7 @@ private:
     std::map<sptr<IRemoteObject>, std::vector<ScreenId>> screenAgentMap_;
     std::map<ScreenId, sptr<ScreenSessionGroup>> smsScreenGroupMap_;
     std::map<uint32_t, std::map<DisplayId, DMHookInfo>> displayHookMap_;
-    std::map<int32_t, int32_t> uidAndPidMap_;
+    std::map<int32_t, std::vector<int32_t>> uidAndPidMap_;
     std::shared_mutex adaptiveResolutionMutex_;
     // uid -> active config
     std::map<int32_t, DMAdaptiveResolutionConfig> adaptiveResolutionMap_;

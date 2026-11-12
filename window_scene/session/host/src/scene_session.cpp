@@ -23,8 +23,6 @@
 #include <atomic>
 #include <chrono>
 #include <climits>
-#include <sstream>
-#include "configuration.h"
 #include <hitrace_meter.h>
 #include <type_traits>
 #ifdef IMF_ENABLE
@@ -36,6 +34,9 @@
 #include <key_event.h>
 #include <transaction/rs_sync_transaction_controller.h>
 #include <transaction/rs_transaction.h>
+#include <future>
+#include <sstream>
+#include "configuration.h"
 #include <ui/rs_surface_node.h>
 #include <ui_extension_utils.h>
 #include <feature/window_keyframe/rs_window_keyframe_node.h>
@@ -129,6 +130,7 @@ const int32_t SCREEN_LOCK_Z_ORDER = 2000;
 constexpr uint8_t MAX_DOWN_TIMES = 100;
 constexpr int32_t GET_SCENE_NODE_COUNT_TIMEOUT = 50;
 constexpr const long PRE_CALC_WINDOW_PROPERTY_TIMEOUT = 1000;
+constexpr int64_t GET_DRAG_MOVE_MOUNTED_NODE_TIMEOUT_MS = 1000;
 const std::string WANT_PARAM_GAME_PRELAUNCH = "ohos.params.gamePrelaunch";
 
 const std::unordered_set<std::string> TOUCH_OUTSIDE_EXCLUDE_BUNDLE_NAMES = {
@@ -2327,18 +2329,69 @@ void SceneSession::SetAdjustKeyboardLayoutCallback(const NotifyKeyboardLayoutAdj
             TLOGNE(WmsLogTag::WMS_KEYBOARD, "%{public}s property is null", where);
             return WSError::WS_ERROR_DESTROYED_OBJECT;
         }
+        sptr<ScreenSession> currentScreenSession = ScreenSessionManagerClient::GetInstance().GetScreenSessionById(
+            session->GetSessionProperty()->GetDisplayId());
+        uint32_t screenWidth = currentScreenSession ? currentScreenSession->GetScreenProperty().GetBounds().rect_.width_ : 1;
+        uint32_t screenHeight = currentScreenSession ? currentScreenSession->GetScreenProperty().GetBounds().rect_.height_ : 1;
+        uint32_t maxDimension = (screenWidth > screenHeight) ? screenWidth : screenHeight;
+        uint32_t minDimension = (screenWidth > screenHeight) ? screenHeight : screenWidth;
         KeyboardLayoutParams params = property->GetKeyboardLayoutParams();
+        params.landscapeAvoidHeight_ = -1;
+        params.portraitAvoidHeight_ = -1;
+
+        params.LandscapeKeyboardRect_.posX_ = 0;
+        params.LandscapeKeyboardRect_.posY_ = minDimension - 1;
+        params.LandscapeKeyboardRect_.width_ = maxDimension;
+        params.LandscapeKeyboardRect_.height_ = 1;
+
+        params.PortraitKeyboardRect_.posX_ = 0;
+        params.PortraitKeyboardRect_.posY_ = maxDimension - 1;
+        params.PortraitKeyboardRect_.width_ = minDimension;
+        params.PortraitKeyboardRect_.height_ = 1;
+
+        params.LandscapePanelRect_.posX_ = 0;
+        params.LandscapePanelRect_.posY_ = minDimension - 1;
+        params.LandscapePanelRect_.width_ = maxDimension;
+        params.LandscapePanelRect_.height_ = 1;
+
+        params.PortraitPanelRect_.posX_ = 0;
+        params.PortraitPanelRect_.posY_ = maxDimension - 1;
+        params.PortraitPanelRect_.width_ = minDimension;
+        params.PortraitPanelRect_.height_ = 1;
+
         session->adjustKeyboardLayoutFunc_(params);
         TLOGNI(WmsLogTag::WMS_KEYBOARD,
             "%{public}s Notify adjust keyboard layout when register, keyboardId: %{public}d, "
             "gravity: %{public}u, landscapeAvoidHeight: %{public}d, PortraitAvoidHeight: %{public}d, "
             "LandscapeKeyboardRect: %{public}s, PortraitKeyboardRect: %{public}s, "
-            "LandscapePanelRect: %{public}s, PortraitPanelRect: %{public}s", where, session->GetPersistentId(),
+            "LandscapePanelRect: %{public}s, PortraitPanelRect: %{public}s, "
+            "screenWidth: %{public}u, screenHeight: %{public}u", where, session->GetPersistentId(),
             static_cast<uint32_t>(params.gravity_), params.landscapeAvoidHeight_, params.portraitAvoidHeight_,
             params.LandscapeKeyboardRect_.ToString().c_str(), params.PortraitKeyboardRect_.ToString().c_str(),
-            params.LandscapePanelRect_.ToString().c_str(), params.PortraitPanelRect_.ToString().c_str());
+            params.LandscapePanelRect_.ToString().c_str(), params.PortraitPanelRect_.ToString().c_str(),
+            screenWidth, screenHeight);
         return WSError::WS_OK;
     }, __func__);
+}
+
+void SceneSession::SetStackRecoveryFlagChangeListener(const NotifyStackRecoveryFlagChangeFunc& func)
+{
+    PostTask([weakThis = wptr(this), func, where = __func__] {
+        auto session = weakThis.promote();
+        if (!session) {
+            TLOGNE(WmsLogTag::WMS_LIFE, "%{public}s session is null", where);
+            return WSError::WS_ERROR_DESTROYED_OBJECT;
+        }
+        session->stackRecoveryFlagChangeFunc_ = func;
+        return WSError::WS_OK;
+    }, __func__);
+}
+
+void SceneSession::NotifyStackRecoveryFlagChange(bool stackRecoveryFlag)
+{
+    if (stackRecoveryFlagChangeFunc_) {
+        stackRecoveryFlagChangeFunc_(stackRecoveryFlag);
+    }
 }
 
 void SceneSession::SetSessionPiPControlStatusChangeCallback(const NotifySessionPiPControlStatusChangeFunc& func)
@@ -5625,7 +5678,37 @@ std::shared_ptr<Rosen::RSNode> SceneSession::GetWindowDragMoveMountedNode(Displa
         TLOGE(WmsLogTag::WMS_LAYOUT, "findScenePanelRsNodeByZOrderFunc_ is null");
         return nullptr;
     }
-    return findScenePanelRsNodeByZOrderFunc_(displayId, targetZOrder);
+    FindScenePanelRsNodeByZOrderFunc findFunc = findScenePanelRsNodeByZOrderFunc_;
+    auto mainRunner = mainHandler_ != nullptr ? mainHandler_->GetEventRunner() : nullptr;
+    if (mainRunner == nullptr || mainRunner->IsCurrentRunnerThread()) {
+        return findFunc(displayId, targetZOrder);
+    }
+    auto nodePromise = std::make_shared<std::promise<std::shared_ptr<Rosen::RSNode>>>();
+    auto nodeFuture = nodePromise->get_future();
+    auto findTask = [findFunc, nodePromise, displayId, targetZOrder] {
+        nodePromise->set_value(findFunc(displayId, targetZOrder));
+    };
+    auto startTime = std::chrono::steady_clock::now();
+    bool postResult = mainHandler_->PostTask(std::move(findTask), "wms:FindWindowDragMoveMountedNode", 0,
+        AppExecFwk::EventQueue::Priority::IMMEDIATE);
+    if (!postResult) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "post find mounted node task to main thread failed, "
+            "displayId: %{public}" PRIu64 ", persistentId: %{public}d", displayId, GetPersistentId());
+        return nullptr;
+    }
+    HITRACE_METER_FMT(HITRACE_TAG_WINDOW_MANAGER, "wms:FindWindowDragMoveMountedNode");
+    if (nodeFuture.wait_for(std::chrono::milliseconds(GET_DRAG_MOVE_MOUNTED_NODE_TIMEOUT_MS)) ==
+        std::future_status::timeout) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "find mounted node timeout, displayId: %{public}" PRIu64
+            ", persistentId: %{public}d, timeoutMs: %{public}" PRId64, displayId, GetPersistentId(),
+            GET_DRAG_MOVE_MOUNTED_NODE_TIMEOUT_MS);
+        return nullptr;
+    }
+    int64_t elapsedUs = std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now() - startTime).count();
+    TLOGI(WmsLogTag::WMS_LAYOUT, "find mounted node cost: %{public}" PRId64 "us, displayId: %{public}" PRIu64
+        ", persistentId: %{public}d", elapsedUs, displayId, GetPersistentId());
+    return nodeFuture.get();
 }
 
 /** @note @window.drag */

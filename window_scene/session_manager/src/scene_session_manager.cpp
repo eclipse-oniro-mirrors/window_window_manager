@@ -71,6 +71,7 @@
 #include "rdb/scope_guard.h"
 #include "rdb/starting_window_rdb_manager.h"
 #include "res_sched_client.h"
+#include "res_sched_json_client.h"
 #include "rs_adapter.h"
 #include "scene_input_manager.h"
 #include "scene_screen_change_listener.h"
@@ -3033,8 +3034,9 @@ sptr<KeyboardSession::KeyboardSessionCallback> SceneSessionManager::CreateKeyboa
     keyboardCb->onSystemKeyboardAvoidChange = [this](DisplayId displayId, SystemKeyboardAvoidChangeReason reason) {
         this->HandleKeyboardAvoidChange(nullptr, displayId, reason);
     };
-    keyboardCb->onNotifyOccupiedAreaChange = [this](const sptr<OccupiedAreaChangeInfo>& info) {
-        this->onNotifyAvoidAreaChangeForRootFunc_(nullptr, AvoidAreaType::TYPE_KEYBOARD, info);
+    keyboardCb->onNotifyOccupiedAreaChange = [this](const sptr<OccupiedAreaChangeInfo>& info,
+        const sptr<AvoidArea>& avoidArea) {
+        this->onNotifyAvoidAreaChangeForRootFunc_(avoidArea, AvoidAreaType::TYPE_KEYBOARD, info);
     };
     keyboardCb->isLastFrameLayoutFinished = [this]() {
         if (isRootSceneLastFrameLayoutFinishedFunc_ == nullptr) {
@@ -4955,6 +4957,10 @@ WSError SceneSessionManager::RequestSceneSessionBackground(const sptr<SceneSessi
         sceneSession->UpdateLifecyclePausedInner();
         sceneSession->SetActive(false);
         sceneSession->UpdatePrivacyModeControlInfo();
+
+        // Clear stack recovery flags when session goes to background
+        sceneSession->SetTryUseSnapshot(false);
+        sceneSession->NotifyStackRecoveryFlagChange(false);
 
         if (isToDesktop) {
             sceneSession->EditSessionInfo().callerToken_ = nullptr;
@@ -10958,7 +10964,7 @@ void SceneSessionManager::NotifyRssThawApp(const int32_t uid, const std::string&
         payload.emplace("bundleName", bundleName);
         payload.emplace("reason", reason);
         nlohmann::json reply;
-        ResourceSchedule::ResSchedClient::GetInstance().ReportSyncEvent(resType, 0, payload, reply);
+        ResourceSchedule::ResSchedJsonClient::GetInstance().ReportSyncEvent(resType, 0, payload, reply);
         TLOGNI(WmsLogTag::WMS_FOCUS, "NotifyRssThawApp, uid: %{public}d", uid);
     });
 }
@@ -13579,6 +13585,47 @@ void DisplayChangeListener::OnGetSurfaceNodeIdsFromMissionIds(std::vector<uint64
         needWindowTypeList, isNeedForceCheck);
 }
 
+void SceneSessionManager::AddFloatViewMissionIds(std::vector<uint64_t>& missionIds,
+                                                 const std::vector<uint32_t>& needWindowTypeList)
+{
+    if (needWindowTypeList.empty()) {
+        return;
+    }
+
+    if (std::find(needWindowTypeList.begin(), needWindowTypeList.end(),
+                  static_cast<uint32_t>(WindowType::WINDOW_TYPE_FV)) == needWindowTypeList.end()) {
+        return;
+    }
+
+    std::map<int32_t, sptr<SceneSession>>::iterator iter;
+    bool hasOriginFloatView = false;
+    std::shared_lock<std::shared_mutex> lock(sceneSessionMapMutex_);
+    for (auto missionId : missionIds) {
+        iter = sceneSessionMap_.find(static_cast<int32_t>(missionId));
+        if (iter == sceneSessionMap_.end() || iter->second == nullptr) {
+            continue;
+        }
+        if (iter->second->GetWindowType() == WindowType::WINDOW_TYPE_FV) {
+            hasOriginFloatView = true;
+            break;
+        }
+    }
+
+    if (!hasOriginFloatView) {
+        return;
+    }
+
+    for (const auto& [id, sceneSession] : sceneSessionMap_) {
+        if (sceneSession == nullptr || sceneSession->GetWindowType() != WindowType::WINDOW_TYPE_FV) {
+            continue;
+        }
+
+        if (std::find(missionIds.begin(), missionIds.end(), id) == missionIds.end()) {
+            missionIds.push_back(id);
+        }
+    }
+}
+
 WMError SceneSessionManager::GetSurfaceNodeIdsFromMissionIds(std::vector<uint64_t>& missionIds,
     std::vector<uint64_t>& surfaceNodeIds, const std::vector<uint32_t>& needWindowTypeList, bool isNeedForceCheck)
 {
@@ -13588,6 +13635,8 @@ WMError SceneSessionManager::GetSurfaceNodeIdsFromMissionIds(std::vector<uint64_
         return WMError::WM_ERROR_INVALID_PERMISSION;
     }
     auto task = [this, &missionIds, &surfaceNodeIds, &needWindowTypeList, isNeedForceCheck]() {
+        AddFloatViewMissionIds(missionIds, needWindowTypeList);
+
         std::map<int32_t, sptr<SceneSession>>::iterator iter;
         std::shared_lock<std::shared_mutex> lock(sceneSessionMapMutex_);
         for (auto missionId : missionIds) {
@@ -22930,9 +22979,9 @@ void SceneSessionManager::RegisterSceneSessionDestructNotifyManagerFunc(const sp
         TLOGE(WmsLogTag::WMS_LIFE, "session is nullptr");
         return;
     }
-    sceneSession->SetSceneSessionDestructNotificationFunc([this](int32_t persistentId) {
+    sceneSession->SetSceneSessionDestructNotificationFunc([this](int32_t persistentId, bool isUserRequestedExit) {
         if (onSceneSessionDestruct_) {
-            onSceneSessionDestruct_(persistentId);
+            onSceneSessionDestruct_(persistentId, isUserRequestedExit);
         }
     });
 }
@@ -23929,6 +23978,27 @@ WMError SceneSessionManager::GetFloatViewLimits(uint32_t templateType, FloatView
 void SceneSessionManager::RegisterGetFloatViewLimitCallback(GetFloatViewLimitFunc&& func)
 {
     getFloatViewLimitFunc_ = std::move(func);
+}
+
+void SceneSessionManager::NotifyStackRecoverFromAMS(int32_t persistentId, bool isStackRecover)
+{
+    if (!SessionPermission::IsSACalling()) {
+        TLOGE(WmsLogTag::WMS_MAIN, "permission denied, not SA calling, id %{public}d", persistentId);
+        return WSError::WS_ERROR_INVALID_PERMISSION;
+    }
+    bool isFoundationCall = SessionPermission::IsFoundationCall();
+    if (!isFoundationCall) {
+        TLOGE(WmsLogTag::WMS_MAIN, "permission denied, not foundation calling, id %{public}d", persistentId);
+        return WSError::WS_ERROR_INVALID_PERMISSION;
+    }
+    TLOGI(WmsLogTag::WMS_MAIN, "id %{public}d, isStackRecover %{public}d", persistentId, isStackRecover);
+    auto sceneSession = GetSceneSession(persistentId);
+    if (sceneSession == nullptr) {
+        TLOGNE(WmsLogTag::WMS_MAIN, "session is nullptr");
+        return WSError::WS_ERROR_INVALID_SESSION;
+    }
+    sceneSession->NotifyStackRecoveryFlagChange(isStackRecover);
+    return WSError::WS_OK;
 }
 
 } // namespace OHOS::Rosen
