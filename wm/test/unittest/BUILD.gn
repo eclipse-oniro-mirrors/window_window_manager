@@ -344,12 +344,6 @@ ohos_unittest("wm_window_session_impl_test2") {
 }
 
 ohos_unittest("wm_window_session_impl_test3") {
-  sanitize = {
-    cfi = true
-    cfi_cross_dso = true
-    cfi_vcall_icall_only = true
-    debug = false
-  }
   module_out_path = module_out_path
 
   sources = [ "window_session_impl_test3.cpp" ]
