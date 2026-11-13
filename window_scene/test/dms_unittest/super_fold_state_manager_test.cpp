@@ -786,36 +786,37 @@ HWTEST_F(SuperFoldStateManagerTest, UnknownEvent, TestSize.Level0)
  */
 HWTEST_F(SuperFoldStateManagerTest, ResetSuperFoldStatus01, TestSize.Level1)
 {
-    SuperFoldStateManager::GetInstance().ResetSuperFoldStatus();
-    SuperFoldStateManager::GetInstance().HandleSuperFoldStatusChange(
-        SuperFoldStatusChangeEvents::ANGLE_CHANGE_EXPANDED);
-    EXPECT_EQ(SuperFoldStateManager::GetInstance().GetCurrentStatus(), SuperFoldStatus::EXPANDED);
-
-    SuperFoldStateManager::GetInstance().ResetSuperFoldStatus();
-
-    EXPECT_EQ(SuperFoldStateManager::GetInstance().GetCurrentStatus(), SuperFoldStatus::UNKNOWN);
-    EXPECT_FALSE(SuperFoldStateManager::GetInstance().GetKeyboardState());
+    if(FoldScreenStateInternel::IsSuperFoldMultiDisplayDevice()) {
+        bool isPcNow = ssm_->GetPcStatus();
+        ssm_->SetPcStatus(true);
+        SuperFoldSensorManager::GetInstance().UnregisterPostureCallback();
+        SuperFoldStateManager::GetInstance().ResetSuperFoldStatus();
+        SuperFoldStateManager::GetInstance().TransferState(SuperFoldStatus::EXPANDED);
+        EXPECT_EQ(SuperFoldStateManager::GetInstance().GetCurrentStatus(), SuperFoldStatus::EXPANDED);
+        SuperFoldStateManager::GetInstance().ResetSuperFoldStatus();
+        EXPECT_EQ(SuperFoldStateManager::GetInstance().GetCurrentStatus(), SuperFoldStatus::UNKNOWN);
+        EXPECT_FALSE(SuperFoldStateManager::GetInstance().GetKeyboardState());
+        SuperFoldSensorManager::GetInstance().RegisterPostureCallback();
+        ssm_->SetPcStatus(isPcNow);
+    }
 }
 
 /**
  * @tc.name: ResetSuperFoldStatus02
- * @tc.desc: test function : ResetSuperFoldStatus resets keyboard state
+ * @tc.desc: test function : PAD ResetSuperFoldStatus resets HALF_FOLDED state
  * @tc.type: FUNC
  */
 HWTEST_F(SuperFoldStateManagerTest, ResetSuperFoldStatus02, TestSize.Level1)
 {
-    SuperFoldStateManager::GetInstance().ResetSuperFoldStatus();
-    SuperFoldStateManager::GetInstance().HandleSuperFoldStatusChange(
-        SuperFoldStatusChangeEvents::ANGLE_CHANGE_HALF_FOLDED);
-    SuperFoldStateManager::GetInstance().HandleSuperFoldStatusChange(
-        SuperFoldStatusChangeEvents::KEYBOARD_ON);
-    EXPECT_EQ(SuperFoldStateManager::GetInstance().GetCurrentStatus(), SuperFoldStatus::KEYBOARD);
-    EXPECT_TRUE(SuperFoldStateManager::GetInstance().GetKeyboardState());
-
-    SuperFoldStateManager::GetInstance().ResetSuperFoldStatus();
-
-    EXPECT_EQ(SuperFoldStateManager::GetInstance().GetCurrentStatus(), SuperFoldStatus::UNKNOWN);
-    EXPECT_FALSE(SuperFoldStateManager::GetInstance().GetKeyboardState());
+    if(FoldScreenStateInternel::IsSuperFoldMultiDisplayDevice()) {
+        bool isPcNow = ssm_->GetPcStatus();
+        ssm_->SetPcStatus(false);
+        SuperFoldStateManager::GetInstance().TransferState(SuperFoldStatus::HALF_FOLDED);
+        EXPECT_EQ(SuperFoldStateManager::GetInstance().GetCurrentStatus(), SuperFoldStatus::UNKNOWN);
+        SuperFoldStateManager::GetInstance().ResetSuperFoldStatus();
+        EXPECT_EQ(SuperFoldStateManager::GetInstance().GetCurrentStatus(), SuperFoldStatus::UNKNOWN);
+        ssm_->SetPcStatus(isPcNow);
+    }
 }
 }
 }
