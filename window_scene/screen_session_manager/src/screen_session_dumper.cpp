@@ -35,6 +35,7 @@
 #include "session_permission.h"
 #include "unique_fd.h"
 #include "window_helper.h"
+#include "label/wm_label.h"
 
 namespace OHOS {
 namespace Rosen {
@@ -51,6 +52,8 @@ constexpr int DUMPER_PARAM_INDEX_FOUR = 4;
 constexpr int DUMPER_PARAM_INDEX_FIVE = 5;
 constexpr int DUMPER_PARAM_INDEX_SIX = 6;
 const std::string ARG_DUMP_LCD_STATUS = "-lcd";
+const std::string ARG_SHOW_LABEL = "showlabel";
+const std::string ARG_CLEAR_LABEL = "clearlabel";
 
 constexpr int MOTION_SENSOR_PARAM_SIZE = 2;
 const std::string STATUS_FOLD_HALF = "-z";
@@ -213,6 +216,16 @@ void ScreenSessionDumper::OutputDumpInfo()
     dumpInfo_.clear();
 }
 
+void ScreenSessionDumper::ExecuteShowLabelCommand()
+{
+    dumpInfo_ = WmLabelCounter::GetInstance().QueryLabels();
+}
+
+void ScreenSessionDumper::ExecuteClearLabelCommand()
+{
+    dumpInfo_ = WmLabelCounter::GetInstance().ClearLabels();
+}
+
 
 void ScreenSessionDumper::ExecuteDumpCmd()
 {
@@ -239,6 +252,14 @@ void ScreenSessionDumper::ExecuteDumpCmd()
     } else if (params_[0] == ARG_DUMP_LCD_STATUS) {
         ShowCurrentLcdStatus(SCREEN_ID_FULL);
         ShowCurrentLcdStatus(SCREEN_ID_MAIN);
+    } else if (params_[0] == ARG_SHOW_LABEL) {
+        ExecuteShowLabelCommand();
+        OutputDumpInfo();
+        return;
+    } else if (params_[0] == ARG_CLEAR_LABEL) {
+        ExecuteClearLabelCommand();
+        OutputDumpInfo();
+        return;
     }
     ExecuteInjectCmd();
     OutputDumpInfo();

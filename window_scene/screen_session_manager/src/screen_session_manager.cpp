@@ -64,6 +64,7 @@
 #include "screen_sensor_connector.h"
 #include "screen_setting_helper.h"
 #include "screen_session_dumper.h"
+#include "label/wm_label.h"
 #include "mock_session_manager_service.h"
 #include "connection/screen_snapshot_picker_connection.h"
 #include "connection/screen_cast_connection.h"
@@ -821,7 +822,9 @@ sptr<ScreenSession> ScreenSessionManager::CreateDefaultVirtualScreen(ScreenSessi
     sptr<Surface> psurface_ = nullptr; // producer surface
     ScreenId defaultRSScreenId = rsInterface_.CreateVirtualScreen("PCVirtualScreen", ONE_K_WIDTH,
         ONE_K_HEIGHT, psurface_, SCREEN_ID_INVALID, 0, {});
+    INC_DMS_LABEL(LABEL_CREATE_DEFAULT_VIRTUAL_SCREEN);
     if (defaultRSScreenId == SCREEN_ID_INVALID) {
+        INC_DMS_LABEL(LABEL_CREATE_DEFAULT_VIRTUAL_SCREEN_FAIL);
         TLOGNFE(WmsLogTag::DMS, "vitual screen create failed");
         return nullptr;
     }
@@ -9135,11 +9138,14 @@ void ScreenSessionManager::AddVirtualScreenDeathRecipient(const sptr<IRemoteObje
 ScreenId ScreenSessionManager::CreateVirtualScreen(VirtualScreenOption option,
     const sptr<IRemoteObject>& displayManagerAgent, DMError* errorCode)
 {
+    INC_DMS_LABEL(LABEL_CREATE_VIRTUAL_SCREEN);
     DMError err = CheckVirtualScreenPermission();
     if (err == DMError::DM_ERROR_INVALID_PERMISSION) {
+        INC_DMS_LABEL(LABEL_CREATE_VIRTUAL_SCREEN_FAIL_INVALID_PERMMISION);
         *errorCode = err;
         return ERROR_ID_NO_PERMISSION;
     } else if (err == DMError::DM_ERROR_NOT_SYSTEM_APP) {
+        INC_DMS_LABEL(LABEL_CREATE_VIRTUAL_SCREEN_FAIL_NOT_SYSTEM_APP);
         *errorCode = err;
         return ERROR_ID_NOT_SYSTEM_APP;
     }
