@@ -1647,13 +1647,14 @@ void ScreenSessionManager::RegisterRefreshRateChangeListener()
 
 void ScreenSessionManager::NotifyTentModeChange(TentMode tentMode)
 {
+    tentMode_ = tentMode;
+    TLOGD(WmsLogTag::DMS, "change tentMode to: %{public}" PRIu32, static_cast<uint32_t>(tentMode));
+    ScreenSessionManagerAdapter::GetInstance().NotifyTentModeChanged(tentMode);
     auto clientProxy = GetClientProxy();
     if (!clientProxy) {
         TLOGNFW(WmsLogTag::DMS, "clientProxy null");
         return;
     }
-    tentMode_ = tentMode;
-    TLOGD(WmsLogTag::DMS, "change tentMode to: %{public}" PRIu32, static_cast<uint32_t>(tentMode));
     clientProxy->OnTentModeChange(tentMode);
 }
 
@@ -13216,6 +13217,11 @@ bool ScreenSessionManager::GetTentMode()
 #endif
 }
 
+TentMode ScreenSessionManager::GetTentModeStatus()
+{
+    return tentMode_.load();
+}
+
 sptr<FoldCreaseRegion> ScreenSessionManager::GetCurrentFoldCreaseRegion()
 {
 #ifdef FOLD_ABILITY_ENABLE
@@ -15551,6 +15557,7 @@ DMError ScreenSessionManager::ProxyForFreeze(const std::set<int32_t>& pidList, b
 void ScreenSessionManager::DisplayEventTask::Execute() { agent->OnDisplayChange(displayInfo, DisplayChangeEvent::DISPLAY_UNFREEZED); }
 void ScreenSessionManager::DisplayModeTask::Execute() { agent->NotifyDisplayModeChanged(displayMode); }
 void ScreenSessionManager::FoldStatusTask::Execute() { agent->NotifyFoldStatusChanged(status); }
+void ScreenSessionManager::TentModeTask::Execute() { agent->NotifyTentModeChanged(tentMode); }
 void ScreenSessionManager::FoldAngleTask::Execute()  { agent->NotifyFoldAngleChanged(foldAngles); }
 void ScreenSessionManager::ScreenEventTask::Execute()  { agent->OnScreenChange(screenInfo, event); }
 void ScreenSessionManager::DisplayUpdateTask::Execute()  { agent->NotifyDisplayChangeInfoChanged(displayChangeInfo); }
@@ -15631,6 +15638,8 @@ void ScreenSessionManager::CollectUnfreezedAgentTasks(int32_t pid, DisplayManage
             tasks.push_back(std::make_unique<DisplayModeTask>(agent, ctx.mgr->GetFoldDisplayMode()));
         } else if (agentType == DisplayManagerAgentType::FOLD_STATUS_CHANGED_LISTENER) {
             tasks.push_back(std::make_unique<FoldStatusTask>(agent, ctx.mgr->GetFoldStatus()));
+        } else if (agentType == DisplayManagerAgentType::TENT_MODE_CHANGED_LISTENER) {
+            tasks.push_back(std::make_unique<TentModeTask>(agent, ctx.mgr->GetTentModeStatus()));
         } else if (agentType == DisplayManagerAgentType::FOLD_ANGLE_CHANGED_LISTENER) {
             tasks.push_back(std::make_unique<FoldAngleTask>(agent, ctx.lastFoldAngles));
         } else if (agentType == DisplayManagerAgentType::SCREEN_EVENT_LISTENER) {

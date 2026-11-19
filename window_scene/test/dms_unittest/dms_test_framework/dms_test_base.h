@@ -127,6 +127,7 @@ public:
     MOCK_METHOD(void, OnDisplayAttributeChange,
                 (sptr<DisplayInfo> displayInfo, const std::vector<std::string>& attributes), (override));
     MOCK_METHOD(void, NotifyRecordingDisplayChanged, (const std::vector<DisplayId>& displayIds), (override));
+    MOCK_METHOD(void, NotifyTentModeChanged, (TentMode tentMode), (override));
 };
 
 class DmsTestBase : public testing::Test {

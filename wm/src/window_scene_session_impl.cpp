@@ -10464,6 +10464,11 @@ WMError WindowSceneSessionImpl::ClearNativeTouchEventFilter()
     return WMError::WM_OK;
 }
 
+bool WindowSceneSessionImpl::CheckWindowCanInTentMode()
+{
+    return GetWindowMode() == WindowMode::WINDOW_MODE_FULLSCREEN && !WindowSessionImpl::GetLSState();
+}
+
 bool WindowSceneSessionImpl::CheckWindowCanInHoverState(const Rect& windowRect)
 {
     auto display = SingletonContainer::Get<DisplayManager>().GetDisplayById(property_->GetDisplayId());

@@ -377,6 +377,7 @@ public:
     SuperFoldStatus GetSuperFoldStatus() override;
     float GetSuperRotation() override;
     void SetLandscapeLockStatus(bool isLocked) override;
+    TentMode GetTentModeStatus() override;
     bool GetTentMode();
     bool GetCameraMode();
     ExtendScreenConnectStatus GetExtendScreenConnectStatus() override;
@@ -1081,6 +1082,15 @@ private:
         void Execute() override;
     private:
         FoldStatus status;
+    };
+
+    class TentModeTask : public UnfreezeTask {
+    public:
+        TentModeTask(sptr<IDisplayManagerAgent> ag, TentMode mode)
+            : UnfreezeTask(ag), tentMode(mode) {}
+        void Execute() override;
+    private:
+        TentMode tentMode;
     };
 
     class FoldAngleTask : public UnfreezeTask {

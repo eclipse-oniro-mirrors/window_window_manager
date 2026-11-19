@@ -173,6 +173,16 @@ public:
         virtual void OnScreenMagneticStateChanged([[maybe_unused]]bool isMagneticState) {}
     };
 
+    class ITentModeChangeListener : public virtual RefBase {
+    public:
+        /**
+         * @brief Notify listeners when device tent mode changed.
+         *
+         * @param tentMode TentMode.
+         */
+        virtual void OnTentModeChanged([[maybe_unused]]TentMode tentMode) {}
+    };
+
     class IBrightnessInfoListener : public virtual RefBase {
     public:
         /**
@@ -594,6 +604,22 @@ public:
     DMError UnregisterFoldStatusListener(sptr<IFoldStatusListener> listener);
 
     /**
+     * @brief Register a listener for the event of device tent mode changed.
+     *
+     * @param listener ITentModeChangeListener.
+     * @return DM_OK means register success, others means register failed.
+     */
+    DMError RegisterTentModeListener(sptr<ITentModeChangeListener> listener);
+
+    /**
+     * @brief Unregister an existed listener for the event of device tent mode changed.
+     *
+     * @param listener ITentModeChangeListener.
+     * @return DM_OK means unregister success, others means unregister failed.
+     */
+    DMError UnregisterTentModeListener(sptr<ITentModeChangeListener> listener);
+
+    /**
      * @brief Register a listener for the event of screen fold angle changed.
      *
      * @param listener IFoldAngleListener.
@@ -767,6 +793,13 @@ public:
      * @return locked fold status if set; otherwise, return the current (actual) fold status.
      */
     FoldStatus GetFoldStatus();
+
+    /**
+     * @brief Get the current tent mode status of the device.
+     *
+     * @return current tent mode status of the device, UNKNOWN means not supported or tent mode undetected.
+     */
+    TentMode GetTentModeStatus();
 
     /**
      * @brief Get the display mode of the foldable device.

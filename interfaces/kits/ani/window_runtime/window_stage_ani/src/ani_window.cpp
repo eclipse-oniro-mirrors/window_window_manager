@@ -6270,6 +6270,8 @@ bool AniWindow::OnIsInWindowPostureMode(ani_env* env, ani_enum_item mode)
     bool result = false;
     if (enumMode == WindowPostureMode::DESKTOP_MODE) {
         result = windowToken_->GetWindowHoverState();
+    } else if (enumMode == WindowPostureMode::TENT_MODE) {
+        result = windowToken_->GetWindowTentState();
     } else {
         TLOGE(WmsLogTag::WMS_ATTRIBUTE, "[ANI] postureMode %{public}u failed", postureMode);
         AniWindowUtils::AniThrowError(env, WmErrorCode::WM_ERROR_ILLEGAL_PARAM);

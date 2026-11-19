@@ -1854,6 +1854,8 @@ napi_value WindowPostureModeInit(napi_env env)
     }
     napi_set_named_property(env, objValue, "DESKTOP_MODE",
         CreateJsValue(env, static_cast<int32_t>(WindowPostureMode::DESKTOP_MODE)));
+    napi_set_named_property(env, objValue, "TENT_MODE",
+        CreateJsValue(env, static_cast<int32_t>(WindowPostureMode::TENT_MODE)));
     return objValue;
 }
 

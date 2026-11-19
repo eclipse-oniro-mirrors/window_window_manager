@@ -1940,6 +1940,36 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetFoldStatus, TestSize.Level1)
 }
 
 /**
+ * @tc.name: GetTentModeStatus
+ * @tc.desc: GetTentModeStatus with token error, reply read failure and SendRequest failed
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerProxyTest, GetTentModeStatus, TestSize.Level1)
+{
+    logMsg.clear();
+    LOG_SetCallback(MyLogCallback);
+
+    MockMessageParcel::ClearAllErrorFlag();
+    MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
+    auto tentMode = screenSessionManagerProxy->GetTentModeStatus();
+    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_EQ(tentMode, TentMode::UNKNOWN);
+
+    MockMessageParcel::ClearAllErrorFlag();
+    tentMode = screenSessionManagerProxy->GetTentModeStatus();
+    EXPECT_EQ(tentMode, TentMode::UNKNOWN);
+    EXPECT_TRUE(logMsg.find("Read tentMode failed") != std::string::npos); // real parcel read on empty reply
+
+    sptr<MockIRemoteObject> remoteMocker = sptr<MockIRemoteObject>::MakeSptr();
+    auto proxy = sptr<ScreenSessionManagerProxy>::MakeSptr(remoteMocker);
+    remoteMocker->SetRequestResult(ERR_INVALID_DATA);
+    tentMode = proxy->GetTentModeStatus();
+    EXPECT_EQ(tentMode, TentMode::UNKNOWN);
+    EXPECT_TRUE(logMsg.find("SendRequest failed") != std::string::npos);
+    remoteMocker->SetRequestResult(ERR_NONE);
+}
+
+/**
  * @tc.name: GetSuperFoldStatus
  * @tc.desc: GetSuperFoldStatus
  * @tc.type: FUNC
