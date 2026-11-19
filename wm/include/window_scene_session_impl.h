@@ -456,6 +456,7 @@ public:
     bool IsReceiveDragEventEnabled() override;
     WMError SetSeparationTouchEnabled(bool enabled) override;
     bool IsSeparationTouchEnabled() override;
+    WMError SetPointerInterceptable(bool isInterceptable) override;
 
     /**
      * For C API native event filter.

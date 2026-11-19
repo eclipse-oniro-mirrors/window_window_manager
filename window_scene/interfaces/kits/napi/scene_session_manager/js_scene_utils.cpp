@@ -957,6 +957,11 @@ bool ConvertSessionInfoState(napi_env env, napi_value jsObject, SessionInfo& ses
     if (!ConvertFromJsValueProperty(env, jsObject, "windowMode", sessionInfo.windowMode)) {
         return false;
     }
+    bool skipPointerEventIntercept = false;
+    if (!ConvertFromJsValueProperty(env, jsObject, "skipPointerEventIntercept", skipPointerEventIntercept)) {
+        return false;
+    }
+    sessionInfo.advancedFeatureFlag_.set(ADVANCED_FEATURE_BIT_SKIP_POINTER_EVENT_INTERCEPT, skipPointerEventIntercept);
     std::vector<std::string> combinedCompatibleConfig;
     napi_value jsCombinedCompatibleConfig = nullptr;
     napi_get_named_property(env, jsObject, "combinedCompatibleConfig", &jsCombinedCompatibleConfig);

@@ -10124,6 +10124,26 @@ bool WindowSceneSessionImpl::IsSeparationTouchEnabled()
     return isSeparationTouchEnabled_;
 }
 
+WMError WindowSceneSessionImpl::SetPointerInterceptable(bool isInterceptable)
+{
+    if (IsWindowSessionInvalid()) {
+        TLOGE(WmsLogTag::WMS_EVENT, "session is invalid");
+        return WMError::WM_ERROR_INVALID_WINDOW;
+    }
+    std::vector<int32_t> parameters;
+    parameters.emplace_back(SET_POINTER_EVENT_INTERCEPTABLE_LENGTH);
+    parameters.emplace_back(GetWindowId());
+    parameters.emplace_back(static_cast<int32_t>(isInterceptable));
+    auto hostSession = GetHostSession();
+    CHECK_HOST_SESSION_RETURN_ERROR_IF_NULL(hostSession, WMError::WM_ERROR_INVALID_WINDOW);
+    auto result = hostSession->SendCommonEvent(
+        static_cast<int32_t>(CommonEventCommand::SET_POINTER_EVENT_INTERCEPTABLE), parameters);
+    if (result == WMError::WM_OK) {
+        TLOGI(WmsLogTag::WMS_EVENT, "set pointer interceptable successfully WId:%{public}u", GetWindowId());
+    }
+    return result;
+}
+
 bool WindowSceneSessionImpl::IsHitHotAreas(std::shared_ptr<MMI::PointerEvent>& pointerEvent)
 {
     std::shared_ptr<Ace::UIContent> uiContent = GetUIContentSharedPtr();

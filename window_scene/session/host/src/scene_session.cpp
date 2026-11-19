@@ -1720,6 +1720,37 @@ bool SceneSession::HasChildSessionInPrivacyMode()
     return false;
 }
 
+void SceneSession::PropagatePointerInterceptableToSubSessions(bool skipIntercept)
+{
+    for (const auto& subSession : GetSubSession()) {
+        if (subSession == nullptr) {
+            continue;
+        }
+        subSession->SetSessionInfoAdvancedFeatureFlag(
+            OHOS::Rosen::ADVANCED_FEATURE_BIT_SKIP_POINTER_EVENT_INTERCEPT, skipIntercept);
+        subSession->PropagatePointerInterceptableToSubSessions(skipIntercept);
+    }
+    for (const auto& dialogSession : GetDialogVector()) {
+        if (dialogSession == nullptr) {
+            continue;
+        }
+        dialogSession->SetSessionInfoAdvancedFeatureFlag(
+            OHOS::Rosen::ADVANCED_FEATURE_BIT_SKIP_POINTER_EVENT_INTERCEPT, skipIntercept);
+        auto dialogSceneSession = GetSceneSessionById(dialogSession->GetPersistentId());
+        if (dialogSceneSession != nullptr) {
+            dialogSceneSession->PropagatePointerInterceptableToSubSessions(skipIntercept);
+        }
+    }
+    for (const auto& toastSession : GetToastSession()) {
+        if (toastSession == nullptr) {
+            continue;
+        }
+        toastSession->SetSessionInfoAdvancedFeatureFlag(
+            OHOS::Rosen::ADVANCED_FEATURE_BIT_SKIP_POINTER_EVENT_INTERCEPT, skipIntercept);
+        toastSession->PropagatePointerInterceptableToSubSessions(skipIntercept);
+    }
+}
+
 void SceneSession::RegisterDefaultAnimationFlagChangeCallback(NotifyWindowAnimationFlagChangeFunc&& callback)
 {
     PostTask([weakThis = wptr(this), callback = std::move(callback), where = __func__] {
@@ -11913,6 +11944,37 @@ WMError SceneSession::SetSeparationTouchEnabled(const std::vector<int32_t>& para
     SetSessionInfoSeparationTouchEnabled(enabled);
     SetSessionInfoAdvancedFeatureFlag(OHOS::Rosen::ADVANCED_FEATURE_BIT_WINDOW_SEPARATION_TOUCH_ENABLED, !enabled);
     NotifySessionInfoChange();
+    return WMError::WM_OK;
+}
+
+WMError SceneSession::SetPointerInterceptable(const std::vector<int32_t>& parameters)
+{
+    if (!SessionPermission::IsSystemCalling()) {
+        TLOGE(WmsLogTag::WMS_EVENT, "The caller is not system calling");
+        return WMError::WM_ERROR_NOT_SYSTEM_APP;
+    }
+    if (!CheckParameters(parameters, SET_POINTER_EVENT_INTERCEPTABLE_LENGTH)) {
+        TLOGE(WmsLogTag::WMS_EVENT, "The param is illegal");
+        return WMError::WM_ERROR_ILLEGAL_PARAM;
+    }
+    if (parameters[1] != GetWindowId()) {
+        TLOGE(WmsLogTag::WMS_EVENT, "The windowId does not match.");
+        return WMError::WM_ERROR_INVALID_SESSION;
+    }
+    bool isInterceptable = static_cast<bool>(parameters[2]);
+    // Sub windows, dialogs and toasts are dispatched by MMI directly, so they keep the same bit as the parent.
+    PostTask([weakThis = wptr(this), isInterceptable, where = __func__] {
+        auto session = weakThis.promote();
+        if (session == nullptr) {
+            TLOGNE(WmsLogTag::WMS_EVENT, "%{public}s session is null", where);
+            return;
+        }
+        // The bit is inverted on purpose: set means interception is skipped, opposite to isInterceptable.
+        session->SetSessionInfoAdvancedFeatureFlag(
+            OHOS::Rosen::ADVANCED_FEATURE_BIT_SKIP_POINTER_EVENT_INTERCEPT, !isInterceptable);
+        session->PropagatePointerInterceptableToSubSessions(!isInterceptable);
+        session->NotifySessionInfoChange();
+    }, __func__);
     return WMError::WM_OK;
 }
 

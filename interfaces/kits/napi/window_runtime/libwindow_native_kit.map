@@ -225,6 +225,7 @@
             OHOS::Rosen::JsWindow::SetMainWindowRaiseByClickEnabled*;
             OHOS::Rosen::JsWindow::SetOutsideTouchable*;
             OHOS::Rosen::JsWindow::SetParentWindow*;
+            OHOS::Rosen::JsWindow::SetPointerInterceptable*;
             OHOS::Rosen::JsWindow::SetPreferredOrientation*;
             OHOS::Rosen::JsWindow::SetPrivacyMode*;
             OHOS::Rosen::JsWindow::SetRaiseByClickEnabled*;

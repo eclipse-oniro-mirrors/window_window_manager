@@ -116,6 +116,35 @@ std::optional<Rect> ReadRect(MessageParcel& data)
     }
     return rect;
 }
+
+int CheckCommonEventParameters(MessageParcel& data, int32_t& command, std::vector<int32_t>& parameters)
+{
+    if (!data.ReadInt32(command)) {
+        TLOGE(WmsLogTag::WMS_EVENT, "Read size failed");
+        return ERR_INVALID_DATA;
+    }
+
+    int32_t length = 0;
+    if (!data.ReadInt32(length)) {
+        TLOGE(WmsLogTag::WMS_EVENT, "Read size failed");
+        return ERR_INVALID_DATA;
+    }
+    if (length > COMMON_EVENT_COMMAND_MAX_LENGTH || length < 0) {
+        TLOGE(WmsLogTag::WMS_EVENT, "Out of range.");
+        return ERR_INVALID_DATA;
+    }
+    parameters.emplace_back(length);
+
+    int32_t info = 0;
+    for (int i = 0; i < length; ++i) {
+        if (!data.ReadInt32(info)) {
+            TLOGE(WmsLogTag::WMS_EVENT, "Read size failed");
+            return ERR_INVALID_DATA;
+        }
+        parameters.emplace_back(info);
+    }
+    return ERR_NONE;
+}
 } // namespace
 
 int SessionStub::OnRemoteRequest(uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption& option)
@@ -3029,30 +3058,9 @@ int SessionStub::HandleRestartApp(MessageParcel& data, MessageParcel& reply)
 int SessionStub::HandleSendCommonEvent(MessageParcel& data, MessageParcel& reply)
 {
     int32_t command = 0;
-    if (!data.ReadInt32(command)) {
-        TLOGE(WmsLogTag::WMS_EVENT, "Read size failed");
-        return ERR_INVALID_DATA;
-    }
-
     std::vector<int32_t> parameters;
-    int32_t length = 0;
-    if (!data.ReadInt32(length)) {
-        TLOGE(WmsLogTag::WMS_EVENT, "Read size failed");
+    if (CheckCommonEventParameters(data, command, parameters) != ERR_NONE) {
         return ERR_INVALID_DATA;
-    }
-    if (length > COMMON_EVENT_COMMAND_MAX_LENGTH || length < 0) {
-        TLOGE(WmsLogTag::WMS_EVENT, "Out of range.");
-        return ERR_INVALID_DATA;
-    }
-    parameters.emplace_back(length);
-
-    int32_t info = 0;
-    for (int i = 0; i < length; i++) {
-        if (!data.ReadInt32(info)) {
-            TLOGE(WmsLogTag::WMS_EVENT, "Read size failed");
-            return ERR_INVALID_DATA;
-        }
-        parameters.emplace_back(info);
     }
 
     WMError ret = WMError::WM_ERROR_DEVICE_NOT_SUPPORT;
@@ -3068,6 +3076,9 @@ int SessionStub::HandleSendCommonEvent(MessageParcel& data, MessageParcel& reply
             break;
         case static_cast<uint32_t>(CommonEventCommand::SET_WINDOW_SEPARATION_TOUCH_ENABLED):
             ret = SetSeparationTouchEnabled(parameters);
+            break;
+        case static_cast<uint32_t>(CommonEventCommand::SET_POINTER_EVENT_INTERCEPTABLE):
+            ret = SetPointerInterceptable(parameters);
             break;
         default:
             ret = WMError::WM_ERROR_DEVICE_NOT_SUPPORT;
