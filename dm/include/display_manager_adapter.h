@@ -249,6 +249,10 @@ public:
     virtual DMError SetScreenPrivacyWindowTagSwitch(ScreenId screenId, const std::vector<std::string>& privacyWindowTag,
         bool enable);
     virtual DMError GetScreenCapability(ScreenId screenId, ScreenCapability& capability);
+    virtual DMError MakeWindowMirror(ScreenId mainId, std::vector<ScreenId> screenIds,
+        const WindowMirrorOption& option);
+    virtual DMError StopWindowMirror(const std::vector<ScreenId>& mirrorScreenIds);
+
 private:
     static inline SingletonDelegator<ScreenManagerAdapter> delegator;
 };
