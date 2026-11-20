@@ -786,7 +786,7 @@ HWTEST_F(SuperFoldStateManagerTest, UnknownEvent, TestSize.Level0)
  */
 HWTEST_F(SuperFoldStateManagerTest, ResetSuperFoldStatus01, TestSize.Level1)
 {
-    if(FoldScreenStateInternel::IsSuperFoldMultiDisplayDevice()) {
+    if (FoldScreenStateInternel::IsSuperFoldMultiDisplayDevice()) {
         bool isPcNow = ssm_->GetPcStatus();
         ssm_->SetPcStatus(true);
         SuperFoldSensorManager::GetInstance().UnregisterPostureCallback();
@@ -808,7 +808,7 @@ HWTEST_F(SuperFoldStateManagerTest, ResetSuperFoldStatus01, TestSize.Level1)
  */
 HWTEST_F(SuperFoldStateManagerTest, ResetSuperFoldStatus02, TestSize.Level1)
 {
-    if(FoldScreenStateInternel::IsSuperFoldMultiDisplayDevice()) {
+    if (FoldScreenStateInternel::IsSuperFoldMultiDisplayDevice()) {
         bool isPcNow = ssm_->GetPcStatus();
         ssm_->SetPcStatus(false);
         SuperFoldStateManager::GetInstance().TransferState(SuperFoldStatus::HALF_FOLDED);
