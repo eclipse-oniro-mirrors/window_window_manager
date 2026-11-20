@@ -895,7 +895,8 @@ WMError WindowSessionImpl::Connect()
             token, identityToken_);
     }
 
-    PictureInPictureManager::SetMultiPipConfig(windowSystemConfig_.pipMultiConfig_);
+    PictureInPictureManager::SetMultiPipConfig(windowSystemConfig_.pipMultiConfig_,
+        static_cast<uint32_t>(GetType()), property_->GetWindowName());
 
     if (SysCapUtil::GetBundleName() != AppExecFwk::Constants::SCENE_BOARD_BUNDLE_NAME &&
         WindowHelper::IsMainWindow(GetType()) && !property_->GetMissionInfo().startupInvisibility_) {
