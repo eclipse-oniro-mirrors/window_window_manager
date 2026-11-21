@@ -127,6 +127,11 @@ public:
     MOCK_METHOD(void, OnDisplayAttributeChange,
                 (sptr<DisplayInfo> displayInfo, const std::vector<std::string>& attributes), (override));
     MOCK_METHOD(void, NotifyRecordingDisplayChanged, (const std::vector<DisplayId>& displayIds), (override));
+    MOCK_METHOD(WSError, OnRegisterSessionSurfaceListenerChanged,
+                (const sptr<ISessionSurfaceListener>& listener, const std::vector<int32_t>& persistentIdList),
+                (override));
+    MOCK_METHOD(WSError, OnUnregisterSessionSurfaceListenerChanged,
+                (const sptr<ISessionSurfaceListener>& listener), (override));
 };
 
 class DmsTestBase : public testing::Test {

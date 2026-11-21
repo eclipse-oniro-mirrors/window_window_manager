@@ -288,6 +288,9 @@ public:
     DMError GetRoundedCorner(DisplayId displayId, int& radius) override;
     sptr<IRemoteObject> GetRenderSession(ScreenId screenId) override;
     void SetHoverBlockList(const std::vector<std::string>& hoverBlockList) override;
+    DMError MakeWindowMirror(ScreenId mainId, const std::vector<ScreenId>& screenIds,
+        const WindowMirrorOption& option) override;
+    DMError StopWindowMirror(const std::vector<ScreenId>& mirrorScreenIds) override;
 private:
     static inline BrokerDelegator<ScreenSessionManagerProxy> delegator_;
 };

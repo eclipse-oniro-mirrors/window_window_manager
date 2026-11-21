@@ -13794,6 +13794,29 @@ void DisplayChangeListener::OnSetSurfaceNodeIds(DisplayId displayId, const std::
     SceneSessionManager::GetInstance().SetSurfaceNodeIds(displayId, surfaceNodeIds);
 }
 
+WSError DisplayChangeListener::OnRegisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener,
+    const std::vector<int32_t>& persistentIdList)
+{
+    WMError ret = SceneSessionManager::GetInstance().RegisterSessionSurfaceListener(listener, persistentIdList);
+    if (ret != WMError::WM_OK) {
+        TLOGE(WmsLogTag::WMS_LIFE, "register session surface listener failed, ret: %{public}d",
+            static_cast<int32_t>(ret));
+        return WSError::WS_ERROR_INTERNAL_ERROR;
+    }
+    return WSError::WS_OK;
+}
+
+WSError DisplayChangeListener::OnUnregisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener)
+{
+    WMError ret = SceneSessionManager::GetInstance().UnregisterSessionSurfaceListener(listener);
+    if (ret != WMError::WM_OK) {
+        TLOGE(WmsLogTag::WMS_LIFE, "unregister session surface listener failed, ret: %{public}d",
+            static_cast<int32_t>(ret));
+        return WSError::WS_ERROR_INTERNAL_ERROR;
+    }
+    return WSError::WS_OK;
+}
+
 WMError SceneSessionManager::SetSurfaceNodeIds(DisplayId displayId, const std::vector<uint64_t>& surfaceNodeIds)
 {
     TLOGI(WmsLogTag::WMS_ATTRIBUTE, "displayId: %{public}" PRIu64, displayId);

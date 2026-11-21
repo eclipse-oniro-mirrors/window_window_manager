@@ -29,6 +29,7 @@
 #include "window_manager_hilog.h"
 #include "zidl/idisplay_manager_agent.h"
 #include "zidl/screen_session_manager_client_interface.h"
+#include "window_mirror_option.h"
 
 namespace OHOS {
 namespace Rosen {
@@ -480,6 +481,15 @@ public:
     virtual bool SuspendEnd(DisplayId displayId) { return false; }
     virtual bool SetScreenPowerForSpecifiedId(DisplayId, ScreenPowerState, PowerStateChangeReason) { return false; }
     virtual bool SetDisplayState(DisplayId displayId, DisplayState state) { return false; }
+    virtual DMError MakeWindowMirror(ScreenId mainId, const std::vector<ScreenId>& screenIds,
+        const WindowMirrorOption& option)
+    {
+        return DMError::DM_ERROR_DEVICE_NOT_SUPPORT;
+    }
+    virtual DMError StopWindowMirror(const std::vector<ScreenId>& mirrorScreenIds)
+    {
+        return DMError::DM_ERROR_DEVICE_NOT_SUPPORT;
+    }
 };
 } // namespace Rosen
 } // namespace OHOS

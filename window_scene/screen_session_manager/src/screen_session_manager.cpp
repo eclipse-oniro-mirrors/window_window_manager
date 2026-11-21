@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <csignal>
 #include <cstdint>
+#include <cstdlib>
 #include <ctime>
 #include <iomanip>
 #include <string_ex.h>
@@ -97,6 +98,8 @@
 #include "screen_power_mgr.h"
 #include "bundle_info_helper.h"
 #include "screen_manager/screen_types.h"
+#include "zidl/session_surface_listener_interface.h"
+#include "window_mirror_listener.h"
 namespace OHOS::Rosen {
 namespace {
 #if (defined(__aarch64__) || defined(__x86_64__))
@@ -165,6 +168,17 @@ constexpr float EXTEND_SCREEN_DPI_FOR_PHONE_GAP = 0.4f;
 constexpr float ADAPTIVE_SCALE_RATIO_MIN = 0.0f;
 constexpr float ADAPTIVE_SCALE_RATIO_MAX = 1.0f;
 constexpr float ADAPTIVE_METRIC_MIN = 0.0f;
+constexpr size_t MAX_WINDOW_MIRROR_WINDOW_NUM = 1000;
+
+template <typename T>
+std::string JoinIds(const std::vector<T>& ids)
+{
+    std::ostringstream oss;
+    for (const auto& id : ids) {
+        oss << id << " ";
+    }
+    return oss.str();
+}
 
 bool IsAdaptiveScaleRatioValid(float scaleRatio)
 {
@@ -19414,6 +19428,601 @@ void ScreenSessionManager::SaveScreenCapabilityToDB()
             static_cast<uint32_t>(capability.interfaceType_), static_cast<uint32_t>(capability.colorBitDepth_));
     }
     ScreenSettingHelper::SaveScreenCapability(jsonArray.dump());
+}
+
+DMError ScreenSessionManager::CheckWindowMirrorParams(const std::vector<ScreenId>& screenIds,
+    const WindowMirrorOption& option) const
+{
+    if (!SessionPermission::IsSystemCalling() && !SessionPermission::IsStartByHdcd()) {
+        TLOGNFE(WmsLogTag::DMS, "permission denied!");
+        return DMError::DM_ERROR_NOT_SYSTEM_APP;
+    }
+    const auto& windowIds = option.windowIds_;
+    if (screenIds.empty() || windowIds.empty() || windowIds.size() > MAX_WINDOW_MIRROR_WINDOW_NUM) {
+        TLOGNFE(WmsLogTag::DMS, "invalid screenIds size: %{public}zu, windowIds size: %{public}zu",
+            screenIds.size(), windowIds.size());
+        return DMError::DM_ERROR_INVALID_PARAM;
+    }
+    for (uint64_t windowId : windowIds) {
+        if (windowId > static_cast<uint64_t>(INT32_MAX)) {
+            TLOGNFE(WmsLogTag::DMS, "windowId out of int32 range: %{public}" PRIu64, windowId);
+            return DMError::DM_ERROR_INVALID_PARAM;
+        }
+    }
+    return DMError::DM_OK;
+}
+
+void ScreenSessionManager::LogWindowMirrorStart(ScreenId mainId, const std::vector<ScreenId>& screenIds,
+    const WindowMirrorOption& option) const
+{
+    TLOGNFI(WmsLogTag::DMS, "MakeWindowMirror start, mainId: %{public}" PRIu64 ", screens:[%{public}s], "
+        "windowIds:[%{public}s], renderFit: %{public}d", mainId, JoinIds(screenIds).c_str(),
+        JoinIds(option.windowIds_).c_str(), static_cast<int32_t>(option.renderFit_));
+}
+
+DMError ScreenSessionManager::GetWindowMirrorScreenSessions(const std::vector<ScreenId>& screenIds,
+    std::vector<sptr<ScreenSession>>& screenSessions)
+{
+    screenSessions.reserve(screenIds.size());
+    for (ScreenId screenId : screenIds) {
+        sptr<ScreenSession> screenSession = GetScreenSession(screenId);
+        if (screenSession == nullptr) {
+            TLOGNFE(WmsLogTag::DMS, "No such screen: %{public}" PRIu64, screenId);
+            return DMError::DM_ERROR_NULLPTR;
+        }
+        screenSessions.emplace_back(screenSession);
+    }
+    return DMError::DM_OK;
+}
+
+DMError ScreenSessionManager::ConvertWindowIdsToSurfaceNodeIds(const std::vector<uint64_t>& windowIds,
+    std::vector<uint64_t>& surfaceNodeIds)
+{
+    // Convert window ids (persistentId/missionId space) to surfaceNodeIds via WMS.
+    auto clientProxy = GetClientProxy();
+    if (!clientProxy) {
+        TLOGNFE(WmsLogTag::DMS, "clientProxy_ is nullptr");
+        return DMError::DM_ERROR_NULLPTR;
+    }
+    std::vector<uint64_t> convertedWindowIds(windowIds);
+    clientProxy->OnGetSurfaceNodeIdsFromMissionIdsChanged(convertedWindowIds, surfaceNodeIds);
+    TLOGNFI(WmsLogTag::DMS, "MakeWindowMirror convert result, windowIds:[%{public}s], "
+        "convertedWindowIds:[%{public}s], surfaceNodeIds:[%{public}s]", JoinIds(windowIds).c_str(),
+        JoinIds(convertedWindowIds).c_str(), JoinIds(surfaceNodeIds).c_str());
+    if (surfaceNodeIds.empty()) {
+        TLOGNFE(WmsLogTag::DMS, "no valid surfaceNodeIds, convert failed");
+        return DMError::DM_ERROR_INVALID_PARAM;
+    }
+    TLOGNFI(WmsLogTag::DMS, "MakeWindowMirror record ids:[%{public}s]", JoinIds(surfaceNodeIds).c_str());
+    return DMError::DM_OK;
+}
+
+DMError ScreenSessionManager::ResolveWindowMirrorRecordScreenId(ScreenId mainId, size_t windowCount,
+    uint64_t& recordScreenId)
+{
+    // Single-window record does not need a physical screen id; multi-window record uses the
+    // render service id of the physical screen the windows belong to (cross-screen scenario).
+    recordScreenId = SCREEN_ID_INVALID;
+    if (windowCount <= 1) {
+        return DMError::DM_OK;
+    }
+    ScreenId rsMainId = SCREEN_ID_INVALID;
+    if (!ConvertScreenIdToRsScreenId(mainId, rsMainId)) {
+        TLOGNFE(WmsLogTag::DMS, "No corresponding rsId for mainId: %{public}" PRIu64, mainId);
+        return DMError::DM_ERROR_INVALID_PARAM;
+    }
+    recordScreenId = static_cast<uint64_t>(rsMainId);
+    return DMError::DM_OK;
+}
+
+void ScreenSessionManager::ApplyWindowRecordConfigToScreens(
+    const std::vector<sptr<ScreenSession>>& screenSessions, const RSWindowRecordConfig& recordConfig)
+{
+    for (const auto& screenSession : screenSessions) {
+        screenSession->SetWindowRecordConfig(recordConfig);
+        auto displayNode = screenSession->GetDisplayNode();
+        if (displayNode == nullptr) {
+            RSDisplayNodeConfig config;
+            config.screenId = screenSession->GetRSScreenId();
+            config.displayMode = DisplayMode::MIRROR;
+            screenSession->CreateDisplayNode(config);
+            displayNode = screenSession->GetDisplayNode();
+        }
+        if (displayNode == nullptr) {
+            TLOGNFE(WmsLogTag::DMS, "displayNode is null, screenId: %{public}" PRIu64,
+                screenSession->GetScreenId());
+            continue;
+        }
+        // The recording display must carry the screen's security attribute, otherwise secure
+        // layers are not handled per spec.
+        screenSession->SetDisplayNodeSecurity();
+        displayNode->SetWindowRecordConfig(recordConfig);
+        RSTransactionAdapter::FlushImplicitTransaction(displayNode);
+    }
+}
+
+void ScreenSessionManager::RemoveWindowFromOldSessionLocked(int32_t persistentId)
+{
+    auto idIter = windowMirrorPersistentIdToSessionMap_.find(persistentId);
+    if (idIter == windowMirrorPersistentIdToSessionMap_.end()) {
+        return;
+    }
+    auto sessionIter = windowMirrorSessionMap_.find(idIter->second);
+    if (sessionIter == windowMirrorSessionMap_.end()) {
+        return;
+    }
+    auto& orderedIds = sessionIter->second.orderedPersistentIds_;
+    orderedIds.erase(std::remove(orderedIds.begin(), orderedIds.end(), persistentId), orderedIds.end());
+    if (orderedIds.empty()) {
+        windowMirrorSessionMap_.erase(sessionIter);
+    }
+}
+
+void ScreenSessionManager::AddWindowMirrorSession(const std::vector<ScreenId>& screenIds,
+    const std::vector<uint64_t>& windowIds, std::vector<int32_t>& newPersistentIds)
+{
+    std::lock_guard<std::mutex> lock(windowMirrorMutex_);
+    if (windowMirrorListener_ == nullptr) {
+        windowMirrorListener_ = sptr<WindowMirrorListener>::MakeSptr(*this);
+    }
+    WindowMirrorSessionInfo session;
+    session.screenIds_ = screenIds;
+    session.orderedPersistentIds_.reserve(windowIds.size());
+    for (uint64_t windowId : windowIds) {
+        int32_t persistentId = static_cast<int32_t>(windowId);
+        if (windowMirrorPersistentIdToSessionMap_.find(persistentId) !=
+            windowMirrorPersistentIdToSessionMap_.end()) {
+            // The window is already recorded: move it out of its old session.
+            RemoveWindowFromOldSessionLocked(persistentId);
+        } else {
+            // WMS already has the listener for this window; registering twice would deliver
+            // duplicate events.
+            newPersistentIds.push_back(persistentId);
+        }
+        session.orderedPersistentIds_.push_back(persistentId);
+    }
+    int32_t sessionId = nextWindowMirrorSessionId_++;
+    for (int32_t persistentId : session.orderedPersistentIds_) {
+        windowMirrorPersistentIdToSessionMap_[persistentId] = sessionId;
+    }
+    windowMirrorSessionMap_[sessionId] = std::move(session);
+}
+
+DMError ScreenSessionManager::MakeWindowMirror(ScreenId mainId, const std::vector<ScreenId>& screenIds,
+    const WindowMirrorOption& option)
+{
+    DMError ret = CheckWindowMirrorParams(screenIds, option);
+    if (ret != DMError::DM_OK) {
+        return ret;
+    }
+    LogWindowMirrorStart(mainId, screenIds, option);
+    std::vector<sptr<ScreenSession>> screenSessions;
+    ret = GetWindowMirrorScreenSessions(screenIds, screenSessions);
+    if (ret != DMError::DM_OK) {
+        return ret;
+    }
+    std::vector<uint64_t> surfaceNodeIds;
+    ret = ConvertWindowIdsToSurfaceNodeIds(option.windowIds_, surfaceNodeIds);
+    if (ret != DMError::DM_OK) {
+        return ret;
+    }
+    uint64_t recordScreenId = SCREEN_ID_INVALID;
+    ret = ResolveWindowMirrorRecordScreenId(mainId, option.windowIds_.size(), recordScreenId);
+    if (ret != DMError::DM_OK) {
+        return ret;
+    }
+    RSWindowRecordConfig recordConfig;
+    recordConfig.renderFit = option.renderFit_;
+    recordConfig.surfaceNodeIds = surfaceNodeIds;
+    // only multi windows: recordConfig.screenId = recordScreenId;
+    ApplyWindowRecordConfigToScreens(screenSessions, recordConfig);
+
+    // Register the DMS-side surface listener against WMS for each main window so that
+    // later sub-window create/destroy refreshes the record config (full-list rebuild).
+    std::vector<int32_t> newPersistentIds;
+    AddWindowMirrorSession(screenIds, option.windowIds_, newPersistentIds);
+    if (!newPersistentIds.empty()) {
+        DMError regRet = RegisterWindowMirrorListenerLocked();
+        if (regRet != DMError::DM_OK) {
+            TLOGNFW(WmsLogTag::DMS, "register listener failed, new windows: %{public}zu, ret: %{public}d",
+                newPersistentIds.size(), static_cast<int32_t>(regRet));
+        }
+    }
+    TLOGNFI(WmsLogTag::DMS, "MakeWindowMirror ok, mainId: %{public}" PRIu64 ", screens: %{public}zu, "
+        "windows: %{public}zu, surfaces: %{public}zu, renderFit: %{public}d",
+        mainId, screenIds.size(), option.windowIds_.size(), surfaceNodeIds.size(),
+        static_cast<int32_t>(option.renderFit_));
+    return DMError::DM_OK;
+}
+
+DMError ScreenSessionManager::StopWindowMirror(const std::vector<ScreenId>& mirrorScreenIds)
+{
+    if (!SessionPermission::IsSystemCalling() && !SessionPermission::IsStartByHdcd()) {
+        TLOGNFE(WmsLogTag::DMS, "permission denied!");
+        return DMError::DM_ERROR_NOT_SYSTEM_APP;
+    }
+    if (mirrorScreenIds.empty()) {
+        TLOGNFE(WmsLogTag::DMS, "empty mirrorScreenIds");
+        return DMError::DM_ERROR_INVALID_PARAM;
+    }
+    ClearWindowMirrorScreenConfig(mirrorScreenIds);
+    sptr<ISessionSurfaceListener> listener;
+    bool hasRemainingSession = false;
+    RemoveWindowMirrorSessions(mirrorScreenIds, listener, hasRemainingSession);
+    RefreshWindowMirrorListener(listener, hasRemainingSession);
+    LogWindowMirrorState(__func__);
+    TLOGNFI(WmsLogTag::DMS, "StopWindowMirror ok, screens: %{public}zu", mirrorScreenIds.size());
+    return DMError::DM_OK;
+}
+
+void ScreenSessionManager::ClearWindowMirrorScreenConfig(const std::vector<ScreenId>& mirrorScreenIds)
+{
+    for (ScreenId screenId : mirrorScreenIds) {
+        sptr<ScreenSession> screenSession = GetScreenSession(screenId);
+        if (screenSession == nullptr) {
+            TLOGNFE(WmsLogTag::DMS, "No such screen: %{public}" PRIu64, screenId);
+            continue;
+        }
+        if (!screenSession->HasWindowRecordConfig()) {
+            TLOGNFI(WmsLogTag::DMS, "no active window mirror, screenId: %{public}" PRIu64, screenId);
+            continue;
+        }
+        screenSession->ClearWindowRecordConfig();
+        auto displayNode = screenSession->GetDisplayNode();
+        if (displayNode == nullptr) {
+            continue;
+        }
+        Rosen::RSWindowRecordConfig emptyConfig;
+        displayNode->SetWindowRecordConfig(emptyConfig);
+        RSTransactionAdapter::FlushImplicitTransaction(displayNode);
+    }
+}
+
+void ScreenSessionManager::RemoveWindowMirrorSessions(const std::vector<ScreenId>& mirrorScreenIds,
+    sptr<ISessionSurfaceListener>& listener, bool& hasRemainingSession)
+{
+    std::lock_guard<std::mutex> lock(windowMirrorMutex_);
+    bool windowRemoved = false;
+    for (auto iter = windowMirrorSessionMap_.begin(); iter != windowMirrorSessionMap_.end();) {
+        auto& sessionScreenIds = iter->second.screenIds_;
+        sessionScreenIds.erase(std::remove_if(sessionScreenIds.begin(), sessionScreenIds.end(),
+            [&mirrorScreenIds](ScreenId id) {
+                return std::find(mirrorScreenIds.begin(), mirrorScreenIds.end(), id) !=
+                    mirrorScreenIds.end();
+            }), sessionScreenIds.end());
+        if (!sessionScreenIds.empty()) {
+            ++iter;
+            continue;
+        }
+        for (int32_t persistentId : iter->second.orderedPersistentIds_) {
+            windowMirrorPersistentIdToSessionMap_.erase(persistentId);
+        }
+        windowRemoved = true;
+        iter = windowMirrorSessionMap_.erase(iter);
+    }
+    if (!windowRemoved || windowMirrorListener_ == nullptr) {
+        return;
+    }
+    listener = windowMirrorListener_;
+    if (windowMirrorSessionMap_.empty()) {
+        // No session left, release the shared listener.
+        windowMirrorListener_ = nullptr;
+    } else {
+        // The shared listener is registered on window (persistentId) granularity, and the
+        // unregister below removes it from every window in WMS. Other sessions still need
+        // window events, so re-register with their full window set afterwards.
+        hasRemainingSession = true;
+    }
+}
+
+void ScreenSessionManager::RefreshWindowMirrorListener(const sptr<ISessionSurfaceListener>& listener,
+    bool hasRemainingSession)
+{
+    if (listener == nullptr) {
+        return;
+    }
+    DMError ret = UnregisterWindowMirrorListener(listener);
+    if (ret != DMError::DM_OK) {
+        TLOGNFE(WmsLogTag::DMS, "unregister window mirror listener failed, ret: %{public}d",
+            static_cast<int32_t>(ret));
+        return;
+    }
+    if (!hasRemainingSession) {
+        return;
+    }
+    ret = RegisterWindowMirrorListenerLocked();
+    if (ret != DMError::DM_OK) {
+        TLOGNFE(WmsLogTag::DMS, "re-register window mirror listener failed, ret: %{public}d",
+            static_cast<int32_t>(ret));
+    }
+}
+
+DMError ScreenSessionManager::RegisterWindowMirrorListenerLocked()
+{
+    DmsXcollie dmsXcollie("DMS:RegisterWindowMirrorListener", XCOLLIE_TIMEOUT_10S);
+    auto clientProxy = GetClientProxy();
+    if (clientProxy == nullptr) {
+        TLOGNFE(WmsLogTag::DMS, "clientProxy_ is nullptr");
+        return DMError::DM_ERROR_NULLPTR;
+    }
+    // WMS unregisters the shared listener from ALL windows before registering it for the passed
+    // list, so the list must be the full window set of all live sessions.
+    std::lock_guard<std::mutex> registerLock(windowMirrorRegisterMutex_);
+    sptr<ISessionSurfaceListener> listener;
+    std::vector<int32_t> persistentIdList;
+    {
+        std::lock_guard<std::mutex> lock(windowMirrorMutex_);
+        listener = windowMirrorListener_;
+        for (auto iter = windowMirrorSessionMap_.begin(); iter != windowMirrorSessionMap_.end();
+            ++iter) {
+            persistentIdList.insert(persistentIdList.end(),
+                iter->second.orderedPersistentIds_.begin(), iter->second.orderedPersistentIds_.end());
+        }
+    }
+    if (listener == nullptr) {
+        TLOGNFE(WmsLogTag::DMS, "windowMirrorListener_ is nullptr");
+        return DMError::DM_ERROR_NULLPTR;
+    }
+    if (persistentIdList.empty()) {
+        TLOGNFW(WmsLogTag::DMS, "no window mirror window to register");
+        return DMError::DM_OK;
+    }
+    TLOGNFI(WmsLogTag::DMS, "register window mirror listener, listener: %{public}" PRIu64
+        ", windows:[%{public}s]", static_cast<uint64_t>(reinterpret_cast<uintptr_t>(listener.GetRefPtr())),
+        JoinIds(persistentIdList).c_str());
+    WSError ret = clientProxy->OnRegisterSessionSurfaceListenerChanged(listener, persistentIdList);
+    if (ret != WSError::WS_OK) {
+        TLOGNFE(WmsLogTag::DMS, "register listener failed, ret: %{public}d, windows: %{public}zu",
+            static_cast<int32_t>(ret), persistentIdList.size());
+        LogWindowMirrorState(__func__);
+        return DMError::DM_ERROR_DEVICE_NOT_SUPPORT;
+    }
+    LogWindowMirrorState(__func__);
+    return DMError::DM_OK;
+}
+
+DMError ScreenSessionManager::UnregisterWindowMirrorListener(const sptr<ISessionSurfaceListener>& listener)
+{
+    if (listener == nullptr) {
+        TLOGNFE(WmsLogTag::DMS, "listener is nullptr");
+        return DMError::DM_ERROR_NULLPTR;
+    }
+    DmsXcollie dmsXcollie("DMS:UnregisterWindowMirrorListener", XCOLLIE_TIMEOUT_10S);
+    auto clientProxy = GetClientProxy();
+    if (clientProxy == nullptr) {
+        TLOGNFE(WmsLogTag::DMS, "clientProxy_ is nullptr");
+        return DMError::DM_ERROR_NULLPTR;
+    }
+    TLOGNFI(WmsLogTag::DMS, "unregister window mirror listener, listener: %{public}" PRIu64,
+        static_cast<uint64_t>(reinterpret_cast<uintptr_t>(listener.GetRefPtr())));
+    WSError ret = clientProxy->OnUnregisterSessionSurfaceListenerChanged(listener);
+    if (ret != WSError::WS_OK) {
+        TLOGNFE(WmsLogTag::DMS, "unregister listener failed, ret: %{public}d", static_cast<int32_t>(ret));
+        LogWindowMirrorState(__func__);
+        return DMError::DM_ERROR_DEVICE_NOT_SUPPORT;
+    }
+    LogWindowMirrorState(__func__);
+    return DMError::DM_OK;
+}
+
+void ScreenSessionManager::LogWindowMirrorState(const char* where)
+{
+    std::lock_guard<std::mutex> lock(windowMirrorMutex_);
+    std::ostringstream sessionsLog;
+    for (auto iter = windowMirrorSessionMap_.begin(); iter != windowMirrorSessionMap_.end(); ++iter) {
+        sessionsLog << "{session:" << iter->first << " screens:[";
+        for (ScreenId screenId : iter->second.screenIds_) {
+            sessionsLog << screenId << " ";
+        }
+        sessionsLog << "] windows:[";
+        for (int32_t persistentId : iter->second.orderedPersistentIds_) {
+            sessionsLog << persistentId << " ";
+        }
+        sessionsLog << "]} ";
+    }
+    std::ostringstream idToSessionLog;
+    for (auto iter = windowMirrorPersistentIdToSessionMap_.begin();
+        iter != windowMirrorPersistentIdToSessionMap_.end(); ++iter) {
+        idToSessionLog << iter->first << "->" << iter->second << " ";
+    }
+    TLOGNFI(WmsLogTag::DMS, "%{public}s, listener: %{public}" PRIu64 ", sessionMapSize: %{public}zu"
+        ", sessions:[%{public}s], persistentIdToSession:[%{public}s]", where,
+        static_cast<uint64_t>(reinterpret_cast<uintptr_t>(windowMirrorListener_.GetRefPtr())),
+        windowMirrorSessionMap_.size(), sessionsLog.str().c_str(), idToSessionLog.str().c_str());
+}
+
+void ScreenSessionManager::OnWindowMirrorSurfaceChanged(int32_t targetPersistentId,
+    const std::vector<uint64_t>& surfaceNodeIds)
+{
+    std::vector<ScreenId> screenIds;
+    std::vector<uint64_t> recordWindowIds;
+    bool sessionEmpty = false;
+    if (!PrepareWindowMirrorUpdate(targetPersistentId, surfaceNodeIds, screenIds, recordWindowIds, sessionEmpty)) {
+        return;
+    }
+    if (sessionEmpty) {
+        // No recorded window left: clear the RS record session so it falls back to the default
+        // virtual screen behavior instead of keeping a stale (dead) window list.
+        ClearWindowMirrorConfig(screenIds);
+        return;
+    }
+    LogWindowMirrorSurfaceChanged(targetPersistentId, surfaceNodeIds);
+    UpdateWindowMirrorConfig(screenIds, recordWindowIds, targetPersistentId);
+}
+
+bool ScreenSessionManager::PrepareWindowMirrorUpdate(int32_t targetPersistentId,
+    const std::vector<uint64_t>& surfaceNodeIds, std::vector<ScreenId>& screenIds,
+    std::vector<uint64_t>& recordWindowIds, bool& sessionEmpty)
+{
+    std::lock_guard<std::mutex> lock(windowMirrorMutex_);
+    auto idIter = windowMirrorPersistentIdToSessionMap_.find(targetPersistentId);
+    if (idIter == windowMirrorPersistentIdToSessionMap_.end()) {
+        TLOGNFW(WmsLogTag::DMS, "no window mirror for persistentId: %{public}d", targetPersistentId);
+        return false;
+    }
+    auto sessionIter = windowMirrorSessionMap_.find(idIter->second);
+    if (sessionIter == windowMirrorSessionMap_.end()) {
+        TLOGNFW(WmsLogTag::DMS, "no window mirror session for persistentId: %{public}d", targetPersistentId);
+        return false;
+    }
+    screenIds = sessionIter->second.screenIds_;
+    auto& orderedIds = sessionIter->second.orderedPersistentIds_;
+    if (surfaceNodeIds.empty()) {
+        // An empty list means the window has no surface anymore (e.g. it is being destroyed).
+        // Drop it from the session and notify RS with the remaining windows, or clear the
+        // record session when no window is left.
+        TLOGNFI(WmsLogTag::DMS, "empty surfaceNodeIds, drop window, persistentId: %{public}d", targetPersistentId);
+        windowMirrorPersistentIdToSessionMap_.erase(idIter);
+        orderedIds.erase(std::remove(orderedIds.begin(), orderedIds.end(), targetPersistentId),
+            orderedIds.end());
+        if (orderedIds.empty()) {
+            sessionEmpty = true;
+            windowMirrorSessionMap_.erase(sessionIter);
+            return true;
+        }
+    }
+    if (orderedIds.size() > MAX_WINDOW_MIRROR_WINDOW_NUM) {
+        TLOGNFW(WmsLogTag::DMS, "invalid session window size: %{public}zu", orderedIds.size());
+        return false;
+    }
+    for (int32_t persistentId : orderedIds) {
+        recordWindowIds.push_back(static_cast<uint64_t>(persistentId));
+    }
+    return true;
+}
+
+void ScreenSessionManager::LogWindowMirrorSurfaceChanged(int32_t targetPersistentId,
+    const std::vector<uint64_t>& surfaceNodeIds)
+{
+    std::ostringstream surfaceIdsLog;
+    for (uint64_t id : surfaceNodeIds) {
+        surfaceIdsLog << id << " ";
+    }
+    TLOGNFI(WmsLogTag::DMS, "OnWindowMirrorSurfaceChanged received, persistentId: %{public}d, "
+        "surfaceNodeIds:[%{public}s]", targetPersistentId, surfaceIdsLog.str().c_str());
+}
+
+void ScreenSessionManager::UpdateWindowMirrorConfig(const std::vector<ScreenId>& screenIds,
+    const std::vector<uint64_t>& recordWindowIds, int32_t logPersistentId)
+{
+    // Re-convert ALL recorded windows via WMS, same as MakeWindowMirror: the converted list only
+    // contains live windows, so a destroyed sub window is never delivered to RS as a stale id.
+    auto clientProxy = GetClientProxy();
+    if (!clientProxy) {
+        TLOGNFE(WmsLogTag::DMS, "clientProxy_ is nullptr");
+        return;
+    }
+    std::vector<uint64_t> recordSurfaceNodeIds;
+    std::vector<uint64_t> convertedWindowIds(recordWindowIds);
+    clientProxy->OnGetSurfaceNodeIdsFromMissionIdsChanged(convertedWindowIds, recordSurfaceNodeIds);
+    if (recordSurfaceNodeIds.empty()) {
+        TLOGNFW(WmsLogTag::DMS, "no valid surfaceNodeIds, clear record config, persistentId: %{public}d",
+            logPersistentId);
+        HandleWindowMirrorConvertEmpty(screenIds, recordWindowIds);
+        return;
+    }
+    if (recordSurfaceNodeIds.size() > MAX_WINDOW_MIRROR_WINDOW_NUM) {
+        TLOGNFW(WmsLogTag::DMS, "invalid recordSurfaceNodeIds size: %{public}zu", recordSurfaceNodeIds.size());
+        return;
+    }
+    LogWindowMirrorConfigUpdate(screenIds, recordSurfaceNodeIds, logPersistentId);
+    ApplyWindowMirrorSurfaceNodeIds(screenIds, recordSurfaceNodeIds, logPersistentId);
+}
+
+void ScreenSessionManager::HandleWindowMirrorConvertEmpty(const std::vector<ScreenId>& screenIds,
+    const std::vector<uint64_t>& recordWindowIds)
+{
+    ClearWindowMirrorConfig(screenIds);
+    std::lock_guard<std::mutex> lock(windowMirrorMutex_);
+    for (uint64_t windowId : recordWindowIds) {
+        int32_t persistentId = static_cast<int32_t>(windowId);
+        auto idIter = windowMirrorPersistentIdToSessionMap_.find(persistentId);
+        if (idIter == windowMirrorPersistentIdToSessionMap_.end()) {
+            continue;
+        }
+        auto sessionIter = windowMirrorSessionMap_.find(idIter->second);
+        windowMirrorPersistentIdToSessionMap_.erase(idIter);
+        if (sessionIter == windowMirrorSessionMap_.end()) {
+            continue;
+        }
+        auto& orderedIds = sessionIter->second.orderedPersistentIds_;
+        orderedIds.erase(std::remove(orderedIds.begin(), orderedIds.end(), persistentId), orderedIds.end());
+        if (orderedIds.empty()) {
+            windowMirrorSessionMap_.erase(sessionIter);
+        }
+    }
+}
+
+void ScreenSessionManager::LogWindowMirrorConfigUpdate(const std::vector<ScreenId>& screenIds,
+    const std::vector<uint64_t>& recordSurfaceNodeIds, int32_t logPersistentId)
+{
+    std::ostringstream screenIdsLog;
+    for (ScreenId id : screenIds) {
+        screenIdsLog << id << " ";
+    }
+    std::ostringstream recordIdsLog;
+    for (uint64_t id : recordSurfaceNodeIds) {
+        recordIdsLog << id << " ";
+    }
+    TLOGNFI(WmsLogTag::DMS, "update window mirror config, persistentId: %{public}d, "
+        "screens:[%{public}s], recordSurfaceNodeIds:[%{public}s]", logPersistentId, screenIdsLog.str().c_str(),
+        recordIdsLog.str().c_str());
+}
+
+void ScreenSessionManager::ApplyWindowMirrorSurfaceNodeIds(const std::vector<ScreenId>& screenIds,
+    const std::vector<uint64_t>& recordSurfaceNodeIds, int32_t logPersistentId)
+{
+    for (ScreenId screenId : screenIds) {
+        sptr<ScreenSession> screenSession = GetScreenSession(screenId);
+        if (screenSession == nullptr) {
+            TLOGNFE(WmsLogTag::DMS, "No such screen: %{public}" PRIu64, screenId);
+            continue;
+        }
+        Rosen::RSWindowRecordConfig recordConfig = screenSession->GetWindowRecordConfig();
+        if (recordConfig.surfaceNodeIds.empty()) {
+            TLOGNFI(WmsLogTag::DMS, "record config already cleared, skip update");
+            continue;
+        }
+        recordConfig.surfaceNodeIds = recordSurfaceNodeIds;
+        screenSession->SetWindowRecordConfig(recordConfig);
+
+        auto displayNode = screenSession->GetDisplayNode();
+        if (displayNode == nullptr) {
+            TLOGNFE(WmsLogTag::DMS, "displayNode is null, screenId: %{public}" PRIu64, screenId);
+            continue;
+        }
+        displayNode->SetWindowRecordConfig(recordConfig);
+        RSTransactionAdapter::FlushImplicitTransaction(displayNode);
+    }
+    TLOGNFI(WmsLogTag::DMS, "window mirror config updated, persistentId: %{public}d, "
+        "screens: %{public}zu, ids: %{public}zu", logPersistentId, screenIds.size(),
+        recordSurfaceNodeIds.size());
+}
+
+void ScreenSessionManager::ClearWindowMirrorConfig(const std::vector<ScreenId>& screenIds)
+{
+    for (ScreenId screenId : screenIds) {
+        sptr<ScreenSession> screenSession = GetScreenSession(screenId);
+        if (screenSession == nullptr) {
+            TLOGNFE(WmsLogTag::DMS, "No such screen: %{public}" PRIu64, screenId);
+            continue;
+        }
+        Rosen::RSWindowRecordConfig recordConfig = screenSession->GetWindowRecordConfig();
+        if (recordConfig.surfaceNodeIds.empty()) {
+            continue;
+        }
+        recordConfig.surfaceNodeIds.clear();
+        screenSession->SetWindowRecordConfig(recordConfig);
+
+        auto displayNode = screenSession->GetDisplayNode();
+        if (displayNode == nullptr) {
+            TLOGNFE(WmsLogTag::DMS, "displayNode is null, screenId: %{public}" PRIu64, screenId);
+            continue;
+        }
+        displayNode->SetWindowRecordConfig(recordConfig);
+        RSTransactionAdapter::FlushImplicitTransaction(displayNode);
+    }
+    TLOGNFI(WmsLogTag::DMS, "window mirror config cleared, screens: %{public}zu", screenIds.size());
 }
 
 void ScreenSessionManager::SetHoverBlockList(const std::vector<std::string>& hoverBlockList)

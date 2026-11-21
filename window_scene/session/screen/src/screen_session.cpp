@@ -2481,6 +2481,30 @@ ScreenSessionGroup::~ScreenSessionGroup()
     screenSessionMap_.clear();
 }
 
+void ScreenSession::SetWindowRecordConfig(const Rosen::RSWindowRecordConfig& config)
+{
+    std::lock_guard<std::mutex> lock(windowRecordConfigMutex_);
+    windowRecordConfig_ = config;
+}
+
+Rosen::RSWindowRecordConfig ScreenSession::GetWindowRecordConfig() const
+{
+    std::lock_guard<std::mutex> lock(windowRecordConfigMutex_);
+    return windowRecordConfig_.value_or(Rosen::RSWindowRecordConfig {});
+}
+
+void ScreenSession::ClearWindowRecordConfig()
+{
+    std::lock_guard<std::mutex> lock(windowRecordConfigMutex_);
+    windowRecordConfig_.reset();
+}
+
+bool ScreenSession::HasWindowRecordConfig() const
+{
+    std::lock_guard<std::mutex> lock(windowRecordConfigMutex_);
+    return windowRecordConfig_.has_value();
+}
+
 bool ScreenSessionGroup::GetRSDisplayNodeConfig(sptr<ScreenSession>& screenSession, struct RSDisplayNodeConfig& config,
                                                 sptr<ScreenSession> defaultScreenSession)
 {
