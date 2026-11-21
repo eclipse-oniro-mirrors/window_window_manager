@@ -53,6 +53,8 @@ constexpr HiviewDFX::HiLogLabel LABEL = {LOG_CORE, HILOG_DOMAIN_WINDOW, "WindowE
 constexpr int64_t DISPATCH_KEY_EVENT_TIMEOUT_TIME_MS = 1000;
 #endif // IMF_ENABLE
 constexpr int32_t UIEXTENTION_ROTATION_ANIMATION_TIME = 400;
+// Sentinel value used to indicate that the duration is an explicit 0 rather than the default value.
+constexpr int32_t ROTATION_DURATION_EXPLICIT_ZERO_SENTINEL = -1;
 constexpr const char* TRANSPARENT_BACKGROUND_COLOR_HEX = "#00000000";
 constexpr uint64_t INVALID_NODE_ID = 0;
 constexpr const char* UIEXTENSION_CONFIG_WINDOW_MODE = "ohos.system.window.mode";
@@ -1149,6 +1151,9 @@ void WindowExtensionSessionImpl::UpdateRectForRotation(const Rect& wmRect, const
             RSAdapterUtil::SetRSTransactionHandler(rsTransaction, rsUIContext);
             rsTransaction->Begin();
         }
+        int32_t transactionDuration = rsTransaction ? rsTransaction->GetDuration() : -100;
+        TLOGI(WmsLogTag::WMS_UIEXT, "Extension UpdateRectForRotation duration:%{public}d, "
+            "rsTransactionDuration:%{public}d", duration, transactionDuration);
         window->rotationAnimationCount_++;
         auto rotationAnimationCallBackExecuted = std::make_shared<std::atomic_bool>(false);
         auto handler = window->handler_;
@@ -1186,11 +1191,17 @@ void WindowExtensionSessionImpl::UpdateRectForRotation(const Rect& wmRect, const
 void WindowExtensionSessionImpl::UpdateRotateDuration(WindowSizeChangeReason& reason, int32_t& duration,
     const std::shared_ptr<RSTransaction>& rsTransaction)
 {
+    int32_t transactionDuration = rsTransaction->GetDuration();
+    // A duration of -1 means the host passed an explicit 0, not the default value.
+    if (transactionDuration == ROTATION_DURATION_EXPLICIT_ZERO_SENTINEL) {
+        duration = 0;
+        return;
+    }
     if (reason == WindowSizeChangeReason::SNAPSHOT_ROTATION) {
-        duration = rsTransaction->GetDuration();
+        duration = transactionDuration;
         reason = WindowSizeChangeReason::ROTATION;
     } else {
-        duration = rsTransaction->GetDuration() ? rsTransaction->GetDuration() : duration;
+        duration = transactionDuration ? transactionDuration : duration;
     }
 }
 
