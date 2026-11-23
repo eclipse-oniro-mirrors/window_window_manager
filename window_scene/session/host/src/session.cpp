@@ -3137,7 +3137,15 @@ bool Session::IsSubWindowZLevelAboveParentLoosened() const
     }
     return false;
 }
- 
+
+bool Session::IsSubWindowBindDock() const
+{
+    if (auto sessionProperty = GetSessionProperty()) {
+        return sessionProperty->IsSubWindowBindDock();
+    }
+    return false;
+}
+
 bool Session::IsLoosenedWithFreeMultiMode() const
 {
     TLOGD(WmsLogTag::WMS_SUB,

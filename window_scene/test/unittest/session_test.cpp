@@ -2379,6 +2379,117 @@ HWTEST_F(WindowSessionTest, SetTryUseSnapshot02, TestSize.Level1)
     session_->SetTryUseSnapshot(false);
     EXPECT_EQ(session_->GetTryUseSnapshot(), false);
 }
+
+/**
+ * @tc.name: IsSubWindowBindDock_Default
+ * @tc.desc: test IsSubWindowBindDock with default value
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionTest, IsSubWindowBindDock_Default, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "TestSession";
+    info.bundleName_ = "TestBundle";
+    sptr<Session> session = sptr<Session>::MakeSptr(info);
+    ASSERT_NE(session, nullptr);
+    ASSERT_EQ(false, session->IsSubWindowBindDock());
+}
+
+/**
+ * @tc.name: IsSubWindowBindDock_Default
+ * @tc.desc: test IsSubWindowBindDock with default value
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionTest, IsSubWindowBindDock_Default, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "TestSession";
+    info.bundleName_ = "TestBundle";
+    sptr<Session> session = sptr<Session>::MakeSptr(info);
+    ASSERT_NE(session, nullptr);
+    ASSERT_EQ(false, session->IsSubWindowBindDock());
+}
+
+/**
+ * @tc.name: IsSubWindowBindDock_Enabled
+ * @tc.desc: test IsSubWindowBindDock with enabled value
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionTest, IsSubWindowBindDock_Enabled, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "TestSession";
+    info.bundleName_ = "TestBundle";
+    sptr<Session> session = sptr<Session>::MakeSptr(info);
+    ASSERT_NE(session, nullptr);
+    session->property_ = sptr<WindowSessionProperty>::MakeSptr();
+    session->property_->SetBindDock(true);
+    ASSERT_EQ(true, session->IsSubWindowBindDock());
+}
+
+/**
+ * @tc.name: IsSubWindowBindDock_NullProperty
+ * @tc.desc: test IsSubWindowBindDock with null property
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionTest, IsSubWindowBindDock_NullProperty, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "TestSession";
+    info.bundleName_ = "TestBundle";
+    sptr<Session> session = sptr<Session>::MakeSptr(info);
+    ASSERT_NE(session, nullptr);
+    session->property_ = nullptr;
+    ASSERT_EQ(false, session->IsSubWindowBindDock());
+}
+
+/**
+ * @tc.name: GetSubWindowTitle_Default
+ * @tc.desc: test GetSubWindowTitle with default value
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionTest, GetSubWindowTitle_Default, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "TestSession";
+    info.bundleName_ = "TestBundle";
+    sptr<Session> session = sptr<Session>::MakeSptr(info);
+    ASSERT_NE(session, nullptr);
+    ASSERT_EQ("", session->GetSubWindowTitle());
+}
+
+/**
+ * @tc.name: GetSubWindowTitle_Enabled
+ * @tc.desc: test GetSubWindowTitle with configured value
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionTest, GetSubWindowTitle_Enabled, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "TestSession";
+    info.bundleName_ = "TestBundle";
+    sptr<Session> session = sptr<Session>::MakeSptr(info);
+    ASSERT_NE(session, nullptr);
+    session->property_ = sptr<WindowSessionProperty>::MakeSptr();
+    session->property_->SetSubWindowTitle("TestSubWindowTitle");
+    ASSERT_EQ("TestSubWindowTitle", session->GetSubWindowTitle());
+}
+
+/**
+ * @tc.name: GetSubWindowTitle_NullProperty
+ * @tc.desc: test GetSubWindowTitle with null property
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionTest, GetSubWindowTitle_NullProperty, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "TestSession";
+    info.bundleName_ = "TestBundle";
+    sptr<Session> session = sptr<Session>::MakeSptr(info);
+    ASSERT_NE(session, nullptr);
+    session->property_ = nullptr;
+    ASSERT_EQ("", session->GetSubWindowTitle());
+}
 } // namespace
 } // namespace Rosen
 } // namespace OHOS

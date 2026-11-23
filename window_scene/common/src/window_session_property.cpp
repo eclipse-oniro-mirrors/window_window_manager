@@ -1657,6 +1657,16 @@ bool WindowSessionProperty::IsSubWindowZLevelAboveParentLoosened() const
     return zLevelAboveParentLoosened_;
 }
 
+void WindowSessionProperty::SetBindDock(bool bindDock)
+{
+    bindDock_ = bindDock;
+}
+ 
+bool WindowSessionProperty::IsSubWindowBindDock() const
+{
+    return bindDock_;
+}
+
 bool WindowSessionProperty::Marshalling(Parcel& parcel) const
 {
     auto globalDisplayRect = GetGlobalDisplayRect();
@@ -1718,6 +1728,7 @@ bool WindowSessionProperty::Marshalling(Parcel& parcel) const
         parcel.WriteParcelable(GetCompatibleModeProperty()) && parcel.WriteBool(isFollowScreenChange_) &&
         parcel.WriteBool(subWindowOutlineEnabled_) &&
         parcel.WriteBool(zLevelAboveParentLoosened_) &&
+        parcel.WriteBool(bindDock_) &&
         parcel.WriteUint32(windowModeSupportType_) &&
         MarshallingShadowsInfo(parcel) &&
         MarshallingWindowAnchorInfo(parcel) &&
@@ -1854,6 +1865,7 @@ WindowSessionProperty* WindowSessionProperty::Unmarshalling(Parcel& parcel)
     property->SetFollowScreenChange(parcel.ReadBool());
     property->SetSubWindowOutlineEnabled(parcel.ReadBool());
     property->SetZLevelAboveParentLoosened(parcel.ReadBool());
+    property->SetBindDock(parcel.ReadBool());
     property->SetWindowModeSupportType(parcel.ReadUint32());
     UnmarshallingShadowsInfo(parcel, property);
     UnmarshallingWindowAnchorInfo(parcel, property);
@@ -1990,6 +2002,7 @@ void WindowSessionProperty::CopyFrom(const sptr<WindowSessionProperty>& property
     limitsForAttachedWindows_ = property->GetLimitsForAttachedWindows();
     subWindowOutlineEnabled_ = property->subWindowOutlineEnabled_;
     zLevelAboveParentLoosened_ = property->zLevelAboveParentLoosened_;
+    bindDock_ = property->bindDock_;
     isPcAppInpadSpecificSystemBarInvisible_ = property->isPcAppInpadSpecificSystemBarInvisible_;
     isPcAppInpadOrientationLandscape_ = property->isPcAppInpadOrientationLandscape_;
     isPcAppInpadCompatibleMode_ = property->isPcAppInpadCompatibleMode_;
