@@ -1216,11 +1216,17 @@ void ScreenSessionDumper::SetSuperFoldStatusChange(std::string input)
             case SuperFoldStatusChangeEvents::KEYBOARD_OFF:
                 return SetSuperFoldHallValue(HALL_REMOVE_KEYBOARD_THRESHOLD);
             case SuperFoldStatusChangeEvents::ANGLE_CHANGE_EXPANDED:
-                return SetSuperFoldPostureAndPower(ANGLE_CHANGE_EXPANDED);
+                SuperFoldStateManager::GetInstance().HandleSuperFoldStatusChange(superFoldStatus);
+                SetSuperFoldPowerValue(ANGLE_CHANGE_EXPANDED);
+                break;
             case SuperFoldStatusChangeEvents::ANGLE_CHANGE_HALF_FOLDED:
-                return SetSuperFoldPostureAndPower(ANGLE_CHANGE_HALF_FOLDED);
+                SuperFoldStateManager::GetInstance().HandleSuperFoldStatusChange(superFoldStatus);
+                SetSuperFoldPowerValue(ANGLE_CHANGE_HALF_FOLDED);
+                break;
             case SuperFoldStatusChangeEvents::ANGLE_CHANGE_FOLDED:
-                return SetSuperFoldPostureAndPower(ANGLE_CHANGE_FOLDED);
+                SuperFoldStateManager::GetInstance().HandleSuperFoldStatusChange(superFoldStatus);
+                SetSuperFoldPowerValue(ANGLE_CHANGE_FOLDED);
+                break;
             default:
                 SuperFoldStateManager::GetInstance().HandleSuperFoldStatusChange(superFoldStatus);
                 TLOGI(WmsLogTag::DMS, "state: %{public}d, event: %{public}d",
@@ -1587,6 +1593,16 @@ void ScreenSessionDumper::SetSuperFoldPostureValue(const int32_t postureVal)
 
 void ScreenSessionDumper::SetSuperFoldPostureAndPower(const int32_t postureVal)
 {
+    if (postureVal < ANGLE_CHANGE_FOLDED || postureVal > ANGLE_CHANGE_EXPANDED) {
+        TLOGE(WmsLogTag::DMS, "postureVal is out of range.");
+        return;
+    }
+    SetSuperFoldPostureValue(postureVal);
+    SetSuperFoldPowerValue(postureVal);
+}
+
+void ScreenSessionDumper::SetSuperFoldPowerValue(const int32_t postureVal)
+{
     auto state = ScreenClosedState::UNKNOWN;
     auto curDisplayMode = ScreenSessionManager::GetInstance().GetFoldDisplayMode();
     bool isScreenOn = true;
@@ -1594,14 +1610,13 @@ void ScreenSessionDumper::SetSuperFoldPostureAndPower(const int32_t postureVal)
         if (curDisplayMode == FoldDisplayMode::MAIN) {
             state = ScreenClosedState::OPEN;
         }
-    } else if (postureVal >=ANGLE_CHANGE_FOLDED &&  postureVal <= ANGLE_CHANGE_FOLDED_BEGIN) {
+    } else if (postureVal >= ANGLE_CHANGE_FOLDED && postureVal <= ANGLE_CHANGE_FOLDED_BEGIN) {
         state = ScreenClosedState::CLOSE;
         isScreenOn = PowerMgr::PowerMgrClient::GetInstance().IsFoldScreenOn();
     } else {
         TLOGE(WmsLogTag::DMS, "postureVal is out of range.");
         return;
     }
-    SetSuperFoldPostureValue(postureVal);
     ScreenSessionManager::GetInstance().SetScreenSwitchState(state, isScreenOn);
 }
 
