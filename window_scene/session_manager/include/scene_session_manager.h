@@ -83,6 +83,7 @@ enum ColorMode;
 } // namespace OHOS::Global::Resource
 
 namespace OHOS::Rosen {
+struct MoveDragConfig;
 class RSNode;
 namespace AncoConsts {
     constexpr const char* ANCO_MISSION_ID = "ohos.anco.param.missionId";
@@ -1175,9 +1176,10 @@ private:
      *   </windowLayout>
      *
      * @param moveResampleConfig The move-resample configuration item.
+     * @param moveDragConfig Output configuration; updated only when parsing succeeds.
      * @return Returns true if the config is valid and processed; returns false otherwise.
      */
-    bool ConfigMoveResample(const WindowSceneConfig::ConfigItem& moveResampleConfig);
+    bool ConfigMoveResample(const WindowSceneConfig::ConfigItem& moveResampleConfig, MoveDragConfig& moveDragConfig);
 
     /**
      * @brief Configure moving event throttling behavior.
@@ -1192,9 +1194,10 @@ private:
      *   </windowLayout>
      *
      * @param movingEventConfig The moving-event configuration item.
+     * @param moveDragConfig Output configuration; updated only when parsing succeeds.
      * @return Returns true if the config is valid and applied; returns false otherwise.
      */
-    bool ConfigMovingEvent(const WindowSceneConfig::ConfigItem& movingEventConfig);
+    bool ConfigMovingEvent(const WindowSceneConfig::ConfigItem& movingEventConfig, MoveDragConfig& moveDragConfig);
 
     /**
      * @brief Configure isolated displays for window operations.

@@ -50,6 +50,38 @@ public:
     std::shared_ptr<MockVsyncStation> mockVsyncStation_;
 };
 
+// Configuration updates affect new controllers, while existing instances retain their snapshot.
+HWTEST_F(MoveDragControllerTest, MoveDragConfigSnapshot, TestSize.Level1)
+{
+    auto original = sptr<MoveDragController>::MakeSptr(session_);
+    MoveDragConfig originalConfig;
+    originalConfig.moveResampleConfig = original->moveResampleConfig_;
+    originalConfig.movingEventThrottleIntervalUs = original->movingEventThrottleIntervalUs_;
+    MoveResampleConfig config;
+    config.enable = true;
+    config.minFps = 60;
+    config.maxFps = 120;
+    config.pointerTypes = { MMI::PointerEvent::SOURCE_TYPE_MOUSE };
+    config.secondaryPhaseEnable = true;
+    config.secondaryPhaseLeadTimeMs = 3;
+    MoveDragConfig dragConfig;
+    dragConfig.moveResampleConfig = config;
+    dragConfig.movingEventThrottleIntervalUs = 8000;
+    MoveDragController::SetMoveDragConfig(dragConfig);
+    auto first = sptr<MoveDragController>::MakeSptr(session_);
+    EXPECT_EQ(first->moveResampleConfig_.ToString(), config.ToString());
+    EXPECT_EQ(first->movingEventThrottleIntervalUs_, 8000u);
+
+    MoveResampleConfig defaults;
+    MoveDragController::SetMoveDragConfig(MoveDragConfig {});
+    auto second = sptr<MoveDragController>::MakeSptr(session_);
+    EXPECT_EQ(second->moveResampleConfig_.ToString(), defaults.ToString());
+    EXPECT_EQ(second->movingEventThrottleIntervalUs_, 0u);
+    EXPECT_EQ(first->moveResampleConfig_.ToString(), config.ToString());
+    EXPECT_EQ(first->movingEventThrottleIntervalUs_, 8000u);
+    MoveDragController::SetMoveDragConfig(originalConfig);
+}
+
 void MoveDragControllerTest::SetUpTestCase() {}
 
 void MoveDragControllerTest::TearDownTestCase() {}

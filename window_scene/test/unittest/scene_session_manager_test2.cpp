@@ -262,18 +262,77 @@ HWTEST_F(SceneSessionManagerTest2, ConfigMoveDrag, TestSize.Level1)
 }
 
 /**
+ * @tc.name: ConfigMoveDragPublishesSnapshot
+ * @tc.desc: Verify XML parsing, complete configuration publication and controller consumption.
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerTest2, ConfigMoveDragPublishesSnapshot, TestSize.Level1)
+{
+    auto original = sptr<MoveDragController>::MakeSptr(wptr<SceneSession>());
+    MoveDragConfig originalConfig;
+    originalConfig.moveResampleConfig = original->moveResampleConfig_;
+    originalConfig.movingEventThrottleIntervalUs = original->movingEventThrottleIntervalUs_;
+    const std::string xmlStr =
+        "<Configs>"
+        "<moveDrag>"
+        "<moveResample enable=\"true\">"
+        "<resampleFpsRange>60 120</resampleFpsRange>"
+        "<resamplePointerTypes>1 2</resamplePointerTypes>"
+        "<secondaryPhase enable=\"true\">"
+        "<leadTimeMs>3</leadTimeMs>"
+        "</secondaryPhase>"
+        "</moveResample>"
+        "<movingEvent><throttleInterval>8000</throttleInterval></movingEvent>"
+        "</moveDrag>"
+        "</Configs>";
+    const ConfigItem config = ReadConfig(xmlStr);
+    EXPECT_TRUE(ssm_->ConfigMoveDrag(config["moveDrag"]));
+    auto controller = sptr<MoveDragController>::MakeSptr(wptr<SceneSession>());
+    const auto& resample = controller->moveResampleConfig_;
+    EXPECT_TRUE(resample.enable);
+    EXPECT_TRUE(resample.minFps.has_value());
+    EXPECT_TRUE(resample.maxFps.has_value());
+    EXPECT_EQ(resample.minFps.value_or(0), 60u);
+    EXPECT_EQ(resample.maxFps.value_or(0), 120u);
+    EXPECT_EQ(resample.pointerTypes, (std::set<int32_t> { 1, 2 }));
+    EXPECT_TRUE(resample.secondaryPhaseEnable);
+    EXPECT_EQ(resample.secondaryPhaseLeadTimeMs, 3);
+    EXPECT_EQ(controller->movingEventThrottleIntervalUs_, 8000u);
+
+    // A missing resampling item and an invalid throttle item publish default values.
+    const std::string invalidXmlStr =
+        "<Configs>"
+        "<moveDrag>"
+        "<movingEvent>"
+        "<throttleInterval>-1</throttleInterval>"
+        "</movingEvent>"
+        "</moveDrag>"
+        "</Configs>";
+    const ConfigItem invalid = ReadConfig(invalidXmlStr);
+    EXPECT_TRUE(ssm_->ConfigMoveDrag(invalid["moveDrag"]));
+    auto fallback = sptr<MoveDragController>::MakeSptr(wptr<SceneSession>());
+    const MoveResampleConfig defaults;
+    EXPECT_EQ(fallback->moveResampleConfig_.ToString(), defaults.ToString());
+    EXPECT_EQ(fallback->movingEventThrottleIntervalUs_, 0u);
+    EXPECT_TRUE(controller->moveResampleConfig_.enable);
+    EXPECT_EQ(controller->movingEventThrottleIntervalUs_, 8000u);
+    MoveDragController::SetMoveDragConfig(originalConfig);
+}
+
+/**
  * @tc.name: ConfigMoveResampleWithInvalidConfig
  * @tc.desc: Verify ConfigMoveResample returns false for invalid config structure
  * @tc.type: FUNC
  */
 HWTEST_F(SceneSessionManagerTest2, ConfigMoveResampleWithInvalidConfig, TestSize.Level1)
 {
+    MoveDragConfig dragConfig;
     // Case 1: moveResampleConfig is NOT a MAP → return false
     {
         ConfigItem moveResample;
         moveResample.SetValue(123);
 
-        EXPECT_FALSE(ssm_->ConfigMoveResample(moveResample));
+        EXPECT_FALSE(ssm_->ConfigMoveResample(moveResample, dragConfig));
     }
 
     // Case 2: enable MISSING → return false
@@ -281,7 +340,7 @@ HWTEST_F(SceneSessionManagerTest2, ConfigMoveResampleWithInvalidConfig, TestSize
         ConfigItem moveResample;
         moveResample.SetValue(std::map<std::string, ConfigItem>{});
 
-        EXPECT_FALSE(ssm_->ConfigMoveResample(moveResample));
+        EXPECT_FALSE(ssm_->ConfigMoveResample(moveResample, dragConfig));
     }
 
     // Case 3: enable NOT BOOL → return false
@@ -292,7 +351,7 @@ HWTEST_F(SceneSessionManagerTest2, ConfigMoveResampleWithInvalidConfig, TestSize
         moveResample.SetProperty({ { "enable", enableProp } });
         moveResample.SetValue(std::map<std::string, ConfigItem>{});
 
-        EXPECT_FALSE(ssm_->ConfigMoveResample(moveResample));
+        EXPECT_FALSE(ssm_->ConfigMoveResample(moveResample, dragConfig));
     }
 }
 
@@ -303,6 +362,7 @@ HWTEST_F(SceneSessionManagerTest2, ConfigMoveResampleWithInvalidConfig, TestSize
  */
 HWTEST_F(SceneSessionManagerTest2, ConfigMoveResampleFpsRangeFallback, TestSize.Level1)
 {
+    MoveDragConfig dragConfig;
     ConfigItem enableProp;
     enableProp.SetValue(true);
 
@@ -315,9 +375,9 @@ HWTEST_F(SceneSessionManagerTest2, ConfigMoveResampleFpsRangeFallback, TestSize.
         moveResample.SetProperty({ { "enable", enableProp } });
         moveResample.SetValue({ { "resampleFpsRange", fpsRange } });
 
-        EXPECT_TRUE(ssm_->ConfigMoveResample(moveResample));
+        EXPECT_TRUE(ssm_->ConfigMoveResample(moveResample, dragConfig));
 
-        auto config = MoveDragController::LoadMoveResampleSystemConfig();
+        auto config = dragConfig.moveResampleConfig;
         EXPECT_TRUE(config.enable);
         EXPECT_FALSE(config.minFps.has_value());
         EXPECT_FALSE(config.maxFps.has_value());
@@ -332,9 +392,9 @@ HWTEST_F(SceneSessionManagerTest2, ConfigMoveResampleFpsRangeFallback, TestSize.
         moveResample.SetProperty({ { "enable", enableProp } });
         moveResample.SetValue({ { "resampleFpsRange", fpsRange } });
 
-        EXPECT_TRUE(ssm_->ConfigMoveResample(moveResample));
+        EXPECT_TRUE(ssm_->ConfigMoveResample(moveResample, dragConfig));
 
-        auto config = MoveDragController::LoadMoveResampleSystemConfig();
+        auto config = dragConfig.moveResampleConfig;
         EXPECT_TRUE(config.enable);
         EXPECT_FALSE(config.minFps.has_value());
         EXPECT_FALSE(config.maxFps.has_value());
@@ -349,6 +409,7 @@ HWTEST_F(SceneSessionManagerTest2, ConfigMoveResampleFpsRangeFallback, TestSize.
  */
 HWTEST_F(SceneSessionManagerTest2, ConfigMoveResampleFpsRangeValid, TestSize.Level1)
 {
+    MoveDragConfig dragConfig;
     ConfigItem enableProp;
     enableProp.SetValue(true);
 
@@ -359,9 +420,9 @@ HWTEST_F(SceneSessionManagerTest2, ConfigMoveResampleFpsRangeValid, TestSize.Lev
     moveResample.SetProperty({ { "enable", enableProp } });
     moveResample.SetValue({ { "resampleFpsRange", fpsRange } });
 
-    EXPECT_TRUE(ssm_->ConfigMoveResample(moveResample));
+    EXPECT_TRUE(ssm_->ConfigMoveResample(moveResample, dragConfig));
 
-    auto config = MoveDragController::LoadMoveResampleSystemConfig();
+    auto config = dragConfig.moveResampleConfig;
     EXPECT_TRUE(config.enable);
     ASSERT_TRUE(config.minFps.has_value());
     ASSERT_TRUE(config.maxFps.has_value());
@@ -376,6 +437,7 @@ HWTEST_F(SceneSessionManagerTest2, ConfigMoveResampleFpsRangeValid, TestSize.Lev
  */
 HWTEST_F(SceneSessionManagerTest2, ConfigMoveResamplePointerTypesValid, TestSize.Level1)
 {
+    MoveDragConfig dragConfig;
     ConfigItem enableProp;
     enableProp.SetValue(true);
 
@@ -392,9 +454,9 @@ HWTEST_F(SceneSessionManagerTest2, ConfigMoveResamplePointerTypesValid, TestSize
     moveResample.SetProperty({ { "enable", enableProp } });
     moveResample.SetValue({ { "resampleFpsRange", fpsRange }, { "resamplePointerTypes", pointerTypes } });
 
-    EXPECT_TRUE(ssm_->ConfigMoveResample(moveResample));
+    EXPECT_TRUE(ssm_->ConfigMoveResample(moveResample, dragConfig));
 
-    auto config = MoveDragController::LoadMoveResampleSystemConfig();
+    auto config = dragConfig.moveResampleConfig;
     EXPECT_EQ(config.pointerTypes.size(), 2);
     EXPECT_TRUE(config.pointerTypes.find(MMI::PointerEvent::SOURCE_TYPE_MOUSE) != config.pointerTypes.end());
     EXPECT_TRUE(config.pointerTypes.find(MMI::PointerEvent::SOURCE_TYPE_TOUCHSCREEN) != config.pointerTypes.end());
@@ -407,6 +469,7 @@ HWTEST_F(SceneSessionManagerTest2, ConfigMoveResamplePointerTypesValid, TestSize
  */
 HWTEST_F(SceneSessionManagerTest2, ConfigMoveResampleSecondaryPhaseValid, TestSize.Level1)
 {
+    MoveDragConfig dragConfig;
     ConfigItem enableProp;
     enableProp.SetValue(true);
     ConfigItem secondaryEnableProp;
@@ -422,9 +485,9 @@ HWTEST_F(SceneSessionManagerTest2, ConfigMoveResampleSecondaryPhaseValid, TestSi
     moveResample.SetProperty({ { "enable", enableProp } });
     moveResample.SetValue({ { "secondaryPhase", secondaryPhase } });
 
-    EXPECT_TRUE(ssm_->ConfigMoveResample(moveResample));
+    EXPECT_TRUE(ssm_->ConfigMoveResample(moveResample, dragConfig));
 
-    auto config = MoveDragController::LoadMoveResampleSystemConfig();
+    auto config = dragConfig.moveResampleConfig;
     EXPECT_TRUE(config.secondaryPhaseEnable);
     EXPECT_EQ(config.secondaryPhaseLeadTimeMs, 2);
 }
@@ -436,6 +499,7 @@ HWTEST_F(SceneSessionManagerTest2, ConfigMoveResampleSecondaryPhaseValid, TestSi
  */
 HWTEST_F(SceneSessionManagerTest2, ConfigMoveResampleSecondaryPhaseFallback, TestSize.Level1)
 {
+    MoveDragConfig dragConfig;
     ConfigItem enableProp;
     enableProp.SetValue(true);
 
@@ -448,8 +512,8 @@ HWTEST_F(SceneSessionManagerTest2, ConfigMoveResampleSecondaryPhaseFallback, Tes
         moveResample.SetProperty({ { "enable", enableProp } });
         moveResample.SetValue({ { "secondaryPhase", secondaryPhase } });
 
-        EXPECT_TRUE(ssm_->ConfigMoveResample(moveResample));
-        auto config = MoveDragController::LoadMoveResampleSystemConfig();
+        EXPECT_TRUE(ssm_->ConfigMoveResample(moveResample, dragConfig));
+        auto config = dragConfig.moveResampleConfig;
         EXPECT_FALSE(config.secondaryPhaseEnable);
         EXPECT_EQ(config.secondaryPhaseLeadTimeMs, 0);
     }
@@ -466,8 +530,8 @@ HWTEST_F(SceneSessionManagerTest2, ConfigMoveResampleSecondaryPhaseFallback, Tes
         moveResample.SetProperty({ { "enable", enableProp } });
         moveResample.SetValue({ { "secondaryPhase", secondaryPhase } });
 
-        EXPECT_TRUE(ssm_->ConfigMoveResample(moveResample));
-        auto config = MoveDragController::LoadMoveResampleSystemConfig();
+        EXPECT_TRUE(ssm_->ConfigMoveResample(moveResample, dragConfig));
+        auto config = dragConfig.moveResampleConfig;
         EXPECT_TRUE(config.secondaryPhaseEnable);
         EXPECT_EQ(config.secondaryPhaseLeadTimeMs, 0);
     }
@@ -482,8 +546,8 @@ HWTEST_F(SceneSessionManagerTest2, ConfigMoveResampleSecondaryPhaseFallback, Tes
         moveResample.SetProperty({ { "enable", enableProp } });
         moveResample.SetValue({ { "secondaryPhase", secondaryPhase } });
 
-        EXPECT_TRUE(ssm_->ConfigMoveResample(moveResample));
-        auto config = MoveDragController::LoadMoveResampleSystemConfig();
+        EXPECT_TRUE(ssm_->ConfigMoveResample(moveResample, dragConfig));
+        auto config = dragConfig.moveResampleConfig;
         EXPECT_TRUE(config.secondaryPhaseEnable);
         EXPECT_EQ(config.secondaryPhaseLeadTimeMs, 0);
     }
@@ -496,10 +560,11 @@ HWTEST_F(SceneSessionManagerTest2, ConfigMoveResampleSecondaryPhaseFallback, Tes
  */
 HWTEST_F(SceneSessionManagerTest2, ConfigMovingEventInvalidType, TestSize.Level1)
 {
+    MoveDragConfig dragConfig;
     ConfigItem movingEvent;
     movingEvent.SetValue(123); // not a map
 
-    EXPECT_FALSE(ssm_->ConfigMovingEvent(movingEvent));
+    EXPECT_FALSE(ssm_->ConfigMovingEvent(movingEvent, dragConfig));
 }
 
 /**
@@ -509,12 +574,13 @@ HWTEST_F(SceneSessionManagerTest2, ConfigMovingEventInvalidType, TestSize.Level1
  */
 HWTEST_F(SceneSessionManagerTest2, ConfigMovingEventInvalidThrottleIntervalType, TestSize.Level1)
 {
+    MoveDragConfig dragConfig;
     // Case 1: throttleInterval missing
     {
         ConfigItem movingEvent;
         movingEvent.SetValue(std::map<std::string, ConfigItem>{});
 
-        EXPECT_FALSE(ssm_->ConfigMovingEvent(movingEvent));
+        EXPECT_FALSE(ssm_->ConfigMovingEvent(movingEvent, dragConfig));
     }
 
     // Case 2: throttleInterval not int array
@@ -525,7 +591,7 @@ HWTEST_F(SceneSessionManagerTest2, ConfigMovingEventInvalidThrottleIntervalType,
         ConfigItem movingEvent;
         movingEvent.SetValue({ { "throttleInterval", throttle } });
 
-        EXPECT_FALSE(ssm_->ConfigMovingEvent(movingEvent));
+        EXPECT_FALSE(ssm_->ConfigMovingEvent(movingEvent, dragConfig));
     }
 }
 
@@ -536,13 +602,14 @@ HWTEST_F(SceneSessionManagerTest2, ConfigMovingEventInvalidThrottleIntervalType,
  */
 HWTEST_F(SceneSessionManagerTest2, ConfigMovingEventInvalidThrottleIntervalSize, TestSize.Level1)
 {
+    MoveDragConfig dragConfig;
     ConfigItem throttle;
     throttle.SetValue(std::vector<int>{10, 20}); // size != 1
 
     ConfigItem movingEvent;
     movingEvent.SetValue({ { "throttleInterval", throttle } });
 
-    EXPECT_FALSE(ssm_->ConfigMovingEvent(movingEvent));
+    EXPECT_FALSE(ssm_->ConfigMovingEvent(movingEvent, dragConfig));
 }
 
 /**
@@ -552,13 +619,14 @@ HWTEST_F(SceneSessionManagerTest2, ConfigMovingEventInvalidThrottleIntervalSize,
  */
 HWTEST_F(SceneSessionManagerTest2, ConfigMovingEventNegativeThrottleInterval, TestSize.Level1)
 {
+    MoveDragConfig dragConfig;
     ConfigItem throttle;
     throttle.SetValue(std::vector<int>{-1});
 
     ConfigItem movingEvent;
     movingEvent.SetValue({ { "throttleInterval", throttle } });
 
-    EXPECT_FALSE(ssm_->ConfigMovingEvent(movingEvent));
+    EXPECT_FALSE(ssm_->ConfigMovingEvent(movingEvent, dragConfig));
 }
 
 /**
@@ -568,15 +636,16 @@ HWTEST_F(SceneSessionManagerTest2, ConfigMovingEventNegativeThrottleInterval, Te
  */
 HWTEST_F(SceneSessionManagerTest2, ConfigMovingEventValid, TestSize.Level1)
 {
+    MoveDragConfig dragConfig;
     ConfigItem throttle;
     throttle.SetValue(std::vector<int>{16});
 
     ConfigItem movingEvent;
     movingEvent.SetValue({ { "throttleInterval", throttle } });
 
-    EXPECT_TRUE(ssm_->ConfigMovingEvent(movingEvent));
+    EXPECT_TRUE(ssm_->ConfigMovingEvent(movingEvent, dragConfig));
 
-    uint32_t interval = MoveDragController::LoadMovingEventThrottleSystemConfig();
+    uint32_t interval = dragConfig.movingEventThrottleIntervalUs;
     EXPECT_EQ(interval, 16u);
 }
 
