@@ -1212,9 +1212,11 @@ void ScreenSessionDumper::SetSuperFoldStatusChange(std::string input)
         SuperFoldStatusChangeEvents superFoldStatus = static_cast<SuperFoldStatusChangeEvents>(value);
         switch (superFoldStatus) {
             case SuperFoldStatusChangeEvents::KEYBOARD_ON:
-                return SetSuperFoldHallValue(HALL_HAVE_KEYBOARD_THRESHOLD);
+                SetSuperFoldHallValue(HALL_HAVE_KEYBOARD_THRESHOLD);
+                break;
             case SuperFoldStatusChangeEvents::KEYBOARD_OFF:
-                return SetSuperFoldHallValue(HALL_REMOVE_KEYBOARD_THRESHOLD);
+                SetSuperFoldHallValue(HALL_REMOVE_KEYBOARD_THRESHOLD);
+                break;
             case SuperFoldStatusChangeEvents::ANGLE_CHANGE_EXPANDED:
                 SuperFoldStateManager::GetInstance().HandleSuperFoldStatusChange(superFoldStatus);
                 SetSuperFoldPowerValue(ANGLE_CHANGE_EXPANDED);
@@ -1228,11 +1230,11 @@ void ScreenSessionDumper::SetSuperFoldStatusChange(std::string input)
                 SetSuperFoldPowerValue(ANGLE_CHANGE_FOLDED);
                 break;
             default:
-                SuperFoldStateManager::GetInstance().HandleSuperFoldStatusChange(superFoldStatus);
-                TLOGI(WmsLogTag::DMS, "state: %{public}d, event: %{public}d",
-                    SuperFoldStateManager::GetInstance().GetCurrentStatus(), value);
+                SuperFoldStateManager::GetInstance().HandleSuperFoldStatusChange(superFoldStatus);                
                 break;
         }
+        TLOGI(WmsLogTag::DMS, "state: %{public}d, event: %{public}d",
+            SuperFoldStateManager::GetInstance().GetCurrentStatus(), value);
     }
 #endif
 }
