@@ -9625,6 +9625,13 @@ WMError WindowSceneSessionImpl::GetWindowStateSnapshot(std::string& winStateSnap
             persistentId, static_cast<int32_t>(errCode));
         return WMError::WM_ERROR_SYSTEM_ABNORMALLY;
     }
+    auto serverStateJson = nlohmann::json::parse(winStateSnapshotJsonStr, nullptr, false);
+    if (serverStateJson.is_discarded() || !serverStateJson.is_object()) {
+        TLOGE(WmsLogTag::WMS_ATTRIBUTE, "parse server state json error: winId=%{public}d", persistentId);
+        return WMError::WM_ERROR_SYSTEM_ABNORMALLY;
+    }
+    winStateSnapshotJson.update(serverStateJson);
+    winStateSnapshotJsonStr = winStateSnapshotJson.dump();
     TLOGD(WmsLogTag::WMS_ATTRIBUTE, "winId=%{public}d, winStateSnapshot=%{public}s",
         persistentId, winStateSnapshotJsonStr.c_str());
     return WMError::WM_OK;

@@ -1705,6 +1705,7 @@ HWTEST_F(SceneSessionManagerTest6, UpdateSessionOcclusionStateListener, TestSize
     auto session1 = sptr<SceneSession>::MakeSptr(sessionInfo1, nullptr);
     session1->persistentId_ = 1;
     session1->sessionStage_ = nullptr;
+    session1->SetCallingPid(IPCSkeleton::GetCallingRealPid());
     ssm_->sceneSessionMap_.insert(std::make_pair(1, session1));
     result = ssm_->UpdateSessionOcclusionStateListener(session1->persistentId_, true);
     EXPECT_EQ(result, WMError::WM_OK);
@@ -1717,9 +1718,15 @@ HWTEST_F(SceneSessionManagerTest6, UpdateSessionOcclusionStateListener, TestSize
     sptr<SessionStageMocker> mockSessionStage = sptr<SessionStageMocker>::MakeSptr();
     ASSERT_NE(mockSessionStage, nullptr);
     session2->sessionStage_ = mockSessionStage;
+    session2->SetCallingPid(IPCSkeleton::GetCallingRealPid());
     ssm_->sceneSessionMap_.insert(std::make_pair(2, session2));
     result = ssm_->UpdateSessionOcclusionStateListener(session2->persistentId_, true);
     EXPECT_EQ(result, WMError::WM_OK);
+    EXPECT_EQ(ssm_->occlusionStateListenerSessionSet_.size(), 2);
+
+    session2->SetCallingPid(IPCSkeleton::GetCallingRealPid() + 1);
+    result = ssm_->UpdateSessionOcclusionStateListener(session2->persistentId_, true);
+    EXPECT_EQ(result, WMError::WM_ERROR_INVALID_PERMISSION);
     EXPECT_EQ(ssm_->occlusionStateListenerSessionSet_.size(), 2);
 
     result = ssm_->UpdateSessionOcclusionStateListener(session1->persistentId_, false);
@@ -1745,7 +1752,7 @@ HWTEST_F(SceneSessionManagerTest6, GetWindowStateSnapshot, TestSize.Level1)
     EXPECT_EQ(result, WMError::WM_OK);
     winStateSnapshotJsonStr = "{";
     result = ssm_->GetWindowStateSnapshot(persistentId, winStateSnapshotJsonStr);
-    EXPECT_EQ(result, WMError::WM_ERROR_SYSTEM_ABNORMALLY);
+    EXPECT_EQ(result, WMError::WM_OK);
 }
 
 /**

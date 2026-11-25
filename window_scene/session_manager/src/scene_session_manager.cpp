@@ -15534,12 +15534,18 @@ void SceneSessionManager::ClearSessionCachedRecords(const sptr<SceneSession>& se
 WMError SceneSessionManager::UpdateSessionScreenshotListener(int32_t persistentId, bool haveListener)
 {
     const char* const where = __func__;
-    return taskScheduler_->PostSyncTask([this, persistentId, haveListener, where]() -> WMError {
+    const auto callingPid = IPCSkeleton::GetCallingRealPid();
+    return taskScheduler_->PostSyncTask([this, persistentId, haveListener, callingPid, where]() -> WMError {
         auto sceneSession = GetSceneSession(persistentId);
         if (sceneSession == nullptr) {
             TLOGNE(WmsLogTag::WMS_ATTRIBUTE, "%{public}s: no session: winId=%{public}d, haveListener=%{public}d",
                 where, persistentId, haveListener);
             return WMError::WM_DO_NOTHING;
+        }
+        if (callingPid != sceneSession->GetCallingPid()) {
+            TLOGNE(WmsLogTag::WMS_ATTRIBUTE, "%{public}s: no permission, winId=%{public}d, haveListener=%{public}d",
+                where, persistentId, haveListener);
+            return WMError::WM_ERROR_INVALID_PERMISSION;
         }
         TLOGNI(WmsLogTag::WMS_ATTRIBUTE, "%{public}s: win=[%{public}d, %{public}s], haveListener=%{public}d",
             where, persistentId, sceneSession->GetWindowName().c_str(), haveListener);
@@ -16017,12 +16023,18 @@ WSError SceneSessionManager::UpdateSessionWindowVisibilityListener(int32_t persi
 WMError SceneSessionManager::UpdateSessionOcclusionStateListener(int32_t persistentId, bool haveListener)
 {
     const char* const where = __func__;
-    auto ret = taskScheduler_->PostSyncTask([this, persistentId, haveListener, where]() -> WMError {
+    const auto callingPid = IPCSkeleton::GetCallingRealPid();
+    auto ret = taskScheduler_->PostSyncTask([this, persistentId, haveListener, callingPid, where]() -> WMError {
         auto sceneSession = GetSceneSession(persistentId);
         if (sceneSession == nullptr) {
             TLOGNE(WmsLogTag::WMS_ATTRIBUTE, "%{public}s: no session for winId=%{public}d, haveListener=%{public}d",
                 where, persistentId, haveListener);
             return WMError::WM_DO_NOTHING;
+        }
+        if (callingPid != sceneSession->GetCallingPid()) {
+            TLOGNE(WmsLogTag::WMS_ATTRIBUTE, "%{public}s: no permission, winId=%{public}d, haveListener=%{public}d",
+                where, persistentId, haveListener);
+            return WMError::WM_ERROR_INVALID_PERMISSION;
         }
         TLOGNI(WmsLogTag::WMS_ATTRIBUTE, "%{public}s: win=[%{public}d, %{public}s], haveListener=%{public}d",
             where, persistentId, sceneSession->GetWindowName().c_str(), haveListener);
@@ -16040,16 +16052,9 @@ WMError SceneSessionManager::UpdateSessionOcclusionStateListener(int32_t persist
 
 WMError SceneSessionManager::GetWindowStateSnapshot(int32_t persistentId, std::string& winStateSnapshotJsonStr)
 {
-    if (winStateSnapshotJsonStr.empty()) {
-        winStateSnapshotJsonStr = "{}";
-    }
-    nlohmann::json winStateSnapshotJson = nlohmann::json::parse(winStateSnapshotJsonStr, nullptr, false);
-    if (winStateSnapshotJson.is_discarded()) {
-        TLOGE(WmsLogTag::WMS_ATTRIBUTE, "parse json error: winId=%{public}d, winStateSnapshot=%{public}s",
-            persistentId, winStateSnapshotJsonStr.c_str());
-        return WMError::WM_ERROR_SYSTEM_ABNORMALLY;
-    }
-    winStateSnapshotJson["showInLandscapeMode"] = appWindowSceneConfig_.systemUIStatusBarConfig_.showInLandscapeMode_;
+    nlohmann::json winStateSnapshotJson = {
+        {"showInLandscapeMode", appWindowSceneConfig_.systemUIStatusBarConfig_.showInLandscapeMode_},
+    };
     auto session = GetSceneSession(persistentId);
     if (session) {
         auto IsSystemUiVisible = [this](WindowType type, DisplayId displayId) {
