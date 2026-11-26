@@ -2720,7 +2720,7 @@ void ScreenSessionManager::HandleScreenConnectEvent(sptr<ScreenSession> screenSe
         TLOGNFI(WmsLogTag::DMS, "External screen connected, disable custom resolution");
         RecoveryCustomResolutionEffect();
     }
-    if (phyMirrorEnable || (IsConcurrentUser() && screenId != SCREEN_ID_DEFAULT)) {
+    if (phyMirrorEnable || IsConcurrentUser()) {
         TLOGNFW(WmsLogTag::DMS, "HandleScreenConnectEven. SCreenId: %{public}" PRIu64, screenSession->GetScreenId());
         NotifyScreenConnected(screenSession->ConvertToScreenInfo());
         // when display add, need wait update available area, ensure display info is accurate
@@ -2909,7 +2909,7 @@ void ScreenSessionManager::HandleScreenDisconnectEvent(sptr<ScreenSession> scree
     }
     bool phyMirrorEnable = IsDefaultMirrorMode(screenId);
     HandleDisconnectEventInner(screenSession, screenId, screenEvent, phyMirrorEnable);
-    if (phyMirrorEnable || (IsConcurrentUser() && screenId != SCREEN_ID_DEFAULT)) {
+    if (phyMirrorEnable || IsConcurrentUser()) {
         NotifyScreenDisconnected(screenSession->GetScreenId());
         NotifyDisplayDestroy(screenSession->GetScreenId());
     }
@@ -9173,7 +9173,7 @@ ScreenId ScreenSessionManager::CreateVirtualScreen(VirtualScreenOption option,
     rsOption.width = width;
     rsOption.height = height;
     rsOption.surface = option.surface_;
-    rsOption.associatedScreenId = SCREEN_ID_INVALID;
+    rsOption.associatedScreenId = associatedScreenId;
     rsOption.flags = option.flags_;
     rsOption.whiteList = option.missionIds_;
     rsOption.hdrMode = option.hdrMode_;
@@ -12035,6 +12035,10 @@ void ScreenSessionManager::OnScreenConnect(const sptr<ScreenInfo> screenInfo)
         if (screenInfo) {
             ScreenId screenId = screenInfo->GetScreenId();
             auto screenSession = GetScreenSession(screenId);
+            if (screenSession == nullptr) {
+                TLOGNFE(WmsLogTag::DMS, "screenSession is nullptr.");
+                return;
+            }
             DisplayId displayId = screenSession->GetDisplayId();
             ScreenSessionManagerAdapter::GetInstance().OnScreenConnectForConcurrentUser(screenInfo, displayId);
         }
@@ -12783,16 +12787,6 @@ bool ScreenSessionManager::IsCapturedByBundleNameList(const std::vector<std::str
     if (bundleNameList.empty()) {
         return false;
     }
-    int32_t targetUserId = INVALID_USER_ID;
-    DisplayId userDisplayId = DISPLAY_ID_INVALID;
-    if (IsConcurrentUser()) {
-        targetUserId = GetUserIdByCallingUid();
-        userDisplayId = GetUserDisplayId(targetUserId);
-        if (userDisplayId == DISPLAY_ID_INVALID) {
-            TLOGNFW(WmsLogTag::DMS, "user:%{public}d has no display", targetUserId);
-            return false;
-        }
-    }
     std::unordered_set<std::string> bundleNameSet(bundleNameList.begin(), bundleNameList.end());
 
     std::lock_guard<std::recursive_mutex> lock(screenSessionMapMutex_);
@@ -12803,13 +12797,6 @@ bool ScreenSessionManager::IsCapturedByBundleNameList(const std::vector<std::str
         }
         if (screenSession->GetScreenProperty().GetScreenType() != ScreenType::VIRTUAL) {
             continue;
-        }
-        if (IsConcurrentUser() && targetUserId != INVALID_USER_ID) {
-            DisplayId displayId = screenSession->GetDisplayId();
-            if (displayId != userDisplayId) {
-                TLOGI(WmsLogTag::DMS, "Skip virtual screen not belong to user:%{public}d", targetUserId);
-                continue;
-            }
         }
         const std::string& bundleName = screenSession->GetBundleName();
         if (bundleNameSet.count(bundleName)) {
