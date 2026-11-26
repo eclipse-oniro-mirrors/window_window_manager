@@ -1610,7 +1610,7 @@ WSError Session::UpdateRectWithLayoutInfoInner(const WSRect& rect, SizeChangeRea
     if (!MathHelper::NearEqual(scaleFactor, 1.0f) && scaleFactor > 0) {
         updateRect.posX_ = static_cast<int32_t>(updateRect.posX_ / scaleFactor);
         updateRect.posY_ = static_cast<int32_t>(updateRect.posY_ / scaleFactor);
-        TLOGI(WmsLogTag::WMS_LAYOUT, "dpiforcescale update client rect: id: %{public}d, rect:%{public}s, "
+        TLOGD(WmsLogTag::WMS_LAYOUT, "dpiforcescale update client rect: id: %{public}d, rect:%{public}s, "
             "reason:%{public}u %{public}s", persistentId, updateRect.ToString().c_str(), reason, updateReason.c_str());
     }
     HITRACE_METER_FMT(HITRACE_TAG_WINDOW_MANAGER, "id:[%d]rect[%d,%d,%d,%d]ConvertToRelativeRect[%d,%d,%d,%d]",

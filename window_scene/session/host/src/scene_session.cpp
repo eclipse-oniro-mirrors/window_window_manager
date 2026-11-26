@@ -9530,11 +9530,9 @@ void SceneSession::NotifyDpiForceScaleToClient()
         auto property = GetSessionProperty();
         float currScreenDensity = (property != nullptr) ?
             GetScreenDensityById(property->GetDisplayId()) : 0.0f;
-        if (currScreenDensity > 0.0f) {
-            SetWindowStartDensity(currScreenDensity);
-            TLOGD(WmsLogTag::WMS_ATTRIBUTE, "[DpiForceScale] record start density, "
-                "pid=%{public}d, windowStartDensity=%{public}f", GetPersistentId(), currScreenDensity);
-        }
+        SetWindowStartDensity(currScreenDensity);
+        TLOGD(WmsLogTag::WMS_ATTRIBUTE, "[DpiForceScale] record start density, "
+            "pid=%{public}d, windowStartDensity=%{public}f", GetPersistentId(), currScreenDensity);
     }
     if (sessionStage_ != nullptr) {
         TLOGI(WmsLogTag::WMS_ATTRIBUTE, "[DpiForceScale] sync to client, "
