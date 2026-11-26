@@ -1166,6 +1166,9 @@ void SceneSession::ApplySessionEventParam(SessionEvent event, const SessionEvent
         case SessionEvent::EVENT_SWITCH_COMPATIBLE_MODE:
             sessionEventParam_.compatibleStyleMode = param.compatibleStyleMode;
             break;
+        case SessionEvent::EVENT_MODIFY_EXCLUDE_FROM_DOCK:
+            sessionEventParam_.isExcludeFromDockInner = param.isExcludeFromDockInner;
+            break;
         default:
             sessionEventParam_.waterfallResidentState = static_cast<uint32_t>(WaterfallResidentState::UNCHANGED);
             sessionEventParam_.compatibleStyleMode = static_cast<uint32_t>(CompatibleStyleMode::LANDSCAPE_DEFAULT);
@@ -5127,15 +5130,16 @@ bool SceneSession::MoveUnderInteriaAndNotifyRectChange(WSRect& rect, SizeChangeR
     bool isFullScreenOrHide = IsLayoutFullScreen() || isDockAutoHide || IsAncoInFullScreen();
     int32_t statusBarHeight = isFullScreenOrHide ? 0 : GetStatusBarHeight();
     int32_t dockHeight = isFullScreenOrHide ? 0 : GetDockHeight();
-    CompatibilityModeWindowScaleTransfer(rect, true);
-    bool ret = pcFoldScreenController_->ThrowSlip(GetScreenId(), rect, statusBarHeight, dockHeight);
+    WSRect throwSlipRect = rect;
+    CompatibilityModeWindowScaleTransfer(throwSlipRect, true);
+    bool ret = pcFoldScreenController_->ThrowSlip(GetScreenId(), throwSlipRect, statusBarHeight, dockHeight);
+    rect.posX_ = throwSlipRect.posX_;
+    rect.posY_ = throwSlipRect.posY_;
     if (!ret) {
         TLOGD(WmsLogTag::WMS_LAYOUT_PC, "no throw slip");
         pcFoldScreenController_->ResetRecords();
-        CompatibilityModeWindowScaleTransfer(rect, false);
         return false;
     }
-    CompatibilityModeWindowScaleTransfer(rect, false);
     WSRect endRect = rect;
     std::function<void()> finishCallback = nullptr;
     bool needSetFullScreen = pcFoldScreenController_->IsStartFullScreen();
