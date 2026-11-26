@@ -2490,6 +2490,101 @@ HWTEST_F(SceneSessionTest6, NotifyDpiForceScaleToClient02, Function | SmallTest 
 }
 
 /**
+ * @tc.name: NotifyDpiForceScaleToClient03
+ * @tc.desc: Test start density not recorded when windowStartDensity<=0 and property is nullptr
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest6, NotifyDpiForceScaleToClient03, Function | SmallTest | Level1)
+{
+    SessionInfo info;
+    sptr<SceneSession> session = sptr<SceneSession>::MakeSptr(info, nullptr);
+    auto sessionStageMocker = sptr<SessionStageMocker>::MakeSptr();
+    session->sessionStage_ = sessionStageMocker;
+    session->SetDpiForceScale(1.5f);
+    session->SetIsDpiForceScale(true);
+    // windowStartDensity defaults to 0.0f and property is nullptr -> not recorded
+    EXPECT_FLOAT_EQ(session->GetWindowStartDensity(), 0.0f);
+    session->property_ = nullptr;
+    EXPECT_CALL(*sessionStageMocker, UpdateDpiForceScaleChange(1.5f, true, 0.0f)).Times(1);
+    session->NotifyDpiForceScaleToClient();
+    // still not recorded
+    EXPECT_FLOAT_EQ(session->GetWindowStartDensity(), 0.0f);
+}
+
+/**
+ * @tc.name: NotifyDpiForceScaleToClient04
+ * @tc.desc: Test start density not recorded when display query fails (density 0)
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest6, NotifyDpiForceScaleToClient04, Function | SmallTest | Level1)
+{
+    SessionInfo info;
+    sptr<SceneSession> session = sptr<SceneSession>::MakeSptr(info, nullptr);
+    auto sessionStageMocker = sptr<SessionStageMocker>::MakeSptr();
+    session->sessionStage_ = sessionStageMocker;
+    session->SetDpiForceScale(1.5f);
+    session->SetIsDpiForceScale(true);
+    // windowStartDensity defaults to 0.0f and property exists, but display not found
+    session->property_->SetDisplayId(static_cast<DisplayId>(999999)); // no such display
+    EXPECT_CALL(*sessionStageMocker, UpdateDpiForceScaleChange(1.5f, true, 0.0f)).Times(1);
+    session->NotifyDpiForceScaleToClient();
+    // GetScreenDensityById returned 0 -> still not recorded
+    EXPECT_FLOAT_EQ(session->GetWindowStartDensity(), 0.0f);
+}
+
+/**
+ * @tc.name: NotifyDpiForceScaleToClient05
+ * @tc.desc: Test start density recorded from current screen density on first sync
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest6, NotifyDpiForceScaleToClient05, Function | SmallTest | Level1)
+{
+    auto display = DisplayManager::GetInstance().GetDefaultDisplay();
+    ASSERT_NE(display, nullptr);
+    float currDensity = display->GetVirtualPixelRatio();
+    ASSERT_GT(currDensity, 0.0f);
+
+    SessionInfo info;
+    sptr<SceneSession> session = sptr<SceneSession>::MakeSptr(info, nullptr);
+    auto sessionStageMocker = sptr<SessionStageMocker>::MakeSptr();
+    session->sessionStage_ = sessionStageMocker;
+    session->SetDpiForceScale(1.5f);
+    session->SetIsDpiForceScale(true);
+    // windowStartDensity defaults to 0.0f, valid display -> recorded as screen density
+    session->property_->SetDisplayId(display->GetId());
+    EXPECT_CALL(*sessionStageMocker, UpdateDpiForceScaleChange(1.5f, true, currDensity)).Times(1);
+    session->NotifyDpiForceScaleToClient();
+    // recorded with current screen density and passed to client as windowStartDensity
+    EXPECT_FLOAT_EQ(session->GetWindowStartDensity(), currDensity);
+}
+
+/**
+ * @tc.name: NotifyDpiForceScaleToClient06
+ * @tc.desc: Test existing start density is not overwritten by later sync
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest6, NotifyDpiForceScaleToClient06, Function | SmallTest | Level1)
+{
+    auto display = DisplayManager::GetInstance().GetDefaultDisplay();
+    ASSERT_NE(display, nullptr);
+    float currDensity = display->GetVirtualPixelRatio();
+    ASSERT_GT(currDensity, 0.0f);
+
+    SessionInfo info;
+    sptr<SceneSession> session = sptr<SceneSession>::MakeSptr(info, nullptr);
+    auto sessionStageMocker = sptr<SessionStageMocker>::MakeSptr();
+    session->sessionStage_ = sessionStageMocker;
+    session->SetDpiForceScale(1.5f);
+    session->SetIsDpiForceScale(true);
+    session->SetWindowStartDensity(2.0f);
+    session->property_->SetDisplayId(display->GetId());
+    // already recorded (>0) -> keep original even though screen density differs
+    EXPECT_CALL(*sessionStageMocker, UpdateDpiForceScaleChange(1.5f, true, 2.0f)).Times(1);
+    session->NotifyDpiForceScaleToClient();
+    EXPECT_FLOAT_EQ(session->GetWindowStartDensity(), 2.0f);
+}
+
+/**
  * @tc.name: NotifyDpiForceScaleToTs01
  * @tc.desc: Test NotifyDpiForceScaleToTs no-op when func not set
  * @tc.type: FUNC
