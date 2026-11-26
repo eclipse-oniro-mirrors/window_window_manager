@@ -311,10 +311,11 @@ HWTEST(MockSessionManagerServiceTest, RegisterSMSRecoverListener, TestSize.Level
     ret = mockMockSms.RegisterSMSRecoverListener(userId, isLite, listener);
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
 
-    // branch 3: clientUserId > INVALID_USER_ID
+    // branch 3: clientUserId > INVALID_USER_ID (non-system user), iface_cast and
+    // AddClientDeathRecipient succeed -> success path returns ERR_WOULD_BLOCK
     EXPECT_CALL(mockMockSms, GetUserIdByCallingUid()).WillRepeatedly(Return(100));
     ret = mockMockSms.RegisterSMSRecoverListener(userId, isLite, listener);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+    EXPECT_EQ(ret, ERR_WOULD_BLOCK);
 }
 
 /**
@@ -561,9 +562,11 @@ HWTEST(MockSessionManagerServiceTest, NotifyWMSConnectionStatus, TestSize.Level1
     EXPECT_CALL(mockMockSms, GetSessionManagerServiceInner(_)).WillRepeatedly(Invoke([&mockMockSms, userId]() {
         return mockMockSms.MockSessionManagerService::GetSessionManagerServiceInner(userId);
     }));
+    // branch 1: wms connected but session manager service is not registered yet -> ERR_DEAD_OBJECT
     ErrCode errCode = mockMockSms.NotifyWMSConnectionStatus(userId, smsListener);
-    EXPECT_EQ(errCode, ERR_OK);
+    EXPECT_EQ(errCode, ERR_DEAD_OBJECT);
 
+    // branch 2: wms connected and session manager service exists -> notify listener -> ERR_OK
     mockMockSms.sessionManagerServiceMap_[userId] = sptr<IRemoteObjectMocker>::MakeSptr();
     mockMockSms.userId2ScreenId_[userId] = 0;
     errCode = mockMockSms.NotifyWMSConnectionStatus(userId, smsListener);

@@ -126,19 +126,24 @@ HWTEST_F(SessionManagerTest, RegisterUserSwitchListener, Function | SmallTest | 
 HWTEST_F(SessionManagerTest, OnUserSwitch, Function | SmallTest | Level2)
 {
     sptr<SessionManager> sm = &SessionManager::GetInstance(100);
-    sm->OnUserSwitch(nullptr);
-    ASSERT_EQ(nullptr, sm->sessionManagerServiceProxy_);
+    ASSERT_NE(nullptr, sm);
 
+    // register the callback before triggering OnUserSwitch so we can observe whether it fires
     bool funInvoked = false;
     sm->userSwitchCallbackFunc_ = [&]() { funInvoked = true; };
+
+    // branch 1: null service -> scene proxy stays null -> callback not invoked
+    sm->OnUserSwitch(nullptr);
+    ASSERT_EQ(nullptr, sm->sessionManagerServiceProxy_);
+    EXPECT_FALSE(funInvoked);
+
+    // branch 2: valid service -> scene session manager proxy is created -> callback invoked
     auto sessionManagerService = SessionManagerLite::GetInstance().GetSessionManagerServiceProxy();
     ASSERT_NE(nullptr, sessionManagerService);
-
-    // branch 1
     sm->OnUserSwitch(sessionManagerService);
-    EXPECT_NE(funInvoked, true);
+    EXPECT_TRUE(funInvoked);
 
-    // branch 2
+    // branch 3: callback not registered -> must not crash
     sm->userSwitchCallbackFunc_ = nullptr;
     sm->OnUserSwitch(sessionManagerService);
 }

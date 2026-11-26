@@ -18,9 +18,11 @@
 #include <iservice_registry.h>
 #include <system_ability_definition.h>
 #include "iremote_object_mocker.h"
+#include "iremote_session_manager_mocker.h"
 #include "parameters.h"
 #include "scene_board_judgement.h"
 #include "session_manager.h"
+#include "session_manager/include/zidl/scene_session_manager_proxy.h"
 #include "session_manager_lite.h"
 #include "session_manager_service_recover_interface.h"
 #include "singleton_delegator.h"
@@ -188,13 +190,17 @@ HWTEST_F(SessionManagerTest, GetInstanceMulti, TestSize.Level1)
 HWTEST_F(SessionManagerTest, RemoveSSMDeathRecipient, TestSize.Level1)
 {
     ASSERT_NE(nullptr, sm_);
-    // branch 1
+    // branch 1: sceneSessionManagerProxy_ is null, no-op
     sm_->sceneSessionManagerProxy_ = nullptr;
     sm_->RemoveSSMDeathRecipient();
 
-    // branch 2
-    auto sceneProxy = sm_->GetSceneSessionManagerProxy();
-    EXPECT_EQ(nullptr, sceneProxy);
+    // branch 2: sceneSessionManagerProxy_ is not null, remove death recipient
+    // Note: iface_cast<ISceneSessionManager> returns nullptr in this unit-test binary because the
+    // SceneSessionManagerProxy broker delegator is not registered (the proxy is not linked in).
+    // Construct the concrete proxy directly instead, which is the established pattern in this module.
+    auto sceneProxy = sptr<SceneSessionManagerProxy>::MakeSptr(sptr<IRemoteObjectMocker>::MakeSptr());
+    ASSERT_NE(nullptr, sceneProxy);
+    sm_->sceneSessionManagerProxy_ = sceneProxy;
     sm_->RemoveSSMDeathRecipient();
 }
 
@@ -232,28 +238,42 @@ HWTEST_F(SessionManagerTest, InitSessionManagerServiceProxy, TestSize.Level1)
 HWTEST_F(SessionManagerTest, InitSceneSessionManagerProxy, TestSize.Level1)
 {
     ASSERT_NE(nullptr, sm_);
-    // branch 1
-    sptr<IRemoteObject> object = new IRemoteObjectMocker();
-    sptr<ISceneSessionManager> sceneProxy = iface_cast<ISceneSessionManager>(object);
+    // branch 1: sceneSessionManagerProxy_ already set, no-op
+    sptr<ISceneSessionManager> sceneProxy =
+        sptr<SceneSessionManagerProxy>::MakeSptr(sptr<IRemoteObjectMocker>::MakeSptr());
+    ASSERT_NE(nullptr, sceneProxy);
     sm_->sceneSessionManagerProxy_ = sceneProxy;
     sm_->InitSceneSessionManagerProxy();
+    ASSERT_EQ(sceneProxy, sm_->sceneSessionManagerProxy_);
 
-    // branch 2
+    // branch 2: sessionManagerServiceProxy_ is null, proxy stays null
     sm_->ClearSessionManagerProxy();
-    sm_->InitSceneSessionManagerProxy();
-
-    // branch 3, fake sessionManagerServiceProxy_
-    sm_->ClearSessionManagerProxy();
-    sptr<ISessionManagerService> sessionProxy = iface_cast<ISessionManagerService>(object);
-    sm_->sessionManagerServiceProxy_ = sessionProxy;
-    sm_->InitSceneSessionManagerProxy();
-
-    // branch 4
-    sm_->ClearSessionManagerProxy();
-    sm_->InitSessionManagerServiceProxy();
-    ASSERT_NE(nullptr, sm_->sessionManagerServiceProxy_);
     sm_->InitSceneSessionManagerProxy();
     EXPECT_EQ(nullptr, sm_->sceneSessionManagerProxy_);
+
+    // branch 3: GetSceneSessionManager returns null, proxy stays null
+    sm_->ClearSessionManagerProxy();
+    auto nullService = sptr<IRemoteSessionManagerMocker>::MakeSptr();
+    ASSERT_NE(nullptr, nullService);
+    EXPECT_CALL(*nullService, GetSceneSessionManager()).WillRepeatedly(Return(nullptr));
+    sm_->sessionManagerServiceProxy_ = nullService;
+    sm_->InitSceneSessionManagerProxy();
+    EXPECT_EQ(nullptr, sm_->sceneSessionManagerProxy_);
+
+    // branch 4: GetSceneSessionManager returns a remote object, but iface_cast<ISceneSessionManager>
+    // cannot build a proxy in the unit-test binary (SceneSessionManagerProxy broker delegator is not
+    // registered), so the scene proxy stays null. Do not rely on InitSessionManagerServiceProxy() here,
+    // it needs a running WMS system ability which does not exist in the unit-test process.
+    sm_->ClearSessionManagerProxy();
+    auto service = sptr<IRemoteSessionManagerMocker>::MakeSptr();
+    ASSERT_NE(nullptr, service);
+    auto remote = sptr<IRemoteObjectMocker>::MakeSptr();
+    ASSERT_NE(nullptr, remote);
+    EXPECT_CALL(*service, GetSceneSessionManager()).WillRepeatedly(Return(remote));
+    sm_->sessionManagerServiceProxy_ = service;
+    sm_->InitSceneSessionManagerProxy();
+    EXPECT_EQ(nullptr, sm_->sceneSessionManagerProxy_);
+    sm_->ClearSessionManagerProxy();
 }
 
 /**
