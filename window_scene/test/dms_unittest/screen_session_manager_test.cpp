@@ -1070,6 +1070,47 @@ HWTEST_F(ScreenSessionManagerTest, GetDisplaySnapshot, TestSize.Level1)
 }
 
 /**
+ * @tc.name: GetSnapshotByPickerPermissionFail01
+ * @tc.desc: GetSnapshotByPicker with permission denied (not system app)
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, GetSnapshotByPickerPermissionFail01, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    Media::Rect rect;
+    DmErrorCode errorCode = DmErrorCode::DM_OK;
+
+    MockAccesstokenKit::MockIsSystemApp(false);
+    MockAccesstokenKit::MockIsSACalling(false);
+
+    auto result = ssm_->GetSnapshotByPicker(rect, &errorCode);
+    EXPECT_EQ(result, nullptr);
+    EXPECT_EQ(errorCode, DmErrorCode::DM_ERROR_NOT_SYSTEM_APP);
+
+    MockAccesstokenKit::ChangeMockStateToInit();
+}
+
+/**
+ * @tc.name: GetSnapshotByPickerPermissionSuccess01
+ * @tc.desc: GetSnapshotByPicker with system permission
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, GetSnapshotByPickerPermissionSuccess01, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    Media::Rect rect;
+    DmErrorCode errorCode = DmErrorCode::DM_OK;
+
+    MockAccesstokenKit::MockIsSystemApp(true);
+    MockAccesstokenKit::MockIsSACalling(true);
+
+    ssm_->GetSnapshotByPicker(rect, &errorCode);
+    EXPECT_NE(errorCode, DmErrorCode::DM_ERROR_NOT_SYSTEM_APP);
+
+    MockAccesstokenKit::ChangeMockStateToInit();
+}
+
+/**
  * @tc.name: VirtualScreen
  * @tc.desc: ScreenSesionManager virtual screen
  * @tc.type: FUNC
