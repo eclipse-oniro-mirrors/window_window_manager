@@ -641,6 +641,7 @@ HWTEST_F(WindowSessionTest, ConsumeDragEvent01, TestSize.Level1)
 
     pointerEvent = MMI::PointerEvent::Create();
     ASSERT_TRUE(pointerEvent);
+    pointerEvent->SetSourceType(MMI::PointerEvent::SOURCE_TYPE_TOUCHSCREEN);
     pointerEvent->SetPointerAction(MMI::PointerEvent::POINTER_ACTION_UP);
     sceneSession->moveDragController_->isStartDrag_ = false;
     result = sceneSession->moveDragController_->ConsumeDragEvent(pointerEvent);
