@@ -445,6 +445,8 @@ public:
     virtual FloatingBallTemplateInfo GetFbTemplateInfo() const { return fbTemplateInfo_; };
     virtual void SetFbTemplateInfo(const FloatingBallTemplateInfo& fbTemplateInfo) {};
     virtual uint32_t GetFbWindowId() const { return 0; };
+    void SetFbAutoRestoreBlocked(bool blocked) { fbAutoRestoreBlocked_ = blocked; };
+    bool IsFbAutoRestoreBlocked() const { return fbAutoRestoreBlocked_; };
     virtual void SetFloatingBallUpdateCallback(NotifyUpdateFloatingBallFunc&& func) {};
     virtual void SetFloatingBallStopCallback(NotifyStopFloatingBallFunc&& func) {};
     virtual void SetFloatingBallRestoreMainWindowCallback(NotifyRestoreFloatingBallMainWindowFunc&& func) {};
@@ -1367,6 +1369,7 @@ protected:
     virtual void NotifyRestoreFloatingBallMainWindow(const std::shared_ptr<AAFwk::Want>& want) {};
     std::mutex fbClickMutex_;
     uint8_t fbClickCnt_ {0};
+    bool fbAutoRestoreBlocked_ {false};
     FloatingBallTemplateInfo fbTemplateInfo_ = {};
     mutable std::mutex fbTemplateMutex_;
 

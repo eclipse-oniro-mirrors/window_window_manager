@@ -523,6 +523,11 @@ WMErrorResult WindowSceneSessionImpl::CreateAndConnectSpecificSession()
             nodeId_, property_, persistentId, session, windowSystemConfig_, renderSession, surfaceNode_, token);
     }
     property_->SetPersistentId(persistentId);
+    if (result.errCode == WMError::WM_ERROR_FEATURE_DISABLED) {
+        TLOGE(WmsLogTag::WMS_LIFE, "floating window creation restricted by policy, name:%{public}s",
+            property_->GetWindowName().c_str());
+        return result;
+    }
     if (session == nullptr) {
         TLOGE(WmsLogTag::WMS_LIFE, "create specific failed, session is nullptr, name: %{public}s",
             property_->GetWindowName().c_str());

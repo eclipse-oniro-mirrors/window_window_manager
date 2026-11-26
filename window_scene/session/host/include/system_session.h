@@ -107,6 +107,8 @@ protected:
     void NotifyUpdateFloatView(const FloatViewTemplateInfo& fvTemplateInfo) override;
     void NotifyClickFloatView() override;
 private:
+    WMError RestoreFbMainWindowInner(const std::shared_ptr<AAFwk::Want>& want, int32_t callingPid,
+        bool canAutoRestore, bool isAutoRestoreBlocked, const char* where);
     WMError IsFloatingBallValid(const FloatingBallTemplateInfo& fbTemplateInfo) const;
     void UpdateCameraWindowStatus(bool isShowing);
     bool NeedSystemPermission(WindowType type);
