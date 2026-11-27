@@ -3830,7 +3830,7 @@ std::optional<ExtensionWindowEventInfo> SceneSession::GetNormalModalUIExtensionE
             return extensionInfo.persistentId == persistentId;
         });
     if (iter == modalUIExtensionInfoList_.end()) {
-        TLOGE(WmsLogTag::WMS_UIEXT, "Not found for: %{public}d", extensionInfo.persistentId);
+        TLOGE(WmsLogTag::WMS_UIEXT, "Not found for: %{public}d", persistentId);
         return std::nullopt;
     }
     return *iter;
