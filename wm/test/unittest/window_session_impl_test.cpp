@@ -3527,6 +3527,9 @@ HWTEST_F(WindowSessionImplTest, ListenerMigration03, TestSize.Level1)
     int32_t persistentId = 3001;
     oldHost->rectChangeUIExtListenerIds_.emplace(persistentId);
     oldHost->keyboardDidShowUIExtListenerIds_.emplace(persistentId);
+    // Keyboard listener cleanup is gated by keyboardDidShowUIExtListeners_ hit, pre-populate the
+    // listener object to align with the paired ids/listeners state created by real register path
+    oldHost->keyboardDidShowUIExtListeners_[persistentId] = sptr<IKeyboardDidShowListener>::MakeSptr();
     oldHost->rectChangeInGlobalDisplayUIExtListenerIds_.emplace(persistentId);
 
     // Register old host in windowSessionMap_ so GetWindowWithId can find it
