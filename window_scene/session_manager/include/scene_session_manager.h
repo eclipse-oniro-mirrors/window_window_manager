@@ -630,6 +630,7 @@ public:
     void RemoveExtensionWindowStageFromSCB(const sptr<ISessionStage>& sessionStage,
         const sptr<IRemoteObject>& token, bool isConstrainedModal = false) override;
     void UpdateModalExtensionRect(const sptr<IRemoteObject>& token, Rect rect) override;
+    void UpdateModalExtensionRectInner(const sptr<IRemoteObject>& token, Rect rect, int32_t pid);
     void ProcessModalExtensionPointDown(const sptr<IRemoteObject>& token, int32_t posX, int32_t posY) override;
     WSError AddOrRemoveSecureSession(int32_t persistentId, bool shouldHide) override;
     WSError CheckExtWindowFlagsPermission(ExtensionWindowFlags& actions) const;

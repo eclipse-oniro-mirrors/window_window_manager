@@ -435,6 +435,7 @@
             OHOS::Rosen::WindowOption::GetWindowMode*;
             OHOS::Rosen::WindowOption::GetWindowName*;
             OHOS::Rosen::WindowOption::GetWindowRect*;
+            OHOS::Rosen::WindowOption::GetWindowSceneId*;
             OHOS::Rosen::WindowOption::GetWindowSessionType*;
             OHOS::Rosen::WindowOption::GetWindowTag*;
             OHOS::Rosen::WindowOption::GetWindowTopmost*;
@@ -489,6 +490,7 @@
             OHOS::Rosen::WindowOption::SetWindowMode*;
             OHOS::Rosen::WindowOption::SetWindowName*;
             OHOS::Rosen::WindowOption::SetWindowRect*;
+            OHOS::Rosen::WindowOption::SetWindowSceneId*;
             OHOS::Rosen::WindowOption::SetWindowSessionType*;
             OHOS::Rosen::WindowOption::SetWindowTag*;
             OHOS::Rosen::WindowOption::SetWindowTopmost*;

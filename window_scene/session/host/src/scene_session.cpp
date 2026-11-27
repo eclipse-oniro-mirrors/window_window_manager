@@ -3822,6 +3822,20 @@ void SceneSession::UpdateNormalModalUIExtension(const ExtensionWindowEventInfo& 
     NotifySessionInfoChange();
 }
 
+std::optional<ExtensionWindowEventInfo> SceneSession::GetNormalModalUIExtensionEventInfo(int32_t persistentId)
+{
+    std::shared_lock<std::shared_mutex> lock(modalUIExtensionInfoListMutex_);
+    auto iter = std::find_if(modalUIExtensionInfoList_.begin(), modalUIExtensionInfoList_.end(),
+        [persistentId](const ExtensionWindowEventInfo& extensionInfo) {
+            return extensionInfo.persistentId == persistentId;
+        });
+    if (iter == modalUIExtensionInfoList_.end()) {
+        TLOGE(WmsLogTag::WMS_UIEXT, "Not found for: %{public}d", extensionInfo.persistentId);
+        return std::nullopt;
+    }
+    return *iter;
+}
+
 void SceneSession::RemoveNormalModalUIExtension(int32_t persistentId)
 {
     TLOGI(WmsLogTag::WMS_UIEXT, "parentId=%{public}d, persistentId=%{public}d", GetPersistentId(), persistentId);

@@ -3209,7 +3209,7 @@ WMError WindowExtensionSessionImpl::UpdateExtensionParent(const sptr<WindowOptio
     UpdateSubWindowInfoForExtension(subWindows, newSubWindowLevel);
     NotifyHostOnParentChanged(oldCallerId);
     if (auto uiContent = GetUIContentSharedPtr()) {
-        uiContent->UpdateHostWindowInfo(newHostWindowId);
+        uiContent->UpdateHostWindowInfo(newHostWindowId, option->GetWindowSceneId());
     }
 
     return WMError::WM_OK;
