@@ -72,15 +72,17 @@ namespace {
  */
 HWTEST_F(SessionManagerTest, GetSceneSessionManagerProxy, TestSize.Level1)
 {
+    // This test runs in an environment where the real WMS/SceneBoard services are up, so
+    // GetSceneSessionManagerProxy() connects to them and returns a real proxy.
     sm_->RemoveSSMDeathRecipient();
     sm_->ClearSessionManagerProxy();
     auto sceneSessionManagerProxy = sm_->GetSceneSessionManagerProxy();
-    EXPECT_EQ(nullptr, sceneSessionManagerProxy);
+    ASSERT_NE(nullptr, sceneSessionManagerProxy);
 
     sm_->ClearSessionManagerProxy();
     sm_->sessionManagerServiceProxy_ = SessionManagerLite::GetInstance().GetSessionManagerServiceProxy();
     sceneSessionManagerProxy = sm_->GetSceneSessionManagerProxy();
-    EXPECT_EQ(nullptr, sceneSessionManagerProxy);
+    ASSERT_NE(nullptr, sceneSessionManagerProxy);
 }
 
 /**
@@ -195,9 +197,8 @@ HWTEST_F(SessionManagerTest, RemoveSSMDeathRecipient, TestSize.Level1)
     sm_->RemoveSSMDeathRecipient();
 
     // branch 2: sceneSessionManagerProxy_ is not null, remove death recipient
-    // Note: iface_cast<ISceneSessionManager> returns nullptr in this unit-test binary because the
-    // SceneSessionManagerProxy broker delegator is not registered (the proxy is not linked in).
-    // Construct the concrete proxy directly instead, which is the established pattern in this module.
+    // Construct the concrete proxy directly instead of going through iface_cast, which is the
+    // established pattern in this module.
     auto sceneProxy = sptr<SceneSessionManagerProxy>::MakeSptr(sptr<IRemoteObjectMocker>::MakeSptr());
     ASSERT_NE(nullptr, sceneProxy);
     sm_->sceneSessionManagerProxy_ = sceneProxy;
@@ -260,10 +261,11 @@ HWTEST_F(SessionManagerTest, InitSceneSessionManagerProxy, TestSize.Level1)
     sm_->InitSceneSessionManagerProxy();
     EXPECT_EQ(nullptr, sm_->sceneSessionManagerProxy_);
 
-    // branch 4: GetSceneSessionManager returns a remote object, but iface_cast<ISceneSessionManager>
-    // cannot build a proxy in the unit-test binary (SceneSessionManagerProxy broker delegator is not
-    // registered), so the scene proxy stays null. Do not rely on InitSessionManagerServiceProxy() here,
-    // it needs a running WMS system ability which does not exist in the unit-test process.
+    // branch 4: GetSceneSessionManager returns a remote object, and iface_cast<ISceneSessionManager>
+    // builds a real SceneSessionManagerProxy (the BrokerDelegator is registered via session_manager_static
+    // which is linked into this unit-test binary), so the scene proxy is created. Do not rely on
+    // InitSessionManagerServiceProxy() here, it needs a running WMS system ability which does not exist
+    // in the unit-test process.
     sm_->ClearSessionManagerProxy();
     auto service = sptr<IRemoteSessionManagerMocker>::MakeSptr();
     ASSERT_NE(nullptr, service);
@@ -272,7 +274,7 @@ HWTEST_F(SessionManagerTest, InitSceneSessionManagerProxy, TestSize.Level1)
     EXPECT_CALL(*service, GetSceneSessionManager()).WillRepeatedly(Return(remote));
     sm_->sessionManagerServiceProxy_ = service;
     sm_->InitSceneSessionManagerProxy();
-    EXPECT_EQ(nullptr, sm_->sceneSessionManagerProxy_);
+    ASSERT_NE(nullptr, sm_->sceneSessionManagerProxy_);
     sm_->ClearSessionManagerProxy();
 }
 
