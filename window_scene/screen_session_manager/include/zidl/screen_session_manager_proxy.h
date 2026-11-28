@@ -253,7 +253,7 @@ public:
     std::vector<DisplayPhysicalResolution> GetAllDisplayPhysicalResolution() override;
     DMError GetDisplayCapability(std::string& capabilitInfo) override;
     DMError SetVirtualScreenSecurityExemption(ScreenId screenId, uint32_t pid,
-        std::vector<uint64_t>& windowIdList) override;
+        std::vector<uint64_t>& windowIdList, bool exemptAll = false) override;
     bool SetVirtualScreenStatus(ScreenId screenId, VirtualScreenStatus screenStatus) override;
     DMError SetVirtualScreenMaxRefreshRate(ScreenId id, uint32_t refreshRate,
         uint32_t& actualRefreshRate) override;
@@ -280,6 +280,7 @@ public:
     DMError GetBundleName(DisplayId displayId, std::string& bundleName) override;
     DMError SetPrimaryDisplaySystemDpi(float dpi) override;
     DMError SetVirtualScreenAutoRotation(ScreenId screenId, bool enable) override;
+    DMError SetVirtualScreenCursorMode(ScreenId screenId, RSVirtualScreenCursorMode mode) override;
     DMError SetScreenPrivacyWindowTagSwitch(ScreenId screenId, const std::vector<std::string>& privacyWindowTag,
         bool enable) override;
     void NotifySwitchUserAnimationFinish() override;
@@ -287,6 +288,8 @@ public:
     DMError GetRoundedCorner(DisplayId displayId, int& radius) override;
     sptr<IRemoteObject> GetRenderSession(ScreenId screenId) override;
     void SetHoverBlockList(const std::vector<std::string>& hoverBlockList) override;
+    DMError RSIOPluginRenderParamUpdate(DisplayId displayId, const std::vector<uint8_t>& params) override;
+    DMError SetSkipColorSpaceConversion(DisplayId displayId, bool isSkipColorSpaceConversion) override;
 private:
     static inline BrokerDelegator<ScreenSessionManagerProxy> delegator_;
 };

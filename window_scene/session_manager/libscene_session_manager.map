@@ -20,6 +20,7 @@
             OHOS::Rosen::ExtensionSessionManager::RequestExtensionSessionBackground*;
             OHOS::Rosen::ExtensionSessionManager::RequestExtensionSessionDestruction*;
             OHOS::Rosen::ExtensionSessionManager::RequestExtensionSessionDestructionDone*;
+            OHOS::Rosen::ExtensionSessionManager::UpdateExtensionSessionParent*;
             OHOS::Rosen::PipChangeListenerStub::OnRemoteRequest*;
             OHOS::Rosen::PipController::ClearPipChgListenerMap*;
             OHOS::Rosen::PipController::ClearPipEnabledMap*;
@@ -235,6 +236,7 @@
             OHOS::Rosen::SceneSessionManagerLite::GetInstance*;
             OHOS::Rosen::SceneSessionManager::SyncFloatViewLimits*;
             OHOS::Rosen::SceneSessionManager::RegisterGetFloatViewLimitCallback*;
+            OHOS::Rosen::SceneSessionManager::ResetWantInfo*;
             OHOS::Rosen::SessionLifecycleListenerStub::OnRemoteRequest*;
             OHOS::Rosen::SessionRouterStackListenerStub::OnRemoteRequest*;
             OHOS::Rosen::UIEffectManager::GetInstance*;

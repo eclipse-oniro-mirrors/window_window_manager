@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (c) 2023 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -635,6 +635,8 @@ WMError WindowSceneSessionImpl::RecoverAndConnectSpecificSession()
     auto context = GetContext();
     sptr<IRemoteObject> token = context ? context->GetToken() : nullptr;
     windowRecoverStateChangeFunc_(true, WindowRecoverState::WINDOW_DOING_RECONNECT);
+    property_->SetIsDpiForceScale(isDpiForceScale_);
+    property_->SetWindowStartDensity(windowStartDensity_);
     SingletonContainer::Get<WindowAdapter>().RecoverAndConnectSpecificSession(
         iSessionStage, eventChannel, surfaceNode_, property_, session, token);
 
@@ -685,6 +687,8 @@ WMError WindowSceneSessionImpl::RecoverAndReconnectSceneSession()
     sptr<IRemoteObject> token = context ? context->GetToken() : nullptr;
     sptr<Rosen::ISession> session = nullptr;
     windowRecoverStateChangeFunc_(false, WindowRecoverState::WINDOW_DOING_RECONNECT);
+    property_->SetIsDpiForceScale(isDpiForceScale_);
+    property_->SetWindowStartDensity(windowStartDensity_);
     auto ret = SingletonContainer::Get<WindowAdapter>().RecoverAndReconnectSceneSession(
         iSessionStage, iWindowEventChannel, surfaceNode_, session, property_, token);
     if (session == nullptr) {
@@ -2789,6 +2793,7 @@ void WindowSceneSessionImpl::SetDefaultProperty()
         case WindowType::WINDOW_TYPE_MAGNIFICATION:
         case WindowType::WINDOW_TYPE_MAGNIFICATION_MENU:
         case WindowType::WINDOW_TYPE_SELECTION:
+        case WindowType::WINDOW_TYPE_ACCESSIBILITY_CALL_HELPER:
         case WindowType::WINDOW_TYPE_DYNAMIC: {
             property_->SetWindowMode(WindowMode::WINDOW_MODE_FLOATING);
             break;
@@ -7387,9 +7392,11 @@ WSError WindowSceneSessionImpl::UpdateTitleInTargetPos(bool isShow, int32_t heig
         TLOGE(WmsLogTag::WMS_DECOR, "uiContent is null");
         return WSError::WS_ERROR_INVALID_PARAM;
     }
+    const std::string deviceType = OHOS::system::GetParameter("const.product.devicetype", "");
     const bool isPcMode = system::GetBoolParameter("persist.sceneboard.ispcmode", false);
-    if (isPcMode && windowSystemConfig_.isDockAutoHide_ && (isDecorHiddenByApp_ || isMaximizeInvoked_ ||
-        property_->IsAdaptToImmersive()) && !IsAnco() && GetWindowMode() == WindowMode::WINDOW_MODE_FULLSCREEN) {
+    if (deviceType != "2in1" && isPcMode && windowSystemConfig_.isDockAutoHide_ &&
+        (isDecorHiddenByApp_ || isMaximizeInvoked_ || property_->IsAdaptToImmersive()) &&
+        !IsAnco() && GetWindowMode() == WindowMode::WINDOW_MODE_FULLSCREEN) {
         TLOGI(WmsLogTag::WMS_DECOR, "dock auto hide skip updateTitleInTargetPos");
         return WSError::WS_OK;
     }

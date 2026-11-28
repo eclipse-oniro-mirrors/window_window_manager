@@ -363,6 +363,10 @@ public:
     {
         return WMError::WM_OK;
     }
+    WMError UpdateSessionsExcludeParam(const std::vector<SessionsExcludeParam>& sessionsExcludeParam) override
+    {
+        return WMError::WM_OK;
+    }
     WSError SendPointerEventForHover(const std::shared_ptr<MMI::PointerEvent>& pointerEvent) override
     {
         return WSError::WS_OK;
@@ -1226,6 +1230,29 @@ HWTEST_F(SceneSessionManagerLiteStubTest, HandleRegisterWindowPropertyChangeAgen
 
     res = sceneSessionManagerLiteStub_->HandleRegisterWindowPropertyChangeAgent(data, reply);
     EXPECT_EQ(res, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: HandleGetSessionSnapshotById
+ * @tc.desc: test HandleGetSessionSnapshotById
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerLiteStubTest, HandleGetSessionSnapshotById, Function | SmallTest | Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    ASSERT_NE(sceneSessionManagerLiteStub_, nullptr);
+
+    uint32_t code = static_cast<uint32_t>(
+        ISceneSessionManagerLite::SceneSessionManagerLiteMessage::TRANS_ID_GET_SESSION_SNAPSHOT_BY_ID);
+    auto res = sceneSessionManagerLiteStub_->ProcessRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+
+    data.WriteInt32(123);
+    res = sceneSessionManagerLiteStub_->HandleGetSessionSnapshotById(data, reply);
+    EXPECT_EQ(res, ERR_NONE);
 }
 
 /**
@@ -2281,6 +2308,183 @@ HWTEST_F(SceneSessionManagerLiteStubTest, OnRemoteRequest_NotifyStackRecoverFrom
     data.WriteInterfaceToken(u"InvalidToken");
     auto res = sceneSessionManagerLiteStub_->SceneSessionManagerLiteStub::OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(ERR_TRANSACTION_FAILED, res);
+}
+
+/**
+ * @tc.name: HandleUpdateSessionsExcludeParam_Success
+ * @tc.desc: Test HandleUpdateSessionsExcludeParam with valid params
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerLiteStubTest, HandleUpdateSessionsExcludeParam_Success, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    std::vector<SessionsExcludeParam> sessionsExcludeParam;
+    SessionsExcludeParam param;
+    param.persistentId = 100;
+    param.isExcludeFromDockInner = true;
+    sessionsExcludeParam.push_back(param);
+    data.WriteInt32(static_cast<int32_t>(sessionsExcludeParam.size()));
+    for (const auto& item : sessionsExcludeParam) {
+        data.WriteInt32(item.persistentId);
+        data.WriteBool(item.isExcludeFromDockInner);
+    }
+    int res = sceneSessionManagerLiteStub_->HandleUpdateSessionsExcludeParam(data, reply);
+    EXPECT_EQ(res, ERR_NONE);
+    int32_t ret = 0;
+    EXPECT_TRUE(reply.ReadInt32(ret));
+    EXPECT_EQ(static_cast<WMError>(ret), WMError::WM_OK);
+}
+
+/**
+ * @tc.name: HandleUpdateSessionsExcludeParam_MultiSessions
+ * @tc.desc: Test HandleUpdateSessionsExcludeParam with multiple sessions
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerLiteStubTest, HandleUpdateSessionsExcludeParam_MultiSessions, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    std::vector<SessionsExcludeParam> sessionsExcludeParam;
+    SessionsExcludeParam param1;
+    param1.persistentId = 100;
+    param1.isExcludeFromDockInner = true;
+    SessionsExcludeParam param2;
+    param2.persistentId = 200;
+    param2.isExcludeFromDockInner = false;
+    sessionsExcludeParam.push_back(param1);
+    sessionsExcludeParam.push_back(param2);
+    data.WriteInt32(static_cast<int32_t>(sessionsExcludeParam.size()));
+    for (const auto& item : sessionsExcludeParam) {
+        data.WriteInt32(item.persistentId);
+        data.WriteBool(item.isExcludeFromDockInner);
+    }
+    int res = sceneSessionManagerLiteStub_->HandleUpdateSessionsExcludeParam(data, reply);
+    EXPECT_EQ(res, ERR_NONE);
+    int32_t ret = 0;
+    EXPECT_TRUE(reply.ReadInt32(ret));
+    EXPECT_EQ(static_cast<WMError>(ret), WMError::WM_OK);
+}
+
+/**
+ * @tc.name: HandleUpdateSessionsExcludeParam_ReadSizeFailed
+ * @tc.desc: Test HandleUpdateSessionsExcludeParam when read size failed
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerLiteStubTest, HandleUpdateSessionsExcludeParam_ReadSizeFailed, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    EXPECT_EQ(sceneSessionManagerLiteStub_->HandleUpdateSessionsExcludeParam(data, reply), ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: HandleUpdateSessionsExcludeParam_NegativeSize
+ * @tc.desc: Test HandleUpdateSessionsExcludeParam when size is negative
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerLiteStubTest, HandleUpdateSessionsExcludeParam_NegativeSize, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    data.WriteInt32(-1);
+    EXPECT_EQ(sceneSessionManagerLiteStub_->HandleUpdateSessionsExcludeParam(data, reply), ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: HandleUpdateSessionsExcludeParam_SizeExceedLimit
+ * @tc.desc: Test HandleUpdateSessionsExcludeParam when size exceeds MAX_VECTOR_SIZE
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerLiteStubTest, HandleUpdateSessionsExcludeParam_SizeExceedLimit, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    data.WriteInt32(101);
+    EXPECT_EQ(sceneSessionManagerLiteStub_->HandleUpdateSessionsExcludeParam(data, reply), ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: HandleUpdateSessionsExcludeParam_ReadParamFailed
+ * @tc.desc: Test HandleUpdateSessionsExcludeParam when read param field failed
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerLiteStubTest, HandleUpdateSessionsExcludeParam_ReadParamFailed, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    data.WriteInt32(1);
+    EXPECT_EQ(sceneSessionManagerLiteStub_->HandleUpdateSessionsExcludeParam(data, reply), ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: HandleMoveTargetWindow
+ * @tc.desc: test function : HandleMoveTargetWindow
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerLiteStubTest, HandleMoveTargetWindow, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    data.WriteInt32(100); // windowId
+    data.WriteInt32(10); // posX
+    data.WriteInt32(20); // posY
+    int res = sceneSessionManagerLiteStub_->HandleMoveTargetWindow(data, reply);
+    EXPECT_EQ(res, ERR_NONE);
+    int32_t errCode = 0;
+    std::string errMsg = "";
+    EXPECT_TRUE(reply.ReadInt32(errCode));
+    EXPECT_TRUE(reply.ReadString(errMsg));
+}
+
+/**
+ * @tc.name: HandleMoveMainWindowTo_ReadFailed
+ * @tc.desc: test function : HandleMoveTargetWindow when read params failed
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerLiteStubTest, HandleMoveMainWindowTo_ReadFailed, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    data.WriteInt32(100); // windowId
+    data.WriteInt32(10); // posX, posY is missing
+    int res = sceneSessionManagerLiteStub_->HandleMoveTargetWindow(data, reply);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: HandleResizeWindow
+ * @tc.desc: test function : HandleResizeWindow
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerLiteStubTest, HandleResizeWindow, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    data.WriteInt32(100); // windowId
+    data.WriteInt32(300); // width
+    data.WriteInt32(400); // height
+    int res = sceneSessionManagerLiteStub_->HandleResizeWindow(data, reply);
+    EXPECT_EQ(res, ERR_NONE);
+    int32_t errCode = 0;
+    std::string errMsg = "";
+    EXPECT_TRUE(reply.ReadInt32(errCode));
+    EXPECT_TRUE(reply.ReadString(errMsg));
+}
+
+/**
+ * @tc.name: HandleResizeWindow_ReadFailed
+ * @tc.desc: test function : HandleResizeWindow when read params failed
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerLiteStubTest, HandleResizeWindow_ReadFailed, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    data.WriteInt32(100); // windowId
+    data.WriteInt32(300); // width, height is missing
+    int res = sceneSessionManagerLiteStub_->HandleResizeWindow(data, reply);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
 }
 } // namespace
 } // namespace Rosen

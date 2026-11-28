@@ -1748,7 +1748,9 @@ bool WindowSessionProperty::Marshalling(Parcel& parcel) const
         MarshallingFvTemplateInfo(parcel) &&
         parcel.WriteString(GetHookSceneMessage()) &&
         parcel.WriteUint32(static_cast<uint32_t>(GetSelectMode())) &&
-        MarshallingSplitRatios(parcel);
+        MarshallingSplitRatios(parcel) &&
+        parcel.WriteBool(isDpiForceScale_) &&
+        parcel.WriteFloat(windowStartDensity_);
 }
 
 WindowSessionProperty* WindowSessionProperty::Unmarshalling(Parcel& parcel)
@@ -1887,6 +1889,8 @@ WindowSessionProperty* WindowSessionProperty::Unmarshalling(Parcel& parcel)
         property->SetSelectMode(static_cast<SelectMode>(selectModeValue));
     }
     UnmarshallingSplitRatios(parcel, property);
+    property->SetIsDpiForceScale(parcel.ReadBool());
+    property->SetWindowStartDensity(parcel.ReadFloat());
     return property;
 }
 
@@ -2013,6 +2017,8 @@ void WindowSessionProperty::CopyFrom(const sptr<WindowSessionProperty>& property
     SetHookSceneMessage(property->GetHookSceneMessage());
     isCrossProcessWindow_ = property->isCrossProcessWindow_;
     SetWidthHookRatio(property->GetHookWindowInfo().widthHookRatio);
+    isDpiForceScale_ = property->isDpiForceScale_;
+    windowStartDensity_ = property->windowStartDensity_;
     titleHoverShowEnabled_ = property->titleHoverShowEnabled_;
     dockHoverShowEnabled_ = property->dockHoverShowEnabled_;
     {
@@ -2852,6 +2858,26 @@ std::string WindowSessionProperty::GetHookSceneMessage() const
 {
     std::lock_guard<std::mutex> lock(hookSceneMessageMutex_);
     return hookSceneMessage_;
+}
+
+void WindowSessionProperty::SetIsDpiForceScale(bool isDpiForceScale)
+{
+    isDpiForceScale_ = isDpiForceScale;
+}
+ 
+bool WindowSessionProperty::GetIsDpiForceScale() const
+{
+    return isDpiForceScale_;
+}
+ 
+void WindowSessionProperty::SetWindowStartDensity(float windowStartDensity)
+{
+    windowStartDensity_ = windowStartDensity;
+}
+ 
+float WindowSessionProperty::GetWindowStartDensity() const
+{
+    return windowStartDensity_;
 }
 
 void WindowSessionProperty::SetCombinedCompatibleConfig(const std::vector<std::string>& combinedCompatibleConfig)

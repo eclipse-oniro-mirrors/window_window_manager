@@ -165,7 +165,17 @@ bool KeyboardSession::GetSkipFlagForCallingSession(const sptr<SceneSession>& cal
     if (!mainSession) {
         return false;
     }
-    return mainSession->isSkipSelfWhenShowOnVirtualScreen_.load();
+
+    bool isFloatingCalling;
+    {
+        std::lock_guard<std::mutex> lock(mainSession->privacyWindowTagsMutex);
+        isFloatingCalling =
+            (mainSession->privacyWindowTags.find("SCB_FLOATING_WINDOW") != mainSession->privacyWindowTags.end());
+    }
+    TLOGW(WmsLogTag::WMS_KEYBOARD,
+        "GetSkipFlagForCallingSession: isSkipSelfWhenShowOnVirtualScreen_: %{public}d, isFloatingCalling: %{public}d",
+        mainSession->isSkipSelfWhenShowOnVirtualScreen_.load(), isFloatingCalling);
+    return mainSession->isSkipSelfWhenShowOnVirtualScreen_.load() || isFloatingCalling;
 }
 
 WSError KeyboardSession::Hide()
@@ -360,7 +370,8 @@ WSError KeyboardSession::AdjustKeyboardLayout(const KeyboardLayoutParams& params
             session->SetWindowAnimationFlag(false);
         } else {
             if (session->IsLifecycleForeground()) {
-                session->NotifySystemKeyboardAvoidChange(SystemKeyboardAvoidChangeReason::KEYBOARD_GRAVITY_BOTTOM);
+                session->NotifySystemKeyboardAvoidChange(SystemKeyboardAvoidChangeReason::KEYBOARD_GRAVITY_BOTTOM,
+                    params.displayId_);
             }
             session->SetWindowAnimationFlag(true);
         }
@@ -754,7 +765,7 @@ void KeyboardSession::EnableCallingSessionAvoidArea()
     ProcessKeyboardOccupiedAreaInfo(GetCallingSessionId(), true, false);
 }
 
-void KeyboardSession::NotifySystemKeyboardAvoidChange(SystemKeyboardAvoidChangeReason reason)
+void KeyboardSession::NotifySystemKeyboardAvoidChange(SystemKeyboardAvoidChangeReason reason, DisplayId displayId)
 {
     if (!systemConfig_.IsPcWindow()) {
         TLOGI(WmsLogTag::WMS_KEYBOARD, "This device is not pc");
@@ -769,7 +780,10 @@ void KeyboardSession::NotifySystemKeyboardAvoidChange(SystemKeyboardAvoidChangeR
             GetPersistentId());
         return;
     }
-    keyboardCallback_->onSystemKeyboardAvoidChange(GetScreenId(), reason);
+    if (displayId == DISPLAY_ID_INVALID) {
+        displayId = GetScreenId();
+    }
+    keyboardCallback_->onSystemKeyboardAvoidChange(displayId, reason);
 }
 
 void KeyboardSession::OpenKeyboardSyncTransaction()

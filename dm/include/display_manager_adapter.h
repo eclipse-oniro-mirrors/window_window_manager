@@ -135,7 +135,7 @@ public:
     virtual std::vector<DisplayPhysicalResolution> GetAllDisplayPhysicalResolution();
     virtual DMError GetDisplayCapability(std::string& capabilitInfo);
     virtual DMError SetVirtualScreenSecurityExemption(ScreenId screenId, uint32_t pid,
-        std::vector<uint64_t>& windowIdList);
+        std::vector<uint64_t>& windowIdList, bool exemptAll = false);
     virtual std::shared_ptr<Media::PixelMap> GetScreenCapture(const CaptureOption& captureOption,
         DmErrorCode* errorCode = nullptr);
     virtual std::shared_ptr<Media::PixelMap> GetDisplaySnapshotWithOption(const CaptureOption& captureOption,
@@ -150,6 +150,8 @@ public:
     virtual DisplayId GetPrimaryDisplayId();
     virtual DMError GetSupportsInput(DisplayId displayId, bool& supportsInput);
     virtual DMError SetSupportsInput(DisplayId displayId, bool supportsInput);
+    virtual DMError RSIOPluginRenderParamUpdate(DisplayId displayId, const std::vector<uint8_t>& params);
+    virtual DMError SetSkipColorSpaceConversion(DisplayId displayId, bool isSkipColorSpaceConversion);
     virtual DMError GetRoundedCorner(std::vector<RoundedCorner>& roundedCorner, DisplayId displayId,
         int32_t width, int32_t height);
     virtual DMError GetBundleName(DisplayId displayId, std::string& bundleName);
@@ -246,6 +248,7 @@ public:
     virtual void SetFoldStatusExpandAndLocked(bool locked);
     virtual DMError SetScreenSkipProtectedWindow(const std::vector<ScreenId>& screenIds, bool isEnable);
     virtual DMError SetVirtualScreenAutoRotation(ScreenId screenId, bool enable);
+    virtual DMError SetVirtualScreenCursorMode(ScreenId screenId, RSVirtualScreenCursorMode mode);
     virtual DMError SetScreenPrivacyWindowTagSwitch(ScreenId screenId, const std::vector<std::string>& privacyWindowTag,
         bool enable);
     virtual DMError GetScreenCapability(ScreenId screenId, ScreenCapability& capability);

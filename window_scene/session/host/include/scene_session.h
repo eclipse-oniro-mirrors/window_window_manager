@@ -521,6 +521,8 @@ public:
     virtual int32_t GetSubWindowZLevel() const { return 0; }
     void SetMainWindowTopmostChangeCallback(NotifyMainWindowTopmostChangeFunc&& func);
     WSError RaiseAppMainWindowToTop() override;
+    bool IsRaiseTopOnShow() const;
+    void SetRaiseTopOnShow(bool raiseTopOnShow);
 
     /*
      * Compatible Mode
@@ -889,6 +891,7 @@ public:
     bool IsShowOnLockScreen(uint32_t lockScreenZOrder);
     void AddExtensionTokenInfo(const UIExtensionTokenInfo& tokenInfo);
     void RemoveExtensionTokenInfo(const sptr<IRemoteObject>& abilityToken);
+    std::optional<UIExtensionTokenInfo> GetExtensionTokenInfo(int32_t persistentId);
     bool HasExtensionTokenInfoWithTokenID(uint32_t callingTokenId);
     void CheckExtensionOnLockScreenToClose();
     void CloseExtensionSync(const UIExtensionTokenInfo& tokenInfo);
@@ -900,6 +903,7 @@ public:
     Vector2f GetSessionGlobalPosition(bool useUIExtension);
     void AddUIExtSurfaceNodeId(uint64_t surfaceNodeId, int32_t persistentId);
     void RemoveUIExtSurfaceNodeId(int32_t persistentId);
+    uint64_t GetUIExtSurfaceNodeId(int32_t persistentId);
     int32_t GetUIExtPersistentIdBySurfaceNodeId(uint64_t surfaceNodeId) const;
     void GetAllUIExtensionTokenInfo(std::vector<MMI::UIExtensionInfo>& uiExtensionInfoList) const;
     bool IsFreeMultiWindowMode() const
@@ -1180,7 +1184,7 @@ public:
     /*
      * dpi force scale for PC Window
      */
-    void UpdateDpiForceScale();
+    void UpdateDpiForceScale(float minDpiScale, float maxDpiScale, float dpiScaleStep);
     void SetDpiForceScaleChangeNotifyFunc(const NotifyDpiForceScaleChangeFunc& func);
     // Notify client (app process) of dpiForceScale change for coordinate conversion.
     void NotifyDpiForceScaleToClient();
@@ -1736,6 +1740,13 @@ private:
     // WMSPipeline-related: only accessed on SSM thread
     PostProcessFocusState postProcessFocusState_;
     bool postProcessProperty_ { false };
+
+    /*
+     * ShowAbility
+     */
+    // whether the window is raised to the top when shown again, same lifecycle as focusedOnShow_:
+    // set to false by showAbility with raiseTop=false, restored when the app window shows again
+    bool raiseTopOnShow_ = true;
 
     /*
      * Window Recover

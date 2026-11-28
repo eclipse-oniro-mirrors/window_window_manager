@@ -985,6 +985,20 @@ sptr<WindowSessionImpl> WindowSessionImpl::GetWindowWithId(uint32_t windowId)
     return nullptr;
 }
 
+sptr<WindowSessionImpl> WindowSessionImpl::GetExtensionWindowWithId(uint32_t windowId)
+{
+    std::shared_lock<std::shared_mutex> lock(windowExtensionSessionMutex_);
+    for (const auto& window : GetWindowExtensionSessionSet()) {
+        if (window && windowId == window->GetPersistentId()) {
+            TLOGD(WmsLogTag::WMS_UIEXT, "find extension window %{public}s, id %{public}d",
+                window->GetWindowName().c_str(), windowId);
+            return window;
+        }
+    }
+    TLOGD(WmsLogTag::WMS_UIEXT, "Cannot find extension window!");
+    return nullptr;
+}
+
 sptr<WindowSessionImpl> WindowSessionImpl::GetScaleWindow(uint32_t windowId)
 {
     sptr<WindowSessionImpl> window = GetWindowWithId(windowId);
@@ -3661,6 +3675,10 @@ bool WindowSessionImpl::UpdateDecorEnable(bool needNotify, WindowMode mode)
 
 bool WindowSessionImpl::updateDecorWhenDockAutoHide(bool decorVisible)
 {
+    const std::string deviceType = OHOS::system::GetParameter("const.product.devicetype", "");
+    if (deviceType == "2in1") {
+        return decorVisible;
+    }
     const bool isPcMode = system::GetBoolParameter("persist.sceneboard.ispcmode", false);
     if (isPcMode && windowSystemConfig_.isDockAutoHide_ && !isDecorHiddenByApp_ && !isMaximizeInvoked_ && !IsAnco() &&
         GetWindowMode() == WindowMode::WINDOW_MODE_FULLSCREEN && !property_->IsAdaptToImmersive()) {
@@ -7519,12 +7537,22 @@ void WindowSessionImpl::NotifyTouchDialogTarget(int32_t posX, int32_t posY)
 
 void WindowSessionImpl::NotifyScreenshot()
 {
-    std::lock_guard<std::recursive_mutex> lockListener(screenshotListenerMutex_);
-    auto screenshotListeners = GetListeners<IScreenshotListener>();
+    bool needNotifyUec = false;
+    std::vector<sptr<IScreenshotListener>> screenshotListeners;
+    {
+        std::lock_guard<std::recursive_mutex> lockListener(screenshotListenerMutex_);
+        screenshotListeners = GetListeners<IScreenshotListener>();
+        needNotifyUec = !screenshotUIExtListeners_.empty();
+    }
     for (auto& listener : screenshotListeners) {
         if (listener != nullptr) {
             listener->OnScreenshot();
         }
+    }
+    TLOGD(WmsLogTag::WMS_ATTRIBUTE, "needNotifyUec=%{public}u, winId=%{public}d, #listeners=%{public}u",
+        needNotifyUec, GetPersistentId(), static_cast<uint32_t>(screenshotListeners.size()));
+    if (!needNotifyUec) {
+        return;
     }
     if (auto uiContent = GetUIContentSharedPtr()) {
         AAFwk::Want want;
@@ -10799,6 +10827,15 @@ WMError WindowSessionImpl::OnExtensionMessage(uint32_t code, int32_t persistentI
         case static_cast<uint32_t>(Extension::Businesscode::UNREGISTER_TOUCH_OUTSIDE_LISTENER): {
             return HandleUIExtUnregisterTouchOutsideListener(code, persistentId, data);
         }
+        case static_cast<uint32_t>(Extension::Businesscode::REGISTER_SCREENSHOT_LISTENER): {
+            return HandleUIExtRegisterScreenshotListener(code, persistentId, data);
+        }
+        case static_cast<uint32_t>(Extension::Businesscode::UNREGISTER_SCREENSHOT_LISTENER): {
+            return HandleUIExtUnregisterScreenshotListener(code, persistentId, data);
+        }
+        case static_cast<uint32_t>(Extension::Businesscode::NOTIFY_HOST_ON_PARENT_CHANGED): {
+            return HandleNotifyHostOnParentChanged(code, persistentId, data);
+        }
         default: {
             TLOGI(WmsLogTag::WMS_UIEXT, "Message was not processed, businessCode: %{public}u", code);
             break;
@@ -10916,6 +10953,60 @@ WMError WindowSessionImpl::HandleUIExtUnregisterTouchOutsideListener(uint32_t co
     return WMError::WM_OK;
 }
 
+WMError WindowSessionImpl::HandleUIExtRegisterScreenshotListener(uint32_t code, int32_t persistentId,
+    const AAFwk::Want& data)
+{
+    TLOGI(WmsLogTag::WMS_ATTRIBUTE, "code=%{public}u, persistentId=%{public}d", code, persistentId);
+    sptr<IScreenshotListener> listener = nullptr;
+    {
+        std::lock_guard<std::recursive_mutex> lockListener(screenshotListenerMutex_);
+        if (screenshotUIExtListeners_.find(persistentId) != screenshotUIExtListeners_.end()) {
+            return WMError::WM_OK;
+        }
+        listener = sptr<IScreenshotListener>::MakeSptr();
+        if (!listener) {
+            TLOGE(WmsLogTag::WMS_ATTRIBUTE, "listener is nullptr, code=%{public}u, persistentId=%{public}d",
+                code, persistentId);
+            return WMError::WM_ERROR_NULLPTR;
+        }
+        screenshotUIExtListeners_[persistentId] = listener;
+    }
+    auto ret = RegisterScreenshotListener(listener);
+    if (ret != WMError::WM_OK) {
+        TLOGE(WmsLogTag::WMS_ATTRIBUTE, "register failed, code=%{public}u, persistentId=%{public}d, ret=%{public}d",
+            code, persistentId, static_cast<int32_t>(ret));
+        std::lock_guard<std::recursive_mutex> lockListener(screenshotListenerMutex_);
+        screenshotUIExtListeners_.erase(persistentId);
+    }
+    return ret;
+}
+
+WMError WindowSessionImpl::HandleUIExtUnregisterScreenshotListener(uint32_t code, int32_t persistentId,
+    const AAFwk::Want& data)
+{
+    TLOGI(WmsLogTag::WMS_ATTRIBUTE, "code=%{public}u, persistentId=%{public}d", code, persistentId);
+    sptr<IScreenshotListener> listener = nullptr;
+    {
+        std::lock_guard<std::recursive_mutex> lockListener(screenshotListenerMutex_);
+        auto it = screenshotUIExtListeners_.find(persistentId);
+        if (it != screenshotUIExtListeners_.end()) {
+            listener = it->second;
+            screenshotUIExtListeners_.erase(it);
+        }
+    }
+    if (listener == nullptr) {
+        return WMError::WM_OK;
+    }
+    auto ret = UnregisterScreenshotListener(listener);
+    if (ret != WMError::WM_OK) {
+        TLOGE(WmsLogTag::WMS_ATTRIBUTE, "unregister failed, code=%{public}u, persistentId=%{public}d, ret=%{public}d",
+            code, persistentId, static_cast<int32_t>(ret));
+        std::lock_guard<std::recursive_mutex> lockListener(screenshotListenerMutex_);
+        screenshotUIExtListeners_[persistentId] = listener;
+    }
+    return ret;
+}
+
 WMError WindowSessionImpl::HandleUIExtRegisterKeyboardDidHideListener(uint32_t code, int32_t persistentId,
     const AAFwk::Want& data)
 {
@@ -10942,6 +11033,80 @@ WMError WindowSessionImpl::HandleUIExtUnregisterKeyboardDidHideListener(uint32_t
     return WMError::WM_OK;
 }
 
+WMError WindowSessionImpl::HandleNotifyHostOnParentChanged(uint32_t code, int32_t persistentId,
+    const AAFwk::Want& data)
+{
+    int32_t oldParentWindowId = data.GetIntParam(Extension::OLD_PARENT_WINDOW_ID, -1);
+    TLOGI(WmsLogTag::WMS_UIEXT, "persistentId: %{public}d  old: %{public}d  current: %{public}d",
+        persistentId, oldParentWindowId, GetPersistentId());
+    if (oldParentWindowId == GetPersistentId()) {
+        TLOGI(WmsLogTag::WMS_UIEXT, "oldParentWindowId equals current window id, skip processing");
+        return WMError::WM_OK;
+    }
+    bool hasRectChangeListener = data.GetBoolParam(Extension::HAS_HOST_WINDOW_RECT_CHANGE_LISTENER, false);
+    bool hasKeyboardDidShow = data.GetBoolParam(Extension::HAS_KEYBOARD_DID_SHOW_LISTENER, false);
+    bool hasKeyboardDidHide = data.GetBoolParam(Extension::HAS_KEYBOARD_DID_HIDE_LISTENER, false);
+    bool hasRectChangeInGlobalDisplay =
+        data.GetBoolParam(Extension::HAS_RECT_CHANGE_IN_GLOBAL_DISPLAY_LISTENER, false);
+    bool hasTouchOutsideListener = data.GetBoolParam(Extension::HAS_TOUCH_OUTSIDE_LISTENER, false);
+    bool hasScreenshotListener = data.GetBoolParam(Extension::HAS_SCREENSHOT_LISTENER, false);
+
+    // Register listeners on new host (self) based on provider's listener state
+    if (hasRectChangeListener) {
+        HandleRegisterHostWindowRectChangeListener(code, persistentId, data);
+    }
+    if (hasKeyboardDidShow) {
+        HandleUIExtRegisterKeyboardDidShowListener(code, persistentId, data);
+    }
+    if (hasKeyboardDidHide) {
+        HandleUIExtRegisterKeyboardDidHideListener(code, persistentId, data);
+    }
+    if (hasRectChangeInGlobalDisplay) {
+        HandleRegisterHostRectChangeInGlobalDisplayListener(code, persistentId, data);
+    }
+    if (hasTouchOutsideListener) {
+        HandleUIExtRegisterTouchOutsideListener(code, persistentId, data);
+    }
+    if (hasScreenshotListener) {
+        HandleUIExtRegisterScreenshotListener(code, persistentId, data);
+    }
+
+    // Clean up old host listener registrations
+    if (oldParentWindowId <= 0) {
+        TLOGI(WmsLogTag::WMS_UIEXT, "Skip old host cleanup, oldParentWindowId: %{public}d", oldParentWindowId);
+        return WMError::WM_OK;
+    }
+    sptr<WindowSessionImpl> oldHostWindow = GetWindowWithId(static_cast<uint32_t>(oldParentWindowId));
+    if (oldHostWindow == nullptr) {
+        // Old host may be a UEC extension window, search in the extension session set
+        oldHostWindow = GetExtensionWindowWithId(static_cast<uint32_t>(oldParentWindowId));
+    }
+    if (oldHostWindow == nullptr) {
+        TLOGI(WmsLogTag::WMS_UIEXT, "Old host window not found, id: %{public}d", oldParentWindowId);
+        return WMError::WM_OK;
+    }
+    if (hasRectChangeListener) {
+        oldHostWindow->HandleUnregisterHostWindowRectChangeListener(code, persistentId, data);
+    }
+    if (hasKeyboardDidShow) {
+        oldHostWindow->HandleUIExtUnregisterKeyboardDidShowListener(code, persistentId, data);
+    }
+    if (hasKeyboardDidHide) {
+        oldHostWindow->HandleUIExtUnregisterKeyboardDidHideListener(code, persistentId, data);
+    }
+    if (hasRectChangeInGlobalDisplay) {
+        oldHostWindow->HandleUnregisterHostRectChangeInGlobalDisplayListener(code, persistentId, data);
+    }
+    if (hasTouchOutsideListener) {
+        oldHostWindow->HandleUIExtUnregisterTouchOutsideListener(code, persistentId, data);
+    }
+    if (hasScreenshotListener) {
+        oldHostWindow->HandleUIExtUnregisterScreenshotListener(code, persistentId, data);
+    }
+    TLOGI(WmsLogTag::WMS_UIEXT, "Cleaned up old host listeners, oldParentId: %{public}d", oldParentWindowId);
+    return WMError::WM_OK;
+}
+
 bool WindowSessionImpl::IsValidCrossState(int32_t state) const
 {
     return state >= static_cast<int32_t>(CrossAxisState::STATE_INVALID) &&
@@ -10958,6 +11123,17 @@ void WindowSessionImpl::UpdateSubWindowInfo(uint32_t subWindowLevel,
     for (auto& subWindow : subWindows) {
         if (subWindow != nullptr) {
             subWindow->UpdateSubWindowInfo(subWindowLevel + 1, context);
+        }
+    }
+}
+
+void WindowSessionImpl::UpdateSubWindowInfoForExtension(
+    const std::vector<sptr<WindowSessionImpl>>& subWindows, uint32_t newSubWindowLevel)
+{
+    auto context = GetContext();
+    for (const auto& subWindow : subWindows) {
+        if (subWindow != nullptr) {
+            subWindow->UpdateSubWindowInfo(newSubWindowLevel, context);
         }
     }
 }
