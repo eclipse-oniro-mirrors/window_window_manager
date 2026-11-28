@@ -182,6 +182,12 @@ int SceneSessionManagerLiteStub::ProcessRemoteRequest(uint32_t code, MessageParc
             SceneSessionManagerLiteMessage::TRANS_ID_REGISTER_SESSION_LIFECYCLE_LISTENER_BY_IDS):
             return HandleRegisterSessionLifecycleListenerByIds(data, reply);
         case static_cast<uint32_t>(
+            SceneSessionManagerLiteMessage::TRANS_ID_REGISTER_SESSION_SURFACE_LISTENER):
+            return HandleRegisterSessionSurfaceListener(data, reply);
+        case static_cast<uint32_t>(
+            SceneSessionManagerLiteMessage::TRANS_ID_UNREGISTER_SESSION_SURFACE_LISTENER):
+            return HandleUnregisterSessionSurfaceListener(data, reply);
+        case static_cast<uint32_t>(
             SceneSessionManagerLiteMessage::TRANS_ID_REGISTER_SESSION_LIFECYCLE_LISTENER_BY_BUNDLES):
             return HandleRegisterSessionLifecycleListenerByBundles(data, reply);
         case static_cast<uint32_t>(
@@ -1696,6 +1702,51 @@ int SceneSessionManagerLiteStub::HandleRegisterSessionLifecycleListenerByIds(Mes
         return ERR_INVALID_DATA;
     }
     WMError ret = RegisterSessionLifecycleListenerByIds(listener, persistentIdList);
+    if (!reply.WriteInt32(static_cast<int32_t>(ret))) {
+        return ERR_INVALID_DATA;
+    }
+    return ERR_NONE;
+}
+
+int SceneSessionManagerLiteStub::HandleRegisterSessionSurfaceListener(MessageParcel& data, MessageParcel& reply)
+{
+    TLOGD(WmsLogTag::WMS_LIFE, "in");
+    sptr<IRemoteObject> listenerObject = data.ReadRemoteObject();
+    if (listenerObject == nullptr) {
+        TLOGE(WmsLogTag::WMS_LIFE, "remote object is nullptr!");
+        return ERR_INVALID_DATA;
+    }
+    sptr<ISessionSurfaceListener> listener = iface_cast<ISessionSurfaceListener>(listenerObject);
+    if (listener == nullptr) {
+        TLOGE(WmsLogTag::WMS_LIFE, "listener is nullptr!");
+        return ERR_INVALID_DATA;
+    }
+    std::vector<int32_t> persistentIdList;
+    if (!data.ReadInt32Vector(&persistentIdList)) {
+        TLOGE(WmsLogTag::WMS_LIFE, "Failed to read persistentIdList");
+        return ERR_INVALID_DATA;
+    }
+    WMError ret = RegisterSessionSurfaceListener(listener, persistentIdList);
+    if (!reply.WriteInt32(static_cast<int32_t>(ret))) {
+        return ERR_INVALID_DATA;
+    }
+    return ERR_NONE;
+}
+
+int SceneSessionManagerLiteStub::HandleUnregisterSessionSurfaceListener(MessageParcel& data, MessageParcel& reply)
+{
+    TLOGD(WmsLogTag::WMS_LIFE, "in");
+    sptr<IRemoteObject> listenerObject = data.ReadRemoteObject();
+    if (listenerObject == nullptr) {
+        TLOGE(WmsLogTag::WMS_LIFE, "remote object is nullptr!");
+        return ERR_INVALID_DATA;
+    }
+    sptr<ISessionSurfaceListener> listener = iface_cast<ISessionSurfaceListener>(listenerObject);
+    if (listener == nullptr) {
+        TLOGE(WmsLogTag::WMS_LIFE, "listener is nullptr!");
+        return ERR_INVALID_DATA;
+    }
+    WMError ret = UnregisterSessionSurfaceListener(listener);
     if (!reply.WriteInt32(static_cast<int32_t>(ret))) {
         return ERR_INVALID_DATA;
     }

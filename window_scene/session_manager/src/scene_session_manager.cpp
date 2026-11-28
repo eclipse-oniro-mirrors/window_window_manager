@@ -4099,6 +4099,9 @@ sptr<SceneSession> SceneSessionManager::RequestSceneSession(const SessionInfo& s
         }
         PerformRegisterInRequestSceneSession(sceneSession);
         NotifySessionUpdate(sessionInfo, ActionType::SINGLE_START);
+        if (sessionInfo.isUseControlSession) {
+            listenerController_->NotifySessionSurfaceEvent(SessionSurfaceEvent::CONTROL_CREATE, sceneSession);
+        }
         isNewSession = true;
         TLOGNI(WmsLogTag::WMS_LIFE, "%{public}s: id: %{public}d, type: %{public}d, instanceKey: %{public}s, "
                "displayId: %{public}" PRIu64, where, sceneSession->GetPersistentId(), sceneSession->GetWindowType(),
@@ -5324,6 +5327,9 @@ WSError SceneSessionManager::RequestSceneSessionDestruction(const sptr<SceneSess
         sceneSession->SetSaveSnapshotCallback([this, persistentId]() {
             this->RemoveSnapshotFromCache(persistentId);
         });
+        if (sceneSession->GetSessionInfo().isUseControlSession) {
+            listenerController_->NotifySessionSurfaceEvent(SessionSurfaceEvent::CONTROL_DESTROY, sceneSession);
+        }
         sceneSession->DisconnectTask(false, isSaveSnapshot);
         if (!GetSceneSession(persistentId)) {
             TLOGNE(WmsLogTag::WMS_MAIN, "Destruct session invalid by %{public}d", persistentId);
@@ -6681,6 +6687,7 @@ void SceneSessionManager::NotifyCreateSubSession(
     if (createSubSessionFunc) {
         createSubSessionFunc(session, isBoundedSystemTray);
     }
+    listenerController_->NotifySessionSurfaceEvent(SessionSurfaceEvent::SUB_CREATE, session);
     TLOGD(WmsLogTag::WMS_LIFE, "Notify success, parentId: %{public}d, subId: %{public}d",
         persistentId, session->GetPersistentId());
 }
@@ -6940,6 +6947,7 @@ WSErrorResult SceneSessionManager::FinalizeSessionDestruction(const int32_t pers
             TLOGW(WmsLogTag::WMS_SUB, "ParentSession is nullptr, id: %{public}d", persistentId);
         }
         DestroyUIServiceExtensionSubWindow(sceneSession);
+        listenerController_->NotifySessionSurfaceEvent(SessionSurfaceEvent::SUB_DESTROY, sceneSession);
     }
     {
         std::unique_lock<std::shared_mutex> lock(sceneSessionMapMutex_);
@@ -22929,6 +22937,49 @@ WMError SceneSessionManager::RegisterSessionLifecycleListener(const sptr<ISessio
         TLOGNI(WmsLogTag::WMS_LIFE, "%{public}s, ret:%{public}d", where, ret);
         return ret;
     }, __func__);
+}
+
+WMError SceneSessionManager::RegisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener,
+    const std::vector<int32_t>& persistentIdList)
+{
+    if (!SessionPermission::IsSystemAppCall() && !SessionPermission::IsSACalling()) {
+        TLOGE(WmsLogTag::WMS_LIFE, "The caller is neither a system app nor an SA.");
+        return WMError::WM_ERROR_INVALID_PERMISSION;
+    }
+    if (persistentIdList.empty()) {
+        TLOGE(WmsLogTag::WMS_LIFE, "persistentIdList is empty!");
+        return WMError::WM_ERROR_INVALID_PARAM;
+    }
+    if (listener == nullptr) {
+        TLOGE(WmsLogTag::WMS_LIFE, "listener is nullptr!");
+        return WMError::WM_ERROR_INVALID_PARAM;
+    }
+    if (listenerController_->IsListenerMapByIdSizeReachLimit()) {
+        TLOGW(WmsLogTag::WMS_LIFE, "The number of listeners has reached the upper limit.");
+        return WMError::WM_ERROR_NO_MEM;
+    }
+    return taskScheduler_->PostSyncTask([this, listener, persistentIdList, where = __func__] {
+        WMError ret = listenerController_->RegisterSessionSurfaceListener(listener, persistentIdList);
+        TLOGNI(WmsLogTag::WMS_LIFE, "%{public}s, ret:%{public}d", where, ret);
+        return ret;
+    }, __func__);
+}
+
+WMError SceneSessionManager::UnregisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener)
+{
+    if (!SessionPermission::IsSystemAppCall() && !SessionPermission::IsSACalling()) {
+        TLOGE(WmsLogTag::WMS_LIFE, "The caller is neither a system app nor an SA.");
+        return WMError::WM_ERROR_INVALID_PERMISSION;
+    }
+    if (listener == nullptr) {
+        TLOGE(WmsLogTag::WMS_LIFE, "listener is nullptr!");
+        return WMError::WM_ERROR_INVALID_PARAM;
+    }
+    taskScheduler_->PostAsyncTask([this, listener, where = __func__] {
+        WMError ret = listenerController_->UnregisterSessionSurfaceListener(listener);
+        TLOGNI(WmsLogTag::WMS_LIFE, "%{public}s, ret:%{public}d", where, ret);
+    }, __func__);
+    return WMError::WM_OK;
 }
 
 WMError SceneSessionManager::RegisterSessionLifecycleListener(const sptr<ISessionLifecycleListener>& listener,

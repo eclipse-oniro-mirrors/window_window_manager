@@ -29,6 +29,7 @@
 #include "session_lifecycle_listener_interface.h"
 #include "session_router_stack_listener.h"
 #include "pip_change_listener.h"
+#include "session_surface_listener_interface.h"
 
 namespace OHOS::Media {
 class PixelMap;
@@ -139,7 +140,9 @@ public:
         TRANS_ID_GET_APP_WINDOW_SHOWING_INFOS_BY_BUNDLE_NAME,
         TRANS_ID_UPDATE_ROG_WINDOW_CONFIG,
         TRANS_ID_RESTORE_SESSION_TO_FOREGROUND,
-        TRANS_ID_SET_GAME_ADAPTIVE_RESOLUTION_FOR_WINDOW,
+        TRANS_ID_REGISTER_SESSION_SURFACE_LISTENER,
+        TRANS_ID_UNREGISTER_SESSION_SURFACE_LISTENER,
+                TRANS_ID_SET_GAME_ADAPTIVE_RESOLUTION_FOR_WINDOW,
         TRANS_ID_NOTIFY_STACK_RECOVER,
         TRANS_ID_UPDATE_SESSIONS_EXCLUDE_PARAM,
         TRANS_ID_MOVE_TARGET_WINDOW,
@@ -294,6 +297,10 @@ public:
     virtual WMError RegisterSessionLifecycleListenerByIds(const sptr<ISessionLifecycleListener>& listener,
         const std::vector<int32_t>& persistentIdList) = 0;
 
+    virtual WMError RegisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener,
+        const std::vector<int32_t>& persistentIdList) = 0;
+
+    virtual WMError UnregisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener) = 0;
     /**
      * @brief Register a session lifecycle listener for specific bundles
      *
