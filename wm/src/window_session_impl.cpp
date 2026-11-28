@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (c) 2023 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -11938,7 +11938,8 @@ void WindowSessionImpl::RegisterTentModeListener()
     tentModeListener_ = new TentModeListener(this);
     auto ret = DisplayManager::GetInstance().RegisterTentModeListener(tentModeListener_);
     if (ret != DMError::DM_OK) {
-        TLOGE(WmsLogTag::DEFAULT, "register tent mode listener failed!");
+        TLOGE(WmsLogTag::DEFAULT, "register tent mode listener failed, err: %{public}u",
+            static_cast<uint32_t>(ret));
         tentModeListener_ = nullptr;
         return;
     }
@@ -11967,16 +11968,11 @@ void WindowSessionImpl::UnregisterTentModeListener()
 void WindowSessionImpl::UpdateTentState(TentMode tentMode)
 {
     bool newTentState = tentMode == TentMode::TENT_MODE && CheckWindowCanInTentMode();
-    bool currentTentState = false;
     {
         std::lock_guard<std::mutex> lock(tentStateMutex_);
-        currentTentState = tentState_;
-    }
-    if (newTentState == currentTentState) {
-        return;
-    }
-    {
-        std::lock_guard<std::mutex> lock(tentStateMutex_);
+        if (newTentState == tentState_) {
+            return;
+        }
         tentState_ = newTentState;
     }
     if (handler_ == nullptr) {
