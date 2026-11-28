@@ -1576,7 +1576,8 @@ private:
         const sptr<ISessionStage>& sessionStage);
     void ReportSubWindowCreationFailure(int32_t pid, const std::string& abilityName,
         const std::string& parentBundleName, const std::string& hostBundleName);
-    void ReportScbSystemSceneSubWindowCreate(const std::string& bundleName, const std::string& abilityName);
+    void ReportScbSystemSceneSubWindowCreate(const std::string& bundleName, const std::string& abilityName,
+        const std::string& parentWindowName, WindowType parentWindowType, bool isModal);
 
     /*
      * Multi User
