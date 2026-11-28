@@ -10289,6 +10289,7 @@ void WindowSessionImpl::NotifySingleHandTransformChange(const SingleHandTransfor
     } else {
         TLOGW(WmsLogTag::WMS_LAYOUT, "id:%{public}d, uiContent is nullptr", GetPersistentId());
     }
+    UpdateTentState(DisplayManager::GetInstance().GetTentModeStatus());
 }
 
 void WindowSessionImpl::SubmitNoInteractionMonitorTask(int32_t eventId,
@@ -11798,6 +11799,11 @@ bool WindowSessionImpl::GetLSState() const
 {
     std::lock_guard<std::mutex> lock(isLSStateMutex_);
     return isLSState_;
+}
+
+SingleHandTransform WindowSessionImpl::GetSingleHandTransform() const
+{
+    return singleHandTransform_;
 }
 
 void WindowSessionImpl::UpdateHoverState(const Rect& windowRect, FoldStatus foldStatus)

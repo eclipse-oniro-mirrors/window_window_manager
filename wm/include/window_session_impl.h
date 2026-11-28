@@ -780,6 +780,7 @@ public:
     WMError UnregisterWindowTentModeChangeListener(const sptr<IWindowTentModeChangeListener>& listener) override;
     WSError UpdateLSState(bool isLSState) override;
     bool GetLSState() const;
+    SingleHandTransform GetSingleHandTransform() const;
 
     /**
      * Background reason

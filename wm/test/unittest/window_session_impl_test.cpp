@@ -4614,7 +4614,8 @@ HWTEST_F(WindowSessionImplTest, NotifyWindowTentModeChange01, TestSize.Level1)
 /**
  * @tc.name: CheckWindowCanInTentMode01
  * @tc.desc: tent gate: base class rejects, scene impl needs FULLSCREEN mode,
- *           LS state masks tent mode while mode stays FULLSCREEN, gate reopens when LS exits
+ *           LS state masks tent mode while mode stays FULLSCREEN, gate reopens when LS exits,
+ *           single hand scaled transform masks tent mode, gate reopens when transform restores
  * @tc.type: FUNC
  */
 HWTEST_F(WindowSessionImplTest, CheckWindowCanInTentMode01, TestSize.Level1)
@@ -4632,6 +4633,17 @@ HWTEST_F(WindowSessionImplTest, CheckWindowCanInTentMode01, TestSize.Level1)
     EXPECT_FALSE(sceneWindow->CheckWindowCanInTentMode());
 
     sceneWindow->UpdateLSState(false); // LS out: gate reopens
+    EXPECT_TRUE(sceneWindow->CheckWindowCanInTentMode());
+
+    SingleHandTransform singleHandTransform;
+    singleHandTransform.scaleX = 0.8f; // single hand in: scaled transform masks tent mode
+    singleHandTransform.scaleY = 0.8f;
+    sceneWindow->NotifySingleHandTransformChange(singleHandTransform);
+    EXPECT_FALSE(sceneWindow->CheckWindowCanInTentMode());
+
+    singleHandTransform.scaleX = 1.0f; // single hand out: transform restored, gate reopens
+    singleHandTransform.scaleY = 1.0f;
+    sceneWindow->NotifySingleHandTransformChange(singleHandTransform);
     EXPECT_TRUE(sceneWindow->CheckWindowCanInTentMode());
 
     sceneWindow->property_->SetWindowMode(WindowMode::WINDOW_MODE_FLOATING);
