@@ -39,8 +39,8 @@
 #include <gtest/gtest.h>
 
 // 允许单测访问被测类的 protected/private 成员（仅本编译单元生效）
-#define private public  // NOLINT(readability-identifier-naming)
-#define protected public  // NOLINT(readability-identifier-naming)
+#define private public
+#define protected public
 
 #include <ui/rs_surface_node.h>
 
