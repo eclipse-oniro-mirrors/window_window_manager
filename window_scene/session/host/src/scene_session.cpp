@@ -701,7 +701,9 @@ WSError SceneSession::BackgroundTask(const bool isSaveSnapshot, LifeCycleChangeR
             return ret;
         }
         session->SetSnapshotPrivacyMode(session->GetIsPrivacyMode());
-        if (WindowHelper::IsMainWindow(session->GetWindowType()) && isSaveSnapshot && needSaveSnapshot &&
+        const bool isMainWindow = WindowHelper::IsMainWindow(session->GetWindowType());
+        const bool isBindDockSubWindow = WindowHelper::IsSubWindow(session->GetWindowType()) && session->IsSubWindowBindDock();
+        if ((isMainWindow || isBindDockSubWindow) && isSaveSnapshot && needSaveSnapshot &&
             reason != LifeCycleChangeReason::GAME_PRELAUNCH_BACKGROUND) {
             session->SetFreeMultiWindow();
             session->SaveSnapshot(true, true, nullptr, false, reason);

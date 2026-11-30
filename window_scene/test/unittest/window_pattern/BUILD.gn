@@ -22,6 +22,7 @@ ohos_unittest("window_pattern_snapshot_test") {
   sources = [
     "${window_base_path}/window_scene/test/mock/mock_accesstoken_kit.cpp",
     "window_pattern_snapshot_test.cpp",
+    "window_pattern_bind_dock_snapshot_test.cpp",
   ]
   include_dirs = [ "${window_base_path}/window_scene/session/host/include" ]
   deps = [ ws_unittest_common ]
