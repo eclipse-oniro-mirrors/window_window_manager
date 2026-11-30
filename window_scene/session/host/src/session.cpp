@@ -40,6 +40,9 @@
 #include "window_manager_hilog.h"
 #include "parameters.h"
 #include <hisysevent.h>
+#include "xcollie/xcollie.h"
+#include "xcollie/xcollie_define.h"
+#include "ffrt_queue_helper.h"
 #include "hitrace_meter.h"
 #include "screen_session_manager_client/include/screen_session_manager_client.h"
 #include "session/host/include/pc_fold_screen_manager.h"
@@ -66,6 +69,7 @@ constexpr int32_t SNAPSHOT_ERROR_EMPTY_PIXELMAP = -4;
 constexpr int32_t TIMES_TO_WAIT_FOR_VSYNC_ONECE = 1;
 constexpr int32_t TIMES_TO_WAIT_FOR_VSYNC_TWICE = 2;
 constexpr double KILOBYTE = 1024.0;
+constexpr uint64_t TRANSFER_BACKPRESSED_EVENT_TIMEOUT = 4000;
 
 constexpr int32_t SNAP_SHOT_RECOVER_KEY = 10;
 
@@ -91,6 +95,12 @@ const uint32_t ROTATION_360 = 360;
 const uint32_t ROTATION_LANDSCAPE_INVERTED = 3;
 const std::string APP_CAST_SCREEN_NAME = "HwCast_AppModeDisplay";
 constexpr float BLUR_SNAPSHOT_SCALE = 0.5f;
+
+std::shared_ptr<FfrtQueueHelper> GetBackPressedFfrtQueueHelper()
+{
+    static std::shared_ptr<FfrtQueueHelper> helper = std::make_shared<FfrtQueueHelper>();
+    return helper;
+}
 } // namespace
 
 const std::string ATTACH_EVENT_NAME { "wms::ReportWindowTimeout_Attach" };
@@ -3325,7 +3335,37 @@ WSError Session::TransferBackPressedEventForConsumed(bool& isConsumed)
         WLOGFE("windowEventChannel_ is null");
         return WSError::WS_ERROR_NULLPTR;
     }
-    return windowEventChannel_->TransferBackpressedEventForConsumed(isConsumed);
+
+    auto consumedFlag = std::make_shared<bool>(false);
+    auto retCode = std::make_shared<WSError>(WSError::WS_OK);
+    sptr<IWindowEventChannel> eventChannel = windowEventChannel_;
+    int32_t persistentId = GetPersistentId();
+
+    bool isTimeout = GetBackPressedFfrtQueueHelper()->SubmitTaskAndWait(
+        [eventChannel, consumedFlag, retCode, persistentId] {
+            std::string timerName =
+                "WMS:Session:TransferBackPressed:" + std::to_string(persistentId);
+            int timerId = HiviewDFX::XCollie::GetInstance().SetTimer(timerName,
+                static_cast<unsigned int>(TRANSFER_BACKPRESSED_EVENT_TIMEOUT / 1000),
+                nullptr, nullptr, HiviewDFX::XCOLLIE_FLAG_LOG);
+
+            bool consumed = false;
+            auto ret = eventChannel->TransferBackpressedEventForConsumed(consumed);
+
+            HiviewDFX::XCollie::GetInstance().CancelTimer(timerId);
+            *consumedFlag = consumed;
+            *retCode = ret;
+        },
+        TRANSFER_BACKPRESSED_EVENT_TIMEOUT, __func__);
+    if (isTimeout) {
+        TLOGE(WmsLogTag::WMS_EVENT,
+            "transfer backpressed event timeout, persistentId:%{public}d", persistentId);
+        isConsumed = false;
+        return WSError::WS_ERROR_IPC_FAILED;
+    }
+
+    isConsumed = *consumedFlag;
+    return *retCode;
 }
 
 WSError Session::TransferKeyEventForConsumed(const std::shared_ptr<MMI::KeyEvent>& keyEvent, bool& isConsumed,
