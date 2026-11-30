@@ -1138,6 +1138,7 @@ public:
      * @return WM_OK means get success, others means get failed.
      */
     WMError GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos) const;
+    WMError GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos, std::string& errMsg) const;
 
     /**
      * @brief Get main window snap shot.
@@ -1149,6 +1150,8 @@ public:
      */
     WMError GetMainWindowSnapshot(const std::vector<int32_t>& windowIds, const WindowSnapshotConfiguration& config,
         const sptr<IRemoteObject>& callback) const;
+    WMError GetMainWindowSnapshot(const std::vector<int32_t>& windowIds, const WindowSnapshotConfiguration& config,
+        const sptr<IRemoteObject>& callback, std::string& errMsg) const;
 
     /**
      * @brief Set skip flag of window snapshot.

@@ -4814,6 +4814,13 @@ bool SceneSessionManager::IsPcSceneSessionLifecycle(const sptr<SceneSession>& sc
     bool isPcAppInPad = sceneSession->GetSessionProperty()->GetIsPcAppInPad();
     bool isAppSupportPhoneInPc = sceneSession->GetSessionProperty()->GetIsAppSupportPhoneInPc();
     bool isScreenLock = IsScreenLocked();
+    TLOGI(WmsLogTag::WMS_MAIN,
+        "id: %{public}d, isPcAppInPad: %{public}d, isAppSupportPhoneInPc: %{public}d, "
+        "isScreenLock: %{public}d, backgroundswitch: %{public}d, isPhoneWindow: %{public}d, "
+        "isTrayAppForeground: %{public}d, isSupportPcAppInPhone: %{public}d",
+        sceneSession->GetPersistentId(), isPcAppInPad, isAppSupportPhoneInPc, isScreenLock,
+        systemConfig_.backgroundswitch, systemConfig_.IsPhoneWindow(), isTrayAppForeground_,
+        isSupportPcAppInPhone_);
     if ((systemConfig_.backgroundswitch && !isAppSupportPhoneInPc) ||
         (isPcAppInPad && !isScreenLock && !systemConfig_.IsPhoneWindow())) {
         return true;

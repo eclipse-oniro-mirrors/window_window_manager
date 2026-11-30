@@ -290,6 +290,69 @@ HWTEST_F(sceneSessionManagerProxyLifecycleTest, GetMainWindowSnapshot01, TestSiz
     MockMessageParcel::ClearAllErrorFlag();
 }
 
+/**
+ * @tc.name: GetAllMainWindowInfoWithErrMsg
+ * @tc.desc: GetAllMainWindowInfo with errMsg output parameter, errMsg tells the developer the ipc failure reason
+ * @tc.type: FUNC
+ */
+HWTEST_F(sceneSessionManagerProxyLifecycleTest, GetAllMainWindowInfoWithErrMsg, TestSize.Level1)
+{
+    sptr<IRemoteObject> iRemoteObjectMocker = sptr<IRemoteObjectMocker>::MakeSptr();
+    sptr<SceneSessionManagerProxy> sceneSessionManagerProxy =
+        sptr<SceneSessionManagerProxy>::MakeSptr(iRemoteObjectMocker);
+    ASSERT_NE(sceneSessionManagerProxy, nullptr);
+    std::vector<sptr<MainWindowInfo>> infos;
+    std::string errMsg;
+
+    // the interface token can not be written, the proxy should report the reason
+    MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
+    EXPECT_EQ(WMError::WM_ERROR_IPC_FAILED, sceneSessionManagerProxy->GetAllMainWindowInfo(infos, errMsg));
+    EXPECT_EQ(errMsg, "Write interfaceToken failed");
+    MockMessageParcel::ClearAllErrorFlag();
+
+    // the remote object is null, the proxy should report the reason
+    sptr<IRemoteObject> nullRemoteObject = nullptr;
+    sptr<SceneSessionManagerProxy> nullRemoteProxy = sptr<SceneSessionManagerProxy>::MakeSptr(nullRemoteObject);
+    ASSERT_NE(nullRemoteProxy, nullptr);
+    errMsg.clear();
+    EXPECT_EQ(WMError::WM_ERROR_IPC_FAILED, nullRemoteProxy->GetAllMainWindowInfo(infos, errMsg));
+    EXPECT_EQ(errMsg, "remote is null");
+}
+
+/**
+ * @tc.name: GetMainWindowSnapshotWithErrMsg
+ * @tc.desc: GetMainWindowSnapshot with errMsg output parameter, errMsg tells the developer the ipc failure reason
+ * @tc.type: FUNC
+ */
+HWTEST_F(sceneSessionManagerProxyLifecycleTest, GetMainWindowSnapshotWithErrMsg, TestSize.Level1)
+{
+    sptr<IRemoteObject> iRemoteObjectMocker = sptr<IRemoteObjectMocker>::MakeSptr();
+    sptr<SceneSessionManagerProxy> ssManagerProxy =
+        sptr<SceneSessionManagerProxy>::MakeSptr(iRemoteObjectMocker);
+    ASSERT_NE(ssManagerProxy, nullptr);
+    std::vector<int32_t> windowIds;
+    WindowSnapshotConfiguration configs;
+    configs.useCache = true;
+    sptr<IRemoteObject> callback = sptr<IRemoteObjectMocker>::MakeSptr();
+    std::string errMsg;
+
+    // the interface token can not be written, the proxy should report the reason
+    MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
+    EXPECT_EQ(WMError::WM_ERROR_IPC_FAILED,
+        ssManagerProxy->GetMainWindowSnapshot(windowIds, configs, callback, errMsg));
+    EXPECT_EQ(errMsg, "Write interfaceToken failed");
+    MockMessageParcel::ClearAllErrorFlag();
+
+    // the remote object is null, the proxy should report the reason
+    sptr<IRemoteObject> nullRemoteObject = nullptr;
+    sptr<SceneSessionManagerProxy> nullRemoteProxy = sptr<SceneSessionManagerProxy>::MakeSptr(nullRemoteObject);
+    ASSERT_NE(nullRemoteProxy, nullptr);
+    errMsg.clear();
+    EXPECT_EQ(WMError::WM_ERROR_IPC_FAILED,
+        nullRemoteProxy->GetMainWindowSnapshot(windowIds, configs, callback, errMsg));
+    EXPECT_EQ(errMsg, "remote is null");
+}
+
 } // namespace
 } // namespace Rosen
 } // namespace OHOS

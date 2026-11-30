@@ -141,9 +141,18 @@ sptr<Window> WindowScene::CreateWindow(const std::string& windowName, sptr<Windo
 sptr<Window> WindowScene::CreateWindow(const std::string& windowName, sptr<WindowOption>& option,
     std::string& errMsg) const
 {
+    errMsg.clear();
     auto mainWindow = GetMainWindow();
-    if (windowName.empty() || mainWindow == nullptr || option == nullptr) {
-        TLOGE(WmsLogTag::WMS_MAIN, "new windowName: %{public}s", windowName.c_str());
+    if (windowName.empty()) {
+        errMsg = "target window name is empty.";
+        return nullptr;
+    }
+    if (mainWindow == nullptr) {
+        errMsg = "main window is null.";
+        return nullptr;
+    }
+    if (option == nullptr) {
+        errMsg = "create window failed with internal error, window option is null.";
         return nullptr;
     }
     option->SetParentId(mainWindow->GetWindowId());

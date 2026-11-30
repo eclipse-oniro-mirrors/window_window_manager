@@ -375,19 +375,34 @@ WMError WindowAdapter::GetAllWindowLayoutInfo(DisplayId displayId, std::vector<s
 
 WMError WindowAdapter::GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos)
 {
+    std::string errMsg;
+    return GetAllMainWindowInfo(infos, errMsg);
+}
+
+WMError WindowAdapter::GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos, std::string& errMsg)
+{
+    errMsg.clear();
     INIT_PROXY_CHECK_RETURN(WMError::WM_ERROR_SAMGR);
     auto wmsProxy = GetWindowManagerServiceProxy();
     CHECK_PROXY_RETURN_ERROR_IF_NULL(wmsProxy, WMError::WM_ERROR_SAMGR);
-    return wmsProxy->GetAllMainWindowInfo(infos);
+    return wmsProxy->GetAllMainWindowInfo(infos, errMsg);
 }
 
 WMError WindowAdapter::GetMainWindowSnapshot(const std::vector<int32_t>& windowIds,
     const WindowSnapshotConfiguration& config, const sptr<IRemoteObject>& callback)
 {
+    std::string errMsg;
+    return GetMainWindowSnapshot(windowIds, config, callback, errMsg);
+}
+
+WMError WindowAdapter::GetMainWindowSnapshot(const std::vector<int32_t>& windowIds,
+    const WindowSnapshotConfiguration& config, const sptr<IRemoteObject>& callback, std::string& errMsg)
+{
+    errMsg.clear();
     INIT_PROXY_CHECK_RETURN(WMError::WM_ERROR_SAMGR);
     auto wmsProxy = GetWindowManagerServiceProxy();
     CHECK_PROXY_RETURN_ERROR_IF_NULL(wmsProxy, WMError::WM_ERROR_SAMGR);
-    return wmsProxy->GetMainWindowSnapshot(windowIds, config, callback);
+    return wmsProxy->GetMainWindowSnapshot(windowIds, config, callback, errMsg);
 }
 
 WMError WindowAdapter::SetWindowSnapshotSkip(int32_t windowId, bool isSkip)

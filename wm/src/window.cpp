@@ -50,6 +50,7 @@ static sptr<Window> CreateWindowWithSession(sptr<WindowOption>& option,
     }
     if (windowSessionImpl == nullptr) {
         WLOGFE("malloc windowSessionImpl failed");
+        errMsg = "Failed to create window";
         return nullptr;
     }
 
@@ -58,6 +59,9 @@ static sptr<Window> CreateWindowWithSession(sptr<WindowOption>& option,
         isModuleAbilityHookEnd, option->IsBlockSubwindow());
     if (error != WMError::WM_OK) {
         errCode = error;
+        if (errMsg.empty()) {
+            errMsg = "Failed to create window";
+        }
         WLOGFE("error: %{public}u", static_cast<uint32_t>(errCode));
         return nullptr;
     }
@@ -76,8 +80,10 @@ sptr<Window> Window::Create(const std::string& windowName, sptr<WindowOption>& o
     const std::shared_ptr<AbilityRuntime::Context>& context, WMError& errCode,
     const std::shared_ptr<RSUIContext>& rsUiContext)
 {
+    errMsg.clear();
     if (windowName.empty()) {
         WLOGFE("window name is empty");
+        errMsg = "Window name is empty";
         return nullptr;
     }
     if (option == nullptr) {
@@ -94,6 +100,7 @@ sptr<Window> Window::Create(const std::string& windowName, sptr<WindowOption>& o
     WindowType type = option->GetWindowType();
     if (!(WindowHelper::IsAppWindow(type) || WindowHelper::IsSystemWindow(type))) {
         WLOGFE("window type is invalid %{public}d", type);
+        errMsg = "Invalid window type";
         return nullptr;
     }
     option->SetWindowName(windowName);
@@ -102,16 +109,19 @@ sptr<Window> Window::Create(const std::string& windowName, sptr<WindowOption>& o
     }
     if (option->GetOnlySupportSceneBoard()) {
         errCode = WMError::WM_ERROR_DEVICE_NOT_SUPPORT;
+        errMsg = "Capability not supported on this device";
         return nullptr;
     }
     sptr<WindowImpl> windowImpl = sptr<WindowImpl>::MakeSptr(option);
     if (windowImpl == nullptr) {
         WLOGFE("malloc windowImpl failed");
+        errMsg = "Failed to create window";
         return nullptr;
     }
     WMError error = windowImpl->Create(option->GetParentId(), context);
     if (error != WMError::WM_OK) {
         errCode = error;
+        errMsg = "Failed to create window";
         return nullptr;
     }
     return windowImpl;

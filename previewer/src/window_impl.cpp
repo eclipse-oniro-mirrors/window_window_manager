@@ -287,6 +287,13 @@ WMError WindowImpl::GetAvoidAreaByType(AvoidAreaType type, AvoidArea& avoidArea)
 
 WMError WindowImpl::SetWindowType(WindowType type)
 {
+    std::string errMsg;
+    return SetWindowType(type, errMsg);
+}
+
+WMError WindowImpl::SetWindowType(WindowType type, std::string& errMsg)
+{
+    errMsg.clear();
     return WMError::WM_OK;
 }
 
@@ -592,15 +599,26 @@ bool WindowImpl::IsShowWithOptions() const
     return showWithOptions_;
 }
 
-WMError WindowImpl::Show(uint32_t reason, bool withAnimation, bool withFocus)
+WMError WindowImpl::Show(uint32_t reason, bool withAnimation, bool withFocus,
+    int32_t requestId, int32_t scbRequestId)
 {
-    return Show(reason, withAnimation, withFocus, false);
+    return Show(reason, withAnimation, withFocus, false, requestId, scbRequestId);
 }
 
-WMError WindowImpl::Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach)
+WMError WindowImpl::Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
+    int32_t requestId, int32_t scbRequestId)
 {
+    std::string errMsg;
+    return Show(reason, withAnimation, withFocus, waitAttach, requestId, scbRequestId, errMsg);
+}
+
+WMError WindowImpl::Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
+    int32_t requestId, int32_t scbRequestId, std::string& errMsg)
+{
+    errMsg.clear();
     if (IsShowWithOptions()) {
         SetShowWithOptions(false);
+        errMsg = "Capability not supported when show with options";
         return WMError::WM_ERROR_DEVICE_NOT_SUPPORT;
     }
     return WMError::WM_OK;

@@ -382,14 +382,15 @@ static void CreateNewSystemWindowTask(void* contextPtr, sptr<WindowOption> windo
     auto context = static_cast<std::weak_ptr<AbilityRuntime::Context>*>(contextPtr);
     if (contextPtr == nullptr || context == nullptr) {
         task.Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_CONTEXT_ABNORMALLY,
-            "Context is nullptr"));
+            "[window][createWindow]msg: Context is nullptr, window name='" + windowOption->GetWindowName() + "'."));
         WLOGFE("Context is nullptr");
         return;
     }
     auto contextConvert = Context::ConvertTo<AbilityRuntime::Context>(context->lock());
     if (contextConvert == nullptr) {
         task.Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_CONTEXT_ABNORMALLY,
-            "Convert context is nullptr"));
+            "[window][createWindow]msg: Convert context is nullptr, window name='" + windowOption->GetWindowName() +
+            "'."));
         TLOGE(WmsLogTag::WMS_LIFE, "Convert context is nullptr");
         return;
     }
@@ -399,7 +400,8 @@ static void CreateNewSystemWindowTask(void* contextPtr, sptr<WindowOption> windo
         if (abilityContext != nullptr) {
             if (!CheckCallingPermission("ohos.permission.SYSTEM_FLOAT_WINDOW")) {
                 task.Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_NO_PERMISSION,
-                    "TYPE_FLOAT CheckCallingPermission failed"));
+                    "Need ohos.permission.SYSTEM_FLOAT_WINDOW permission, window name='" +
+                    windowOption->GetWindowName() + "'."));
                 return;
             }
         }
@@ -412,7 +414,11 @@ static void CreateNewSystemWindowTask(void* contextPtr, sptr<WindowOption> windo
         task.Resolve(env, CreateJsWindowObject(env, window));
     } else {
         WLOGFE("Create window failed");
-        std::string msg = "[window][createWindow]msg: " + (errMsg.empty() ? "Create window failed." : errMsg);
+        std::string msg = "[window][createWindow]msg: " + (errMsg.empty() ? "Create window failed" : errMsg);
+        if (!msg.empty() && msg.back() == '.') {
+            msg.pop_back();
+        }
+        msg += ", window name='" + windowOption->GetWindowName() + "'.";
         task.Reject(env, JsErrUtils::CreateJsError(env, wmErrorCode, msg));
     }
 }
@@ -474,7 +480,8 @@ static void CreateNewSubWindowTask(sptr<WindowOption> windowOption, napi_env env
         uint32_t parentId = GetParentId(env);
         if (!parentId) {
             task.Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
-                "parent window missed"));
+                "[window][createWindow]msg: parent window missed, target window name='" +
+                windowOption->GetWindowName() + "'."));
             WLOGFE("can not find parent window");
             return;
         }
@@ -486,7 +493,11 @@ static void CreateNewSubWindowTask(sptr<WindowOption> windowOption, napi_env env
         task.Resolve(env, CreateJsWindowObject(env, window));
     } else {
         WLOGFE("Create window failed");
-        std::string msg = "[window][createWindow]msg: " + (errMsg.empty() ? "Create window failed." : errMsg);
+        std::string msg = "[window][createWindow]msg: " + (errMsg.empty() ? "Create window failed" : errMsg);
+        if (!msg.empty() && msg.back() == '.') {
+            msg.pop_back();
+        }
+        msg += ", window name='" + windowOption->GetWindowName() + "'.";
         task.Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY, msg));
     }
 }
@@ -790,9 +801,8 @@ napi_value JsWindowManager::OnCreateWindow(napi_env env, napi_callback_info info
         }
     };
     if (napi_send_event(env, asyncTask, napi_eprio_high, "OnCreateWindow") != napi_status::napi_ok) {
+        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.createWindowErr", WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
         TLOGE(WmsLogTag::WMS_LIFE, "napi send event failed, window state is abnormal");
-        napiAsyncTask->Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
-            "[window][createWindow]msg: send event failed"));
     }
     return result;
 }
@@ -949,7 +959,8 @@ napi_value JsWindowManager::OnFindWindowSync(napi_env env, napi_callback_info in
         sptr<Window> window = Window::Find(windowName);
         if (window == nullptr) {
             napi_throw(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
-                "[window][findWindow]msg: The window is not created or destroyed."));
+                "[window][findWindow]msg: The window is not created or destroyed, window name='" + windowName +
+                "'."));
             return NapiGetUndefined(env);
         } else {
             return CreateJsWindowObject(env, window);
@@ -1842,16 +1853,21 @@ napi_value JsWindowManager::OnGetAllMainWindowInfo(napi_env env, napi_callback_i
     std::shared_ptr<NapiAsyncTask> napiAsyncTask = CreateEmptyAsyncTask(env, nullptr, &result);
     auto asyncTask = [env, task = napiAsyncTask, where = __func__] {
         std::vector<sptr<MainWindowInfo>> infos;
+        std::string errMsg;
         auto retIt = WM_JS_TO_ERROR_CODE_MAP.find(
-            SingletonContainer::Get<WindowManager>().GetAllMainWindowInfo(infos));
+            SingletonContainer::Get<WindowManager>().GetAllMainWindowInfo(infos, errMsg));
         WmErrorCode ret = (retIt != WM_JS_TO_ERROR_CODE_MAP.end()) ?
             retIt->second : WmErrorCode::WM_ERROR_SYSTEM_ABNORMALLY;
         if (ret == WmErrorCode::WM_OK) {
             task->Resolve(env, CreateJsMainWindowInfoArrayObject(env, infos));
             TLOGNI(WmsLogTag::WMS_LIFE, "%{public}s success", where);
         } else {
-            task->Reject(env, JsErrUtils::CreateJsError(env, ret,
-                "[window][getAllMainWindowInfo]msg: Get all main window info failed."));
+            std::string jsErrMsg = "[window][getAllMainWindowInfo]msg: " +
+                (errMsg.empty() ? "Get all main window info failed" : errMsg);
+            if (!jsErrMsg.empty() && jsErrMsg.back() == '.') {
+                jsErrMsg.pop_back();
+            }
+            task->Reject(env, JsErrUtils::CreateJsError(env, ret, jsErrMsg));
             TLOGNE(WmsLogTag::WMS_LIFE, "%{public}s failed", where);
         }
     };
@@ -1870,40 +1886,63 @@ napi_value JsWindowManager::OnGetMainWindowSnapshot(napi_env env, napi_callback_
  
     if (argc != ARGC_TWO) {
         TLOGE(WmsLogTag::WMS_LIFE, "Argc is invalid: %{public}zu", argc);
-        return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM);
+        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.getMainWindowSnapshotErr", WmErrorCode::WM_ERROR_INVALID_PARAM);
+        return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
+            "[window][getMainWindowSnapshot]msg: Parameter error: the number of parameters is incorrect");
     }
  
     std::vector<int32_t> windowIds;
     if (!GetWindowIdFromJsValue(env, argv[INDEX_ZERO], windowIds)) {
         TLOGE(WmsLogTag::WMS_LIFE, "GetWindowIdFromJsValue failed");
-        return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM);
+        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.getMainWindowSnapshotErr", WmErrorCode::WM_ERROR_INVALID_PARAM);
+        return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
+            "[window][getMainWindowSnapshot]msg: Failed to convert parameter to windowId");
     }
  
     WindowSnapshotConfiguration config;
     if (!ParseWindowSnapshotConfiguration(env, argv[INDEX_ONE], config)) {
         TLOGE(WmsLogTag::WMS_LIFE, "Failed to convert parameter to config");
-        return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM);
+        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.getMainWindowSnapshotErr", WmErrorCode::WM_ERROR_INVALID_PARAM);
+        return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
+            "[window][getMainWindowSnapshot]msg: Failed to convert parameter to config");
     }
     napi_value result = nullptr;
     napi_value callBackResult = nullptr;
     std::shared_ptr<NapiAsyncTask> napiAsyncTask = CreateEmptyAsyncTask(env, nullptr, &result);
     std::shared_ptr<NapiAsyncTask> napiAsyncCallBackTask = CreateEmptyAsyncTask(env, nullptr, &callBackResult);
     auto asyncTask = [env, task = napiAsyncTask, napiAsyncCallBackTask, windowIds, config, where = __func__] {
+        auto startTime = std::chrono::steady_clock::now();
         sptr<GetSnapshotCallback> getSnapshotCallback = sptr<GetSnapshotCallback>::MakeSptr();
         RegisterCallBackFunc(env, getSnapshotCallback, task, napiAsyncCallBackTask);
-        WmErrorCode ret = WM_JS_TO_ERROR_CODE_MAP.at(SingletonContainer::Get<WindowManager>().
-            GetMainWindowSnapshot(windowIds, config, getSnapshotCallback->AsObject()));
-        if (ret != WmErrorCode::WM_OK) {
-            task->Reject(env, JsErrUtils::CreateJsError(env, ret, "failed"));
-            napiAsyncCallBackTask->Reject(env, JsErrUtils::CreateJsError(env, ret, "failed"));
+        std::string errMsg;
+        WMError wmRet = SingletonContainer::Get<WindowManager>().
+            GetMainWindowSnapshot(windowIds, config, getSnapshotCallback->AsObject(), errMsg);
+        if (wmRet != WMError::WM_OK) {
+            std::string errorMsg = "[window][getMainWindowSnapshot]msg: " +
+                (errMsg.empty() ? "Internal system error" : errMsg);
+            if (!errorMsg.empty() && errorMsg.back() == '.') {
+                errorMsg.pop_back();
+            }
+            WmErrorCode wmErrorCode = WM_JS_TO_ERROR_CODE_MAP.at(wmRet);
+            HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.getMainWindowSnapshotErr", wmErrorCode);
+            task->Reject(env, JsErrUtils::CreateJsError(env, wmErrorCode, errorMsg));
+            napiAsyncCallBackTask->Reject(env, JsErrUtils::CreateJsError(env, wmErrorCode, errorMsg));
             TLOGNE(WmsLogTag::WMS_LIFE, "%{public}s failed", where);
         }
+        auto endTime = std::chrono::steady_clock::now();
+        auto duration = static_cast<int32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+            endTime - startTime).count());
+        HISTOGRAM_TIMES("ArkUI.window.getMainWindowSnapshotTime", duration);
     };
     if (napi_send_event(env, asyncTask, napi_eprio_high, "OnGetMainWindowSnapshot") != napi_status::napi_ok) {
+        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.getMainWindowSnapshotErr",
+            WmErrorCode::WM_ERROR_SYSTEM_ABNORMALLY);
         napiAsyncTask->Reject(env,
-            CreateJsError(env, static_cast<int32_t>(WmErrorCode::WM_ERROR_SYSTEM_ABNORMALLY), "send event failed"));
+            CreateJsError(env, static_cast<int32_t>(WmErrorCode::WM_ERROR_SYSTEM_ABNORMALLY),
+                "[window][getMainWindowSnapshot]msg: Internal system error, unable to process the request"));
         napiAsyncCallBackTask->Reject(env,
-            CreateJsError(env, static_cast<int32_t>(WmErrorCode::WM_ERROR_SYSTEM_ABNORMALLY), "send event failed"));
+            CreateJsError(env, static_cast<int32_t>(WmErrorCode::WM_ERROR_SYSTEM_ABNORMALLY),
+                "[window][getMainWindowSnapshot]msg: Internal system error, unable to process the request"));
     }
     return result;
 }
@@ -1917,10 +1956,20 @@ void JsWindowManager::RegisterCallBackFunc(napi_env env, sptr<GetSnapshotCallbac
             auto asyncCallBackTask = [env, task, napiAsyncCallBackTask, errCode, pixelMaps, where = __func__] {
                 TLOGNI(WmsLogTag::WMS_LIFE, "pixelMaps size :%{public}zu", pixelMaps.size());
                 if (errCode != WMError::WM_OK) {
+                    std::string errorMsg = "[window][getMainWindowSnapshot]msg: ";
+                    if (errCode == WMError::WM_ERROR_INVALID_PERMISSION) {
+                        errorMsg += "Need ohos.permission.CUSTOM_SCREEN_CAPTURE permission";
+                    } else if (errCode == WMError::WM_ERROR_INVALID_PARAM) {
+                        errorMsg += "Invalid parameter";
+                    } else if (errCode == WMError::WM_ERROR_DEVICE_NOT_SUPPORT) {
+                        errorMsg += "Capability not supported on this device";
+                    } else {
+                        errorMsg += "Internal system error";
+                    }
                     task->Reject(env, CreateJsError(
-                        env, static_cast<int32_t>(WmErrorCode::WM_ERROR_SYSTEM_ABNORMALLY), "failed"));
+                        env, static_cast<int32_t>(WmErrorCode::WM_ERROR_SYSTEM_ABNORMALLY), errorMsg));
                     napiAsyncCallBackTask->Reject(env, CreateJsError(
-                        env, static_cast<int32_t>(WmErrorCode::WM_ERROR_SYSTEM_ABNORMALLY), "failed"));
+                        env, static_cast<int32_t>(WmErrorCode::WM_ERROR_SYSTEM_ABNORMALLY), errorMsg));
                     TLOGNE(WmsLogTag::WMS_LIFE, "%{public}s failed", where);
                 } else {
                     task->Resolve(env, CreateJsPixelMapArrayObject(env, pixelMaps));
@@ -1931,9 +1980,11 @@ void JsWindowManager::RegisterCallBackFunc(napi_env env, sptr<GetSnapshotCallbac
             if (napi_send_event(env, asyncCallBackTask, napi_eprio_high, "GetMainWindowSnapshotFunc") !=
                 napi_status::napi_ok) {
                 task->Reject(env, CreateJsError(env, static_cast<int32_t>(
-                    WmErrorCode::WM_ERROR_SYSTEM_ABNORMALLY), "send event failed"));
+                    WmErrorCode::WM_ERROR_SYSTEM_ABNORMALLY),
+                    "[window][getMainWindowSnapshot]msg: Internal system error, unable to process the request"));
                 napiAsyncCallBackTask->Reject(env, CreateJsError(env, static_cast<int32_t>(
-                    WmErrorCode::WM_ERROR_SYSTEM_ABNORMALLY), "send event failed"));
+                    WmErrorCode::WM_ERROR_SYSTEM_ABNORMALLY),
+                    "[window][getMainWindowSnapshot]msg: Internal system error, unable to process the request"));
                 }
             });
 }

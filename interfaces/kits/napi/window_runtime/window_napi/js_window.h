@@ -45,6 +45,7 @@ struct DestroyWindowContext {
     wptr<Window> weakToken;
     std::shared_ptr<NativeReference> jsWindowRef;
     const char* where;
+    std::string windowName;
     WMError errCode = WMError::WM_OK;
 };
 class JsWindow final {

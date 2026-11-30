@@ -733,6 +733,7 @@ constexpr float MINIMUM_BRIGHTNESS = 0.0f;
 constexpr float MAXIMUM_BRIGHTNESS = 1.0f;
 
 constexpr uint32_t INVALID_WINDOW_ID = 0;
+constexpr int32_t INVALID_REQUEST_ID = 0;
 constexpr int32_t INVALID_PID = -1;
 constexpr int32_t INVALID_UID = -1;
 
