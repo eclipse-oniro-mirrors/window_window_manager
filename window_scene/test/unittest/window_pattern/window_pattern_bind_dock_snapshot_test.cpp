@@ -38,8 +38,8 @@
 
 #include <gtest/gtest.h>
 
-// 允许单测访问被测类的 protected/private 成员（仅本编译单元生效） 
-#define private public 
+// 允许单测访问被测类的 protected/private 成员（仅本编译单元生效）
+#define private public
 #define protected public
 
 #include <ui/rs_surface_node.h>
@@ -197,7 +197,8 @@ HWTEST_F(WindowPatternBindDockSnapshotTest, InitScenePersistenceForBindDockSubWi
  */
 HWTEST_F(WindowPatternBindDockSnapshotTest, InitScenePersistenceForBindDockSubWindow, TestSize.Level1)
 {
-    sptr<BindDockSession> session = CreateSession(WindowType::WINDOW_TYPE_APP_SUB_WINDOW, true, "BindDockSubWindowCreate");
+    sptr<BindDockSession> session =
+        CreateSession(WindowType::WINDOW_TYPE_APP_SUB_WINDOW, true, "BindDockSubWindowCreate");
     ASSERT_NE(session, nullptr);
     session->scenePersistence_ = nullptr;
 
@@ -212,7 +213,8 @@ HWTEST_F(WindowPatternBindDockSnapshotTest, InitScenePersistenceForBindDockSubWi
  */
 HWTEST_F(WindowPatternBindDockSnapshotTest, InitScenePersistenceForBindDockAlreadyExist, TestSize.Level1)
 {
-    sptr<BindDockSession> session = CreateSession(WindowType::WINDOW_TYPE_APP_SUB_WINDOW, true, "BindDockSubWindowExist");
+    sptr<BindDockSession> session =
+        CreateSession(WindowType::WINDOW_TYPE_APP_SUB_WINDOW, true, "BindDockSubWindowExist");
     ASSERT_NE(session, nullptr);
     sptr<ScenePersistence> existing = sptr<ScenePersistence>::MakeSptr("bundleName", 1);
     ASSERT_NE(existing, nullptr);
@@ -229,7 +231,8 @@ HWTEST_F(WindowPatternBindDockSnapshotTest, InitScenePersistenceForBindDockAlrea
  */
 HWTEST_F(WindowPatternBindDockSnapshotTest, CheckSurfaceNodeForSnapshotBindDockBufferUnavailable, TestSize.Level1)
 {
-    sptr<BindDockSession> session = CreateSession(WindowType::WINDOW_TYPE_APP_SUB_WINDOW, true, "BindDockBufferUnavailable");
+    sptr<BindDockSession> session =
+        CreateSession(WindowType::WINDOW_TYPE_APP_SUB_WINDOW, true, "BindDockBufferUnavailable");
     ASSERT_NE(session, nullptr);
     session->scenePersistence_ = sptr<ScenePersistence>::MakeSptr("bundleName", 1);
     session->isPersistentImageFit_ = false;
@@ -249,7 +252,8 @@ HWTEST_F(WindowPatternBindDockSnapshotTest, CheckSurfaceNodeForSnapshotBindDockB
  */
 HWTEST_F(WindowPatternBindDockSnapshotTest, CheckSurfaceNodeForSnapshotNotBindDockBufferUnavailable, TestSize.Level1)
 {
-    sptr<BindDockSession> session = CreateSession(WindowType::WINDOW_TYPE_APP_SUB_WINDOW, false, "NotBindDockBufferUnavailable");
+    sptr<BindDockSession> session =
+        CreateSession(WindowType::WINDOW_TYPE_APP_SUB_WINDOW, false, "NotBindDockBufferUnavailable");
     ASSERT_NE(session, nullptr);
     session->scenePersistence_ = sptr<ScenePersistence>::MakeSptr("bundleName", 1);
     session->isPersistentImageFit_ = false;
