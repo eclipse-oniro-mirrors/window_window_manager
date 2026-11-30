@@ -903,6 +903,7 @@ public:
     void AddNormalModalUIExtension(const ExtensionWindowEventInfo& extensionInfo);
     void RemoveNormalModalUIExtension(int32_t persistentId);
     void UpdateNormalModalUIExtension(const ExtensionWindowEventInfo& extensionInfo);
+    std::optional<ExtensionWindowEventInfo> GetNormalModalUIExtensionEventInfo(int32_t persistentId);
     std::optional<ExtensionWindowEventInfo> GetLastModalUIExtensionEventInfo();
     Vector2f GetSessionGlobalPosition(bool useUIExtension);
     void AddUIExtSurfaceNodeId(uint64_t surfaceNodeId, int32_t persistentId);

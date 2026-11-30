@@ -18695,6 +18695,11 @@ void SceneSessionManager::DestroyExtensionSession(const sptr<IRemoteObject>& rem
 void SceneSessionManager::UpdateModalExtensionRect(const sptr<IRemoteObject>& token, Rect rect)
 {
     auto pid = IPCSkeleton::GetCallingRealPid();
+    UpdateModalExtensionRectInner(token, rect, pid);
+}
+
+void SceneSessionManager::UpdateModalExtensionRectInner(const sptr<IRemoteObject>& token, Rect rect, int32_t pid)
+{
     const char* const where = __func__;
     auto task = [this, token, pid, rect, where]() {
         int32_t persistentId = INVALID_SESSION_ID;
@@ -19171,9 +19176,14 @@ void SceneSessionManager::TransferExtensionParentSession(int32_t persistentId, U
 {
     uint64_t surfaceNodeId = 0;
     std::optional<UIExtensionTokenInfo> tokenInfoOpt;
+    std::optional<ExtensionWindowEventInfo> modalEventInfoOpt;
+    bool isNormalModal = usage == UIExtensionUsage::MODAL && !params.isConstrainedModal;
     if (oldParentSession) {
         surfaceNodeId = oldParentSession->GetUIExtSurfaceNodeId(persistentId);
         tokenInfoOpt = oldParentSession->GetExtensionTokenInfo(persistentId);
+        if (isNormalModal) {
+            modalEventInfoOpt = oldParentSession->GetNormalModalUIExtensionEventInfo(persistentId);
+        }
         if (tokenInfoOpt.has_value()) {
             oldParentSession->RemoveExtensionTokenInfo(tokenInfoOpt.value().abilityToken);
         }
@@ -19190,14 +19200,17 @@ void SceneSessionManager::TransferExtensionParentSession(int32_t persistentId, U
     if (surfaceNodeId != 0) {
         newParentSession->AddUIExtSurfaceNodeId(surfaceNodeId, persistentId);
     }
-    if (usage == UIExtensionUsage::MODAL && newParentSession->GetCallingPid() != GetPid()) {
+    if (isNormalModal && newParentSession->GetCallingPid() != GetPid()) {
         ExtensionWindowEventInfo extensionInfo {
             .persistentId = persistentId,
             .pid = tokenInfoOpt.has_value() ? tokenInfoOpt.value().pid : 0,
             .startModalExtensionTimeStamp = params.startModalExtensionTimeStamp,
         };
-        if (!params.isConstrainedModal) {
-            newParentSession->AddNormalModalUIExtension(extensionInfo);
+        newParentSession->AddNormalModalUIExtension(extensionInfo);
+        // Restore the modal extension rect from old parent after the extension info is transferred
+        if (tokenInfoOpt.has_value() && modalEventInfoOpt.has_value()) {
+            UpdateModalExtensionRectInner(tokenInfoOpt.value().abilityToken,
+                modalEventInfoOpt.value().uiExtRect, tokenInfoOpt.value().pid);
         }
     }
 }

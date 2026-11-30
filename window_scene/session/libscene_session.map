@@ -150,6 +150,7 @@
             OHOS::Rosen::SceneSession::RegisterTouchOutsideCallback*;
             OHOS::Rosen::SceneSession::RegisterTouchHotAreasChangeCallback*;
             OHOS::Rosen::SceneSession::RemoveNormalModalUIExtension*;
+            OHOS::Rosen::SceneSession::GetNormalModalUIExtensionEventInfo*;
             OHOS::Rosen::SceneSession::ResetSizeChangeReasonIfDirty*;
             OHOS::Rosen::SceneSession::SetHighlightChangeNotifyFunc*;
             OHOS::Rosen::SceneSession::UpdateDpiForceScale*;

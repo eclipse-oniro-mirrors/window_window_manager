@@ -61,6 +61,11 @@ void WindowOption::SetParentId(uint32_t parentId)
     parentId_ = parentId;
 }
 
+void WindowOption::SetWindowSceneId(int32_t windowSceneId)
+{
+    windowSceneId_ = windowSceneId;
+}
+
 void WindowOption::SetWindowName(const std::string& windowName)
 {
     windowName_ = windowName;
@@ -121,6 +126,11 @@ DisplayId WindowOption::GetDisplayId() const
 uint32_t WindowOption::GetParentId() const
 {
     return parentId_;
+}
+
+int32_t WindowOption::GetWindowSceneId() const
+{
+    return windowSceneId_;
 }
 
 const std::string& WindowOption::GetWindowName() const
