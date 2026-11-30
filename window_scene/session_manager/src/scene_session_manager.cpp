@@ -5533,7 +5533,7 @@ WSErrorResult SceneSessionManager::CreateAndConnectSpecificSession(const sptr<IS
             AAFwk::AbilityManagerClient::GetInstance()->GetUIExtensionSessionInfo(token, info);
             auto bundleName = info.elementName.GetBundleName();
             auto abilityName = info.elementName.GetAbilityName();
-            bool isModal = WindowHelper::IsModalSubWindow(property->GetWindowType(), property->GetWindowFlags());
+            bool isModal = WindowHelper::IsModalWindow(property->GetWindowFlags());
             ReportScbSystemSceneSubWindowCreate(bundleName, abilityName, parentSession->GetWindowName(),
                 parentSession->GetWindowType(), isModal);
         }
