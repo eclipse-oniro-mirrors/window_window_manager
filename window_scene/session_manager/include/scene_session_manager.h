@@ -946,8 +946,8 @@ public:
     WSError PendingSessionToForeground(const sptr<IRemoteObject>& token,
         int32_t windowMode = DEFAULT_INVALID_WINDOW_MODE) override;
     WSErrorResult RestoreSessionToForeground(int32_t persistentId);
-    WSErrorResult MoveTargetWindow(int32_t windowId, int32_t posX, int32_t posY) override;
-    WSErrorResult ResizeWindow(int32_t windowId, int32_t width, int32_t height) override;
+    WSErrorResult MoveById(int32_t windowId, int32_t posX, int32_t posY) override;
+    WSErrorResult ResizeById(int32_t windowId, int32_t width, int32_t height) override;
     WSError PendingSessionToBackground(const sptr<IRemoteObject>& token, const BackgroundParams& params);
     WSError PendingSessionToBackgroundForDelegator(const sptr<IRemoteObject>& token,
         bool shouldBackToCaller = true, int32_t reason = 0) override;

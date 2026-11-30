@@ -2418,18 +2418,18 @@ HWTEST_F(SceneSessionManagerLiteStubTest, HandleUpdateSessionsExcludeParam_ReadP
 }
 
 /**
- * @tc.name: HandleMoveTargetWindow
- * @tc.desc: test function : HandleMoveTargetWindow
+ * @tc.name: HandleMoveById
+ * @tc.desc: test function : HandleMoveById
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerLiteStubTest, HandleMoveTargetWindow, TestSize.Level1)
+HWTEST_F(SceneSessionManagerLiteStubTest, HandleMoveById, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
     data.WriteInt32(100); // windowId
     data.WriteInt32(10); // posX
     data.WriteInt32(20); // posY
-    int res = sceneSessionManagerLiteStub_->HandleMoveTargetWindow(data, reply);
+    int res = sceneSessionManagerLiteStub_->HandleMoveById(data, reply);
     EXPECT_EQ(res, ERR_NONE);
     int32_t errCode = 0;
     std::string errMsg = "";
@@ -2439,7 +2439,7 @@ HWTEST_F(SceneSessionManagerLiteStubTest, HandleMoveTargetWindow, TestSize.Level
 
 /**
  * @tc.name: HandleMoveMainWindowTo_ReadFailed
- * @tc.desc: test function : HandleMoveTargetWindow when read params failed
+ * @tc.desc: test function : HandleMoveById when read params failed
  * @tc.type: FUNC
  */
 HWTEST_F(SceneSessionManagerLiteStubTest, HandleMoveMainWindowTo_ReadFailed, TestSize.Level1)
@@ -2448,23 +2448,23 @@ HWTEST_F(SceneSessionManagerLiteStubTest, HandleMoveMainWindowTo_ReadFailed, Tes
     MessageParcel reply;
     data.WriteInt32(100); // windowId
     data.WriteInt32(10); // posX, posY is missing
-    int res = sceneSessionManagerLiteStub_->HandleMoveTargetWindow(data, reply);
+    int res = sceneSessionManagerLiteStub_->HandleMoveById(data, reply);
     EXPECT_EQ(res, ERR_INVALID_DATA);
 }
 
 /**
- * @tc.name: HandleResizeWindow
- * @tc.desc: test function : HandleResizeWindow
+ * @tc.name: HandleResizeById
+ * @tc.desc: test function : HandleResizeById
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerLiteStubTest, HandleResizeWindow, TestSize.Level1)
+HWTEST_F(SceneSessionManagerLiteStubTest, HandleResizeById, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
     data.WriteInt32(100); // windowId
     data.WriteInt32(300); // width
     data.WriteInt32(400); // height
-    int res = sceneSessionManagerLiteStub_->HandleResizeWindow(data, reply);
+    int res = sceneSessionManagerLiteStub_->HandleResizeById(data, reply);
     EXPECT_EQ(res, ERR_NONE);
     int32_t errCode = 0;
     std::string errMsg = "";
@@ -2473,17 +2473,17 @@ HWTEST_F(SceneSessionManagerLiteStubTest, HandleResizeWindow, TestSize.Level1)
 }
 
 /**
- * @tc.name: HandleResizeWindow_ReadFailed
- * @tc.desc: test function : HandleResizeWindow when read params failed
+ * @tc.name: HandleResizeById_ReadFailed
+ * @tc.desc: test function : HandleResizeById when read params failed
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerLiteStubTest, HandleResizeWindow_ReadFailed, TestSize.Level1)
+HWTEST_F(SceneSessionManagerLiteStubTest, HandleResizeById_ReadFailed, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
     data.WriteInt32(100); // windowId
     data.WriteInt32(300); // width, height is missing
-    int res = sceneSessionManagerLiteStub_->HandleResizeWindow(data, reply);
+    int res = sceneSessionManagerLiteStub_->HandleResizeById(data, reply);
     EXPECT_EQ(res, ERR_INVALID_DATA);
 }
 } // namespace

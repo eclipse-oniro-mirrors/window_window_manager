@@ -1937,7 +1937,7 @@ WMError WindowAdapter::UpdateOutline(const sptr<IRemoteObject>& remoteObject, co
     return wmsProxy->UpdateOutline(remoteObject, outlineParams);
 }
 
-WMError WindowAdapter::MoveTargetWindow(int32_t windowId, int32_t posX, int32_t posY)
+WMError WindowAdapter::MoveById(int32_t windowId, int32_t posX, int32_t posY)
 {
     INIT_PROXY_CHECK_RETURN(WMError::WM_ERROR_SAMGR);
     auto wmsProxy = GetWindowManagerServiceProxy();
@@ -1951,14 +1951,14 @@ WMError WindowAdapter::MoveTargetWindow(int32_t windowId, int32_t posX, int32_t 
         TLOGE(WmsLogTag::WMS_LAYOUT, "scene session manager proxy is null");
         return WMError::WM_ERROR_IPC_FAILED;
     }
-    WSErrorResult result = ssmProxy->MoveTargetWindow(windowId, posX, posY);
+    WSErrorResult result = ssmProxy->MoveById(windowId, posX, posY);
     WMError ret = static_cast<WMError>(result.errCode);
     TLOGI(WmsLogTag::WMS_LAYOUT, "windowId: %{public}d, posX: %{public}d, posY: %{public}d, ret: %{public}d",
         windowId, posX, posY, static_cast<int32_t>(ret));
     return ret;
 }
 
-WMError WindowAdapter::ResizeWindow(int32_t windowId, int32_t width, int32_t height)
+WMError WindowAdapter::ResizeById(int32_t windowId, int32_t width, int32_t height)
 {
     INIT_PROXY_CHECK_RETURN(WMError::WM_ERROR_SAMGR);
     auto wmsProxy = GetWindowManagerServiceProxy();
@@ -1972,7 +1972,7 @@ WMError WindowAdapter::ResizeWindow(int32_t windowId, int32_t width, int32_t hei
         TLOGE(WmsLogTag::WMS_LAYOUT, "scene session manager proxy is null");
         return WMError::WM_ERROR_IPC_FAILED;
     }
-    WSErrorResult result = ssmProxy->ResizeWindow(windowId, width, height);
+    WSErrorResult result = ssmProxy->ResizeById(windowId, width, height);
     WMError ret = static_cast<WMError>(result.errCode);
     TLOGI(WmsLogTag::WMS_LAYOUT, "windowId: %{public}d, width: %{public}d, height: %{public}d, ret: %{public}d",
         windowId, width, height, static_cast<int32_t>(ret));

@@ -24327,7 +24327,7 @@ WSError SceneSessionManager::CheckWindowControlTarget(int32_t windowId,
     return WSError::WS_OK;
 }
 
-WSErrorResult SceneSessionManager::MoveTargetWindow(int32_t windowId, int32_t posX, int32_t posY)
+WSErrorResult SceneSessionManager::MoveById(int32_t windowId, int32_t posX, int32_t posY)
 {
     TLOGI(WmsLogTag::WMS_LAYOUT, "windowId: %{public}d, posX: %{public}d, posY: %{public}d",
         windowId, posX, posY);
@@ -24346,7 +24346,7 @@ WSErrorResult SceneSessionManager::MoveTargetWindow(int32_t windowId, int32_t po
     return WSErrorResult{WSError::WS_OK, ""};
 }
 
-WSErrorResult SceneSessionManager::ResizeWindow(int32_t windowId, int32_t width, int32_t height)
+WSErrorResult SceneSessionManager::ResizeById(int32_t windowId, int32_t width, int32_t height)
 {
     TLOGI(WmsLogTag::WMS_LAYOUT, "windowId: %{public}d, width: %{public}d, height: %{public}d",
         windowId, width, height);
