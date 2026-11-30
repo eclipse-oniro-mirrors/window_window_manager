@@ -11422,7 +11422,8 @@ std::shared_ptr<Media::PixelMap> ScreenSessionManager::GetScreenSnapshot(Display
         realDisplayId = 0;
     }
 #endif
-    TLOGNFW(WmsLogTag::DMS, "dma=%{public}d, displayId:%{public}" PRIu64, isUseDma, realDisplayId);
+    TLOGNFW(WmsLogTag::DMS, "dma=%{public}d, dId:%{public}" PRIu64 ", calling:%{public}s, pid:%{public}d",
+        isUseDma, realDisplayId, SysCapUtil::GetClientName().c_str(), IPCSkeleton::GetCallingPid());
     std::shared_ptr<RSDisplayNode> displayNode = GetDisplayNodeByDisplayId(realDisplayId);
     if (displayNode == nullptr || displayNode->GetRSUIContext() == nullptr ||
         displayNode->GetRSUIContext()->GetRSRenderInterface() == nullptr) {
@@ -11494,7 +11495,8 @@ std::vector<std::shared_ptr<Media::PixelMap>> ScreenSessionManager::GetScreenHDR
     config.isHdrCapture = true;
     config.useDma = isUseDma;
     config.displayIntent = static_cast<DisplayIntent>(displayIntent);
-    TLOGNFI(WmsLogTag::DMS, "take surface capture with dma=%{public}d", isUseDma);
+    TLOGNFI(WmsLogTag::DMS, "take surface capture with dma=%{public}d, calling:%{public}s, pid:%{public}d",
+            isUseDma, SysCapUtil::GetClientName().c_str(), IPCSkeleton::GetCallingPid());
 #ifdef FOLD_ABILITY_ENABLE
     if (foldScreenController_ != nullptr && FoldScreenStateInternel::IsSecondaryDisplayFoldDevice()) {
         config.mainScreenRect = foldScreenController_->GetScreenSnapshotRect();
