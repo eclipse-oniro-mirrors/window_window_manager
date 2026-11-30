@@ -15,7 +15,11 @@
 
 #include <gtest/gtest.h>
 
+#include <ability_manager_client.h>
+#include <session_info.h>
+
 #include "iremote_object_mocker.h"
+#include "iremote_session_manager_mocker.h"
 #include "parameters.h"
 #include "session_manager.h"
 #include "session_manager_lite.h"
@@ -137,15 +141,22 @@ HWTEST_F(SessionManagerTest, OnUserSwitch, Function | SmallTest | Level2)
     ASSERT_EQ(nullptr, sm->sessionManagerServiceProxy_);
     EXPECT_FALSE(funInvoked);
 
-    // branch 2: valid service -> scene session manager proxy is created -> callback invoked
-    auto sessionManagerService = SessionManagerLite::GetInstance().GetSessionManagerServiceProxy();
-    ASSERT_NE(nullptr, sessionManagerService);
-    sm->OnUserSwitch(sessionManagerService);
+    // branch 2: valid service -> scene session manager proxy is created -> callback invoked.
+    // Use a mocked service instead of the real SessionManagerLite proxy so this test does not
+    // depend on a running WMS service and stays deterministic.
+    auto service = sptr<IRemoteSessionManagerMocker>::MakeSptr();
+    ASSERT_NE(nullptr, service);
+    auto remote = sptr<IRemoteObjectMocker>::MakeSptr();
+    ASSERT_NE(nullptr, remote);
+    EXPECT_CALL(*service, GetSceneSessionManager()).Times(AtLeast(1)).WillRepeatedly(Return(remote));
+    sm->OnUserSwitch(service);
     EXPECT_TRUE(funInvoked);
 
     // branch 3: callback not registered -> must not crash
     sm->userSwitchCallbackFunc_ = nullptr;
-    sm->OnUserSwitch(sessionManagerService);
+    sm->OnUserSwitch(service);
+
+    sm->ClearSessionManagerProxy();
 }
 
 /**
@@ -168,6 +179,10 @@ HWTEST_F(SessionManagerTest, RegisterWMSConnectionChangedListener, Function | Sm
 HWTEST_F(SessionManagerTest, RegisterWMSConnectionChangedListener1, Function | SmallTest | Level2)
 {
     sptr<SessionManager> sm = &SessionManager::GetInstance(100);
+    // Pre-seed the mock proxy so InitMockSMSProxy() short-circuits without querying the real
+    // WMS system ability, keeping this test deterministic.
+    sptr<IRemoteObject> remoteObject = sptr<IRemoteObjectMocker>::MakeSptr();
+    sm->mockSessionManagerServiceProxy_ = iface_cast<IMockSessionManagerInterface>(remoteObject);
     sm->isRecoverListenerRegistered_ = true;
     sm->currentServer_.userId = 100;
     sm->currentServer_.screenId = 0;
@@ -362,4 +377,18 @@ HWTEST_F(SessionManagerTest, OnWMSConnectionChangedIsUserSwitchedFalse, Function
     smGlobal->wmsConnectionChangedFunc_ = nullptr;
 }
 } // namespace Rosen
+
+namespace AAFwk {
+ErrCode AbilityManagerClient::StartUIAbilityBySCB(sptr<SessionInfo> sessionInfo,
+    AbilityRuntime::StartParamsBySCB& params, bool& isColdStart)
+{
+    return ERR_INVALID_VALUE;
+}
+
+ErrCode AbilityManagerClient::MinimizeUIAbilityBySCB(sptr<SessionInfo> sessionInfo, bool fromUser,
+    uint32_t sceneFlag, int32_t backgroundReason)
+{
+    return ERR_INVALID_VALUE;
+}
+} // namespace AAFwk
 } // namespace OHOS
