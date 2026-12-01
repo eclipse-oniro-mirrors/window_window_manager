@@ -5350,7 +5350,7 @@ WMError SceneSessionManagerProxy::SetGameAdaptiveResolutionForWindow(const GameA
     return static_cast<WMError>(ret);
 }
 
-WSErrorResult SceneSessionManagerProxy::MoveTargetWindow(int32_t windowId, int32_t posX, int32_t posY)
+WSErrorResult SceneSessionManagerProxy::MoveById(int32_t windowId, int32_t posX, int32_t posY)
 {
     MessageParcel data;
     MessageParcel reply;
@@ -5380,7 +5380,7 @@ WSErrorResult SceneSessionManagerProxy::MoveTargetWindow(int32_t windowId, int32
     int32_t errCode = ERR_NONE;
     std::string errMsg = "";
     if (remote->SendRequest(static_cast<uint32_t>(
-        SceneSessionManagerMessage::TRANS_ID_MOVE_TARGET_WINDOW),
+        SceneSessionManagerMessage::TRANS_ID_MOVE_BY_ID),
         data, reply, option) != ERR_NONE || !reply.ReadInt32(errCode) || !reply.ReadString(errMsg)) {
         TLOGE(WmsLogTag::WMS_LAYOUT, "SendRequest failed");
         return WSErrorResult{WSError::WS_ERROR_IPC_FAILED,
@@ -5389,7 +5389,7 @@ WSErrorResult SceneSessionManagerProxy::MoveTargetWindow(int32_t windowId, int32
     return WSErrorResult{static_cast<WSError>(errCode), errMsg};
 }
 
-WSErrorResult SceneSessionManagerProxy::ResizeWindow(int32_t windowId, int32_t width, int32_t height)
+WSErrorResult SceneSessionManagerProxy::ResizeById(int32_t windowId, int32_t width, int32_t height)
 {
     MessageParcel data;
     MessageParcel reply;
@@ -5419,7 +5419,7 @@ WSErrorResult SceneSessionManagerProxy::ResizeWindow(int32_t windowId, int32_t w
     int32_t errCode = ERR_NONE;
     std::string errMsg = "";
     if (remote->SendRequest(static_cast<uint32_t>(
-        SceneSessionManagerMessage::TRANS_ID_RESIZE_WINDOW),
+        SceneSessionManagerMessage::TRANS_ID_RESIZE_BY_ID),
         data, reply, option) != ERR_NONE || !reply.ReadInt32(errCode) || !reply.ReadString(errMsg)) {
         TLOGE(WmsLogTag::WMS_LAYOUT, "SendRequest failed");
         return WSErrorResult{WSError::WS_ERROR_IPC_FAILED,

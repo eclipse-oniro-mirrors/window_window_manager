@@ -239,10 +239,10 @@ int SceneSessionManagerLiteStub::ProcessRemoteRequest(uint32_t code, MessageParc
             return HandleNotifyStackRecoverFromAMS(data, reply);
         case static_cast<uint32_t>(SceneSessionManagerLiteMessage::TRANS_ID_UPDATE_SESSIONS_EXCLUDE_PARAM):
             return HandleUpdateSessionsExcludeParam(data, reply);
-        case static_cast<uint32_t>(SceneSessionManagerLiteMessage::TRANS_ID_MOVE_TARGET_WINDOW):
-            return HandleMoveTargetWindow(data, reply);
-        case static_cast<uint32_t>(SceneSessionManagerLiteMessage::TRANS_ID_RESIZE_WINDOW):
-            return HandleResizeWindow(data, reply);
+        case static_cast<uint32_t>(SceneSessionManagerLiteMessage::TRANS_ID_MOVE_BY_ID):
+            return HandleMoveById(data, reply);
+        case static_cast<uint32_t>(SceneSessionManagerLiteMessage::TRANS_ID_RESIZE_BY_ID):
+            return HandleResizeById(data, reply);
         default:
             WLOGFE("Failed to find function handler!");
             return IPCObjectStub::OnRemoteRequest(code, data, reply, option);
@@ -2225,7 +2225,7 @@ int SceneSessionManagerLiteStub::HandleUpdateSessionsExcludeParam(MessageParcel&
     return ERR_NONE;
 }
 
-int SceneSessionManagerLiteStub::HandleMoveTargetWindow(MessageParcel& data, MessageParcel& reply)
+int SceneSessionManagerLiteStub::HandleMoveById(MessageParcel& data, MessageParcel& reply)
 {
     TLOGD(WmsLogTag::WMS_LAYOUT, "in");
     int32_t windowId;
@@ -2243,13 +2243,13 @@ int SceneSessionManagerLiteStub::HandleMoveTargetWindow(MessageParcel& data, Mes
         TLOGE(WmsLogTag::WMS_LAYOUT, "read posY failed");
         return ERR_INVALID_DATA;
     }
-    WSErrorResult result = MoveTargetWindow(windowId, posX, posY);
+    WSErrorResult result = MoveById(windowId, posX, posY);
     reply.WriteInt32(static_cast<int32_t>(result.errCode));
     reply.WriteString(result.errMsg);
     return ERR_NONE;
 }
 
-int SceneSessionManagerLiteStub::HandleResizeWindow(MessageParcel& data, MessageParcel& reply)
+int SceneSessionManagerLiteStub::HandleResizeById(MessageParcel& data, MessageParcel& reply)
 {
     TLOGD(WmsLogTag::WMS_LAYOUT, "in");
     int32_t windowId;
@@ -2267,7 +2267,7 @@ int SceneSessionManagerLiteStub::HandleResizeWindow(MessageParcel& data, Message
         TLOGE(WmsLogTag::WMS_LAYOUT, "read height failed");
         return ERR_INVALID_DATA;
     }
-    WSErrorResult result = ResizeWindow(windowId, width, height);
+    WSErrorResult result = ResizeById(windowId, width, height);
     reply.WriteInt32(static_cast<int32_t>(result.errCode));
     reply.WriteString(result.errMsg);
     return ERR_NONE;

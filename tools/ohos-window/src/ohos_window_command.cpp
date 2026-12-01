@@ -876,7 +876,7 @@ int32_t ClawWindowShellCommand::DoMoveWindow(int32_t windowId, int32_t posX, int
         return ERR_INVALID_VALUE;
     }
 
-    WSErrorResult result = proxy->MoveTargetWindow(windowId, posX, posY);
+    WSErrorResult result = proxy->MoveById(windowId, posX, posY);
     if (result.errCode == WSError::WS_OK) {
         resultReceiver_.append(STRING_MOVE_WINDOW_OK);
         PrintSuccess(resultReceiver_);
@@ -969,7 +969,7 @@ int32_t ClawWindowShellCommand::DoResizeWindow(int32_t windowId, int32_t width, 
         return ERR_INVALID_VALUE;
     }
 
-    WSErrorResult result = proxy->ResizeWindow(windowId, width, height);
+    WSErrorResult result = proxy->ResizeById(windowId, width, height);
     if (result.errCode == WSError::WS_OK) {
         resultReceiver_.append(STRING_RESIZE_WINDOW_OK);
         PrintSuccess(resultReceiver_);

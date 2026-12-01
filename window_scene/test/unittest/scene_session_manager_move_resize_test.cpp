@@ -89,56 +89,56 @@ constexpr uint32_t WAIT_ASYNC_EXEC_IN_US = 50000;
 } // namespace
 
 /**
- * @tc.name: MoveTargetWindowPermissionDenied
+ * @tc.name: MoveByIdPermissionDenied
  * @tc.desc: Permission denied when caller is neither SA nor has CONTROL_DEVICE permission
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerMoveResizeTest, MoveTargetWindowPermissionDenied, TestSize.Level1)
+HWTEST_F(SceneSessionManagerMoveResizeTest, MoveByIdPermissionDenied, TestSize.Level1)
 {
     ASSERT_NE(nullptr, ssm_);
     MockAccesstokenKit::MockIsSACalling(false);
     MockAccesstokenKit::MockAccessTokenKitRet(-1);
-    ASSERT_EQ(ssm_->MoveTargetWindow(MOVE_TEST_WINDOW_ID, MOVE_TEST_POS_X, MOVE_TEST_POS_Y).errCode,
+    ASSERT_EQ(ssm_->MoveById(MOVE_TEST_WINDOW_ID, MOVE_TEST_POS_X, MOVE_TEST_POS_Y).errCode,
         WSError::WS_ERROR_INVALID_PERMISSION);
 }
 
 /**
- * @tc.name: MoveTargetWindowDeviceNotSupport
+ * @tc.name: MoveByIdDeviceNotSupport
  * @tc.desc: Device not support when not in PC mode
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerMoveResizeTest, MoveTargetWindowDeviceNotSupport, TestSize.Level1)
+HWTEST_F(SceneSessionManagerMoveResizeTest, MoveByIdDeviceNotSupport, TestSize.Level1)
 {
     ASSERT_NE(nullptr, ssm_);
     MockAccesstokenKit::MockIsSACalling(true);
     WindowUITypeGuard uiTypeGuard(ssm_.GetRefPtr());
     ssm_->systemConfig_.windowUIType_ = WindowUIType::PHONE_WINDOW;
-    ASSERT_EQ(ssm_->MoveTargetWindow(MOVE_TEST_WINDOW_ID, MOVE_TEST_POS_X, MOVE_TEST_POS_Y).errCode,
+    ASSERT_EQ(ssm_->MoveById(MOVE_TEST_WINDOW_ID, MOVE_TEST_POS_X, MOVE_TEST_POS_Y).errCode,
         WSError::WS_ERROR_DEVICE_NOT_SUPPORT);
 }
 
 /**
- * @tc.name: MoveTargetWindowSessionNotFound
+ * @tc.name: MoveByIdSessionNotFound
  * @tc.desc: Session not found
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerMoveResizeTest, MoveTargetWindowSessionNotFound, TestSize.Level1)
+HWTEST_F(SceneSessionManagerMoveResizeTest, MoveByIdSessionNotFound, TestSize.Level1)
 {
     ASSERT_NE(nullptr, ssm_);
     MockAccesstokenKit::MockIsSACalling(true);
     WindowUITypeGuard uiTypeGuard(ssm_.GetRefPtr());
     ssm_->systemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
     ssm_->sceneSessionMap_.erase(MOVE_TEST_WINDOW_ID);
-    ASSERT_EQ(ssm_->MoveTargetWindow(MOVE_TEST_WINDOW_ID, MOVE_TEST_POS_X, MOVE_TEST_POS_Y).errCode,
+    ASSERT_EQ(ssm_->MoveById(MOVE_TEST_WINDOW_ID, MOVE_TEST_POS_X, MOVE_TEST_POS_Y).errCode,
         WSError::WS_ERROR_INVALID_PARAM);
 }
 
 /**
- * @tc.name: MoveTargetWindowSessionTerminated
+ * @tc.name: MoveByIdSessionTerminated
  * @tc.desc: Session is terminating (disconnected)
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerMoveResizeTest, MoveTargetWindowSessionTerminated, TestSize.Level1)
+HWTEST_F(SceneSessionManagerMoveResizeTest, MoveByIdSessionTerminated, TestSize.Level1)
 {
     ASSERT_NE(nullptr, ssm_);
     MockAccesstokenKit::MockIsSACalling(true);
@@ -152,17 +152,17 @@ HWTEST_F(SceneSessionManagerMoveResizeTest, MoveTargetWindowSessionTerminated, T
     sceneSession->SetSessionState(SessionState::STATE_DISCONNECT);
     int32_t persistentId = sceneSession->GetPersistentId();
     ssm_->sceneSessionMap_.insert({ persistentId, sceneSession });
-    ASSERT_EQ(ssm_->MoveTargetWindow(persistentId, MOVE_TEST_POS_X, MOVE_TEST_POS_Y).errCode,
+    ASSERT_EQ(ssm_->MoveById(persistentId, MOVE_TEST_POS_X, MOVE_TEST_POS_Y).errCode,
         WSError::WS_ERROR_INVALID_PARAM);
     ssm_->sceneSessionMap_.erase(persistentId);
 }
 
 /**
- * @tc.name: MoveTargetWindowNotMainWindow
+ * @tc.name: MoveByIdNotMainWindow
  * @tc.desc: Window is not main window
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerMoveResizeTest, MoveTargetWindowNotMainWindow, TestSize.Level1)
+HWTEST_F(SceneSessionManagerMoveResizeTest, MoveByIdNotMainWindow, TestSize.Level1)
 {
     ASSERT_NE(nullptr, ssm_);
     MockAccesstokenKit::MockIsSACalling(true);
@@ -177,17 +177,17 @@ HWTEST_F(SceneSessionManagerMoveResizeTest, MoveTargetWindowNotMainWindow, TestS
     sceneSession->SetSessionState(SessionState::STATE_ACTIVE);
     int32_t persistentId = sceneSession->GetPersistentId();
     ssm_->sceneSessionMap_.insert({ persistentId, sceneSession });
-    ASSERT_EQ(ssm_->MoveTargetWindow(persistentId, MOVE_TEST_POS_X, MOVE_TEST_POS_Y).errCode,
+    ASSERT_EQ(ssm_->MoveById(persistentId, MOVE_TEST_POS_X, MOVE_TEST_POS_Y).errCode,
         WSError::WS_ERROR_INVALID_CALLING);
     ssm_->sceneSessionMap_.erase(persistentId);
 }
 
 /**
- * @tc.name: MoveTargetWindowNotFloating
+ * @tc.name: MoveByIdNotFloating
  * @tc.desc: Window mode is not floating (fullscreen by default), returns 1300010 mapped error
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerMoveResizeTest, MoveTargetWindowNotFloating, TestSize.Level1)
+HWTEST_F(SceneSessionManagerMoveResizeTest, MoveByIdNotFloating, TestSize.Level1)
 {
     ASSERT_NE(nullptr, ssm_);
     MockAccesstokenKit::MockIsSACalling(true);
@@ -204,17 +204,17 @@ HWTEST_F(SceneSessionManagerMoveResizeTest, MoveTargetWindowNotFloating, TestSiz
     int32_t persistentId = sceneSession->GetPersistentId();
     ssm_->sceneSessionMap_.insert({ persistentId, sceneSession });
     // WS_ERROR_OPER_FULLSCREEN_FAILED maps to 1300010 on the js side (non-FLOATING rejection)
-    ASSERT_EQ(ssm_->MoveTargetWindow(persistentId, MOVE_TEST_POS_X, MOVE_TEST_POS_Y).errCode,
+    ASSERT_EQ(ssm_->MoveById(persistentId, MOVE_TEST_POS_X, MOVE_TEST_POS_Y).errCode,
         WSError::WS_ERROR_OPER_FULLSCREEN_FAILED);
     ssm_->sceneSessionMap_.erase(persistentId);
 }
 
 /**
- * @tc.name: MoveTargetWindowSuccess
+ * @tc.name: MoveByIdSuccess
  * @tc.desc: Move floating main window to target position success, verify request rect updated
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerMoveResizeTest, MoveTargetWindowSuccess, TestSize.Level1)
+HWTEST_F(SceneSessionManagerMoveResizeTest, MoveByIdSuccess, TestSize.Level1)
 {
     ASSERT_NE(nullptr, ssm_);
     MockAccesstokenKit::MockIsSACalling(true);
@@ -233,7 +233,7 @@ HWTEST_F(SceneSessionManagerMoveResizeTest, MoveTargetWindowSuccess, TestSize.Le
     int32_t persistentId = sceneSession->GetPersistentId();
     ssm_->sceneSessionMap_.insert({ persistentId, sceneSession });
 
-    ASSERT_EQ(ssm_->MoveTargetWindow(persistentId, MOVE_TEST_POS_X, MOVE_TEST_POS_Y).errCode, WSError::WS_OK);
+    ASSERT_EQ(ssm_->MoveById(persistentId, MOVE_TEST_POS_X, MOVE_TEST_POS_Y).errCode, WSError::WS_OK);
 
     // UpdateSessionRect posts to session thread; session created without handler executes inline,
     // wait briefly anyway in case a handler was set elsewhere
@@ -246,73 +246,73 @@ HWTEST_F(SceneSessionManagerMoveResizeTest, MoveTargetWindowSuccess, TestSize.Le
 }
 
 /**
- * @tc.name: ResizeWindowPermissionDenied
+ * @tc.name: ResizeByIdPermissionDenied
  * @tc.desc: Permission denied when caller is neither SA nor has CONTROL_DEVICE permission
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerMoveResizeTest, ResizeWindowPermissionDenied, TestSize.Level1)
+HWTEST_F(SceneSessionManagerMoveResizeTest, ResizeByIdPermissionDenied, TestSize.Level1)
 {
     ASSERT_NE(nullptr, ssm_);
     MockAccesstokenKit::MockIsSACalling(false);
     MockAccesstokenKit::MockAccessTokenKitRet(-1);
-    ASSERT_EQ(ssm_->ResizeWindow(MOVE_TEST_WINDOW_ID, MOVE_TEST_WIDTH, MOVE_TEST_HEIGHT).errCode,
+    ASSERT_EQ(ssm_->ResizeById(MOVE_TEST_WINDOW_ID, MOVE_TEST_WIDTH, MOVE_TEST_HEIGHT).errCode,
         WSError::WS_ERROR_INVALID_PERMISSION);
 }
 
 /**
- * @tc.name: ResizeWindowDeviceNotSupport
+ * @tc.name: ResizeByIdDeviceNotSupport
  * @tc.desc: Device not support when not in PC mode
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerMoveResizeTest, ResizeWindowDeviceNotSupport, TestSize.Level1)
+HWTEST_F(SceneSessionManagerMoveResizeTest, ResizeByIdDeviceNotSupport, TestSize.Level1)
 {
     ASSERT_NE(nullptr, ssm_);
     MockAccesstokenKit::MockIsSACalling(true);
     WindowUITypeGuard uiTypeGuard(ssm_.GetRefPtr());
     ssm_->systemConfig_.windowUIType_ = WindowUIType::PHONE_WINDOW;
-    ASSERT_EQ(ssm_->ResizeWindow(MOVE_TEST_WINDOW_ID, MOVE_TEST_WIDTH, MOVE_TEST_HEIGHT).errCode,
+    ASSERT_EQ(ssm_->ResizeById(MOVE_TEST_WINDOW_ID, MOVE_TEST_WIDTH, MOVE_TEST_HEIGHT).errCode,
         WSError::WS_ERROR_DEVICE_NOT_SUPPORT);
 }
 
 /**
- * @tc.name: ResizeWindowInvalidSize
+ * @tc.name: ResizeByIdInvalidSize
  * @tc.desc: Invalid size when width or height is not positive
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerMoveResizeTest, ResizeWindowInvalidSize, TestSize.Level1)
+HWTEST_F(SceneSessionManagerMoveResizeTest, ResizeByIdInvalidSize, TestSize.Level1)
 {
     ASSERT_NE(nullptr, ssm_);
     MockAccesstokenKit::MockIsSACalling(true);
     WindowUITypeGuard uiTypeGuard(ssm_.GetRefPtr());
     ssm_->systemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
-    ASSERT_EQ(ssm_->ResizeWindow(MOVE_TEST_WINDOW_ID, 0, MOVE_TEST_HEIGHT).errCode,
+    ASSERT_EQ(ssm_->ResizeById(MOVE_TEST_WINDOW_ID, 0, MOVE_TEST_HEIGHT).errCode,
         WSError::WS_ERROR_INVALID_PARAM);
-    ASSERT_EQ(ssm_->ResizeWindow(MOVE_TEST_WINDOW_ID, MOVE_TEST_WIDTH, -1).errCode,
+    ASSERT_EQ(ssm_->ResizeById(MOVE_TEST_WINDOW_ID, MOVE_TEST_WIDTH, -1).errCode,
         WSError::WS_ERROR_INVALID_PARAM);
 }
 
 /**
- * @tc.name: ResizeWindowSessionNotFound
+ * @tc.name: ResizeByIdSessionNotFound
  * @tc.desc: Session not found
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerMoveResizeTest, ResizeWindowSessionNotFound, TestSize.Level1)
+HWTEST_F(SceneSessionManagerMoveResizeTest, ResizeByIdSessionNotFound, TestSize.Level1)
 {
     ASSERT_NE(nullptr, ssm_);
     MockAccesstokenKit::MockIsSACalling(true);
     WindowUITypeGuard uiTypeGuard(ssm_.GetRefPtr());
     ssm_->systemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
     ssm_->sceneSessionMap_.erase(MOVE_TEST_WINDOW_ID);
-    ASSERT_EQ(ssm_->ResizeWindow(MOVE_TEST_WINDOW_ID, MOVE_TEST_WIDTH, MOVE_TEST_HEIGHT).errCode,
+    ASSERT_EQ(ssm_->ResizeById(MOVE_TEST_WINDOW_ID, MOVE_TEST_WIDTH, MOVE_TEST_HEIGHT).errCode,
         WSError::WS_ERROR_INVALID_PARAM);
 }
 
 /**
- * @tc.name: ResizeWindowNotMainWindow
+ * @tc.name: ResizeByIdNotMainWindow
  * @tc.desc: Window is not main window
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerMoveResizeTest, ResizeWindowNotMainWindow, TestSize.Level1)
+HWTEST_F(SceneSessionManagerMoveResizeTest, ResizeByIdNotMainWindow, TestSize.Level1)
 {
     ASSERT_NE(nullptr, ssm_);
     MockAccesstokenKit::MockIsSACalling(true);
@@ -327,17 +327,17 @@ HWTEST_F(SceneSessionManagerMoveResizeTest, ResizeWindowNotMainWindow, TestSize.
     sceneSession->SetSessionState(SessionState::STATE_ACTIVE);
     int32_t persistentId = sceneSession->GetPersistentId();
     ssm_->sceneSessionMap_.insert({ persistentId, sceneSession });
-    ASSERT_EQ(ssm_->ResizeWindow(persistentId, MOVE_TEST_WIDTH, MOVE_TEST_HEIGHT).errCode,
+    ASSERT_EQ(ssm_->ResizeById(persistentId, MOVE_TEST_WIDTH, MOVE_TEST_HEIGHT).errCode,
         WSError::WS_ERROR_INVALID_CALLING);
     ssm_->sceneSessionMap_.erase(persistentId);
 }
 
 /**
- * @tc.name: ResizeWindowNotFloating
+ * @tc.name: ResizeByIdNotFloating
  * @tc.desc: Window mode is not floating (fullscreen by default)
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerMoveResizeTest, ResizeWindowNotFloating, TestSize.Level1)
+HWTEST_F(SceneSessionManagerMoveResizeTest, ResizeByIdNotFloating, TestSize.Level1)
 {
     ASSERT_NE(nullptr, ssm_);
     MockAccesstokenKit::MockIsSACalling(true);
@@ -354,17 +354,17 @@ HWTEST_F(SceneSessionManagerMoveResizeTest, ResizeWindowNotFloating, TestSize.Le
     int32_t persistentId = sceneSession->GetPersistentId();
     ssm_->sceneSessionMap_.insert({ persistentId, sceneSession });
     // WS_ERROR_OPER_FULLSCREEN_FAILED maps to 1300010 on the js side (non-FLOATING rejection)
-    ASSERT_EQ(ssm_->ResizeWindow(persistentId, MOVE_TEST_WIDTH, MOVE_TEST_HEIGHT).errCode,
+    ASSERT_EQ(ssm_->ResizeById(persistentId, MOVE_TEST_WIDTH, MOVE_TEST_HEIGHT).errCode,
         WSError::WS_ERROR_OPER_FULLSCREEN_FAILED);
     ssm_->sceneSessionMap_.erase(persistentId);
 }
 
 /**
- * @tc.name: ResizeWindowSuccess
+ * @tc.name: ResizeByIdSuccess
  * @tc.desc: Resize floating main window success, verify request rect updated with target size
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerMoveResizeTest, ResizeWindowSuccess, TestSize.Level1)
+HWTEST_F(SceneSessionManagerMoveResizeTest, ResizeByIdSuccess, TestSize.Level1)
 {
     ASSERT_NE(nullptr, ssm_);
     MockAccesstokenKit::MockIsSACalling(true);
@@ -385,7 +385,7 @@ HWTEST_F(SceneSessionManagerMoveResizeTest, ResizeWindowSuccess, TestSize.Level1
 
     constexpr int32_t RESIZE_TEST_WIDTH = 500;
     constexpr int32_t RESIZE_TEST_HEIGHT = 600;
-    ASSERT_EQ(ssm_->ResizeWindow(persistentId, RESIZE_TEST_WIDTH, RESIZE_TEST_HEIGHT).errCode,
+    ASSERT_EQ(ssm_->ResizeById(persistentId, RESIZE_TEST_WIDTH, RESIZE_TEST_HEIGHT).errCode,
         WSError::WS_OK);
 
     // UpdateSessionRect posts to session thread; session created without handler executes inline,

@@ -1745,7 +1745,7 @@ public:
      * @param posY Target y coordinate of the window's top-left corner, in px
      * @return WM_OK means move success, others means failed.
      */
-    WMError MoveTargetWindow(int32_t windowId, int32_t posX, int32_t posY);
+    WMError MoveById(int32_t windowId, int32_t posX, int32_t posY);
 
     /**
      * @brief Resize the target window to the specified absolute size. The target window
@@ -1758,7 +1758,7 @@ public:
      * @param height New height of the window, in px, must be positive
      * @return WM_OK means resize success, others means failed.
      */
-    WMError ResizeWindow(int32_t windowId, int32_t width, int32_t height);
+    WMError ResizeById(int32_t windowId, int32_t width, int32_t height);
 
 private:
     /**

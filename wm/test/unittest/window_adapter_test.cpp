@@ -1879,11 +1879,11 @@ HWTEST_F(WindowAdapterTest, RegisterRecoverCallback_Success, Function | SmallTes
 }
 
 /**
- * @tc.name: MoveTargetWindow_NullProxy
- * @tc.desc: MoveTargetWindow with null proxy returns IPC failed
+ * @tc.name: MoveById_NullProxy
+ * @tc.desc: MoveById with null proxy returns IPC failed
  * @tc.type: FUNC
  */
-HWTEST_F(WindowAdapterTest, MoveTargetWindow_NullProxy, TestSize.Level1)
+HWTEST_F(WindowAdapterTest, MoveById_NullProxy, TestSize.Level1)
 {
     constexpr int32_t testWindowId = 1;
     constexpr int32_t testPosX = 100;
@@ -1891,15 +1891,15 @@ HWTEST_F(WindowAdapterTest, MoveTargetWindow_NullProxy, TestSize.Level1)
     WindowAdapter windowAdapter;
     windowAdapter.isProxyValid_ = true;
     windowAdapter.windowManagerServiceProxy_ = nullptr;
-    EXPECT_EQ(WMError::WM_ERROR_IPC_FAILED, windowAdapter.MoveTargetWindow(testWindowId, testPosX, testPosY));
+    EXPECT_EQ(WMError::WM_ERROR_IPC_FAILED, windowAdapter.MoveById(testWindowId, testPosX, testPosY));
 }
 
 /**
- * @tc.name: MoveTargetWindow_NotSceneSessionManagerProxy
- * @tc.desc: MoveTargetWindow with non scene session manager proxy returns IPC failed
+ * @tc.name: MoveById_NotSceneSessionManagerProxy
+ * @tc.desc: MoveById with non scene session manager proxy returns IPC failed
  * @tc.type: FUNC
  */
-HWTEST_F(WindowAdapterTest, MoveTargetWindow_NotSceneSessionManagerProxy, TestSize.Level1)
+HWTEST_F(WindowAdapterTest, MoveById_NotSceneSessionManagerProxy, TestSize.Level1)
 {
     constexpr int32_t testWindowId = 1;
     constexpr int32_t testPosX = 100;
@@ -1909,15 +1909,15 @@ HWTEST_F(WindowAdapterTest, MoveTargetWindow_NotSceneSessionManagerProxy, TestSi
     auto plainRemote = sptr<WindowManagerServiceMocker>::MakeSptr();
     auto plainProxy = iface_cast<IWindowManager>(plainRemote);
     windowAdapter.windowManagerServiceProxy_ = plainProxy;
-    EXPECT_EQ(WMError::WM_ERROR_IPC_FAILED, windowAdapter.MoveTargetWindow(testWindowId, testPosX, testPosY));
+    EXPECT_EQ(WMError::WM_ERROR_IPC_FAILED, windowAdapter.MoveById(testWindowId, testPosX, testPosY));
 }
 
 /**
- * @tc.name: MoveTargetWindow_Success
- * @tc.desc: MoveTargetWindow with scene session manager proxy returning ok
+ * @tc.name: MoveById_Success
+ * @tc.desc: MoveById with scene session manager proxy returning ok
  * @tc.type: FUNC
  */
-HWTEST_F(WindowAdapterTest, MoveTargetWindow_Success, TestSize.Level1)
+HWTEST_F(WindowAdapterTest, MoveById_Success, TestSize.Level1)
 {
     constexpr int32_t testWindowId = 1;
     constexpr int32_t testPosX = 100;
@@ -1928,17 +1928,17 @@ HWTEST_F(WindowAdapterTest, MoveTargetWindow_Success, TestSize.Level1)
     // a stack mock would be destroyed first (reverse order) leaving a dangling vptr.
     auto mockSSM = sptr<MockSceneSessionManagerStub>::MakeSptr();
     WSErrorResult okResult{WSError::WS_OK, ""};
-    EXPECT_CALL(*mockSSM, MoveTargetWindow(testWindowId, testPosX, testPosY)).WillOnce(Return(okResult));
+    EXPECT_CALL(*mockSSM, MoveById(testWindowId, testPosX, testPosY)).WillOnce(Return(okResult));
     windowAdapter.windowManagerServiceProxy_ = iface_cast<ISceneSessionManager>(mockSSM->AsObject());
-    EXPECT_EQ(WMError::WM_OK, windowAdapter.MoveTargetWindow(testWindowId, testPosX, testPosY));
+    EXPECT_EQ(WMError::WM_OK, windowAdapter.MoveById(testWindowId, testPosX, testPosY));
 }
 
 /**
- * @tc.name: MoveTargetWindow_PermissionError
- * @tc.desc: MoveTargetWindow maps server permission error to WM_ERROR_INVALID_PERMISSION
+ * @tc.name: MoveById_PermissionError
+ * @tc.desc: MoveById maps server permission error to WM_ERROR_INVALID_PERMISSION
  * @tc.type: FUNC
  */
-HWTEST_F(WindowAdapterTest, MoveTargetWindow_PermissionError, TestSize.Level1)
+HWTEST_F(WindowAdapterTest, MoveById_PermissionError, TestSize.Level1)
 {
     constexpr int32_t testWindowId = 1;
     constexpr int32_t testPosX = 100;
@@ -1947,18 +1947,18 @@ HWTEST_F(WindowAdapterTest, MoveTargetWindow_PermissionError, TestSize.Level1)
     windowAdapter.isProxyValid_ = true;
     auto mockSSM = sptr<MockSceneSessionManagerStub>::MakeSptr();
     WSErrorResult permResult{WSError::WS_ERROR_INVALID_PERMISSION, "no permission"};
-    EXPECT_CALL(*mockSSM, MoveTargetWindow(testWindowId, testPosX, testPosY)).WillOnce(Return(permResult));
+    EXPECT_CALL(*mockSSM, MoveById(testWindowId, testPosX, testPosY)).WillOnce(Return(permResult));
     windowAdapter.windowManagerServiceProxy_ = iface_cast<ISceneSessionManager>(mockSSM->AsObject());
-    EXPECT_EQ(WMError::WM_ERROR_INVALID_PERMISSION, windowAdapter.MoveTargetWindow(testWindowId, testPosX,
+    EXPECT_EQ(WMError::WM_ERROR_INVALID_PERMISSION, windowAdapter.MoveById(testWindowId, testPosX,
         testPosY));
 }
 
 /**
- * @tc.name: MoveTargetWindow_ParamError
- * @tc.desc: MoveTargetWindow maps server invalid param error to WM_ERROR_INVALID_PARAM
+ * @tc.name: MoveById_ParamError
+ * @tc.desc: MoveById maps server invalid param error to WM_ERROR_INVALID_PARAM
  * @tc.type: FUNC
  */
-HWTEST_F(WindowAdapterTest, MoveTargetWindow_ParamError, TestSize.Level1)
+HWTEST_F(WindowAdapterTest, MoveById_ParamError, TestSize.Level1)
 {
     constexpr int32_t testWindowId = 1;
     constexpr int32_t testPosX = 100;
@@ -1967,18 +1967,18 @@ HWTEST_F(WindowAdapterTest, MoveTargetWindow_ParamError, TestSize.Level1)
     windowAdapter.isProxyValid_ = true;
     auto mockSSM = sptr<MockSceneSessionManagerStub>::MakeSptr();
     WSErrorResult paramResult{WSError::WS_ERROR_INVALID_PARAM, "invalid param"};
-    EXPECT_CALL(*mockSSM, MoveTargetWindow(testWindowId, testPosX, testPosY)).WillOnce(Return(paramResult));
+    EXPECT_CALL(*mockSSM, MoveById(testWindowId, testPosX, testPosY)).WillOnce(Return(paramResult));
     windowAdapter.windowManagerServiceProxy_ = iface_cast<ISceneSessionManager>(mockSSM->AsObject());
-    EXPECT_EQ(WMError::WM_ERROR_INVALID_PARAM, windowAdapter.MoveTargetWindow(testWindowId, testPosX,
+    EXPECT_EQ(WMError::WM_ERROR_INVALID_PARAM, windowAdapter.MoveById(testWindowId, testPosX,
         testPosY));
 }
 
 /**
- * @tc.name: ResizeWindow_NullProxy
- * @tc.desc: ResizeWindow with null proxy returns IPC failed
+ * @tc.name: ResizeById_NullProxy
+ * @tc.desc: ResizeById with null proxy returns IPC failed
  * @tc.type: FUNC
  */
-HWTEST_F(WindowAdapterTest, ResizeWindow_NullProxy, TestSize.Level1)
+HWTEST_F(WindowAdapterTest, ResizeById_NullProxy, TestSize.Level1)
 {
     constexpr int32_t testWindowId = 1;
     constexpr int32_t testWidth = 300;
@@ -1986,15 +1986,15 @@ HWTEST_F(WindowAdapterTest, ResizeWindow_NullProxy, TestSize.Level1)
     WindowAdapter windowAdapter;
     windowAdapter.isProxyValid_ = true;
     windowAdapter.windowManagerServiceProxy_ = nullptr;
-    EXPECT_EQ(WMError::WM_ERROR_IPC_FAILED, windowAdapter.ResizeWindow(testWindowId, testWidth, testHeight));
+    EXPECT_EQ(WMError::WM_ERROR_IPC_FAILED, windowAdapter.ResizeById(testWindowId, testWidth, testHeight));
 }
 
 /**
- * @tc.name: ResizeWindow_NotSceneSessionManagerProxy
- * @tc.desc: ResizeWindow with non scene session manager proxy returns IPC failed
+ * @tc.name: ResizeById_NotSceneSessionManagerProxy
+ * @tc.desc: ResizeById with non scene session manager proxy returns IPC failed
  * @tc.type: FUNC
  */
-HWTEST_F(WindowAdapterTest, ResizeWindow_NotSceneSessionManagerProxy, TestSize.Level1)
+HWTEST_F(WindowAdapterTest, ResizeById_NotSceneSessionManagerProxy, TestSize.Level1)
 {
     constexpr int32_t testWindowId = 1;
     constexpr int32_t testWidth = 300;
@@ -2004,15 +2004,15 @@ HWTEST_F(WindowAdapterTest, ResizeWindow_NotSceneSessionManagerProxy, TestSize.L
     auto plainRemote = sptr<WindowManagerServiceMocker>::MakeSptr();
     auto plainProxy = iface_cast<IWindowManager>(plainRemote);
     windowAdapter.windowManagerServiceProxy_ = plainProxy;
-    EXPECT_EQ(WMError::WM_ERROR_IPC_FAILED, windowAdapter.ResizeWindow(testWindowId, testWidth, testHeight));
+    EXPECT_EQ(WMError::WM_ERROR_IPC_FAILED, windowAdapter.ResizeById(testWindowId, testWidth, testHeight));
 }
 
 /**
- * @tc.name: ResizeWindow_Success
- * @tc.desc: ResizeWindow with scene session manager proxy returning ok
+ * @tc.name: ResizeById_Success
+ * @tc.desc: ResizeById with scene session manager proxy returning ok
  * @tc.type: FUNC
  */
-HWTEST_F(WindowAdapterTest, ResizeWindow_Success, TestSize.Level1)
+HWTEST_F(WindowAdapterTest, ResizeById_Success, TestSize.Level1)
 {
     constexpr int32_t testWindowId = 1;
     constexpr int32_t testWidth = 300;
@@ -2023,17 +2023,17 @@ HWTEST_F(WindowAdapterTest, ResizeWindow_Success, TestSize.Level1)
     // a stack mock would be destroyed first (reverse order) leaving a dangling vptr.
     auto mockSSM = sptr<MockSceneSessionManagerStub>::MakeSptr();
     WSErrorResult okResult{WSError::WS_OK, ""};
-    EXPECT_CALL(*mockSSM, ResizeWindow(testWindowId, testWidth, testHeight)).WillOnce(Return(okResult));
+    EXPECT_CALL(*mockSSM, ResizeById(testWindowId, testWidth, testHeight)).WillOnce(Return(okResult));
     windowAdapter.windowManagerServiceProxy_ = iface_cast<ISceneSessionManager>(mockSSM->AsObject());
-    EXPECT_EQ(WMError::WM_OK, windowAdapter.ResizeWindow(testWindowId, testWidth, testHeight));
+    EXPECT_EQ(WMError::WM_OK, windowAdapter.ResizeById(testWindowId, testWidth, testHeight));
 }
 
 /**
- * @tc.name: ResizeWindow_PermissionError
- * @tc.desc: ResizeWindow maps server permission error to WM_ERROR_INVALID_PERMISSION
+ * @tc.name: ResizeById_PermissionError
+ * @tc.desc: ResizeById maps server permission error to WM_ERROR_INVALID_PERMISSION
  * @tc.type: FUNC
  */
-HWTEST_F(WindowAdapterTest, ResizeWindow_PermissionError, TestSize.Level1)
+HWTEST_F(WindowAdapterTest, ResizeById_PermissionError, TestSize.Level1)
 {
     constexpr int32_t testWindowId = 1;
     constexpr int32_t testWidth = 300;
@@ -2042,18 +2042,18 @@ HWTEST_F(WindowAdapterTest, ResizeWindow_PermissionError, TestSize.Level1)
     windowAdapter.isProxyValid_ = true;
     auto mockSSM = sptr<MockSceneSessionManagerStub>::MakeSptr();
     WSErrorResult permResult{WSError::WS_ERROR_INVALID_PERMISSION, "no permission"};
-    EXPECT_CALL(*mockSSM, ResizeWindow(testWindowId, testWidth, testHeight)).WillOnce(Return(permResult));
+    EXPECT_CALL(*mockSSM, ResizeById(testWindowId, testWidth, testHeight)).WillOnce(Return(permResult));
     windowAdapter.windowManagerServiceProxy_ = iface_cast<ISceneSessionManager>(mockSSM->AsObject());
-    EXPECT_EQ(WMError::WM_ERROR_INVALID_PERMISSION, windowAdapter.ResizeWindow(testWindowId, testWidth,
+    EXPECT_EQ(WMError::WM_ERROR_INVALID_PERMISSION, windowAdapter.ResizeById(testWindowId, testWidth,
         testHeight));
 }
 
 /**
- * @tc.name: ResizeWindow_ParamError
- * @tc.desc: ResizeWindow maps server invalid param error to WM_ERROR_INVALID_PARAM
+ * @tc.name: ResizeById_ParamError
+ * @tc.desc: ResizeById maps server invalid param error to WM_ERROR_INVALID_PARAM
  * @tc.type: FUNC
  */
-HWTEST_F(WindowAdapterTest, ResizeWindow_ParamError, TestSize.Level1)
+HWTEST_F(WindowAdapterTest, ResizeById_ParamError, TestSize.Level1)
 {
     constexpr int32_t testWindowId = 1;
     constexpr int32_t testWidth = 300;
@@ -2062,9 +2062,9 @@ HWTEST_F(WindowAdapterTest, ResizeWindow_ParamError, TestSize.Level1)
     windowAdapter.isProxyValid_ = true;
     auto mockSSM = sptr<MockSceneSessionManagerStub>::MakeSptr();
     WSErrorResult paramResult{WSError::WS_ERROR_INVALID_PARAM, "invalid param"};
-    EXPECT_CALL(*mockSSM, ResizeWindow(testWindowId, testWidth, testHeight)).WillOnce(Return(paramResult));
+    EXPECT_CALL(*mockSSM, ResizeById(testWindowId, testWidth, testHeight)).WillOnce(Return(paramResult));
     windowAdapter.windowManagerServiceProxy_ = iface_cast<ISceneSessionManager>(mockSSM->AsObject());
-    EXPECT_EQ(WMError::WM_ERROR_INVALID_PARAM, windowAdapter.ResizeWindow(testWindowId, testWidth,
+    EXPECT_EQ(WMError::WM_ERROR_INVALID_PARAM, windowAdapter.ResizeById(testWindowId, testWidth,
         testHeight));
 }
 } // namespace
