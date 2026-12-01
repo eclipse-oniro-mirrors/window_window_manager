@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (c) 2023 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -90,8 +90,7 @@ constexpr int32_t WINDOW_CONNECT_TIMEOUT = 1000;
 constexpr int32_t WINDOW_LIFECYCLE_TIMEOUT = 100;
 constexpr int32_t MIN_ROTATION_VALUE = 0;
 constexpr int32_t MAX_ROTATION_VALUE = 3;
-// Sentinel value used to indicate that the duration is an explicit 0 rather than the default value.
-constexpr int32_t ROTATION_DURATION_EXPLICIT_ZERO_SENTINEL = -1;
+constexpr int32_t SNAPSHOT_ROTATION_DURATION = 1;
 constexpr int32_t DISPLAY_ID_C = 999;
 constexpr uint32_t SNAPSHOT_TIMEOUT = 2000; // MS
 constexpr float ADAPTIVE_SCALE_EPSILON = 0.0001f;
@@ -1585,8 +1584,8 @@ void WindowSessionImpl::UpdateRectForRotation(const Rect& wmRect, const Rect& pr
         window->UpdateVirtualPixelRatio(display);
         auto rsUIContext = window->GetRSUIContext();
         const std::shared_ptr<RSTransaction>& rsTransaction = config.rsTransaction_;
-        window->BeginRSTransaction(rsTransaction);
         window->SetRotationTransactionDuration(config, rsTransaction);
+        window->BeginRSTransaction(rsTransaction);
         window->rotationAnimationCount_++;
         auto rotationAnimationCallBackExecuted = std::make_shared<std::atomic_bool>(false);
  	    auto handler = window->handler_;
@@ -1632,11 +1631,9 @@ void WindowSessionImpl::SetRotationTransactionDuration(const SceneAnimationConfi
         return;
     }
     int32_t preTransactionDuration = rsTransaction->GetDuration();
-    // When config.animationDuration_ is 0, it represents an explicit 0; use the sentinel
-    // value to distinguish it from the default 0.
-    int32_t transactionDuration = (config.animationDuration_ == 0) ?
-        ROTATION_DURATION_EXPLICIT_ZERO_SENTINEL : static_cast<int32_t>(config.animationDuration_);
-    rsTransaction->SetDuration(transactionDuration);
+    if (config.animationDuration_ == SNAPSHOT_ROTATION_DURATION) {
+        rsTransaction->SetDuration(SNAPSHOT_ROTATION_DURATION);
+    }
     TLOGI(WmsLogTag::WMS_LAYOUT, "SetTransactionDuration id:%{public}d, "
         "preTransactionDuration:%{public}d, postTransactionDuration:%{public}d",
         GetPersistentId(), preTransactionDuration, rsTransaction->GetDuration());
