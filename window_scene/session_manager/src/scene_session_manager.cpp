@@ -3944,7 +3944,8 @@ KeyFramePolicy SceneSessionManager::GetAppKeyFramePolicy(const std::string& bund
     return KeyFramePolicy();
 }
 
-sptr<SceneSession> SceneSessionManager::GetSceneSessionBySessionInfo(const SessionInfo& sessionInfo)
+sptr<SceneSession> SceneSessionManager::GetSceneSessionBySessionInfo(const SessionInfo& sessionInfo,
+    bool allowAncoReuse)
 {
     if (sessionInfo.isPersistentRecover_) {
         TLOGI(WmsLogTag::WMS_LIFE, "session id: %{public}d is persistent recover.", sessionInfo.persistentId_);
@@ -3959,7 +3960,7 @@ sptr<SceneSession> SceneSessionManager::GetSceneSessionBySessionInfo(const Sessi
         }
     }
 
-    if (WindowHelper::IsMainWindow(static_cast<WindowType>(sessionInfo.windowType_)) &&
+    if (!allowAncoReuse && WindowHelper::IsMainWindow(static_cast<WindowType>(sessionInfo.windowType_)) &&
         (sessionInfo.isAncoApplication_ || CheckCollaboratorType(sessionInfo.collaboratorType_))) {
         TLOGI(WmsLogTag::WMS_LIFE, "ancoApplication not reuse session by sceneInfo defaultly.");
         return nullptr;
@@ -4070,23 +4071,28 @@ sptr<SceneSession> SceneSessionManager::RequestSceneSession(const SessionInfo& s
         }
         LOCK_GUARD_EXPR(SCENE_GUARD, InitSceneSession(sceneSession, sessionInfo, property));
         if (CheckCollaboratorType(sceneSession->GetCollaboratorType()) && !sessionInfo.isSkipAncoNotifyPreStart) {
-            TLOGNI(WmsLogTag::WMS_LIFE, "%{public}s: ancoSceneState: %{public}d",
-                where, sceneSession->GetSessionInfo().ancoSceneState);
-            bool isPreHandleSuccess = PreHandleCollaboratorStartAbility(sceneSession);
-            const auto& sessionAffinity = sceneSession->GetSessionInfo().sessionAffinity;
-            if (auto reusedSceneSession = SceneSessionManager::GetInstance().FindSessionByAffinity(sessionAffinity)) {
-                TLOGNI(WmsLogTag::WMS_LIFE,
-                    "%{public}s: session reuse id:%{public}d type:%{public}d affinity:%{public}s",
-                    where, reusedSceneSession->GetPersistentId(),
-                    reusedSceneSession->GetWindowType(), sessionAffinity.c_str());
-                NotifySessionUpdate(reusedSceneSession->GetSessionInfo(), ActionType::SINGLE_START);
-                return reusedSceneSession;
-            }
-            if (isPreHandleSuccess) {
-                NotifySessionCreate(sceneSession, sceneSession->GetSessionInfo());
-                sceneSession->SetSessionInfoAncoSceneState(AncoSceneState::NOTIFY_CREATE);
+            if (GetSceneSessionBySessionInfo(sessionInfo, true) == nullptr) {
+                TLOGND(WmsLogTag::WMS_LIFE, "%{public}s: anco session not found, id: %{public}d",
+                    where, sceneSession->GetPersistentId());
             } else {
-                sceneSession->SetSessionInfoAncoSceneState(AncoSceneState::NOTIFY_START_FAILED);
+                TLOGNI(WmsLogTag::WMS_LIFE, "%{public}s: ancoSceneState: %{public}d",
+                    where, sceneSession->GetSessionInfo().ancoSceneState);
+                bool isPreHandleSuccess = PreHandleCollaboratorStartAbility(sceneSession);
+                const auto& sessionAffinity = sceneSession->GetSessionInfo().sessionAffinity;
+                if (auto reusedSceneSession = SceneSessionManager::GetInstance().FindSessionByAffinity(sessionAffinity)) {
+                    TLOGNI(WmsLogTag::WMS_LIFE,
+                        "%{public}s: session reuse id:%{public}d type:%{public}d affinity:%{public}s",
+                        where, reusedSceneSession->GetPersistentId(),
+                        reusedSceneSession->GetWindowType(), sessionAffinity.c_str());
+                    NotifySessionUpdate(reusedSceneSession->GetSessionInfo(), ActionType::SINGLE_START);
+                    return reusedSceneSession;
+                }
+                if (isPreHandleSuccess) {
+                    NotifySessionCreate(sceneSession, sceneSession->GetSessionInfo());
+                    sceneSession->SetSessionInfoAncoSceneState(AncoSceneState::NOTIFY_CREATE);
+                } else {
+                    sceneSession->SetSessionInfoAncoSceneState(AncoSceneState::NOTIFY_START_FAILED);
+                }
             }
         }
         {
