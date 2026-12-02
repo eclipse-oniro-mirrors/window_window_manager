@@ -856,6 +856,8 @@ ohos_unittest("ws_scene_session_manager_five_test") {
 }
 
 ohos_unittest("ws_scene_session_manager_move_resize_test") {
+  ldflags = [ "-Wl,--version-script=" +
+      rebase_path("//foundation/window/window_manager/test/common/visibility/localize_all.map") ]
   module_out_path = module_out_path
 
   include_dirs = [

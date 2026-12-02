@@ -262,6 +262,9 @@
             OHOS::Rosen::SceneSession::NotifyModeSwitchInfo*;
             OHOS::Rosen::SceneSession::UpdatePropertyWhenTriggerMode*;
             OHOS::Rosen::SessionUtils::SetMoveResampleEnabled*;
+            OHOS::Rosen::SessionUtils::AdjustRectByAspectRatio*;
+            OHOS::Rosen::SessionUtils::FixSizeByRatio*;
+            OHOS::Rosen::SceneSession::GetWindowDecoration*;
             OHOS::Rosen::SystemSession::SystemSession*;
             OHOS::Rosen::KeyboardSession::KeyboardSession*;
             OHOS::Rosen::RootSceneSession::LoadContent*;
