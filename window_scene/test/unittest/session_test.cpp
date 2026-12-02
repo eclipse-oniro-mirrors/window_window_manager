@@ -2396,21 +2396,6 @@ HWTEST_F(WindowSessionTest, IsSubWindowBindDock_Default, TestSize.Level1)
 }
 
 /**
- * @tc.name: IsSubWindowBindDock_Default
- * @tc.desc: test IsSubWindowBindDock with default value
- * @tc.type: FUNC
- */
-HWTEST_F(WindowSessionTest, IsSubWindowBindDock_Default, TestSize.Level1)
-{
-    SessionInfo info;
-    info.abilityName_ = "TestSession";
-    info.bundleName_ = "TestBundle";
-    sptr<Session> session = sptr<Session>::MakeSptr(info);
-    ASSERT_NE(session, nullptr);
-    ASSERT_EQ(false, session->IsSubWindowBindDock());
-}
-
-/**
  * @tc.name: IsSubWindowBindDock_Enabled
  * @tc.desc: test IsSubWindowBindDock with enabled value
  * @tc.type: FUNC

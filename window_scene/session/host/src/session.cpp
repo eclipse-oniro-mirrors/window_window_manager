@@ -3146,6 +3146,14 @@ bool Session::IsSubWindowBindDock() const
     return false;
 }
 
+std::string Session::GetSubWindowTitle() const
+{
+    if (auto sessionProperty = GetSessionProperty()) {
+        return sessionProperty->GetSubWindowTitle();
+    }
+    return "";
+}
+
 bool Session::IsLoosenedWithFreeMultiMode() const
 {
     TLOGD(WmsLogTag::WMS_SUB,

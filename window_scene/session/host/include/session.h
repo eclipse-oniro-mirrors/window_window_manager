@@ -267,6 +267,7 @@ public:
     virtual PreWindowProperty PreCalcWindowProperty() { return PreWindowProperty(); }
     bool IsSubWindowZLevelAboveParentLoosened() const;
     bool IsSubWindowBindDock() const;
+    std::string GetSubWindowTitle() const;
     bool IsLoosenedWithFreeMultiMode() const;
 
     /*
