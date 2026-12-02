@@ -1799,6 +1799,12 @@ bool ScreenManagerAdapter::SetVirtualScreenStatus(ScreenId screenId, VirtualScre
 }
 
 DMError DisplayManagerAdapter::SetVirtualScreenSecurityExemption(ScreenId screenId, uint32_t pid,
+    std::vector<uint64_t>& windowIdList)
+{
+    return SetVirtualScreenSecurityExemptionAll(screenId, pid, windowIdList, false);
+}
+
+DMError DisplayManagerAdapter::SetVirtualScreenSecurityExemptionAll(ScreenId screenId, uint32_t pid,
     std::vector<uint64_t>& windowIdList, bool exemptAll)
 {
     INIT_PROXY_CHECK_RETURN(DMError::DM_ERROR_INIT_DMS_PROXY_LOCKED);
