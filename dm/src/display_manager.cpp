@@ -141,8 +141,9 @@ public:
     sptr<Display> GetDisplayByScreenId(ScreenId screenId);
     DMError ProxyForFreeze(const std::set<int32_t>& pidList, bool isProxy);
     DMError ResetAllFreezeStatus();
-    DMError SetVirtualScreenSecurityExemption(ScreenId screenId, uint32_t pid, std::vector<uint64_t>& windowIdList,
-        bool exemptAll = false);
+    DMError SetVirtualScreenSecurityExemption(ScreenId screenId, uint32_t pid, std::vector<uint64_t>& windowIdList);
+    DMError SetVirtualScreenSecurityExemptionAll(ScreenId screenId, uint32_t pid, std::vector<uint64_t>& windowIdList,
+        bool exemptAll);
     sptr<Display> GetPrimaryDisplaySync();
     DisplayId GetPrimaryDisplayId();
     void OnRemoteDied();
@@ -2833,15 +2834,28 @@ void DisplayManager::DisablePowerOffRenderControl(ScreenId screenId)
 }
 
 DMError DisplayManager::SetVirtualScreenSecurityExemption(ScreenId screenId, uint32_t pid,
+    std::vector<uint64_t>& windowIdList)
+{
+    return pImpl_->SetVirtualScreenSecurityExemption(screenId, pid, windowIdList);
+}
+
+DMError DisplayManager::Impl::SetVirtualScreenSecurityExemption(ScreenId screenId, uint32_t pid,
+    std::vector<uint64_t>& windowIdList)
+{
+    return SingletonContainer::Get<DisplayManagerAdapter>().SetVirtualScreenSecurityExemption(
+        screenId, pid, windowIdList);
+}
+
+DMError DisplayManager::SetVirtualScreenSecurityExemptionAll(ScreenId screenId, uint32_t pid,
     std::vector<uint64_t>& windowIdList, bool exemptAll)
 {
     return pImpl_->SetVirtualScreenSecurityExemption(screenId, pid, windowIdList, exemptAll);
 }
 
-DMError DisplayManager::Impl::SetVirtualScreenSecurityExemption(ScreenId screenId, uint32_t pid,
+DMError DisplayManager::Impl::SetVirtualScreenSecurityExemptionAll(ScreenId screenId, uint32_t pid,
     std::vector<uint64_t>& windowIdList, bool exemptAll)
 {
-    return SingletonContainer::Get<DisplayManagerAdapter>().SetVirtualScreenSecurityExemption(
+    return SingletonContainer::Get<DisplayManagerAdapter>().SetVirtualScreenSecurityExemptionAll(
         screenId, pid, windowIdList, exemptAll);
 }
 
