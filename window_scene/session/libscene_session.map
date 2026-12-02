@@ -389,9 +389,7 @@
             OHOS::Rosen::SceneSession::RemoveSessionBlackList*;
             OHOS::Rosen::SceneSession::GetDragDisabledAreas*;
             OHOS::Rosen::SceneSession::SetDragDisabledAreas*;
-            OHOS::Rosen::MoveDragController::SaveMoveResampleSystemConfig*;
-            OHOS::Rosen::MoveDragController::LoadMoveResampleSystemConfig*;
-            OHOS::Rosen::MoveDragController::SaveMovingEventThrottleSystemConfig*;
+            OHOS::Rosen::MoveDragController::SetMoveDragConfig*;
             OHOS::Rosen::SessionStub::OnRemoteRequest*;
             OHOS::Rosen::Session::*;
             OHOS::Rosen::ExtensionSession::*;

@@ -1954,10 +1954,10 @@ bool SceneSessionManager::ConfigWindowLayout(const WindowSceneConfig::ConfigItem
         TLOGW(WmsLogTag::WMS_LAYOUT, "The windowLayoutConfig is invalid (not a map).");
         return false;
     }
+    ConfigMoveDrag(windowLayoutConfig["moveDrag"]);
     // system::SetParameter may block the main thread under heavy CPU load.
     // Execute the configuration methods asynchronously in order on the OS_SceneSessionManager thread.
     taskScheduler_->PostAsyncTask([this, windowLayoutConfig] {
-        ConfigMoveDrag(windowLayoutConfig["moveDrag"]);
         ConfigDisplayIsolation(windowLayoutConfig["displayIsolation"]);
         ConfigWindowLimitsThreshold(windowLayoutConfig["windowLimitsThreshold"]);
     }, __func__);
@@ -1970,8 +1970,10 @@ bool SceneSessionManager::ConfigMoveDrag(const WindowSceneConfig::ConfigItem& mo
         TLOGW(WmsLogTag::WMS_LAYOUT, "The moveDrag config is invalid (not a map).");
         return false;
     }
-    ConfigMoveResample(moveDragConfig["moveResample"]);
-    ConfigMovingEvent(moveDragConfig["movingEvent"]);
+    MoveDragConfig config;
+    ConfigMoveResample(moveDragConfig["moveResample"], config);
+    ConfigMovingEvent(moveDragConfig["movingEvent"], config);
+    MoveDragController::SetMoveDragConfig(config);
     return true;
 }
 
@@ -2042,7 +2044,8 @@ void ParseMoveResampleSecondaryPhaseConfig(const WindowSceneConfig::ConfigItem& 
     config.secondaryPhaseLeadTimeMs = (*leadTimeConfig.intsValue_)[0];
 }
 
-bool SceneSessionManager::ConfigMoveResample(const WindowSceneConfig::ConfigItem& moveResampleConfig)
+bool SceneSessionManager::ConfigMoveResample(
+    const WindowSceneConfig::ConfigItem& moveResampleConfig, MoveDragConfig& moveDragConfig)
 {
     if (!moveResampleConfig.IsMap()) {
         TLOGW(WmsLogTag::WMS_LAYOUT, "The moveResample config is invalid (not a map).");
@@ -2060,11 +2063,12 @@ bool SceneSessionManager::ConfigMoveResample(const WindowSceneConfig::ConfigItem
     ParseMoveResampleFpsRangeConfig(moveResampleConfig, config);
     ParseMoveResamplePointerTypesConfig(moveResampleConfig, config);
     ParseMoveResampleSecondaryPhaseConfig(moveResampleConfig, config);
-    MoveDragController::SaveMoveResampleSystemConfig(config);
+    moveDragConfig.moveResampleConfig = config;
     return true;
 }
 
-bool SceneSessionManager::ConfigMovingEvent(const WindowSceneConfig::ConfigItem& movingEventConfig)
+bool SceneSessionManager::ConfigMovingEvent(
+    const WindowSceneConfig::ConfigItem& movingEventConfig, MoveDragConfig& moveDragConfig)
 {
     if (!movingEventConfig.IsMap()) {
         TLOGW(WmsLogTag::WMS_LAYOUT, "The movingEvent config is invalid (not a map).");
@@ -2084,7 +2088,7 @@ bool SceneSessionManager::ConfigMovingEvent(const WindowSceneConfig::ConfigItem&
         TLOGW(WmsLogTag::WMS_LAYOUT, "The throttleInterval config value is invalid (expect >= 0).");
         return false;
     }
-    MoveDragController::SaveMovingEventThrottleSystemConfig(static_cast<uint32_t>(interval));
+    moveDragConfig.movingEventThrottleIntervalUs = static_cast<uint32_t>(interval);
     return true;
 }
 
