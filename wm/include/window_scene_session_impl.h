@@ -475,6 +475,7 @@ public:
      * window hover state
      */
     bool CheckWindowCanInHoverState(const Rect& windowRect) override;
+    bool CheckWindowCanInTentMode() override;
 
 protected:
     WMErrorResult CreateAndConnectSpecificSession();

@@ -1347,6 +1347,17 @@ FoldStatus DisplayManagerAdapter::GetFoldStatus()
     return FoldStatus::UNKNOWN;
 }
 
+TentMode DisplayManagerAdapter::GetTentModeStatus()
+{
+    INIT_PROXY_CHECK_RETURN(TentMode::UNKNOWN);
+
+    if (screenSessionManagerServiceProxy_) {
+        return screenSessionManagerServiceProxy_->GetTentModeStatus();
+    }
+
+    return TentMode::UNKNOWN;
+}
+
 FoldDisplayMode DisplayManagerAdapter::GetFoldDisplayMode()
 {
     INIT_PROXY_CHECK_RETURN(FoldDisplayMode::UNKNOWN);

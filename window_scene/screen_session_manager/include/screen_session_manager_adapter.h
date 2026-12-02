@@ -68,6 +68,7 @@ public:
     void NotifyFoldAngleChanged(std::vector<float> foldAngles);
     void NotifyDisplayModeChanged(FoldDisplayMode displayMode);
     void NotifyScreenMagneticStateChanged(bool isMagneticState);
+    void NotifyTentModeChanged(TentMode tentMode);
     void NotifyAvailableAreaChanged(DMRect area, DisplayId displayId);
     void NotifyAvailableAreaChanged(DMRect area, DisplayId displayId, int32_t uid);
     ClientAgentContainer<IDisplayManagerAgent, DisplayManagerAgentType> dmAgentContainer_;

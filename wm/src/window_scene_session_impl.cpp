@@ -10466,6 +10466,14 @@ WMError WindowSceneSessionImpl::ClearNativeTouchEventFilter()
     return WMError::WM_OK;
 }
 
+bool WindowSceneSessionImpl::CheckWindowCanInTentMode()
+{
+    auto singleHandTransform = WindowSessionImpl::GetSingleHandTransform();
+    bool singleHandModeActive = !MathHelper::NearEqual(singleHandTransform.scaleX, 1.0f);
+    return GetWindowMode() == WindowMode::WINDOW_MODE_FULLSCREEN &&
+        !WindowSessionImpl::GetLSState() && !singleHandModeActive;
+}
+
 bool WindowSceneSessionImpl::CheckWindowCanInHoverState(const Rect& windowRect)
 {
     auto display = SingletonContainer::Get<DisplayManager>().GetDisplayById(property_->GetDisplayId());

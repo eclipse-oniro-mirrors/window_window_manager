@@ -1494,5 +1494,21 @@ HWTEST_F(DisplayManagerAdapterTest, GetScreenCapability02, TestSize.Level1)
     DMError err = SingletonContainer::Get<ScreenManagerAdapter>().GetScreenCapability(screenId, capability);
     EXPECT_EQ(err, DMError::DM_OK);
 }
+
+/**
+ * @tc.name: GetTentModeStatus01
+ * @tc.desc: test screenSessionManagerServiceProxy_ is nullptr
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerAdapterTest, GetTentModeStatus01, TestSize.Level1)
+{
+    auto screenSessionManagerServiceProxy =
+        SingletonContainer::Get<DisplayManagerAdapter>().screenSessionManagerServiceProxy_;
+    SingletonContainer::Get<DisplayManagerAdapter>().screenSessionManagerServiceProxy_ = nullptr;
+    TentMode tentMode = SingletonContainer::Get<DisplayManagerAdapter>().GetTentModeStatus();
+    EXPECT_EQ(tentMode, TentMode::UNKNOWN);
+    SingletonContainer::Get<DisplayManagerAdapter>().screenSessionManagerServiceProxy_ =
+        screenSessionManagerServiceProxy;
+}
 } // namespace
 } // namespace OHOS::Rosen
