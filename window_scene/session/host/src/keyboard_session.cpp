@@ -271,6 +271,13 @@ void KeyboardSession::SetCallingSessionId(uint32_t callingSessionId)
             sptr<SceneSession> callingSession = session->GetSceneSession(curCallingId);
             WSRect panelRect = session->GetPanelRect();
             if (callingSession != nullptr && session->GetKeyboardGravity() == SessionGravity::SESSION_GRAVITY_BOTTOM) {
+                auto panelSession = session->GetKeyboardPanelSession();
+                bool isCallingSessionSkip = session->GetSkipFlagForCallingSession(callingSession);
+                if (panelSession != nullptr) {
+                    session->SetSessionBlackListWhenShow(isCallingSessionSkip, panelSession);
+                    session->SetSkipEventOnCastPlus(isCallingSessionSkip);
+                    panelSession->SetSkipEventOnCastPlus(isCallingSessionSkip);
+                }
                 session->RecalculatePanelRectForAvoidArea(panelRect);
                 WSRect endRect = {panelRect.posX_, panelRect.posY_ + panelRect.height_, panelRect.width_,
                     panelRect.height_};
