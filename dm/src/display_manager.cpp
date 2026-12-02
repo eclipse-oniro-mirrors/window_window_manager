@@ -2833,12 +2833,6 @@ void DisplayManager::DisablePowerOffRenderControl(ScreenId screenId)
     SingletonContainer::Get<DisplayManagerAdapter>().DisablePowerOffRenderControl(screenId);
 }
 
-DMError DisplayManager::SetVirtualScreenSecurityExemption(ScreenId screenId, uint32_t pid,
-    std::vector<uint64_t>& windowIdList)
-{
-    return pImpl_->SetVirtualScreenSecurityExemption(screenId, pid, windowIdList);
-}
-
 DMError DisplayManager::Impl::SetVirtualScreenSecurityExemption(ScreenId screenId, uint32_t pid,
     std::vector<uint64_t>& windowIdList)
 {
@@ -2846,17 +2840,23 @@ DMError DisplayManager::Impl::SetVirtualScreenSecurityExemption(ScreenId screenI
         screenId, pid, windowIdList);
 }
 
-DMError DisplayManager::SetVirtualScreenSecurityExemptionAll(ScreenId screenId, uint32_t pid,
-    std::vector<uint64_t>& windowIdList, bool exemptAll)
-{
-    return pImpl_->SetVirtualScreenSecurityExemption(screenId, pid, windowIdList, exemptAll);
-}
-
 DMError DisplayManager::Impl::SetVirtualScreenSecurityExemptionAll(ScreenId screenId, uint32_t pid,
     std::vector<uint64_t>& windowIdList, bool exemptAll)
 {
     return SingletonContainer::Get<DisplayManagerAdapter>().SetVirtualScreenSecurityExemptionAll(
         screenId, pid, windowIdList, exemptAll);
+}
+
+DMError DisplayManager::SetVirtualScreenSecurityExemption(ScreenId screenId, uint32_t pid,
+    std::vector<uint64_t>& windowIdList)
+{
+    return pImpl_->SetVirtualScreenSecurityExemption(screenId, pid, windowIdList);
+}
+
+DMError DisplayManager::SetVirtualScreenSecurityExemptionAll(ScreenId screenId, uint32_t pid,
+    std::vector<uint64_t>& windowIdList, bool exemptAll)
+{
+    return pImpl_->SetVirtualScreenSecurityExemptionAll(screenId, pid, windowIdList, exemptAll);
 }
 
 sptr<Display> DisplayManager::Impl::GetPrimaryDisplaySync()
