@@ -2269,7 +2269,7 @@ HWTEST_F(SceneSessionTest2, PendingSessionActivationCopiesPositionZOnPc, TestSiz
  
     sptr<AAFwk::SessionInfo> abilitySessionInfo = sptr<AAFwk::SessionInfo>::MakeSptr();
     abilitySessionInfo->want.SetElementName("", "PendingSessionActivationCopiesPositionZOnPc",
-        "", "PendingSessionActivationCopiesPositionZOnPc");
+        "PendingSessionActivationCopiesPositionZOnPc", "");
     abilitySessionInfo->windowCreateParams = std::make_shared<WindowCreateParams>();
     abilitySessionInfo->windowCreateParams->positionZ =
         std::make_shared<int32_t>(static_cast<int32_t>(WindowPosition::BOTTOM));
@@ -2315,7 +2315,7 @@ HWTEST_F(SceneSessionTest2, PendingSessionActivationClearsPositionZOnPhone, Test
  
     sptr<AAFwk::SessionInfo> abilitySessionInfo = sptr<AAFwk::SessionInfo>::MakeSptr();
     abilitySessionInfo->want.SetElementName("", "PendingSessionActivationClearsPositionZOnPhone",
-        "", "PendingSessionActivationClearsPositionZOnPhone");
+        "PendingSessionActivationClearsPositionZOnPhone", "");
     abilitySessionInfo->windowCreateParams = std::make_shared<WindowCreateParams>();
     abilitySessionInfo->windowCreateParams->positionZ =
         std::make_shared<int32_t>(static_cast<int32_t>(WindowPosition::BOTTOM));
@@ -2362,7 +2362,7 @@ HWTEST_F(SceneSessionTest2, PendingSessionActivationKeepsNullPositionZOnPc, Test
  
     sptr<AAFwk::SessionInfo> abilitySessionInfo = sptr<AAFwk::SessionInfo>::MakeSptr();
     abilitySessionInfo->want.SetElementName("", "PendingSessionActivationKeepsNullPositionZOnPc",
-        "", "PendingSessionActivationKeepsNullPositionZOnPc");
+        "PendingSessionActivationKeepsNullPositionZOnPc", "");
     abilitySessionInfo->windowCreateParams = std::make_shared<WindowCreateParams>();
  
     SessionInfo capturedInfo;
