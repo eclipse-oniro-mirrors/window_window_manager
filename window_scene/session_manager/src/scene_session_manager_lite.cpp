@@ -414,6 +414,17 @@ WMError SceneSessionManagerLite::RegisterSessionLifecycleListenerByIds(const spt
     return SceneSessionManager::GetInstance().RegisterSessionLifecycleListener(listener, persistentIdList);
 }
 
+WMError SceneSessionManagerLite::RegisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener,
+    const std::vector<int32_t>& persistentIdList)
+{
+    return SceneSessionManager::GetInstance().RegisterSessionSurfaceListener(listener, persistentIdList);
+}
+
+WMError SceneSessionManagerLite::UnregisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener)
+{
+    return SceneSessionManager::GetInstance().UnregisterSessionSurfaceListener(listener);
+}
+
 WMError SceneSessionManagerLite::RegisterSessionLifecycleListenerByBundles(
     const sptr<ISessionLifecycleListener>& listener, const std::vector<std::string>& bundleNameList)
 {
