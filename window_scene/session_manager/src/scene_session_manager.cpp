@@ -5539,7 +5539,9 @@ WSErrorResult SceneSessionManager::CreateAndConnectSpecificSession(const sptr<IS
             AAFwk::AbilityManagerClient::GetInstance()->GetUIExtensionSessionInfo(token, info);
             auto bundleName = info.elementName.GetBundleName();
             auto abilityName = info.elementName.GetAbilityName();
-            ReportScbSystemSceneSubWindowCreate(bundleName, abilityName);
+            bool isModal = WindowHelper::IsModalWindow(property->GetWindowFlags());
+            ReportScbSystemSceneSubWindowCreate(bundleName, abilityName, parentSession->GetWindowName(),
+                parentSession->GetWindowType(), isModal);
         }
     }
     auto initClientDisplayId = UpdateSpecificSessionClientDisplayId(property);
@@ -5765,13 +5767,16 @@ void SceneSessionManager::ReportSubWindowCreationFailure(int32_t pid, const std:
 }
 
 void SceneSessionManager::ReportScbSystemSceneSubWindowCreate(const std::string& bundleName,
-    const std::string& abilityName)
+    const std::string& abilityName, const std::string& parentWindowName, WindowType parentWindowType, bool isModal)
 {
-    taskScheduler_->PostAsyncTask([bundleName, abilityName]() {
+    taskScheduler_->PostAsyncTask([bundleName, abilityName, parentWindowName, parentWindowType, isModal]() {
         std::ostringstream oss;
-        oss << "A subwindow is being created by a UIExtension, which is started by ScbSystemScene, "
+        oss << (isModal ? "A modal subwindow" : "A subwindow")
+            << " is being created by a UIExtension, which is started by ScbSystemScene, "
             "UIExtension bundleName: "<< bundleName;
         oss << ", abilityName: " << abilityName;
+        oss << ", parentWindowName: " << parentWindowName;
+        oss << ", parentWindowType: " << static_cast<int32_t>(parentWindowType);
         SingletonContainer::Get<WindowInfoReporter>().ReportWindowException(
             static_cast<int32_t>(WindowDFXHelperType::WINDOW_SCB_SYSTEM_SCENE_CREATE_SUBWINDOW), getpid(), oss.str());
     }, __func__);
