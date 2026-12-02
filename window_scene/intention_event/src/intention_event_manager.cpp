@@ -29,7 +29,6 @@ namespace OHOS {
 namespace Rosen {
 namespace {
 constexpr HiviewDFX::HiLogLabel LABEL = { LOG_CORE, HILOG_DOMAIN_WINDOW, "IntentionEventManager" };
-constexpr int32_t TRANSPARENT_FINGER_ID = 10000;
 constexpr int32_t DELAY_TIME = 15;
 constexpr unsigned int FREQUENT_CLICK_TIME_LIMIT = 3;
 constexpr int FREQUENT_CLICK_COUNT_LIMIT = 8;
@@ -130,6 +129,60 @@ void IntentionEventManager::InputEventListener::SetPointerEventStatus(
     }
 }
 
+// Used for the event double-dispatch scenario.
+void IntentionEventManager::InputEventListener::UpdatePointerIdForDoubleDispatch(
+    const std::shared_ptr<MMI::PointerEvent>& pointerEvent) const
+{
+    auto dispatchTimes = pointerEvent->GetDispatchTimes();
+    if (dispatchTimes <= 0) {
+        return;
+    }
+    auto pointerId = pointerEvent->GetPointerId();
+    MMI::PointerEvent::PointerItem pointerItem;
+    if (!pointerEvent->GetPointerItem(pointerId, pointerItem)) {
+        return;
+    }
+    auto newPointerId = pointerId + dispatchTimes * TRANSPARENT_FINGER_ID;
+    pointerItem.SetPointerId(newPointerId);
+    pointerEvent->UpdatePointerItem(pointerId, pointerItem);
+    pointerEvent->SetPointerId(newPointerId);
+    TLOGD(WmsLogTag::WMS_INPUT_KEY_FLOW,
+        "dispatchTimes=%{public}d, pointerId=%{public}d, newPointerId=%{public}d",
+        dispatchTimes, pointerId, newPointerId);
+}
+
+// Used for the event redispatch scenario.
+void IntentionEventManager::InputEventListener::UpdatePointerIdForRedispatch(
+    const std::shared_ptr<MMI::PointerEvent>& pointerEvent) const
+{
+    auto redispatchCount = pointerEvent->GetRedispatchCount();
+    if (redispatchCount <= 0) {
+        return;
+    }
+    // Update the pointer id of pointerItems.
+    auto itemIds = pointerEvent->GetPointerIds();
+    for (const auto& id : itemIds) {
+        MMI::PointerEvent::PointerItem item;
+        if (!pointerEvent->GetPointerItem(id, item)) {
+            TLOGW(WmsLogTag::WMS_INPUT_KEY_FLOW, "get pointerItem failed, id=%{public}d", id);
+            continue;
+        }
+        auto newItemId = id + redispatchCount * TRANSPARENT_FINGER_ID;
+        item.SetPointerId(newItemId);
+        pointerEvent->UpdatePointerItem(id, item);
+        TLOGD(WmsLogTag::WMS_INPUT_KEY_FLOW,
+            "update item, redispatchCount=%{public}d, itemId=%{public}d, newItemId=%{public}d",
+            redispatchCount, id, newItemId);
+    }
+    auto rawPointerId = pointerEvent->GetPointerId();
+    auto newPointerId = rawPointerId + redispatchCount * TRANSPARENT_FINGER_ID;
+    pointerEvent->SetPointerId(newPointerId);
+    // Logs are required here to troubleshoot.
+    TLOGI(WmsLogTag::WMS_INPUT_KEY_FLOW,
+          "count=%{public}d, rawId=%{public}d, newId=%{public}d",
+          redispatchCount, rawPointerId, newPointerId);
+}
+
 bool IntentionEventManager::InputEventListener::CheckPointerEvent(
     const std::shared_ptr<MMI::PointerEvent> pointerEvent) const
 {
@@ -167,16 +220,9 @@ void IntentionEventManager::InputEventListener::OnInputEvent(
         pointerEvent->MarkProcessed();
         return;
     }
-    auto dispatchTimes = pointerEvent->GetDispatchTimes();
-    if (dispatchTimes > 0) {
-        MMI::PointerEvent::PointerItem pointerItem;
-        auto pointerId = pointerEvent->GetPointerId();
-        if (pointerEvent->GetPointerItem(pointerId, pointerItem)) {
-            pointerItem.SetPointerId(pointerId + dispatchTimes * TRANSPARENT_FINGER_ID);
-            pointerEvent->UpdatePointerItem(pointerId, pointerItem);
-            pointerEvent->SetPointerId(pointerId + dispatchTimes * TRANSPARENT_FINGER_ID);
-        }
-    }
+    UpdatePointerIdForDoubleDispatch(pointerEvent);
+    UpdatePointerIdForRedispatch(pointerEvent);
+
     auto sourceType = pointerEvent->GetSourceType();
     if (action != MMI::PointerEvent::POINTER_ACTION_MOVE) {
         if (sourceType == MMI::PointerEvent::SOURCE_TYPE_MOUSE ||

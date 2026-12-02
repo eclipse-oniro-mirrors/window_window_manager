@@ -193,6 +193,7 @@ constexpr std::size_t MAX_APP_BOUND_TRAY_MAP_SIZE = 50;
 constexpr int32_t RS_CMD_BLOCKING_TIMEOUT_MS = 50;
 constexpr float DEFAULT_BLUR_RADIUS = 200.0f;
 
+// WMS Event.
 constexpr int32_t FLUSH_WINDOW_INFO_MAX_COUNT = 3;
 constexpr int32_t FLUSH_WINDOW_INFO_DELAY_INTERVAL = 2000;
 constexpr int32_t FLUSH_WINDOW_INFO_START_DELAY_INTERVAL = 1000;
@@ -11323,13 +11324,23 @@ WSError SceneSessionManager::RedispatchTouchEvent(const std::shared_ptr<MMI::Poi
         return WSError::WS_ERROR_NULLPTR;
     }
     MMI::PointerEvent::PointerItem pointerItem;
-    if (!pointerEvent->GetPointerItem(pointerEvent->GetPointerId(), pointerItem)) {
+    auto pointerId = pointerEvent->GetPointerId();
+    if (!pointerEvent->GetPointerItem(pointerId, pointerItem)) {
         TLOGE(WmsLogTag::WMS_EVENT, "Failed to get pointerItem");
         return WSError::WS_ERROR_INVALID_PARAM;
     }
 #ifdef SECURITY_COMPONENT_MANAGER_ENABLE
     FillSecCompEnhanceData(pointerEvent, pointerItem);
 #endif
+    // Before redispatch touchEvent to MMI, we need to reset pointerId to origin.
+    auto redispatchCount = pointerEvent->GetRedispatchCount();
+    if (redispatchCount > 0) {
+        pointerEvent->ResetPointerItemsId();
+        auto newPointerId = pointerId - redispatchCount * TRANSPARENT_FINGER_ID;
+        pointerEvent->SetPointerId(newPointerId);
+        TLOGI(WmsLogTag::WMS_EVENT,
+            "reset, raw pointerId=%{public}d, newPointerId=%{public}d", pointerId, newPointerId);
+    }
     pointerEvent->AddFlag(MMI::PointerEvent::EVENT_FLAG_REDISPATCH);
     TLOGI(WmsLogTag::WMS_EVENT,
           "pointerId=%{public}d, action=%{public}d, deviceId=%{public}d, zIndex=%{public}f",

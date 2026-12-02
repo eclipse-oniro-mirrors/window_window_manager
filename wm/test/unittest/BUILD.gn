@@ -444,6 +444,8 @@ ohos_unittest("wm_input_transfer_station_test") {
 
   sources = [ "input_transfer_station_test.cpp" ]
 
+  ldflags = [ "-Wl,--wrap=_ZN4OHOS5Rosen10SysCapUtil13GetBundleNameEv" ]
+
   deps = [ ":wm_unittest_common" ]
 
   external_deps = test_external_deps
