@@ -3982,9 +3982,10 @@ sptr<SceneSession> SceneSessionManager::GetSceneSessionBySessionInfo(const Sessi
                 sessionInfo.persistentId_);
             return nullptr;
         }
-        if (isSingleStart) {
-            TLOGI(WmsLogTag::WMS_LIFE, "get exist singleton session persistentId: %{public}d",
-                sessionInfo.persistentId_);
+        if (isSingleStart || (allowAncoReuse && sceneSession != nullptr)) {
+            TLOGI(WmsLogTag::WMS_LIFE, "get exist singleton session persistentId: %{public}d, "
+                "allowAncoReuse: %{public}d",
+                sessionInfo.persistentId_, allowAncoReuse);
             return sceneSession;
         }
     }
