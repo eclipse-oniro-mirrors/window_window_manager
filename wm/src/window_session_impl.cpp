@@ -473,6 +473,8 @@ void WindowSessionImpl::InitPropertyFromOption(const sptr<WindowOption>& option)
     property_->SetConstrainedModal(option->IsConstrainedModal());
     property_->SetSubWindowOutlineEnabled(option->IsSubWindowOutlineEnabled());
     property_->SetZLevelAboveParentLoosened(option->IsSubWindowZLevelAboveParentLoosened());
+    property_->SetBindDock(option->IsSubWindowBindDock());
+    property_->SetSubWindowTitle(option->GetSubWindowTitle());
     property_->SetIsCrossProcessWindow(option->IsCrossProcessWindow());
     layoutCallback_ = sptr<FutureCallback>::MakeSptr();
     getTargetInfoCallback_ = sptr<FutureCallback>::MakeSptr();

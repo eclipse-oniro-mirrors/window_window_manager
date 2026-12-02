@@ -332,6 +332,8 @@ public:
     template <typename EnumType>
     static std::vector<EnumType> ExtractEnumValues(ani_env* env, ani_object enumArrayObj);
     static bool ParseSubWindowOptions(ani_env *env, ani_object aniObject, const sptr<WindowOption>& windowOption);
+    static void ParseSubWindowFeatureParams(ani_env *env, ani_object aniObject,
+        const sptr<WindowOption>& windowOption);
     static bool ParseRectParam(ani_env *env, ani_object aniObject, const sptr<WindowOption>& windowOption);
     static bool HandleModalityTypeParsing(ani_env* env, ani_object aniObject,
         const sptr<WindowOption>& windowOption, bool isModal);

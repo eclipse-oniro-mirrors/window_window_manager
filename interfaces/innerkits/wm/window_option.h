@@ -327,13 +327,27 @@ public:
      * @param zLevelAboveParentLoosened whether loose the restriction of sub window z-level above parent
      */
     void SetZLevelAboveParentLoosened(bool zLevelAboveParentLoosened);
- 
+
     /**
      * @brief Get sub window zLevelAboveParentLoosened
      *
      * @return whether loose the restriction of sub window z-level above parent
      */
     bool IsSubWindowZLevelAboveParentLoosened() const;
+
+    /**
+     * @brief Set sub window bind dock
+     *
+     * @param bindDock whether bind the dock icon and hover thumbnail preview
+     */
+    void SetBindDock(bool bindDock);
+ 
+    /**
+     * @brief Get sub window bind dock
+     *
+     * @return whether bind the dock icon and hover thumbnail preview
+     */
+    bool IsSubWindowBindDock() const;
 
     /**
      * @brief Set real parent id of UIExtension
@@ -781,6 +795,7 @@ private:
     bool subWindowMaximizeSupported_ = false;
     bool subWindowOutlineEnabled_ = false;
     bool zLevelAboveParentLoosened_ = false;
+    bool bindDock_ = false;
     bool onlySupportSceneBoard_ = false;
     bool dialogDecorEnable_ = false;
     std::string dialogTitle_ = { "" };

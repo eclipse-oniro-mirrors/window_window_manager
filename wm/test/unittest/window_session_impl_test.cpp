@@ -4653,6 +4653,57 @@ HWTEST_F(WindowSessionImplTest, CheckWindowCanInTentMode01, TestSize.Level1)
     EXPECT_FALSE(sceneWindow->CheckWindowCanInTentMode()); // non-fullscreen mode rejected
 }
 
+/**
+ * @tc.name: InitPropertyFromOptionBindDock01
+ * @tc.desc: InitPropertyFromOption propagates bindDock from WindowOption to property
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionImplTest, InitPropertyFromOptionBindDock01, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("InitPropertyFromOptionBindDock01");
+    option->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    option->SetZLevelAboveParentLoosened(true);
+    option->SetBindDock(true);
+    sptr<WindowSessionImpl> window = sptr<WindowSessionImpl>::MakeSptr(option);
+    ASSERT_NE(nullptr, window);
+    ASSERT_NE(nullptr, window->property_);
+    EXPECT_EQ(true, window->property_->IsSubWindowBindDock());
+    EXPECT_EQ(true, window->property_->IsSubWindowZLevelAboveParentLoosened());
+}
+
+/**
+ * @tc.name: InitPropertyFromOptionBindDock02
+ * @tc.desc: InitPropertyFromOption keeps bindDock false when option not set
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionImplTest, InitPropertyFromOptionBindDock02, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("InitPropertyFromOptionBindDock02");
+    option->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    sptr<WindowSessionImpl> window = sptr<WindowSessionImpl>::MakeSptr(option);
+    ASSERT_NE(nullptr, window);
+    ASSERT_NE(nullptr, window->property_);
+    EXPECT_EQ(false, window->property_->IsSubWindowBindDock());
+}
+
+/**
+ * @tc.name: InitPropertyFromOptionSubWindowTitle
+ * @tc.desc: InitPropertyFromOption copies sub window title from WindowOption to property
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionImplTest, InitPropertyFromOptionSubWindowTitle, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("InitPropertyFromOptionSubWindowTitle");
+    option->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    option->SetSubWindowTitle("TestSubWindowTitle");
+    sptr<WindowSessionImpl> window = sptr<WindowSessionImpl>::MakeSptr(option);
+    ASSERT_NE(nullptr, window);
+    ASSERT_NE(nullptr, window->property_);
+    EXPECT_EQ("TestSubWindowTitle", window->property_->GetSubWindowTitle());
+}
 } // namespace
 } // namespace Rosen
 } // namespace OHOS

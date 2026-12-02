@@ -473,6 +473,16 @@ bool WindowOption::IsSubWindowZLevelAboveParentLoosened() const
     return zLevelAboveParentLoosened_;
 }
 
+void WindowOption::SetBindDock(bool bindDock)
+{
+    bindDock_ = bindDock;
+}
+ 
+bool WindowOption::IsSubWindowBindDock() const
+{
+    return bindDock_;
+}
+
 int64_t WindowOption::GetStartModalExtensionTimeStamp() const
 {
     return startModalExtensionTimeStamp_;
