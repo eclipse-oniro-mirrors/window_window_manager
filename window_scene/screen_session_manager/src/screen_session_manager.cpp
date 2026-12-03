@@ -20137,8 +20137,6 @@ void ScreenSessionManager::OnWindowMirrorSurfaceChanged(int32_t targetPersistent
         return;
     }
     if (sessionEmpty) {
-        // No recorded window left: clear the RS record session so it falls back to the default
-        // virtual screen behavior instead of keeping a stale (dead) window list.
         ClearWindowMirrorConfig(screenIds);
         return;
     }

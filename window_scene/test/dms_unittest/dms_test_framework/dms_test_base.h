@@ -92,6 +92,11 @@ public:
     MOCK_METHOD(void, OnTransRSEvent, (const sptr<RSEventDataBase>& param), (override));
     MOCK_METHOD(void, SetDisplayNodeRSScreenId, (ScreenId screenId, ScreenId rsScreenId), (override));
     MOCK_METHOD(void, OnScreenClosedStateChange, (ScreenClosedState screenClosedState), (override));
+    MOCK_METHOD(WSError, OnRegisterSessionSurfaceListenerChanged,
+                (const sptr<ISessionSurfaceListener>& listener, const std::vector<int32_t>& persistentIdList),
+                (override));
+    MOCK_METHOD(WSError, OnUnregisterSessionSurfaceListenerChanged,
+                (const sptr<ISessionSurfaceListener>& listener), (override));
 };
 
 class DisplayManagerAgentMock : public IRemoteStub<IDisplayManagerAgent> {
@@ -128,11 +133,6 @@ public:
                 (sptr<DisplayInfo> displayInfo, const std::vector<std::string>& attributes), (override));
     MOCK_METHOD(void, NotifyRecordingDisplayChanged, (const std::vector<DisplayId>& displayIds), (override));
     MOCK_METHOD(void, NotifyTentModeChanged, (TentMode tentMode), (override));
-    MOCK_METHOD(WSError, OnRegisterSessionSurfaceListenerChanged,
-                (const sptr<ISessionSurfaceListener>& listener, const std::vector<int32_t>& persistentIdList),
-                (override));
-    MOCK_METHOD(WSError, OnUnregisterSessionSurfaceListenerChanged,
-                (const sptr<ISessionSurfaceListener>& listener), (override));
 };
 
 class DmsTestBase : public testing::Test {

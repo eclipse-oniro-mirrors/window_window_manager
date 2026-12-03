@@ -39,7 +39,7 @@ ohos_fuzztest("ScreenSessionMgrStubFuzzTest") {
   deps = [
     "${window_base_path}/utils:libwmutil_static",
     "${window_base_path}/utils:libwmutil_base",
-    "${window_base_path}/window_scene/screen_session_manager:screen_session_manager_sources_for_dt",
+    "${window_base_path}/window_scene/screen_session_manager:screen_session_manager",
     "${window_base_path}/window_scene/session_manager:session_manager",
     "${window_base_path}/window_scene/common:window_scene_common",
   ]
