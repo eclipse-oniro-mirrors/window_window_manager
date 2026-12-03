@@ -452,6 +452,7 @@
             OHOS::Rosen::WindowOption::IsTurnScreenOn*;
             OHOS::Rosen::WindowOption::IsViewKeepScreenOn*;
             OHOS::Rosen::WindowOption::RemoveWindowFlag*;
+            OHOS::Rosen::WindowOption::SetBindDock*;
             OHOS::Rosen::WindowOption::SetBrightness*;
             OHOS::Rosen::WindowOption::SetBundleName*;
             OHOS::Rosen::WindowOption::SetConstrainedModal*;

@@ -280,7 +280,7 @@ void SceneInputManager::FilterSyncedScreens(std::map<ScreenId, ScreenProperty>& 
             continue;
         }
         if (!screenSession->isInUse()) {
-            TLOGD(WmsLogTag::WMS_EVENT, "screen session not in use, screenId=%{public}" PRIu64 "", it->first);
+            TLOGW(WmsLogTag::WMS_EVENT, "screenId=%{public}" PRIu64 " not in use", it->first);
             it = screensProperties.erase(it);
             continue;
         }
@@ -437,6 +437,7 @@ void SceneInputManager::FilterWindowInfoList(const std::map<ScreenId, ScreenProp
     std::vector<MMI::WindowInfo>& windowInfoList)
 {
     // Filter windowInfos which displayId is not included in the active screens.
+    const int32_t rawCount = static_cast<int32_t>(windowInfoList.size());
     for (auto it = windowInfoList.begin(); it != windowInfoList.end();) {
         if (screensProperties.count(static_cast<ScreenId>(it->displayId)) == 0) {
             TLOGD(WmsLogTag::WMS_EVENT, "filter displayId=%{public}" PRIu64 "", static_cast<uint64_t>(it->displayId));
@@ -444,6 +445,10 @@ void SceneInputManager::FilterWindowInfoList(const std::map<ScreenId, ScreenProp
         } else {
             ++it;
         }
+    }
+    if (static_cast<int32_t>(windowInfoList.size()) != rawCount) {
+        TLOGI(WmsLogTag::WMS_EVENT, "filter windowInfos, count:%{public}d",
+            rawCount - static_cast<int32_t>(windowInfoList.size()));
     }
 }
 

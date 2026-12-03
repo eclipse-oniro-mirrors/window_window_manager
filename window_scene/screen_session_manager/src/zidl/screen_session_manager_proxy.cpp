@@ -3428,6 +3428,38 @@ FoldStatus ScreenSessionManagerProxy::GetFoldStatus()
     return static_cast<FoldStatus>(reply.ReadUint32());
 }
 
+TentMode ScreenSessionManagerProxy::GetTentModeStatus()
+{
+    sptr<IRemoteObject> remote = Remote();
+    if (remote == nullptr) {
+        TLOGW(WmsLogTag::DMS, "remote is null");
+        return TentMode::UNKNOWN;
+    }
+
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option{ MessageOption::TF_SYNC };
+    if (!data.WriteInterfaceToken(GetDescriptor())) {
+        TLOGE(WmsLogTag::DMS, "WriteInterfaceToken failed");
+        return TentMode::UNKNOWN;
+    }
+    if (remote->SendRequest(static_cast<uint32_t>(DisplayManagerMessage::TRANS_ID_SCENE_BOARD_GET_TENT_MODE),
+        data, reply, option) != ERR_NONE) {
+        TLOGE(WmsLogTag::DMS, "SendRequest failed");
+        return TentMode::UNKNOWN;
+    }
+    uint32_t tentMode = 0;
+    if (!reply.ReadUint32(tentMode)) {
+        TLOGE(WmsLogTag::DMS, "Read tentMode failed");
+        return TentMode::UNKNOWN;
+    }
+    if (tentMode >= static_cast<uint32_t>(TentMode::TENT_MODE_MAX)) {
+        TLOGE(WmsLogTag::DMS, "invalid tentMode: %{public}u", tentMode);
+        return TentMode::UNKNOWN;
+    }
+    return static_cast<TentMode>(tentMode);
+}
+
 SuperFoldStatus ScreenSessionManagerProxy::GetSuperFoldStatus()
 {
     sptr<IRemoteObject> remote = Remote();

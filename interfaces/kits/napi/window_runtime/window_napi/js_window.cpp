@@ -12302,6 +12302,8 @@ napi_value JsWindow::OnIsInWindowPostureMode(napi_env env, napi_callback_info in
     bool result = false;
     if (postureMode == WindowPostureMode::DESKTOP_MODE) {
         result = windowToken_->GetWindowHoverState();
+    } else if (postureMode == WindowPostureMode::TENT_MODE) {
+        result = windowToken_->GetWindowTentState();
     } else {
         TLOGE(WmsLogTag::WMS_ATTRIBUTE, "invalid posture mode: %{public}u", static_cast<uint32_t>(postureMode));
         return NapiThrowError(env, WmErrorCode::WM_ERROR_ILLEGAL_PARAM,

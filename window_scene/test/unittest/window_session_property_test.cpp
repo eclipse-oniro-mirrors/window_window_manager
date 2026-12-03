@@ -3066,6 +3066,109 @@ HWTEST_F(WindowSessionPropertyTest, UnmarshallingSupportWindowModes004, TestSize
     property->GetSupportedWindowModes(supportModeResult);
     EXPECT_EQ(supportModeResult.size(), 1);
 }
+
+/**
+ * @tc.name: SetBindDock
+ * @tc.desc: test SetBindDock and IsSubWindowBindDock
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionPropertyTest, SetBindDock, TestSize.Level1)
+{
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(property, nullptr);
+    property->SetBindDock(true);
+    ASSERT_EQ(true, property->IsSubWindowBindDock());
+    property->SetBindDock(false);
+    ASSERT_EQ(false, property->IsSubWindowBindDock());
+}
+
+/**
+ * @tc.name: SetSubWindowTitle
+ * @tc.desc: test SetSubWindowTitle and GetSubWindowTitle
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionPropertyTest, SetSubWindowTitle, TestSize.Level1)
+{
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(property, nullptr);
+    ASSERT_EQ("", property->GetSubWindowTitle());
+    property->SetSubWindowTitle("TestSubWindowTitle");
+    ASSERT_EQ("TestSubWindowTitle", property->GetSubWindowTitle());
+}
+
+/**
+ * @tc.name: SetBindDockDefault
+ * @tc.desc: test default value of bindDock
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionPropertyTest, SetBindDockDefault, TestSize.Level1)
+{
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(property, nullptr);
+    ASSERT_EQ(false, property->IsSubWindowBindDock());
+}
+
+/**
+ * @tc.name: CopyFromBindDock
+ * @tc.desc: test CopyFrom with bindDock
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionPropertyTest, CopyFromBindDock, TestSize.Level1)
+{
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(property, nullptr);
+    property->SetBindDock(true);
+
+    WindowSessionProperty targetProperty;
+    targetProperty.CopyFrom(property);
+    ASSERT_EQ(true, targetProperty.IsSubWindowBindDock());
+
+    property->SetBindDock(false);
+    targetProperty.CopyFrom(property);
+    ASSERT_EQ(false, targetProperty.IsSubWindowBindDock());
+}
+
+/**
+ * @tc.name: MarshallingUnmarshallingBindDock
+ * @tc.desc: test Marshalling and Unmarshalling with bindDock
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionPropertyTest, MarshallingUnmarshallingBindDock, TestSize.Level1)
+{
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(property, nullptr);
+    property->SetBindDock(true);
+    property->SetPersistentId(100);
+
+    Parcel parcel;
+    bool ret = property->Marshalling(parcel);
+    ASSERT_EQ(true, ret);
+
+    sptr<WindowSessionProperty> targetProperty = property->Unmarshalling(parcel);
+    ASSERT_NE(targetProperty, nullptr);
+    ASSERT_EQ(true, targetProperty->IsSubWindowBindDock());
+}
+
+/**
+ * @tc.name: MarshallingUnmarshallingBindDockFalse
+ * @tc.desc: test Marshalling and Unmarshalling with bindDock false
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionPropertyTest, MarshallingUnmarshallingBindDockFalse, TestSize.Level1)
+{
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(property, nullptr);
+    property->SetBindDock(false);
+    property->SetPersistentId(101);
+
+    Parcel parcel;
+    bool ret = property->Marshalling(parcel);
+    ASSERT_EQ(true, ret);
+
+    sptr<WindowSessionProperty> targetProperty = property->Unmarshalling(parcel);
+    ASSERT_NE(targetProperty, nullptr);
+    ASSERT_EQ(false, targetProperty->IsSubWindowBindDock());
+}
 } // namespace
 } // namespace Rosen
 } // namespace OHOS

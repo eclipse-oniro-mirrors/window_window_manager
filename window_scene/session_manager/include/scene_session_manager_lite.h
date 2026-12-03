@@ -110,6 +110,9 @@ public:
     WMError GetCallingWindowInfo(CallingWindowInfo& callingWindowInfo) override;
     WMError RegisterSessionLifecycleListenerByIds(const sptr<ISessionLifecycleListener>& listener,
         const std::vector<int32_t>& persistentIdList) override;
+    WMError RegisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener,
+        const std::vector<int32_t>& persistentIdList) override;
+    WMError UnregisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener) override;
     WMError RegisterSessionLifecycleListenerByBundles(const sptr<ISessionLifecycleListener>& listener,
         const std::vector<std::string>& bundleNameList) override;
     WMError RegisterSessionLifecycleListenerByAppInstance(const sptr<ISessionLifecycleListener>& listener,

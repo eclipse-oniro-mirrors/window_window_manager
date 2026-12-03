@@ -350,6 +350,10 @@ namespace {
     const Rect DEFAULT_PLACE_HOLDER_RECT = {0, 0, 512, 512};
     constexpr int32_t SNAPSHOT_TIMEOUT_MS = 300;
     constexpr int32_t SNAPSHOT_INNER_TIMEOUT_MS = 2000;
+
+    // Pointer id offset for double-dispatched and redispatched touch events, aligned with MMI.
+    // Shared by wm client and window_scene serve.
+    constexpr int32_t TRANSPARENT_FINGER_ID = 10000;
     const std::unordered_set<WindowType> INPUT_WINDOW_TYPE_SKIPPED {
         WindowType::WINDOW_TYPE_POINTER,
         WindowType::WINDOW_TYPE_DRAGGING_EFFECT,

@@ -87,6 +87,7 @@ scene_session_manager_sources = [
   "src/zidl/session_router_stack_listener_proxy.cpp",
   "src/zidl/session_router_stack_listener_stub.cpp",
   "src/session_sensor_plugin.cpp",
+  "src/zidl/session_surface_listener_stub.cpp",
 ]
 
 scene_session_manager_deps = [
@@ -351,6 +352,7 @@ session_manager_sources = [
     "src/session_manager.cpp",
     "src/zidl/scene_session_manager_proxy.cpp",
     "src/zidl/session_lifecycle_listener_proxy.cpp",
+    "src/zidl/session_surface_listener_proxy.cpp",
 ]
 
 session_manager_deps = [

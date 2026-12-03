@@ -36,6 +36,16 @@ using namespace testing::ext;
 namespace OHOS {
 namespace Rosen {
 using Mocker = SingletonMocker<DisplayManagerAdapter, MockDisplayManagerAdapter>;
+class DmMockTentModeListener : public DisplayManager::ITentModeChangeListener {
+public:
+    void OnTentModeChanged(TentMode tentMode) override
+    {
+        count++;
+        lastTentMode = tentMode;
+    }
+    int32_t count = 0;
+    TentMode lastTentMode = TentMode::UNKNOWN;
+};
 class DmMockScreenshotListener : public DisplayManager::IScreenshotListener {
 public:
     void OnScreenshot(const ScreenshotInfo info) override {}
@@ -3945,6 +3955,153 @@ HWTEST_F(DisplayManagerTest, GetDisplayByIdSkipCache001, TestSize.Level1)
     DisplayManager::GetInstance().pImpl_->displayMap_.erase(displayId);
     DisplayManager::GetInstance().pImpl_->globalDisplayTagMap_.erase(displayId);
     DisplayManager::GetInstance().pImpl_->currentDisplayTagMap_.erase(displayId);
+}
+
+/**
+ * @tc.name: RegisterTentModeListener01
+ * @tc.desc: register tent mode listener: null listener rejected, first register creates agent via adapter,
+ *           second register reuses the existing agent without adapter call
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerTest, RegisterTentModeListener01, TestSize.Level1)
+{
+    auto& pImpl = DisplayManager::GetInstance().pImpl_;
+    pImpl->tentModeListeners_.clear();
+    pImpl->tentModeListenerAgent_ = nullptr;
+
+    sptr<DisplayManager::ITentModeChangeListener> listener = nullptr;
+    ASSERT_EQ(DisplayManager::GetInstance().RegisterTentModeListener(listener), DMError::DM_ERROR_NULLPTR);
+
+    std::unique_ptr<Mocker> m = std::make_unique<Mocker>();
+    EXPECT_CALL(m->Mock(), RegisterDisplayManagerAgent(_, _)).Times(1).WillOnce(Return(DMError::DM_OK));
+    listener = new DmMockTentModeListener();
+    ASSERT_EQ(DisplayManager::GetInstance().RegisterTentModeListener(listener), DMError::DM_OK);
+    ASSERT_NE(pImpl->tentModeListenerAgent_, nullptr);
+    EXPECT_EQ(pImpl->tentModeListeners_.size(), 1);
+    // agent already exists: adapter is not called again, Times(1) still holds
+    sptr<DisplayManager::ITentModeChangeListener> listener2 = new DmMockTentModeListener();
+    ASSERT_EQ(DisplayManager::GetInstance().RegisterTentModeListener(listener2), DMError::DM_OK);
+    EXPECT_EQ(pImpl->tentModeListeners_.size(), 2);
+
+    pImpl->tentModeListeners_.clear();
+    pImpl->tentModeListenerAgent_ = nullptr;
+}
+
+/**
+ * @tc.name: RegisterTentModeListener02
+ * @tc.desc: register tent mode listener: adapter failure resets agent and skips listener insertion
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerTest, RegisterTentModeListener02, TestSize.Level1)
+{
+    auto& pImpl = DisplayManager::GetInstance().pImpl_;
+    pImpl->tentModeListeners_.clear();
+    pImpl->tentModeListenerAgent_ = nullptr;
+
+    std::unique_ptr<Mocker> m = std::make_unique<Mocker>();
+    EXPECT_CALL(m->Mock(), RegisterDisplayManagerAgent(_, _)).Times(1)
+        .WillOnce(Return(DMError::DM_ERROR_IPC_FAILED));
+    sptr<DisplayManager::ITentModeChangeListener> listener = new DmMockTentModeListener();
+    ASSERT_EQ(DisplayManager::GetInstance().RegisterTentModeListener(listener), DMError::DM_ERROR_IPC_FAILED);
+    EXPECT_EQ(pImpl->tentModeListenerAgent_, nullptr);
+    EXPECT_EQ(pImpl->tentModeListeners_.size(), 0);
+}
+
+/**
+ * @tc.name: UnregisterTentModeListener01
+ * @tc.desc: unregister tent mode listener: unknown listener rejected, keep-agent path when listeners remain,
+ *           last listener releases the agent through the adapter
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerTest, UnregisterTentModeListener01, TestSize.Level1)
+{
+    auto& pImpl = DisplayManager::GetInstance().pImpl_;
+    pImpl->tentModeListeners_.clear();
+    pImpl->tentModeListenerAgent_ = nullptr;
+
+    ASSERT_EQ(DisplayManager::GetInstance().UnregisterTentModeListener(nullptr), DMError::DM_ERROR_NULLPTR);
+
+    std::unique_ptr<Mocker> m = std::make_unique<Mocker>();
+    EXPECT_CALL(m->Mock(), RegisterDisplayManagerAgent(_, _)).Times(1).WillOnce(Return(DMError::DM_OK));
+    EXPECT_CALL(m->Mock(), UnregisterDisplayManagerAgent(_, _)).Times(1).WillOnce(Return(DMError::DM_OK));
+    sptr<DisplayManager::ITentModeChangeListener> listener1 = new DmMockTentModeListener();
+    sptr<DisplayManager::ITentModeChangeListener> listener2 = new DmMockTentModeListener();
+    ASSERT_EQ(DisplayManager::GetInstance().RegisterTentModeListener(listener1), DMError::DM_OK);
+    ASSERT_EQ(DisplayManager::GetInstance().RegisterTentModeListener(listener2), DMError::DM_OK);
+
+    sptr<DisplayManager::ITentModeChangeListener> stranger = new DmMockTentModeListener();
+    ASSERT_EQ(DisplayManager::GetInstance().UnregisterTentModeListener(stranger), DMError::DM_ERROR_NULLPTR);
+    EXPECT_EQ(pImpl->tentModeListeners_.size(), 2);
+
+    ASSERT_EQ(DisplayManager::GetInstance().UnregisterTentModeListener(listener1), DMError::DM_OK);
+    EXPECT_EQ(pImpl->tentModeListeners_.size(), 1);
+    ASSERT_NE(pImpl->tentModeListenerAgent_, nullptr); // listener left: agent not released yet
+
+    ASSERT_EQ(DisplayManager::GetInstance().UnregisterTentModeListener(listener2), DMError::DM_OK);
+    EXPECT_EQ(pImpl->tentModeListeners_.size(), 0);
+    EXPECT_EQ(pImpl->tentModeListenerAgent_, nullptr); // last listener: agent released
+
+    ASSERT_EQ(DisplayManager::GetInstance().UnregisterTentModeListener(listener2), DMError::DM_ERROR_NULLPTR);
+}
+
+/**
+ * @tc.name: GetTentModeStatusAndNotify01
+ * @tc.desc: get tent mode status passthrough and tent mode notify distribution via the agent
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerTest, GetTentModeStatusAndNotify01, TestSize.Level1)
+{
+    auto& pImpl = DisplayManager::GetInstance().pImpl_;
+    pImpl->tentModeListeners_.clear();
+    pImpl->tentModeListenerAgent_ = nullptr;
+
+    std::unique_ptr<Mocker> m = std::make_unique<Mocker>();
+    EXPECT_CALL(m->Mock(), GetTentModeStatus()).Times(1).WillOnce(Return(TentMode::TENT_MODE));
+    ASSERT_EQ(DisplayManager::GetInstance().GetTentModeStatus(), TentMode::TENT_MODE);
+
+    sptr<DmMockTentModeListener> listener1 = new DmMockTentModeListener();
+    sptr<DmMockTentModeListener> listener2 = new DmMockTentModeListener();
+    pImpl->tentModeListeners_.insert(listener1);
+    pImpl->tentModeListeners_.insert(listener2);
+    sptr<DisplayManager::Impl::DisplayManagerTentModeAgent> agent =
+        new DisplayManager::Impl::DisplayManagerTentModeAgent(pImpl);
+    agent->NotifyTentModeChanged(TentMode::TENT_MODE);
+    EXPECT_EQ(listener1->count, 1);
+    EXPECT_EQ(listener1->lastTentMode, TentMode::TENT_MODE);
+    EXPECT_EQ(listener2->count, 1);
+
+    pImpl->NotifyTentModeChanged(TentMode::HOVER);
+    EXPECT_EQ(listener1->count, 2);
+    EXPECT_EQ(listener1->lastTentMode, TentMode::HOVER);
+    EXPECT_EQ(listener2->count, 2);
+
+    pImpl->tentModeListeners_.clear();
+}
+
+/**
+ * @tc.name: ClearTentModeCallback01
+ * @tc.desc: clear tent mode callback: agent released via adapter on success and on failure,
+ *           second call is a no-op
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerTest, ClearTentModeCallback01, TestSize.Level1)
+{
+    auto& pImpl = DisplayManager::GetInstance().pImpl_;
+    pImpl->tentModeListeners_.clear();
+    pImpl->tentModeListenerAgent_ = nullptr;
+
+    std::unique_ptr<Mocker> m = std::make_unique<Mocker>();
+    EXPECT_CALL(m->Mock(), UnregisterDisplayManagerAgent(_, _)).Times(2)
+        .WillOnce(Return(DMError::DM_OK))
+        .WillOnce(Return(DMError::DM_ERROR_IPC_FAILED));
+    pImpl->tentModeListenerAgent_ = new DisplayManager::Impl::DisplayManagerTentModeAgent(pImpl);
+    pImpl->ClearTentModeCallback();
+    EXPECT_EQ(pImpl->tentModeListenerAgent_, nullptr);
+    // unregister fails: warn only, agent is still released
+    pImpl->tentModeListenerAgent_ = new DisplayManager::Impl::DisplayManagerTentModeAgent(pImpl);
+    pImpl->ClearTentModeCallback();
+    EXPECT_EQ(pImpl->tentModeListenerAgent_, nullptr);
+    pImpl->ClearTentModeCallback(); // agent is null: no adapter call, Times(2) still holds
 }
 }
 } // namespace Rosen

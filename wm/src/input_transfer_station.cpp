@@ -58,6 +58,35 @@ InputTransferStation::~InputTransferStation()
     destroyed_ = true;
 }
 
+void InputEventListener::UpdatePointerIdForRedispatch(const std::shared_ptr<MMI::PointerEvent>& pointerEvent) const
+{
+    auto redispatchCount = pointerEvent->GetRedispatchCount();
+    if (redispatchCount <= 0) {
+        return;
+    }
+    // Update the pointerId of pointerItems.
+    auto itemIds = pointerEvent->GetPointerIds();
+    for (const auto& id : itemIds) {
+        MMI::PointerEvent::PointerItem item;
+        if (!pointerEvent->GetPointerItem(id, item)) {
+            TLOGW(WmsLogTag::WMS_INPUT_KEY_FLOW, "get pointerItem failed, id=%{public}d", id);
+            continue;
+        }
+        auto newItemId = id + redispatchCount * TRANSPARENT_FINGER_ID;
+        item.SetPointerId(newItemId);
+        pointerEvent->UpdatePointerItem(id, item);
+        TLOGD(WmsLogTag::WMS_INPUT_KEY_FLOW,
+            "update item, redispatchCount=%{public}d, itemId=%{public}d, newItemId=%{public}d",
+            redispatchCount, id, newItemId);
+    }
+    auto rawPointerId = pointerEvent->GetPointerId();
+    auto newPointerId = rawPointerId + redispatchCount * TRANSPARENT_FINGER_ID;
+    pointerEvent->SetPointerId(newPointerId);
+    TLOGI(WmsLogTag::WMS_INPUT_KEY_FLOW,
+        "redispatchCount=%{public}d, rawPointerId=%{public}d, newPointerId=%{public}d",
+        redispatchCount, rawPointerId, newPointerId);
+}
+
 void InputEventListener::HandleInputEvent(std::shared_ptr<MMI::KeyEvent> keyEvent) const
 {
     if (keyEvent == nullptr) {
@@ -93,6 +122,9 @@ void InputEventListener::HandleInputEvent(std::shared_ptr<MMI::PointerEvent> poi
         TLOGD(WmsLogTag::WMS_INPUT_KEY_FLOW, "transfer event %{public}d to mouse event",
             pointerEvent->GetId());
     }
+    // Used for the event redispatch scenario.
+    UpdatePointerIdForRedispatch(pointerEvent);
+
     // If handling input event at server, client will receive pointEvent that the winId is -1, intercept log error
     uint32_t invalidId = static_cast<uint32_t>(-1);
     uint32_t windowId = static_cast<uint32_t>(pointerEvent->GetAgentWindowId());

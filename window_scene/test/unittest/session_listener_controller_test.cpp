@@ -26,6 +26,7 @@
 #include "singleton_container.h"
 #include "window_manager_hilog.h"
 #include "zidl/session_lifecycle_listener_stub.h"
+#include "zidl/session_surface_listener_stub.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -184,6 +185,39 @@ private:
     ISessionLifecycleListener::SessionLifecycleEvent event_;
     ISessionLifecycleListener::LifecycleEventPayload payload_;
     bool appInstanceEventNotified_ = false;
+};
+
+class MySessionSurfaceListener : public Rosen::SessionSurfaceListenerStub {
+public:
+    MySessionSurfaceListener() = default;
+    ~MySessionSurfaceListener() override = default;
+
+    void OnSessionSurfaceEvent(SessionSurfaceEvent event, const SurfaceEventPayload& payload) override
+    {
+        surfaceEvent_ = event;
+        surfacePayload_ = payload;
+        surfaceEventNotified_ = true;
+    }
+
+    bool IsSurfaceEventNotified() const
+    {
+        return surfaceEventNotified_;
+    }
+
+    const ISessionSurfaceListener::SurfaceEventPayload& GetSurfacePayload() const
+    {
+        return surfacePayload_;
+    }
+
+    SessionSurfaceEvent GetSurfaceEvent() const
+    {
+        return surfaceEvent_;
+    }
+
+private:
+    SessionSurfaceEvent surfaceEvent_ = SessionSurfaceEvent::EVENT_END;
+    ISessionSurfaceListener::SurfaceEventPayload surfacePayload_;
+    bool surfaceEventNotified_ = false;
 };
 
 sptr<SceneSessionManager> SessionListenerControllerTest::ssm_ = nullptr;
@@ -1128,6 +1162,639 @@ HWTEST_F(SessionListenerControllerTest, NotifySessionTransferToTargetScreenEvent
     EXPECT_EQ(myListener->payload_.fromScreenId_, fromScreenId);
     EXPECT_EQ(myListener->payload_.toScreenId_, toScreenId);
     EXPECT_EQ(myListener->payload_.resultCode_, resultCode);
+}
+
+/**
+ * @tc.name: RegisterSessionSurfaceListener_NullListener
+ * @tc.desc: Register session surface listener with null listener
+ * @tc.type: CLASS
+ */
+HWTEST_F(SessionListenerControllerTest, RegisterSessionSurfaceListener_NullListener, TestSize.Level1)
+{
+    std::vector<int32_t> persistentIdList = {1, 2};
+    WMError res = slController->RegisterSessionSurfaceListener(nullptr, persistentIdList);
+    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_PARAM);
+}
+
+/**
+ * @tc.name: RegisterSessionSurfaceListener_NoMatchingMainWindow
+ * @tc.desc: Register session surface listener with persistentId not matching any main window
+ * @tc.type: CLASS
+ */
+HWTEST_F(SessionListenerControllerTest, RegisterSessionSurfaceListener_NoMatchingMainWindow, TestSize.Level1)
+{
+    sptr<ISessionSurfaceListener> listener = sptr<MySessionSurfaceListener>::MakeSptr();
+    ASSERT_NE(listener, nullptr);
+    std::vector<int32_t> persistentIdList = {1, 2};
+    WMError res = slController->RegisterSessionSurfaceListener(listener, persistentIdList);
+    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_PARAM);
+}
+
+/**
+ * @tc.name: RegisterSessionSurfaceListener_EmptyIdList
+ * @tc.desc: Register session surface listener with empty persistentIdList
+ * @tc.type: CLASS
+ */
+HWTEST_F(SessionListenerControllerTest, RegisterSessionSurfaceListener_EmptyIdList, TestSize.Level1)
+{
+    sptr<ISessionSurfaceListener> listener = sptr<MySessionSurfaceListener>::MakeSptr();
+    ASSERT_NE(listener, nullptr);
+    std::vector<int32_t> persistentIdList;
+    WMError res = slController->RegisterSessionSurfaceListener(listener, persistentIdList);
+    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_PARAM);
+}
+
+/**
+ * @tc.name: RegisterSessionSurfaceListener_PartialMatchedIdList
+ * @tc.desc: Register session surface listener with a list containing both valid and invalid persistentIds
+ * @tc.type: CLASS
+ */
+HWTEST_F(SessionListenerControllerTest, RegisterSessionSurfaceListener_PartialMatchedIdList, TestSize.Level1)
+{
+    sptr<ISessionSurfaceListener> listener = sptr<MySessionSurfaceListener>::MakeSptr();
+    ASSERT_NE(listener, nullptr);
+
+    SessionInfo info;
+    info.bundleName_ = "com.example.myapp";
+    info.abilityName_ = "MainAbility";
+    info.moduleName_ = "entry";
+    info.persistentId_ = 101;
+    info.appIndex_ = 0;
+    sptr<SceneSession> sceneSession = sptr<MainSession>::MakeSptr(info, nullptr);
+    sceneSession->property_->SetWindowType(WindowType::APP_MAIN_WINDOW_BASE);
+    ssm_->sceneSessionMap_[101] = sceneSession;
+
+    // persistentIdList contains both a valid id (101) and an invalid id (999)
+    std::vector<int32_t> persistentIdList = {999, 101};
+    WMError res = slController->RegisterSessionSurfaceListener(listener, persistentIdList);
+    EXPECT_EQ(res, WMError::WM_OK);
+
+    ssm_->sceneSessionMap_.erase(sceneSession->GetPersistentId());
+}
+
+/**
+ * @tc.name: RegisterSessionSurfaceListener_InvalidPersistentId
+ * @tc.desc: Register with invalid persistentId
+ * @tc.type: CLASS
+ */
+HWTEST_F(SessionListenerControllerTest, RegisterSessionSurfaceListener_InvalidPersistentId, TestSize.Level1)
+{
+    sptr<MySessionSurfaceListener> myListener = new MySessionSurfaceListener();
+    sptr<ISessionSurfaceListener> listener = iface_cast<ISessionSurfaceListener>(myListener->AsObject());
+    ASSERT_NE(listener, nullptr);
+
+    std::vector<int32_t> invalidIdList = {-1, 0};
+    WMError res = slController->RegisterSessionSurfaceListener(listener, invalidIdList);
+    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_PARAM);
+}
+
+/**
+ * @tc.name: RegisterSessionSurfaceListener_ValidId
+ * @tc.desc: Register session surface listener with valid persistentId
+ * @tc.type: CLASS
+ */
+HWTEST_F(SessionListenerControllerTest, RegisterSessionSurfaceListener_ValidId, TestSize.Level1)
+{
+    sptr<MySessionSurfaceListener> myListener = new MySessionSurfaceListener();
+    sptr<ISessionSurfaceListener> listener = iface_cast<ISessionSurfaceListener>(myListener->AsObject());
+    ASSERT_NE(listener, nullptr);
+    std::vector<int32_t> persistentIdList = {201};
+
+    SessionInfo info;
+    info.bundleName_ = "com.example.myapp";
+    info.abilityName_ = "MainAbility";
+    info.moduleName_ = "entry";
+    info.persistentId_ = 201;
+    info.appIndex_ = 0;
+    sptr<SceneSession> sceneSession = sptr<MainSession>::MakeSptr(info, nullptr);
+    sceneSession->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    ssm_->sceneSessionMap_[201] = sceneSession;
+
+    WMError res = slController->RegisterSessionSurfaceListener(listener, persistentIdList);
+    EXPECT_EQ(res, WMError::WM_OK);
+
+    ssm_->sceneSessionMap_.erase(sceneSession->GetPersistentId());
+}
+
+/**
+ * @tc.name: RegisterSessionSurfaceListener_DuplicateRegistration
+ * @tc.desc: Re-register session surface listener should unregister first then register
+ * @tc.type: CLASS
+ */
+HWTEST_F(SessionListenerControllerTest, RegisterSessionSurfaceListener_DuplicateRegistration, TestSize.Level1)
+{
+    sptr<MySessionSurfaceListener> myListener = new MySessionSurfaceListener();
+    sptr<ISessionSurfaceListener> listener = iface_cast<ISessionSurfaceListener>(myListener->AsObject());
+    ASSERT_NE(listener, nullptr);
+
+    SessionInfo info;
+    info.bundleName_ = "com.example.myapp";
+    info.abilityName_ = "MainAbility";
+    info.moduleName_ = "entry";
+    info.persistentId_ = 202;
+    info.appIndex_ = 0;
+    sptr<SceneSession> sceneSession = sptr<MainSession>::MakeSptr(info, nullptr);
+    sceneSession->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    ssm_->sceneSessionMap_[202] = sceneSession;
+
+    std::vector<int32_t> persistentIdList1 = {202};
+    WMError res = slController->RegisterSessionSurfaceListener(listener, persistentIdList1);
+    EXPECT_EQ(res, WMError::WM_OK);
+
+    std::vector<int32_t> persistentIdList2 = {202};
+    res = slController->RegisterSessionSurfaceListener(listener, persistentIdList2);
+    EXPECT_EQ(res, WMError::WM_OK);
+
+    ssm_->sceneSessionMap_.erase(sceneSession->GetPersistentId());
+}
+
+/**
+ * @tc.name: UnregisterSessionSurfaceListener_InvalidParam
+ * @tc.desc: Unregister session surface listener with nullptr
+ * @tc.type: CLASS
+ */
+HWTEST_F(SessionListenerControllerTest, UnregisterSessionSurfaceListener_InvalidParam, TestSize.Level1)
+{
+    WMError res = slController->UnregisterSessionSurfaceListener(nullptr);
+    ASSERT_EQ(res, WMError::WM_ERROR_INVALID_PARAM);
+}
+
+/**
+ * @tc.name: UnregisterSessionSurfaceListener_NotRegistered
+ * @tc.desc: Unregister session surface listener that was never registered
+ * @tc.type: CLASS
+ */
+HWTEST_F(SessionListenerControllerTest, UnregisterSessionSurfaceListener_NotRegistered, TestSize.Level1)
+{
+    sptr<ISessionSurfaceListener> listener = sptr<MySessionSurfaceListener>::MakeSptr();
+    ASSERT_NE(listener, nullptr);
+    WMError res = slController->UnregisterSessionSurfaceListener(listener);
+    ASSERT_EQ(res, WMError::WM_OK);
+}
+
+/**
+ * @tc.name: UnregisterSessionSurfaceListener_AfterRegister
+ * @tc.desc: Register then unregister session surface listener
+ * @tc.type: CLASS
+ */
+HWTEST_F(SessionListenerControllerTest, UnregisterSessionSurfaceListener_AfterRegister, TestSize.Level1)
+{
+    sptr<MySessionSurfaceListener> myListener = new MySessionSurfaceListener();
+    sptr<ISessionSurfaceListener> listener = iface_cast<ISessionSurfaceListener>(myListener->AsObject());
+    ASSERT_NE(listener, nullptr);
+
+    SessionInfo info;
+    info.bundleName_ = "com.example.myapp";
+    info.abilityName_ = "MainAbility";
+    info.moduleName_ = "entry";
+    info.persistentId_ = 203;
+    info.appIndex_ = 0;
+    sptr<SceneSession> sceneSession = sptr<MainSession>::MakeSptr(info, nullptr);
+    sceneSession->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    ssm_->sceneSessionMap_[203] = sceneSession;
+
+    std::vector<int32_t> persistentIdList = {203};
+    WMError res = slController->RegisterSessionSurfaceListener(listener, persistentIdList);
+    EXPECT_EQ(res, WMError::WM_OK);
+
+    res = slController->UnregisterSessionSurfaceListener(listener);
+    EXPECT_EQ(res, WMError::WM_OK);
+
+    // After unregister, re-register with same listener should succeed
+    res = slController->RegisterSessionSurfaceListener(listener, persistentIdList);
+    EXPECT_EQ(res, WMError::WM_OK);
+
+    ssm_->sceneSessionMap_.erase(sceneSession->GetPersistentId());
+}
+
+/**
+ * @tc.name: NotifySessionSurfaceEvent_NoListener
+ * @tc.desc: Notify session surface event when no listener is registered
+ * @tc.type: CLASS
+ */
+HWTEST_F(SessionListenerControllerTest, NotifySessionSurfaceEvent_NoListener, TestSize.Level1)
+{
+    sptr<MySessionSurfaceListener> myListener = new MySessionSurfaceListener();
+    sptr<ISessionSurfaceListener> listener = iface_cast<ISessionSurfaceListener>(myListener->AsObject());
+    ASSERT_NE(listener, nullptr);
+
+    SessionInfo info;
+    info.bundleName_ = "com.example.myapp";
+    info.abilityName_ = "MainAbility";
+    info.moduleName_ = "entry";
+    info.persistentId_ = 311;
+    info.appIndex_ = 0;
+    sptr<SceneSession> sceneSession = sptr<MainSession>::MakeSptr(info, nullptr);
+    sceneSession->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    ssm_->sceneSessionMap_[311] = sceneSession;
+    ASSERT_NE(sceneSession, nullptr);
+
+    slController->NotifySessionSurfaceEvent(SessionSurfaceEvent::LAYER_CHANGE, sceneSession, {1, 2, 3});
+    usleep(WAIT_SYNC_IN_NS);
+
+    EXPECT_FALSE(myListener->IsSurfaceEventNotified());
+}
+
+/**
+ * @tc.name: NotifySessionSurfaceEvent_NullSession
+ * @tc.desc: Notify session surface event with null session
+ * @tc.type: CLASS
+ */
+HWTEST_F(SessionListenerControllerTest, NotifySessionSurfaceEvent_NullSession, TestSize.Level1)
+{
+    sptr<MySessionSurfaceListener> myListener = new MySessionSurfaceListener();
+    sptr<ISessionSurfaceListener> listener = iface_cast<ISessionSurfaceListener>(myListener->AsObject());
+    ASSERT_NE(listener, nullptr);
+
+    SessionInfo info;
+    info.bundleName_ = "com.example.myapp";
+    info.abilityName_ = "MainAbility";
+    info.moduleName_ = "entry";
+    info.persistentId_ = 312;
+    info.appIndex_ = 0;
+    sptr<SceneSession> sceneSession = sptr<MainSession>::MakeSptr(info, nullptr);
+    sceneSession->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    ssm_->sceneSessionMap_[312] = sceneSession;
+
+    std::vector<int32_t> persistentIdList = {312};
+    WMError res = slController->RegisterSessionSurfaceListener(listener, persistentIdList);
+    EXPECT_EQ(res, WMError::WM_OK);
+
+    slController->NotifySessionSurfaceEvent(SessionSurfaceEvent::LAYER_CHANGE, nullptr);
+    usleep(WAIT_SYNC_IN_NS);
+
+    EXPECT_FALSE(myListener->IsSurfaceEventNotified());
+}
+
+/**
+ * @tc.name: NotifySessionSurfaceEvent_LayerChange
+ * @tc.desc: Notify session surface LAYER_CHANGE event to registered listener
+ * @tc.type: CLASS
+ */
+HWTEST_F(SessionListenerControllerTest, NotifySessionSurfaceEvent_LayerChange, TestSize.Level1)
+{
+    sptr<MySessionSurfaceListener> myListener = new MySessionSurfaceListener();
+    sptr<ISessionSurfaceListener> listener = iface_cast<ISessionSurfaceListener>(myListener->AsObject());
+    ASSERT_NE(listener, nullptr);
+
+    SessionInfo info;
+    info.bundleName_ = "com.example.myapp";
+    info.abilityName_ = "MainAbility";
+    info.moduleName_ = "entry";
+    info.persistentId_ = 313;
+    info.appIndex_ = 0;
+    sptr<SceneSession> sceneSession = sptr<MainSession>::MakeSptr(info, nullptr);
+    sceneSession->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    ssm_->sceneSessionMap_[313] = sceneSession;
+
+    std::vector<int32_t> persistentIdList = {313};
+    WMError res = slController->RegisterSessionSurfaceListener(listener, persistentIdList);
+    EXPECT_EQ(res, WMError::WM_OK);
+
+    std::vector<uint64_t> surfaceNodeIds = {10, 20, 30};
+    slController->NotifySessionSurfaceEvent(SessionSurfaceEvent::LAYER_CHANGE, sceneSession, surfaceNodeIds);
+    usleep(WAIT_SYNC_IN_NS);
+
+    EXPECT_TRUE(myListener->IsSurfaceEventNotified());
+    EXPECT_EQ(myListener->GetSurfaceEvent(), SessionSurfaceEvent::LAYER_CHANGE);
+    EXPECT_EQ(myListener->GetSurfacePayload().targetPersistentId_, info.persistentId_);
+    EXPECT_EQ(myListener->GetSurfacePayload().surfaceNodeIds_, surfaceNodeIds);
+
+    ssm_->sceneSessionMap_.erase(sceneSession->GetPersistentId());
+}
+
+/**
+ * @tc.name: NotifySessionSurfaceEvent_MultipleListeners
+ * @tc.desc: Multiple listeners registered for same persistentId should all be notified
+ * @tc.type: CLASS
+ */
+HWTEST_F(SessionListenerControllerTest, NotifySessionSurfaceEvent_MultipleListeners, TestSize.Level1)
+{
+    sptr<MySessionSurfaceListener> myListener1 = new MySessionSurfaceListener();
+    sptr<ISessionSurfaceListener> listener1 = iface_cast<ISessionSurfaceListener>(myListener1->AsObject());
+    ASSERT_NE(listener1, nullptr);
+
+    sptr<MySessionSurfaceListener> myListener2 = new MySessionSurfaceListener();
+    sptr<ISessionSurfaceListener> listener2 = iface_cast<ISessionSurfaceListener>(myListener2->AsObject());
+    ASSERT_NE(listener2, nullptr);
+
+    SessionInfo info;
+    info.bundleName_ = "com.example.myapp";
+    info.abilityName_ = "MainAbility";
+    info.moduleName_ = "entry";
+    info.persistentId_ = 303;
+    info.appIndex_ = 0;
+    sptr<SceneSession> sceneSession = sptr<MainSession>::MakeSptr(info, nullptr);
+    sceneSession->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    ssm_->sceneSessionMap_[303] = sceneSession;
+
+    std::vector<int32_t> persistentIdList = {303};
+    WMError res = slController->RegisterSessionSurfaceListener(listener1, persistentIdList);
+    EXPECT_EQ(res, WMError::WM_OK);
+    res = slController->RegisterSessionSurfaceListener(listener2, persistentIdList);
+    EXPECT_EQ(res, WMError::WM_OK);
+
+    std::vector<uint64_t> surfaceNodeIds = {40, 50};
+    slController->NotifySessionSurfaceEvent(SessionSurfaceEvent::LAYER_CHANGE, sceneSession, surfaceNodeIds);
+    usleep(WAIT_SYNC_IN_NS);
+
+    EXPECT_TRUE(myListener1->IsSurfaceEventNotified());
+    EXPECT_TRUE(myListener2->IsSurfaceEventNotified());
+
+    ssm_->sceneSessionMap_.erase(sceneSession->GetPersistentId());
+}
+
+/**
+ * @tc.name: NotifySessionSurfaceEvent_AfterUnregister
+ * @tc.desc: Listener should not receive events after being unregistered
+ * @tc.type: CLASS
+ */
+HWTEST_F(SessionListenerControllerTest, NotifySessionSurfaceEvent_AfterUnregister, TestSize.Level1)
+{
+    sptr<MySessionSurfaceListener> myListener = new MySessionSurfaceListener();
+    sptr<ISessionSurfaceListener> listener = iface_cast<ISessionSurfaceListener>(myListener->AsObject());
+    ASSERT_NE(listener, nullptr);
+
+    SessionInfo info;
+    info.bundleName_ = "com.example.myapp";
+    info.abilityName_ = "MainAbility";
+    info.moduleName_ = "entry";
+    info.persistentId_ = 304;
+    info.appIndex_ = 0;
+    sptr<SceneSession> sceneSession = sptr<MainSession>::MakeSptr(info, nullptr);
+    sceneSession->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    ssm_->sceneSessionMap_[304] = sceneSession;
+
+    std::vector<int32_t> persistentIdList = {304};
+    WMError res = slController->RegisterSessionSurfaceListener(listener, persistentIdList);
+    EXPECT_EQ(res, WMError::WM_OK);
+
+    res = slController->UnregisterSessionSurfaceListener(listener);
+    EXPECT_EQ(res, WMError::WM_OK);
+
+    slController->NotifySessionSurfaceEvent(SessionSurfaceEvent::LAYER_CHANGE, sceneSession, {60});
+    usleep(WAIT_SYNC_IN_NS);
+
+    EXPECT_FALSE(myListener->IsSurfaceEventNotified());
+
+    ssm_->sceneSessionMap_.erase(sceneSession->GetPersistentId());
+}
+
+
+/**
+ * @tc.name: NotifySessionSurfaceEvent_SubCreate
+ * @tc.desc: Notify session surface SUB_CREATE event to registered listener
+ * @tc.type: CLASS
+ */
+HWTEST_F(SessionListenerControllerTest, NotifySessionSurfaceEvent_SubCreate, TestSize.Level1)
+{
+    sptr<MySessionSurfaceListener> myListener = new MySessionSurfaceListener();
+    sptr<ISessionSurfaceListener> listener = iface_cast<ISessionSurfaceListener>(myListener->AsObject());
+    ASSERT_NE(listener, nullptr);
+
+    // Create parent session (persistentId = 401)
+    SessionInfo parentInfo;
+    parentInfo.bundleName_ = "com.example.myapp";
+    parentInfo.abilityName_ = "MainAbility";
+    parentInfo.moduleName_ = "entry";
+    parentInfo.persistentId_ = 401;
+    parentInfo.appIndex_ = 0;
+    sptr<SceneSession> parentSession = sptr<MainSession>::MakeSptr(parentInfo, nullptr);
+    parentSession->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    ssm_->sceneSessionMap_[401] = parentSession;
+
+    // Register listener for the parent session's persistentId
+    std::vector<int32_t> persistentIdList = {401};
+    WMError res = slController->RegisterSessionSurfaceListener(listener, persistentIdList);
+    EXPECT_EQ(res, WMError::WM_OK);
+
+    // Create sub session with parentPersistentId = 401
+    SessionInfo subInfo;
+    subInfo.bundleName_ = "com.example.myapp";
+    subInfo.abilityName_ = "SubAbility";
+    subInfo.moduleName_ = "entry";
+    subInfo.persistentId_ = 402;
+    subInfo.appIndex_ = 0;
+    sptr<SceneSession> subSession = sptr<SceneSession>::MakeSptr(subInfo, nullptr);
+    subSession->property_->SetWindowType(WindowType::APP_SUB_WINDOW_BASE);
+    subSession->SetParentPersistentId(401);
+
+    // Notify SUB_CREATE event with the sub session
+    slController->NotifySessionSurfaceEvent(SessionSurfaceEvent::SUB_CREATE, subSession);
+    usleep(WAIT_SYNC_IN_NS);
+
+    EXPECT_TRUE(myListener->IsSurfaceEventNotified());
+    EXPECT_EQ(myListener->GetSurfaceEvent(), SessionSurfaceEvent::SUB_CREATE);
+    EXPECT_EQ(myListener->GetSurfacePayload().targetPersistentId_, 401);
+
+    ssm_->sceneSessionMap_.erase(parentSession->GetPersistentId());
+}
+
+/**
+ * @tc.name: NotifySessionSurfaceEvent_SubDestroy
+ * @tc.desc: Notify session surface SUB_DESTROY event to registered listener
+ * @tc.type: CLASS
+ */
+HWTEST_F(SessionListenerControllerTest, NotifySessionSurfaceEvent_SubDestroy, TestSize.Level1)
+{
+    sptr<MySessionSurfaceListener> myListener = new MySessionSurfaceListener();
+    sptr<ISessionSurfaceListener> listener = iface_cast<ISessionSurfaceListener>(myListener->AsObject());
+    ASSERT_NE(listener, nullptr);
+
+    // Create parent session (persistentId = 411)
+    SessionInfo parentInfo;
+    parentInfo.bundleName_ = "com.example.myapp";
+    parentInfo.abilityName_ = "MainAbility";
+    parentInfo.moduleName_ = "entry";
+    parentInfo.persistentId_ = 411;
+    parentInfo.appIndex_ = 0;
+    sptr<SceneSession> parentSession = sptr<MainSession>::MakeSptr(parentInfo, nullptr);
+    parentSession->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    ssm_->sceneSessionMap_[411] = parentSession;
+
+    // Register listener for the parent session's persistentId
+    std::vector<int32_t> persistentIdList = {411};
+    WMError res = slController->RegisterSessionSurfaceListener(listener, persistentIdList);
+    EXPECT_EQ(res, WMError::WM_OK);
+
+    // Create sub session with parentPersistentId = 411
+    SessionInfo subInfo;
+    subInfo.bundleName_ = "com.example.myapp";
+    subInfo.abilityName_ = "SubAbility";
+    subInfo.moduleName_ = "entry";
+    subInfo.persistentId_ = 412;
+    subInfo.appIndex_ = 0;
+    sptr<SceneSession> subSession = sptr<SceneSession>::MakeSptr(subInfo, nullptr);
+    subSession->property_->SetWindowType(WindowType::APP_SUB_WINDOW_BASE);
+    subSession->SetParentPersistentId(411);
+
+    // Notify SUB_DESTROY event with the sub session
+    slController->NotifySessionSurfaceEvent(SessionSurfaceEvent::SUB_DESTROY, subSession);
+    usleep(WAIT_SYNC_IN_NS);
+
+    EXPECT_TRUE(myListener->IsSurfaceEventNotified());
+    EXPECT_EQ(myListener->GetSurfaceEvent(), SessionSurfaceEvent::SUB_DESTROY);
+    EXPECT_EQ(myListener->GetSurfacePayload().targetPersistentId_, 411);
+
+    ssm_->sceneSessionMap_.erase(parentSession->GetPersistentId());
+}
+
+/**
+ * @tc.name: NotifySessionSurfaceEvent_ControlCreate
+ * @tc.desc: Notify session surface CONTROL_CREATE event to registered listener
+ * @tc.type: CLASS
+ */
+HWTEST_F(SessionListenerControllerTest, NotifySessionSurfaceEvent_ControlCreate, TestSize.Level1)
+{
+    sptr<MySessionSurfaceListener> myListener = new MySessionSurfaceListener();
+    sptr<ISessionSurfaceListener> listener = iface_cast<ISessionSurfaceListener>(myListener->AsObject());
+    ASSERT_NE(listener, nullptr);
+
+    // Create main window session (persistentId = 421)
+    SessionInfo mainInfo;
+    mainInfo.bundleName_ = "com.example.myapp";
+    mainInfo.abilityName_ = "MainAbility";
+    mainInfo.moduleName_ = "entry";
+    mainInfo.persistentId_ = 421;
+    mainInfo.appIndex_ = 0;
+    sptr<SceneSession> mainSession = sptr<MainSession>::MakeSptr(mainInfo, nullptr);
+    mainSession->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    ssm_->sceneSessionMap_[421] = mainSession;
+
+    // Register listener for the main window session's persistentId
+    std::vector<int32_t> persistentIdList = {421};
+    WMError res = slController->RegisterSessionSurfaceListener(listener, persistentIdList);
+    EXPECT_EQ(res, WMError::WM_OK);
+
+    // Create control session with mainWindowPersistentId = 421
+    SessionInfo controlInfo;
+    controlInfo.bundleName_ = "com.example.myapp";
+    controlInfo.abilityName_ = "ControlAbility";
+    controlInfo.moduleName_ = "entry";
+    controlInfo.persistentId_ = 422;
+    controlInfo.appIndex_ = 0;
+    controlInfo.mainWindowPersistentId_ = 421;
+    sptr<SceneSession> controlSession = sptr<SceneSession>::MakeSptr(controlInfo, nullptr);
+    controlSession->SetSessionInfo(controlInfo);
+    controlSession->property_->SetWindowType(WindowType::WINDOW_TYPE_INPUT_METHOD_FLOAT);
+
+    // Notify CONTROL_CREATE event with the control session
+    slController->NotifySessionSurfaceEvent(SessionSurfaceEvent::CONTROL_CREATE, controlSession);
+    usleep(WAIT_SYNC_IN_NS);
+
+    EXPECT_TRUE(myListener->IsSurfaceEventNotified());
+    EXPECT_EQ(myListener->GetSurfaceEvent(), SessionSurfaceEvent::CONTROL_CREATE);
+    EXPECT_EQ(myListener->GetSurfacePayload().targetPersistentId_, 421);
+
+    ssm_->sceneSessionMap_.erase(mainSession->GetPersistentId());
+}
+
+/**
+ * @tc.name: NotifySessionSurfaceEvent_ControlDestroy
+ * @tc.desc: Notify session surface CONTROL_DESTROY event to registered listener
+ * @tc.type: CLASS
+ */
+HWTEST_F(SessionListenerControllerTest, NotifySessionSurfaceEvent_ControlDestroy, TestSize.Level1)
+{
+    sptr<MySessionSurfaceListener> myListener = new MySessionSurfaceListener();
+    sptr<ISessionSurfaceListener> listener = iface_cast<ISessionSurfaceListener>(myListener->AsObject());
+    ASSERT_NE(listener, nullptr);
+
+    // Create main window session (persistentId = 431)
+    SessionInfo mainInfo;
+    mainInfo.bundleName_ = "com.example.myapp";
+    mainInfo.abilityName_ = "MainAbility";
+    mainInfo.moduleName_ = "entry";
+    mainInfo.persistentId_ = 431;
+    mainInfo.appIndex_ = 0;
+    sptr<SceneSession> mainSession = sptr<MainSession>::MakeSptr(mainInfo, nullptr);
+    mainSession->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    ssm_->sceneSessionMap_[431] = mainSession;
+
+    // Register listener for the main window session's persistentId
+    std::vector<int32_t> persistentIdList = {431};
+    WMError res = slController->RegisterSessionSurfaceListener(listener, persistentIdList);
+    EXPECT_EQ(res, WMError::WM_OK);
+
+    // Create control session with mainWindowPersistentId = 431
+    SessionInfo controlInfo;
+    controlInfo.bundleName_ = "com.example.myapp";
+    controlInfo.abilityName_ = "ControlAbility";
+    controlInfo.moduleName_ = "entry";
+    controlInfo.persistentId_ = 432;
+    controlInfo.appIndex_ = 0;
+    controlInfo.mainWindowPersistentId_ = 431;
+    sptr<SceneSession> controlSession = sptr<SceneSession>::MakeSptr(controlInfo, nullptr);
+    controlSession->SetSessionInfo(controlInfo);
+    controlSession->property_->SetWindowType(WindowType::WINDOW_TYPE_INPUT_METHOD_FLOAT);
+
+    // Notify CONTROL_DESTROY event with the control session
+    slController->NotifySessionSurfaceEvent(SessionSurfaceEvent::CONTROL_DESTROY, controlSession);
+    usleep(WAIT_SYNC_IN_NS);
+
+    EXPECT_TRUE(myListener->IsSurfaceEventNotified());
+    EXPECT_EQ(myListener->GetSurfaceEvent(), SessionSurfaceEvent::CONTROL_DESTROY);
+    EXPECT_EQ(myListener->GetSurfacePayload().targetPersistentId_, 431);
+
+    ssm_->sceneSessionMap_.erase(mainSession->GetPersistentId());
+}
+
+/**
+ * @tc.name: NotifySessionSurfaceEvent_SubCreate_NoParentSession
+ * @tc.desc: SUB_CREATE event with no parent session in sceneSessionMap should not notify
+ * @tc.type: CLASS
+ */
+HWTEST_F(SessionListenerControllerTest, NotifySessionSurfaceEvent_SubCreate_NoParentSession, TestSize.Level1)
+{
+    sptr<MySessionSurfaceListener> myListener = new MySessionSurfaceListener();
+    sptr<ISessionSurfaceListener> listener = iface_cast<ISessionSurfaceListener>(myListener->AsObject());
+    ASSERT_NE(listener, nullptr);
+
+    // Register listener for persistentId 441 (no session in map)
+    std::vector<int32_t> persistentIdList = {441};
+    WMError res = slController->RegisterSessionSurfaceListener(listener, persistentIdList);
+    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_PARAM);
+
+    // Create sub session with parentPersistentId = 441 (no parent in map)
+    SessionInfo subInfo;
+    subInfo.bundleName_ = "com.example.myapp";
+    subInfo.abilityName_ = "SubAbility";
+    subInfo.moduleName_ = "entry";
+    subInfo.persistentId_ = 442;
+    subInfo.appIndex_ = 0;
+    sptr<SceneSession> subSession = sptr<SceneSession>::MakeSptr(subInfo, nullptr);
+    subSession->SetParentPersistentId(441);
+
+    // Notify SUB_CREATE — parent session not in map, payload construction may fail
+    slController->NotifySessionSurfaceEvent(SessionSurfaceEvent::SUB_CREATE, subSession);
+    usleep(WAIT_SYNC_IN_NS);
+}
+
+/**
+ * @tc.name: NotifySessionSurfaceEvent_ControlCreate_NoMainWindowSession
+ * @tc.desc: CONTROL_CREATE event with no main window session in sceneSessionMap
+ * @tc.type: CLASS
+ */
+HWTEST_F(SessionListenerControllerTest, NotifySessionSurfaceEvent_ControlCreate_NoMainWindowSession, TestSize.Level1)
+{
+    sptr<MySessionSurfaceListener> myListener = new MySessionSurfaceListener();
+    sptr<ISessionSurfaceListener> listener = iface_cast<ISessionSurfaceListener>(myListener->AsObject());
+    ASSERT_NE(listener, nullptr);
+
+    // Create control session with mainWindowPersistentId = 451 (no main window in map)
+    SessionInfo controlInfo;
+    controlInfo.bundleName_ = "com.example.myapp";
+    controlInfo.abilityName_ = "ControlAbility";
+    controlInfo.moduleName_ = "entry";
+    controlInfo.persistentId_ = 452;
+    controlInfo.appIndex_ = 0;
+    controlInfo.mainWindowPersistentId_ = 451;
+    sptr<SceneSession> controlSession = sptr<SceneSession>::MakeSptr(controlInfo, nullptr);
+    controlSession->SetSessionInfo(controlInfo);
+
+    // Notify CONTROL_CREATE — main window not in map
+    slController->NotifySessionSurfaceEvent(SessionSurfaceEvent::CONTROL_CREATE, controlSession);
+    usleep(WAIT_SYNC_IN_NS);
 }
 } // namespace
 } // namespace Rosen

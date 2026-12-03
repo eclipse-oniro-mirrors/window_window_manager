@@ -387,6 +387,16 @@ public:
     {
         return WMError::WM_OK;
     }
+
+    WMError RegisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener,
+        const std::vector<int32_t>& persistentIdList) override
+    {
+        return WMError::WM_OK;
+    }
+    WMError UnregisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener) override
+    {
+        return WMError::WM_OK;
+    }
 };
 
 class SceneSessionManagerLiteStubTest : public testing::Test {

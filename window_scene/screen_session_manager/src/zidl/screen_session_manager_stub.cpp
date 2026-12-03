@@ -1144,6 +1144,10 @@ int32_t ScreenSessionManagerStub::OnRemoteRequestInner(uint32_t code, MessagePar
             reply.WriteUint32(static_cast<uint32_t>(GetFoldStatus()));
             break;
         }
+        case DisplayManagerMessage::TRANS_ID_SCENE_BOARD_GET_TENT_MODE: {
+            reply.WriteUint32(static_cast<uint32_t>(GetTentModeStatus()));
+            break;
+        }
         case DisplayManagerMessage::TRANS_ID_SCENE_BOARD_GET_SUPER_FOLD_STATUS: {
             static_cast<void>(reply.WriteUint32(static_cast<uint32_t>(GetSuperFoldStatus())));
             break;
