@@ -751,6 +751,8 @@ public:
     uint32_t GetUINodeId() const;
     virtual void SetFloatingScale(float floatingScale);
     float GetFloatingScale() const;
+    void SetEnableVisibleNotificationForPurgeable(bool enable);
+    bool GetEnableVisibleNotificationForPurgeable() const;
     virtual void SetScale(float scaleX, float scaleY, float pivotX, float pivotY);
     void SetIgnoreRotateScale(float ignoreRotateScaleX, float ignoreRotateScaleY);
     float GetScaleX() const;
@@ -1267,6 +1269,7 @@ protected:
     bool isTerminating_ = false;
     SceneAnimationConfig sceneAnimationConfig_;
     float floatingScale_ = 1.0f;
+    bool enableVisibleNotificationForPurgeable_ = false;
     bool scbKeepKeyboardFlag_ = false;
     mutable std::shared_mutex dialogVecMutex_;
     std::vector<sptr<Session>> dialogVec_;

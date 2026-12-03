@@ -5845,6 +5845,17 @@ float Session::GetFloatingScale() const
     return floatingScale_;
 }
 
+void Session::SetEnableVisibleNotificationForPurgeable(bool enable)
+{
+    enableVisibleNotificationForPurgeable_ = enable;
+    TLOGI(WmsLogTag::WMS_ATTRIBUTE, "id:%{public}d, enable:%{public}d", GetPersistentId(), enable);
+}
+
+bool Session::GetEnableVisibleNotificationForPurgeable() const
+{
+    return enableVisibleNotificationForPurgeable_;
+}
+
 void Session::SetScale(float scaleX, float scaleY, float pivotX, float pivotY)
 {
     layoutController_->SetScale(scaleX, scaleY, pivotX, pivotY);
