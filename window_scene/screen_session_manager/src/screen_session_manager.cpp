@@ -11813,6 +11813,12 @@ std::shared_ptr<Media::PixelMap> ScreenSessionManager::GetSnapshotByPicker(Media
     *errorCode = DmErrorCode::DM_ERROR_SYSTEM_INNORMAL;
     std::lock_guard<std::mutex> lock(snapBypickerMutex_);
 
+    if (!SessionPermission::IsSystemCalling() && !SessionPermission::IsShellCall() &&
+        !SessionPermission::IsSACalling()) {
+        *errorCode = DmErrorCode::DM_ERROR_NOT_SYSTEM_APP;
+        return nullptr;
+    }
+    
     if (system::GetBoolParameter("persist.edm.disallow_screenshot", false)) {
         *errorCode = DmErrorCode::DM_ERROR_NO_PERMISSION;
         TLOGNFI(WmsLogTag::DMS, "snapshot was disabled by edm!");
