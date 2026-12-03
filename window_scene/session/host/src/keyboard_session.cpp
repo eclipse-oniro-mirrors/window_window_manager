@@ -112,9 +112,6 @@ WSError KeyboardSession::Show(sptr<WindowSessionProperty> property)
         if (const auto callingSession = session->GetSceneSession(
                 session->GetSessionProperty()->GetCallingSessionId())) {
             bool isCallingSessionSkip = session->GetSkipFlagForCallingSession(callingSession);
-            TLOGI(WmsLogTag::WMS_KEYBOARD, "Show set cast visibility, callingId: %{public}d, "
-                "panelSession is null: %{public}d, isCallingSessionSkip: %{public}d",
-                session->GetCallingSessionId(), panelSession == nullptr, isCallingSessionSkip);
             session->SetSessionBlackListWhenShow(isCallingSessionSkip, panelSession);
             session->SetSkipEventOnCastPlus(isCallingSessionSkip);
             panelSession->SetSkipEventOnCastPlus(isCallingSessionSkip);
@@ -272,6 +269,7 @@ void KeyboardSession::SetCallingSessionId(uint32_t callingSessionId)
         if (curCallingId != INVALID_WINDOW_ID && callingSessionId != curCallingId && session->IsLifecycleForeground()) {
             session->RestoreCallingSession(curCallingId, nullptr);
             sptr<SceneSession> callingSession = session->GetSceneSession(curCallingId);
+            sptr<SceneSession> newCallingSession = session->GetSceneSession(callingSessionId);
             WSRect panelRect = session->GetPanelRect();
             if (callingSession != nullptr && session->GetKeyboardGravity() == SessionGravity::SESSION_GRAVITY_BOTTOM) {
                 auto panelSession = session->GetKeyboardPanelSession();
@@ -289,6 +287,16 @@ void KeyboardSession::SetCallingSessionId(uint32_t callingSessionId)
                 // panelRect as beginRect
                 callingSession->NotifyKeyboardAnimationWillBegin(false, panelRect, endRect, false, nullptr);
                 callingSession->NotifyKeyboardAnimationCompleted(false, panelRect, endRect);
+            }
+            if (newCallingSession != nullptr) {
+                auto panelSession = session->GetKeyboardPanelSession();
+                bool isCallingSessionSkip = session->GetSkipFlagForCallingSession(newCallingSession);
+                TLOGI(WmsLogTag::WMS_KEYBOARD, "newCallingSession set cast visibility, callingId: %{public}d, "
+                "panelSession is null: %{public}d, isCallingSessionSkip: %{public}d",
+                session->GetCallingSessionId(), panelSession == nullptr, isCallingSessionSkip);
+                session->SetSessionBlackListWhenShow(isCallingSessionSkip, panelSession);
+                session->SetSkipEventOnCastPlus(isCallingSessionSkip);
+                panelSession->SetSkipEventOnCastPlus(isCallingSessionSkip);
             }
         }
         session->GetSessionProperty()->SetCallingSessionId(callingSessionId);
