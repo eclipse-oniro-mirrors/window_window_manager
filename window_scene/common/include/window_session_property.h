@@ -274,6 +274,10 @@ public:
     bool IsSubWindowOutlineEnabled() const;
     void SetZLevelAboveParentLoosened(bool zLevelAboveParentLoosened);
     bool IsSubWindowZLevelAboveParentLoosened() const;
+    void SetBindDock(bool bindDock);
+    bool IsSubWindowBindDock() const;
+    void SetSubWindowTitle(const std::string& subWindowTitle);
+    std::string GetSubWindowTitle() const;
     void SetWindowAnchorInfo(const WindowAnchorInfo& windowAnchorInfo);
     WindowAnchorInfo GetWindowAnchorInfo() const;
     // Set attached window limits from a specific source window (by persistentId)
@@ -664,6 +668,8 @@ private:
     uint32_t subWindowLevel_ = 0;
     bool subWindowOutlineEnabled_ = false;
     bool zLevelAboveParentLoosened_ = false;
+    bool bindDock_ = false;
+    std::string subWindowTitle_ = { "" };
     WindowAnchorInfo windowAnchorInfo_;
     // Store window limits from attached windows (preserving insertion order for priority)
     // Parent window stores limits from its sub windows, sub window stores limits from its parent

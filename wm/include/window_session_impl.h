@@ -771,8 +771,16 @@ public:
     bool GetWindowHoverState() override;
     WMError RegisterWindowHoverStateChangeListener(const sptr<IWindowHoverStateChangeListener>& listener) override;
     WMError UnregisterWindowHoverStateChangeListener(const sptr<IWindowHoverStateChangeListener>& listener) override;
+
+    /*
+     * window tent mode
+     */
+    bool GetWindowTentState() override;
+    WMError RegisterWindowTentModeChangeListener(const sptr<IWindowTentModeChangeListener>& listener) override;
+    WMError UnregisterWindowTentModeChangeListener(const sptr<IWindowTentModeChangeListener>& listener) override;
     WSError UpdateLSState(bool isLSState) override;
     bool GetLSState() const;
+    SingleHandTransform GetSingleHandTransform() const;
 
     /**
      * Background reason
@@ -1472,6 +1480,7 @@ private:
     static std::recursive_mutex parentWindowSizeChangeListenerMutex_;
     static std::recursive_mutex parentWindowStatusChangeListenerMutex_;
     static std::recursive_mutex windowHoverStateChangeListenerMutex_;
+    static std::recursive_mutex windowTentModeChangeListenerMutex_;
     static std::mutex displayMoveListenerMutex_;
     static std::mutex windowRectChangeListenerMutex_;
     static std::mutex windowTitleChangeListenerMutex_;
@@ -1535,6 +1544,7 @@ private:
     static std::map<int32_t, std::vector<sptr<IFreeWindowModeChangeListener>>> freeWindowModeChangeListeners_;
     static std::map<int32_t, std::vector<sptr<IParentLifecycleEventListener>>> parentLifecycleEventListeners_;
     static std::map<int32_t, std::vector<sptr<IWindowHoverStateChangeListener>>> windowHoverStateChangeListeners_;
+    static std::map<int32_t, std::vector<sptr<IWindowTentModeChangeListener>>> windowTentModeChangeListeners_;
 
     // FA only
     sptr<IAceAbilityHandler> aceAbilityHandler_;
@@ -1666,6 +1676,28 @@ private:
     bool hoverState_ = false;
     sptr<DisplayManager::IFoldStatusListener> foldStatusListener_ = nullptr;
     bool isLSState_ = false;
+
+    /*
+     * window tent mode
+     */
+    virtual bool CheckWindowCanInTentMode();
+    class TentModeListener : public DisplayManager::ITentModeChangeListener {
+    public:
+        explicit TentModeListener(const sptr<WindowSessionImpl> windowSessionimpl)
+            : windowSessionimpl_(windowSessionimpl) {}
+        ~TentModeListener() { windowSessionimpl_ = nullptr; }
+
+        void OnTentModeChanged(TentMode tentMode) override;
+    private:
+        sptr<WindowSessionImpl> windowSessionimpl_ = nullptr;
+    };
+    void UpdateTentState(TentMode tentMode);
+    void NotifyWindowTentModeChange(bool isInTentMode);
+    void RegisterTentModeListener();
+    void UnregisterTentModeListener();
+    mutable std::mutex tentStateMutex_;
+    bool tentState_ = false;
+    sptr<DisplayManager::ITentModeChangeListener> tentModeListener_ = nullptr;
 };
 } // namespace Rosen
 } // namespace OHOS

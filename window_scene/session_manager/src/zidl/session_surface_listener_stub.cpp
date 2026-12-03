@@ -1,0 +1,63 @@
+/*
+ * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include <memory>
+
+#include "hilog_tag_wrapper.h"
+#include "marshalling_helper.h"
+#include "session_manager/include/zidl/session_surface_listener_stub.h"
+#include "window_manager_hilog.h"
+
+namespace OHOS::Rosen {
+
+int SessionSurfaceListenerStub::OnRemoteRequest(
+    uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption& option)
+{
+    if (data.ReadInterfaceToken() != GetDescriptor()) {
+        TLOGE(WmsLogTag::WMS_LIFE, "local descriptor not equal to remote.");
+        return ERR_INVALID_STATE;
+    }
+    switch (code) {
+        case static_cast<uint32_t>(
+            ISessionSurfaceListener::ISessionSurfaceListenerMessage::TRANS_ON_SESSION_SURFACE_EVENT):
+            return HandleOnSessionSurfaceEvent(data, reply);
+        default:
+            TLOGE(WmsLogTag::WMS_LIFE, "Failed to handle request, code: %{public}u", code);
+            return IPCObjectStub::OnRemoteRequest(code, data, reply, option);
+    }
+}
+
+int SessionSurfaceListenerStub::HandleOnSessionSurfaceEvent(MessageParcel& data, MessageParcel& reply)
+{
+    TLOGD(WmsLogTag::WMS_LIFE, "HandleOnSessionSurfaceEvent start.");
+    int32_t event = 0;
+    if (!data.ReadInt32(event)) {
+        TLOGE(WmsLogTag::WMS_LIFE, "Failed to read event");
+        return ERR_INVALID_DATA;
+    }
+    if (event < static_cast<int32_t>(SessionSurfaceEvent::SUB_CREATE) ||
+        event >= static_cast<int32_t>(SessionSurfaceEvent::EVENT_END)) {
+        TLOGE(WmsLogTag::WMS_LIFE, "Invalid lifecycle event");
+        return ERR_INVALID_DATA;
+    }
+    std::unique_ptr<SurfaceEventPayload> payload(data.ReadParcelable<SurfaceEventPayload>());
+    if (!payload) {
+        TLOGE(WmsLogTag::WMS_LIFE, "Invalid payload");
+        return ERR_INVALID_DATA;
+    }
+    OnSessionSurfaceEvent(static_cast<SessionSurfaceEvent>(event), *payload);
+    return 0;
+}
+}

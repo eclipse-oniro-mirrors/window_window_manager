@@ -706,6 +706,60 @@ HWTEST_F(DisplayManagerAgentProxyTest, NotifyFoldStatusChanged01, TestSize.Level
 }
 
 /**
+ * @tc.name: NotifyTentModeChanged
+ * @tc.desc: NotifyTentModeChanged with WriteInterfaceToken error
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerAgentProxyTest, NotifyTentModeChanged, TestSize.Level1)
+{
+    g_logMsg.clear();
+    LOG_SetCallback(MyLogCallback);
+
+    MockMessageParcel::ClearAllErrorFlag();
+    MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
+    displayManagerAgentProxy->NotifyTentModeChanged(TentMode::TENT_MODE);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+}
+
+/**
+ * @tc.name: NotifyTentModeChanged01
+ * @tc.desc: NotifyTentModeChanged with WriteUint32 error, SendRequest result branches
+ *           and null remote early return
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerAgentProxyTest, NotifyTentModeChanged01, TestSize.Level1)
+{
+    g_logMsg.clear();
+    LOG_SetCallback(MyLogCallback);
+
+    MockMessageParcel::ClearAllErrorFlag();
+    MockMessageParcel::SetWriteUint32ErrorFlag(true);
+    displayManagerAgentProxy->NotifyTentModeChanged(TentMode::TENT_MODE);
+    EXPECT_TRUE(g_logMsg.find("Write tentMode failed") != std::string::npos);
+
+    MockMessageParcel::ClearAllErrorFlag();
+    g_logMsg.clear();
+    sptr<MockIRemoteObject> remoteMocker = sptr<MockIRemoteObject>::MakeSptr();
+    auto proxy = sptr<DisplayManagerAgentProxy>::MakeSptr(remoteMocker);
+    remoteMocker->SetRequestResult(ERR_INVALID_DATA);
+    proxy->NotifyTentModeChanged(TentMode::TENT_MODE);
+    EXPECT_TRUE(g_logMsg.find("SendRequest failed") != std::string::npos);
+
+    remoteMocker->SetRequestResult(ERR_NONE);
+    g_logMsg.clear();
+    proxy->NotifyTentModeChanged(TentMode::TENT_MODE);
+    EXPECT_TRUE(g_logMsg.find("SendRequest failed") == std::string::npos);
+
+    g_logMsg.clear();
+    auto nullProxy = sptr<DisplayManagerAgentProxy>::MakeSptr(nullptr);
+    nullProxy->NotifyTentModeChanged(TentMode::TENT_MODE);
+    EXPECT_TRUE(g_logMsg.find("remote is nullptr") != std::string::npos);
+
+    g_logMsg.clear();
+    LOG_SetCallback(nullptr);
+}
+
+/**
  * @tc.name: NotifyDisplayStateChangedById_RemoteNullptr
  * @tc.desc: NotifyDisplayStateChangedById when remote is nullptr
  * @tc.type: FUNC

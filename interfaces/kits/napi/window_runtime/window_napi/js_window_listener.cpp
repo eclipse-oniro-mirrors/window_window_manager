@@ -909,6 +909,26 @@ void JsWindowListener::OnWindowHoverStateChange(bool hoverState)
     }
 }
 
+void JsWindowListener::OnWindowTentModeChange(bool isInTentMode)
+{
+    const char* const where = __func__;
+    auto jsCallback = [self = weakRef_, isInTentMode, where, env = env_] {
+        auto thisListener = self.promote();
+        if (thisListener == nullptr || env == nullptr) {
+            TLOGNE(WmsLogTag::WMS_ATTRIBUTE, "%{public}s: listener or env is null", where);
+            return;
+        }
+        HandleScope handleScope(env);
+        napi_value argv[] = { CreateJsValue(env, isInTentMode) };
+        thisListener->CallJsMethod(WINDOW_POSTURE_CHANGE_CB.c_str(), argv, ArraySize(argv));
+        TLOGNI(WmsLogTag::WMS_ATTRIBUTE, "%{public}s: isInTentMode=%{public}d", where, isInTentMode);
+    };
+    napi_status status = napi_send_event(env_, jsCallback, napi_eprio_high, "OnWindowTentModeChange");
+    if (status != napi_status::napi_ok) {
+        TLOGE(WmsLogTag::WMS_ATTRIBUTE, "failed to send event: retStatus=%{public}d", static_cast<int32_t>(status));
+    }
+}
+
 void JsWindowListener::OnFrameMetricsChanged(const FrameMetrics& metrics)
 {
     const char* const where = __func__;

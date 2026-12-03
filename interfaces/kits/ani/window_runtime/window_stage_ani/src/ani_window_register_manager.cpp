@@ -1430,6 +1430,13 @@ WmErrorCode AniWindowRegisterManager::ProcessWindowPostureModeChangeRegister(con
         } else {
             retCode = window->UnregisterWindowHoverStateChangeListener(thisListener);
         }
+    } else if (mode == static_cast<uint32_t>(WindowPostureMode::TENT_MODE)) {
+        sptr<IWindowTentModeChangeListener> thisListener(listener);
+        if (isRegister) {
+            retCode = window->RegisterWindowTentModeChangeListener(thisListener);
+        } else {
+            retCode = window->UnregisterWindowTentModeChangeListener(thisListener);
+        }
     } else {
         TLOGE(WmsLogTag::WMS_ATTRIBUTE, "invalid window posture mode: %{public}u", mode);
         return WmErrorCode::WM_ERROR_ILLEGAL_PARAM;

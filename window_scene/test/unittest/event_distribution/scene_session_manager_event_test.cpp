@@ -35,14 +35,21 @@ public:
     static void TearDownTestCase();
     void SetUp() override;
     void TearDown() override;
+
+    static sptr<SceneSessionManager> ssm_;
 };
+
+sptr<SceneSessionManager> SceneSessionManagerEventTest::ssm_ = nullptr;
 
 void SceneSessionManagerEventTest::SetUpTestCase()
 {
+    // These event APIs do not need the fully initialized process singleton.
+    ssm_ = sptr<SceneSessionManager>::MakeSptr();
 }
 
 void SceneSessionManagerEventTest::TearDownTestCase()
 {
+    ssm_ = nullptr;
 }
 
 void SceneSessionManagerEventTest::SetUp()
@@ -60,7 +67,6 @@ namespace {
  */
 HWTEST_F(SceneSessionManagerEventTest, SendTouchEventTestWithNullPointerEvent, TestSize.Level1)
 {
-    sptr<SceneSessionManager> ssm_ = &SceneSessionManager::GetInstance();
     ASSERT_NE(nullptr, ssm_);
     std::shared_ptr<MMI::PointerEvent> pointerEvent = nullptr;
 
@@ -75,7 +81,6 @@ HWTEST_F(SceneSessionManagerEventTest, SendTouchEventTestWithNullPointerEvent, T
  */
 HWTEST_F(SceneSessionManagerEventTest, SendTouchEventTestWithValidPointerEvent, TestSize.Level1)
 {
-    sptr<SceneSessionManager> ssm_ = &SceneSessionManager::GetInstance();
     ASSERT_NE(nullptr, ssm_);
     std::shared_ptr<MMI::PointerEvent> pointerEvent = MMI::PointerEvent::Create();
     ASSERT_NE(nullptr, pointerEvent);
@@ -95,7 +100,6 @@ HWTEST_F(SceneSessionManagerEventTest, SendTouchEventTestWithValidPointerEvent, 
  */
 HWTEST_F(SceneSessionManagerEventTest, SendTouchEventTestWithInvalidPointerEvent, TestSize.Level1)
 {
-    sptr<SceneSessionManager> ssm_ = &SceneSessionManager::GetInstance();
     ASSERT_NE(nullptr, ssm_);
     std::shared_ptr<MMI::PointerEvent> pointerEvent = MMI::PointerEvent::Create();
     ASSERT_NE(nullptr, pointerEvent);
@@ -115,7 +119,6 @@ HWTEST_F(SceneSessionManagerEventTest, SendTouchEventTestWithInvalidPointerEvent
  */
 HWTEST_F(SceneSessionManagerEventTest, SendAxisEventTestWithNullPointerEvent, TestSize.Level1)
 {
-    sptr<SceneSessionManager> ssm_ = &SceneSessionManager::GetInstance();
     ASSERT_NE(nullptr, ssm_);
     std::shared_ptr<MMI::PointerEvent> pointerEvent = nullptr;
 
@@ -130,7 +133,6 @@ HWTEST_F(SceneSessionManagerEventTest, SendAxisEventTestWithNullPointerEvent, Te
  */
 HWTEST_F(SceneSessionManagerEventTest, SendAxisEventTestWithValidPointerEvent, TestSize.Level1)
 {
-    sptr<SceneSessionManager> ssm_ = &SceneSessionManager::GetInstance();
     ASSERT_NE(nullptr, ssm_);
     std::shared_ptr<MMI::PointerEvent> pointerEvent = MMI::PointerEvent::Create();
     ASSERT_NE(nullptr, pointerEvent);
@@ -150,7 +152,6 @@ HWTEST_F(SceneSessionManagerEventTest, SendAxisEventTestWithValidPointerEvent, T
  */
 HWTEST_F(SceneSessionManagerEventTest, SendAxisEventTestWithInvalidPointerEvent, TestSize.Level1)
 {
-    sptr<SceneSessionManager> ssm_ = &SceneSessionManager::GetInstance();
     ASSERT_NE(nullptr, ssm_);
     std::shared_ptr<MMI::PointerEvent> pointerEvent = MMI::PointerEvent::Create();
     ASSERT_NE(nullptr, pointerEvent);
@@ -170,7 +171,6 @@ HWTEST_F(SceneSessionManagerEventTest, SendAxisEventTestWithInvalidPointerEvent,
  */
 HWTEST_F(SceneSessionManagerEventTest, RedispatchTouchEventTestWithNullPointerEvent, TestSize.Level1)
 {
-    sptr<SceneSessionManager> ssm_ = &SceneSessionManager::GetInstance();
     ASSERT_NE(nullptr, ssm_);
     std::shared_ptr<MMI::PointerEvent> pointerEvent = nullptr;
 
@@ -185,17 +185,43 @@ HWTEST_F(SceneSessionManagerEventTest, RedispatchTouchEventTestWithNullPointerEv
  */
 HWTEST_F(SceneSessionManagerEventTest, RedispatchTouchEventTestWithValidPointerEvent, TestSize.Level1)
 {
-    sptr<SceneSessionManager> ssm_ = &SceneSessionManager::GetInstance();
     ASSERT_NE(nullptr, ssm_);
     std::shared_ptr<MMI::PointerEvent> pointerEvent = MMI::PointerEvent::Create();
     ASSERT_NE(nullptr, pointerEvent);
     MMI::PointerEvent::PointerItem pointerItem;
     pointerItem.pointerId_ = 0;
     pointerEvent->pointerId_ = 0;
+    pointerEvent->redispatchCount_ = 0;
     pointerEvent->AddPointerItem(pointerItem);
 
     auto ret = ssm_->RedispatchTouchEvent(pointerEvent);
     EXPECT_EQ(WSError::WS_OK, ret);
+    EXPECT_EQ(0, pointerEvent->GetPointerId());
+}
+
+/**
+ * @tc.name: RedispatchTouchEventTestWithRedispatchCount
+ * @tc.desc: RedispatchTouchEvent resets pointer id to origin when redispatch count is greater than zero
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerEventTest, RedispatchTouchEventTestWithRedispatchCount, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, ssm_);
+    std::shared_ptr<MMI::PointerEvent> pointerEvent = MMI::PointerEvent::Create();
+    ASSERT_NE(nullptr, pointerEvent);
+    MMI::PointerEvent::PointerItem pointerItem;
+    pointerItem.pointerId_ = 10000;
+    pointerItem.originPointerId_ = 0;
+    pointerEvent->pointerId_ = 10000;
+    pointerEvent->redispatchCount_ = 1;
+    pointerEvent->AddPointerItem(pointerItem);
+
+    auto ret = ssm_->RedispatchTouchEvent(pointerEvent);
+    EXPECT_EQ(WSError::WS_OK, ret);
+    EXPECT_EQ(0, pointerEvent->GetPointerId());
+    MMI::PointerEvent::PointerItem resetItem;
+    ASSERT_TRUE(pointerEvent->GetPointerItem(0, resetItem));
+    EXPECT_EQ(0, resetItem.GetPointerId());
 }
 
 /**
@@ -205,7 +231,6 @@ HWTEST_F(SceneSessionManagerEventTest, RedispatchTouchEventTestWithValidPointerE
  */
 HWTEST_F(SceneSessionManagerEventTest, RedispatchTouchEventTestWithInvalidPointerEvent, TestSize.Level1)
 {
-    sptr<SceneSessionManager> ssm_ = &SceneSessionManager::GetInstance();
     ASSERT_NE(nullptr, ssm_);
     std::shared_ptr<MMI::PointerEvent> pointerEvent = MMI::PointerEvent::Create();
     ASSERT_NE(nullptr, pointerEvent);

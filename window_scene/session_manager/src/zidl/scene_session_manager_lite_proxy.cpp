@@ -3452,6 +3452,86 @@ WMError SceneSessionManagerLiteProxy::UpdateRogWindowConfig(const RogWindowConfi
     return static_cast<WMError>(ret);
 }
 
+WMError SceneSessionManagerLiteProxy::RegisterSessionSurfaceListener(
+    const sptr<ISessionSurfaceListener>& listener, const std::vector<int32_t>& persistentIdList)
+{
+    TLOGD(WmsLogTag::WMS_LIFE, "in");
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option(MessageOption::TF_SYNC);
+    if (!data.WriteInterfaceToken(GetDescriptor())) {
+        TLOGE(WmsLogTag::WMS_LIFE, "Write interfaceToken failed");
+        return WMError::WM_ERROR_IPC_FAILED;
+    }
+    if (listener == nullptr || listener->AsObject() == nullptr) {
+        TLOGE(WmsLogTag::WMS_LIFE, "listener is null");
+        return WMError::WM_ERROR_IPC_FAILED;
+    }
+    if (!data.WriteRemoteObject(listener->AsObject())) {
+        TLOGE(WmsLogTag::WMS_LIFE, "Write lifecycle listener failed.");
+        return WMError::WM_ERROR_IPC_FAILED;
+    }
+    if (!data.WriteInt32Vector(persistentIdList)) {
+        TLOGE(WmsLogTag::WMS_LIFE, "Write persistentIdList failed.");
+        return WMError::WM_ERROR_IPC_FAILED;
+    }
+    sptr<IRemoteObject> remote = Remote();
+    if (remote == nullptr) {
+        TLOGE(WmsLogTag::WMS_LIFE, "remote is null");
+        return WMError::WM_ERROR_IPC_FAILED;
+    }
+    if (remote->SendRequest(
+        static_cast<uint32_t>(SceneSessionManagerLiteMessage::TRANS_ID_REGISTER_SESSION_SURFACE_LISTENER),
+        data, reply, option) != ERR_NONE) {
+        TLOGE(WmsLogTag::WMS_LIFE, "SendRequest failed.");
+        return WMError::WM_ERROR_IPC_FAILED;
+    }
+    int32_t ret = 0;
+    if (!reply.ReadInt32(ret)) {
+        TLOGE(WmsLogTag::WMS_LIFE, "Read ret failed.");
+        return WMError::WM_ERROR_IPC_FAILED;
+    }
+    return static_cast<WMError>(ret);
+}
+
+WMError SceneSessionManagerLiteProxy::UnregisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener)
+{
+    TLOGD(WmsLogTag::WMS_LIFE, "in");
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option(MessageOption::TF_SYNC);
+    if (!data.WriteInterfaceToken(GetDescriptor())) {
+        TLOGE(WmsLogTag::WMS_LIFE, "Write interfaceToken failed");
+        return WMError::WM_ERROR_IPC_FAILED;
+    }
+    if (listener == nullptr || listener->AsObject() == nullptr) {
+        TLOGE(WmsLogTag::WMS_LIFE, "listener is null");
+        return WMError::WM_ERROR_IPC_FAILED;
+    }
+    if (!data.WriteRemoteObject(listener->AsObject())) {
+        TLOGE(WmsLogTag::WMS_LIFE, "Write lifecycle listener failed.");
+        return WMError::WM_ERROR_IPC_FAILED;
+    }
+    sptr<IRemoteObject> remote = Remote();
+    if (remote == nullptr) {
+        TLOGE(WmsLogTag::WMS_LIFE, "remote is null");
+        return WMError::WM_ERROR_IPC_FAILED;
+    }
+    if (remote->SendRequest(
+        static_cast<uint32_t>(
+            SceneSessionManagerLiteMessage::TRANS_ID_UNREGISTER_SESSION_SURFACE_LISTENER),
+        data, reply, option) != ERR_NONE) {
+        TLOGE(WmsLogTag::WMS_LIFE, "SendRequest failed.");
+        return WMError::WM_ERROR_IPC_FAILED;
+    }
+    int32_t ret = 0;
+    if (!reply.ReadInt32(ret)) {
+        TLOGE(WmsLogTag::WMS_LIFE, "Read ret failed.");
+        return WMError::WM_ERROR_IPC_FAILED;
+    }
+    return static_cast<WMError>(ret);
+}
+
 WSError SceneSessionManagerLiteProxy::NotifyStackRecoverFromAMS(int32_t persistentId, bool isStackRecover)
 {
     MessageParcel data;
@@ -3523,7 +3603,7 @@ WMError SceneSessionManagerLiteProxy::UpdateSessionsExcludeParam(
     return static_cast<WMError>(ret);
 }
 
-WSErrorResult SceneSessionManagerLiteProxy::MoveTargetWindow(int32_t windowId, int32_t posX, int32_t posY)
+WSErrorResult SceneSessionManagerLiteProxy::MoveById(int32_t windowId, int32_t posX, int32_t posY)
 {
     TLOGD(WmsLogTag::WMS_LAYOUT, "in");
     MessageParcel data;
@@ -3545,7 +3625,7 @@ WSErrorResult SceneSessionManagerLiteProxy::MoveTargetWindow(int32_t windowId, i
     int32_t errCode = 0;
     std::string errMsg = "";
     if (remote->SendRequest(static_cast<uint32_t>(
-        SceneSessionManagerLiteMessage::TRANS_ID_MOVE_TARGET_WINDOW),
+        SceneSessionManagerLiteMessage::TRANS_ID_MOVE_BY_ID),
         data, reply, option) != ERR_NONE || !reply.ReadInt32(errCode) || !reply.ReadString(errMsg)) {
         TLOGE(WmsLogTag::WMS_LAYOUT, "SendRequest failed");
         return WSErrorResult{WSError::WS_ERROR_IPC_FAILED, "SendRequest failed"};
@@ -3553,7 +3633,7 @@ WSErrorResult SceneSessionManagerLiteProxy::MoveTargetWindow(int32_t windowId, i
     return WSErrorResult{static_cast<WSError>(errCode), errMsg};
 }
 
-WSErrorResult SceneSessionManagerLiteProxy::ResizeWindow(int32_t windowId, int32_t width, int32_t height)
+WSErrorResult SceneSessionManagerLiteProxy::ResizeById(int32_t windowId, int32_t width, int32_t height)
 {
     TLOGD(WmsLogTag::WMS_LAYOUT, "in");
     MessageParcel data;
@@ -3575,7 +3655,7 @@ WSErrorResult SceneSessionManagerLiteProxy::ResizeWindow(int32_t windowId, int32
     int32_t errCode = 0;
     std::string errMsg = "";
     if (remote->SendRequest(static_cast<uint32_t>(
-        SceneSessionManagerLiteMessage::TRANS_ID_RESIZE_WINDOW),
+        SceneSessionManagerLiteMessage::TRANS_ID_RESIZE_BY_ID),
         data, reply, option) != ERR_NONE || !reply.ReadInt32(errCode) || !reply.ReadString(errMsg)) {
         TLOGE(WmsLogTag::WMS_LAYOUT, "SendRequest failed");
         return WSErrorResult{WSError::WS_ERROR_IPC_FAILED, "SendRequest failed"};

@@ -663,6 +663,33 @@ HWTEST_F(WindowOptionTest, SetZLevelAboveParentLoosenedDefault, TestSize.Level1)
     ASSERT_NE(nullptr, option);
     ASSERT_EQ(false, option->IsSubWindowZLevelAboveParentLoosened());
 }
+
+/**
+ * @tc.name: SetBindDock
+ * @tc.desc: test SetBindDock and IsSubWindowBindDock
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowOptionTest, SetBindDock, TestSize.Level1)
+{
+    sptr<WindowOption> option = new WindowOption();
+    ASSERT_NE(nullptr, option);
+    option->SetBindDock(true);
+    ASSERT_EQ(true, option->IsSubWindowBindDock());
+    option->SetBindDock(false);
+    ASSERT_EQ(false, option->IsSubWindowBindDock());
+}
+
+/**
+ * @tc.name: SetBindDockDefault
+ * @tc.desc: test default value of bindDock
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowOptionTest, SetBindDockDefault, TestSize.Level1)
+{
+    sptr<WindowOption> option = new WindowOption();
+    ASSERT_NE(nullptr, option);
+    ASSERT_EQ(false, option->IsSubWindowBindDock());
+}
 } // namespace
 } // namespace Rosen
 } // namespace OHOS

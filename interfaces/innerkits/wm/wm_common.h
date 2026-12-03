@@ -2937,6 +2937,7 @@ enum WindowVisibilityState : uint32_t {
 enum class WindowPostureMode : uint32_t {
     START = 0,
     DESKTOP_MODE = START,
+    TENT_MODE,
     END,
 };
 

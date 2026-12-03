@@ -110,6 +110,9 @@ public:
     WMError GetCallingWindowInfo(CallingWindowInfo& callingWindowInfo) override;
     WMError RegisterSessionLifecycleListenerByIds(const sptr<ISessionLifecycleListener>& listener,
         const std::vector<int32_t>& persistentIdList) override;
+    WMError RegisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener,
+        const std::vector<int32_t>& persistentIdList) override;
+    WMError UnregisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener) override;
     WMError RegisterSessionLifecycleListenerByBundles(const sptr<ISessionLifecycleListener>& listener,
         const std::vector<std::string>& bundleNameList) override;
     WMError RegisterSessionLifecycleListenerByAppInstance(const sptr<ISessionLifecycleListener>& listener,
@@ -146,8 +149,8 @@ public:
     WMError UpdateRogWindowConfig(const RogWindowConfig& windowConfig) override;
     WSError NotifyStackRecoverFromAMS(int32_t persistentId, bool isStackRecover) override;
     WMError UpdateSessionsExcludeParam(const std::vector<SessionsExcludeParam>& sessionsExcludeParam) override;
-    WSErrorResult MoveTargetWindow(int32_t windowId, int32_t posX, int32_t posY) override;
-    WSErrorResult ResizeWindow(int32_t windowId, int32_t width, int32_t height) override;
+    WSErrorResult MoveById(int32_t windowId, int32_t posX, int32_t posY) override;
+    WSErrorResult ResizeById(int32_t windowId, int32_t width, int32_t height) override;
 };
 } // namespace OHOS::Rosen
 

@@ -62,6 +62,7 @@
 #include "zidl/session_lifecycle_listener_interface.h"
 #include "zidl/session_router_stack_listener.h"
 #include "zidl/pip_change_listener.h"
+#include "zidl/session_surface_listener_interface.h"
 #include "pip_controller.h"
 #include "nlohmann/json.hpp"
 
@@ -83,6 +84,7 @@ enum ColorMode;
 } // namespace OHOS::Global::Resource
 
 namespace OHOS::Rosen {
+struct MoveDragConfig;
 class RSNode;
 namespace AncoConsts {
     constexpr const char* ANCO_MISSION_ID = "ohos.anco.param.missionId";
@@ -630,6 +632,7 @@ public:
     void RemoveExtensionWindowStageFromSCB(const sptr<ISessionStage>& sessionStage,
         const sptr<IRemoteObject>& token, bool isConstrainedModal = false) override;
     void UpdateModalExtensionRect(const sptr<IRemoteObject>& token, Rect rect) override;
+    void UpdateModalExtensionRectInner(const sptr<IRemoteObject>& token, Rect rect, int32_t pid);
     void ProcessModalExtensionPointDown(const sptr<IRemoteObject>& token, int32_t posX, int32_t posY) override;
     WSError AddOrRemoveSecureSession(int32_t persistentId, bool shouldHide) override;
     WSError CheckExtWindowFlagsPermission(ExtensionWindowFlags& actions) const;
@@ -946,8 +949,8 @@ public:
     WSError PendingSessionToForeground(const sptr<IRemoteObject>& token,
         int32_t windowMode = DEFAULT_INVALID_WINDOW_MODE) override;
     WSErrorResult RestoreSessionToForeground(int32_t persistentId);
-    WSErrorResult MoveTargetWindow(int32_t windowId, int32_t posX, int32_t posY) override;
-    WSErrorResult ResizeWindow(int32_t windowId, int32_t width, int32_t height) override;
+    WSErrorResult MoveById(int32_t windowId, int32_t posX, int32_t posY) override;
+    WSErrorResult ResizeById(int32_t windowId, int32_t width, int32_t height) override;
     WSError PendingSessionToBackground(const sptr<IRemoteObject>& token, const BackgroundParams& params);
     WSError PendingSessionToBackgroundForDelegator(const sptr<IRemoteObject>& token,
         bool shouldBackToCaller = true, int32_t reason = 0) override;
@@ -984,6 +987,9 @@ public:
     WMError RegisterSessionLifecycleListener(const sptr<ISessionLifecycleListener>& listener,
         const std::string& bundleName, int32_t appIndex, const std::string& appInstanceKey = "");
     WMError UnregisterSessionLifecycleListener(const sptr<ISessionLifecycleListener>& listener);
+    WMError RegisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener,
+        const std::vector<int32_t>& persistentIdList);
+    WMError UnregisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener);
     bool IsMainWindowByPersistentId(int32_t persistentId);
     WMError MinimizeByWindowId(const std::vector<int32_t>& windowIds) override;
     void RegisterMinimizeByWindowIdCallback(MinimizeByWindowIdFunc&& func);
@@ -1184,9 +1190,10 @@ private:
      *   </windowLayout>
      *
      * @param moveResampleConfig The move-resample configuration item.
+     * @param moveDragConfig Output configuration; updated only when parsing succeeds.
      * @return Returns true if the config is valid and processed; returns false otherwise.
      */
-    bool ConfigMoveResample(const WindowSceneConfig::ConfigItem& moveResampleConfig);
+    bool ConfigMoveResample(const WindowSceneConfig::ConfigItem& moveResampleConfig, MoveDragConfig& moveDragConfig);
 
     /**
      * @brief Configure moving event throttling behavior.
@@ -1201,9 +1208,10 @@ private:
      *   </windowLayout>
      *
      * @param movingEventConfig The moving-event configuration item.
+     * @param moveDragConfig Output configuration; updated only when parsing succeeds.
      * @return Returns true if the config is valid and applied; returns false otherwise.
      */
-    bool ConfigMovingEvent(const WindowSceneConfig::ConfigItem& movingEventConfig);
+    bool ConfigMovingEvent(const WindowSceneConfig::ConfigItem& movingEventConfig, MoveDragConfig& moveDragConfig);
 
     /**
      * @brief Configure isolated displays for window operations.
@@ -1283,7 +1291,7 @@ private:
     std::mutex requestTaskInfoMapMutex_;
     int32_t currentScbRequestId_ = SCB_REQUEST_ID_START;
     std::mutex scbRequestIdMutex_;
-    sptr<SceneSession> GetSceneSessionBySessionInfo(const SessionInfo& sessionInfo);
+    sptr<SceneSession> GetSceneSessionBySessionInfo(const SessionInfo& sessionInfo, bool allowAncoReuse = false);
     void CreateRootSceneSession();
     void RegisterRootSceneSession();
     void InitSceneSession(sptr<SceneSession>& sceneSession, const SessionInfo& sessionInfo,
@@ -1582,7 +1590,8 @@ private:
         const sptr<ISessionStage>& sessionStage);
     void ReportSubWindowCreationFailure(int32_t pid, const std::string& abilityName,
         const std::string& parentBundleName, const std::string& hostBundleName);
-    void ReportScbSystemSceneSubWindowCreate(const std::string& bundleName, const std::string& abilityName);
+    void ReportScbSystemSceneSubWindowCreate(const std::string& bundleName, const std::string& abilityName,
+        const std::string& parentWindowName, WindowType parentWindowType, bool isModal);
 
     /*
      * Multi User

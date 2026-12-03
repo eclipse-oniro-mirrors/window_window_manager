@@ -33,6 +33,7 @@
 #include "scene_session_manager_lite.h"
 #include "session_manager/include/zidl/scene_session_manager_proxy.h"
 #include "session_manager_service_proxy.h"
+#include "zidl/session_manager_service_recover_proxy.h"
 #include "wm_common.h"
 
 using namespace testing;
@@ -76,6 +77,24 @@ public:
     {
         return broker_;
     }
+
+private:
+    sptr<IRemoteBroker> broker_;
+};
+
+class StubRemoteObjectMocker : public IRemoteObject {
+public:
+    explicit StubRemoteObjectMocker(const sptr<IRemoteBroker>& broker)
+        : IRemoteObject(ISessionManagerServiceRecoverListener::GetDescriptor()), broker_(broker) {}
+
+    bool IsProxyObject() const override { return false; }
+    sptr<IRemoteBroker> AsInterface() override { return broker_; }
+    int32_t GetObjectRefCount() override { return 0; }
+    int SendRequest(uint32_t, MessageParcel&, MessageParcel&, MessageOption&) override { return 0; }
+    bool CheckObjectLegality() const override { return true; }
+    bool AddDeathRecipient(const sptr<DeathRecipient>&) override { return true; }
+    bool RemoveDeathRecipient(const sptr<DeathRecipient>&) override { return true; }
+    int Dump(int, const std::vector<std::u16string>&) override { return 0; }
 
 private:
     sptr<IRemoteBroker> broker_;
@@ -311,10 +330,12 @@ HWTEST(MockSessionManagerServiceTest, RegisterSMSRecoverListener, TestSize.Level
     ret = mockMockSms.RegisterSMSRecoverListener(userId, isLite, listener);
     EXPECT_EQ(ret, ERR_INVALID_VALUE);
 
-    // branch 3: clientUserId > INVALID_USER_ID
+    // branch 3: clientUserId > INVALID_USER_ID (non-system user), iface_cast and
+    // AddClientDeathRecipient succeed -> success path returns ERR_WOULD_BLOCK
+    listener = sptr<IRemoteObjectMocker>::MakeSptr();
     EXPECT_CALL(mockMockSms, GetUserIdByCallingUid()).WillRepeatedly(Return(100));
     ret = mockMockSms.RegisterSMSRecoverListener(userId, isLite, listener);
-    EXPECT_EQ(ret, ERR_INVALID_VALUE);
+    EXPECT_EQ(ret, ERR_WOULD_BLOCK);
 }
 
 /**
@@ -553,19 +574,30 @@ HWTEST(MockSessionManagerServiceTest, NotifyWMSConnectionStatus, TestSize.Level1
 {
     MockMockSessionManagerService mockMockSms;
     int32_t userId = 100;
-    mockMockSms.wmsConnectionStatusMap_[userId] = true;
-    
-    sptr<IRemoteObject> mockRemoteObject = sptr<IRemoteObjectMocker>::MakeSptr();
-    sptr<ISessionManagerServiceRecoverListener> smsListener =
-        iface_cast<ISessionManagerServiceRecoverListener>(mockRemoteObject);
+    {
+        std::lock_guard<std::mutex> lock(mockMockSms.wmsConnectionStatusLock_);
+        mockMockSms.wmsConnectionStatusMap_[userId] = true;
+    }
+
+    auto listener = sptr<MockRecoverListener>::MakeSptr();
+    sptr<ISessionManagerServiceRecoverListener> smsListener = listener;
     EXPECT_CALL(mockMockSms, GetSessionManagerServiceInner(_)).WillRepeatedly(Invoke([&mockMockSms, userId]() {
         return mockMockSms.MockSessionManagerService::GetSessionManagerServiceInner(userId);
     }));
+    // branch 1: wms connected but session manager service is not registered yet -> ERR_DEAD_OBJECT
     ErrCode errCode = mockMockSms.NotifyWMSConnectionStatus(userId, smsListener);
-    EXPECT_EQ(errCode, ERR_OK);
+    EXPECT_EQ(errCode, ERR_DEAD_OBJECT);
 
-    mockMockSms.sessionManagerServiceMap_[userId] = sptr<IRemoteObjectMocker>::MakeSptr();
-    mockMockSms.userId2ScreenId_[userId] = 0;
+    // branch 2: wms connected and session manager service exists -> notify listener -> ERR_OK
+    {
+        std::lock_guard<std::mutex> lock(mockMockSms.sessionManagerServiceMapMutex_);
+        mockMockSms.sessionManagerServiceMap_[userId] = sptr<IRemoteObjectMocker>::MakeSptr();
+    }
+    {
+        std::lock_guard<std::mutex> lock(mockMockSms.userId2ScreenIdMutex_);
+        mockMockSms.userId2ScreenId_[userId] = 0;
+    }
+    EXPECT_CALL(*listener, OnWMSConnectionChanged(_, _, _, _, _, _, _)).Times(1);
     errCode = mockMockSms.NotifyWMSConnectionStatus(userId, smsListener);
     EXPECT_EQ(errCode, ERR_OK);
 }

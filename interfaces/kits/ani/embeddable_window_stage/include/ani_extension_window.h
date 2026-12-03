@@ -33,16 +33,14 @@ ani_ref FindAniExtensionWindow(ani_env* env, const sptr<Rosen::Window>& window);
 
 class AniExtensionWindow {
 public:
-    explicit AniExtensionWindow(const std::shared_ptr<Rosen::ExtensionWindow> extensionWindow, int32_t hostWindowId);
+    explicit AniExtensionWindow(const std::shared_ptr<Rosen::ExtensionWindow> extensionWindow);
     AniExtensionWindow(const std::shared_ptr<Rosen::ExtensionWindow> extensionWindow,
         sptr<AAFwk::SessionInfo> sessionInfo);
     ani_ref GetAniRef() { return aniRef_; }
     void SetAniRef(const ani_ref& aniRef) { aniRef_ = aniRef; }
-    
+
     static void Finalizer(ani_env* env, ani_long nativeObj);
-    static ani_object CreateAniExtensionWindow(ani_env* env, sptr<Rosen::Window> window, int32_t hostWindowId,
-        bool isHost = true);
-    WMError UpdateExtensionParent(const sptr<WindowOption>& option);
+    static ani_object CreateAniExtensionWindow(ani_env* env, sptr<Rosen::Window> window, bool isHost = true);
     WMError GetAvoidAreaByType(AvoidAreaType type, AvoidArea& avoidArea);
     WmErrorCode OnSetWaterMarkFlag(ani_env* env, ani_boolean enable);
     WmErrorCode OnHidePrivacyContentForHost(ani_env* env, ani_boolean shouldHide);
@@ -61,7 +59,6 @@ public:
 private:
     bool IsExtensionWindowValid();
     std::shared_ptr<Rosen::ExtensionWindow> extensionWindow_;
-    int32_t hostWindowId_ = 0;
     sptr<AAFwk::SessionInfo> sessionInfo_ = nullptr;
     std::unique_ptr<AniExtensionWindowRegisterManager> extensionRegisterManager_ = nullptr;
     ani_ref aniRef_ = nullptr;

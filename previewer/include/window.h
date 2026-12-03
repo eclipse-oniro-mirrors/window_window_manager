@@ -127,6 +127,10 @@ class IWindowHoverStateChangeListener : virtual public RefBase {
 public:
     virtual void OnWindowHoverStateChange(bool hoverState) {}
 };
+class IWindowTentModeChangeListener : virtual public RefBase {
+public:
+    virtual void OnWindowTentModeChange(bool isInTentMode) {}
+};
 
 using WindowVisibilityListenerSptr = sptr<IWindowVisibilityChangedListener>;
 
@@ -517,6 +521,20 @@ public:
     }
     virtual WMError UnregisterWindowHoverStateChangeListener(
         const sptr<IWindowHoverStateChangeListener>& listener)
+    {
+        return WMError::WM_OK;
+    }
+    virtual bool GetWindowTentState()
+    {
+        return false;
+    }
+    virtual WMError RegisterWindowTentModeChangeListener(
+        const sptr<IWindowTentModeChangeListener>& listener)
+    {
+        return WMError::WM_OK;
+    }
+    virtual WMError UnregisterWindowTentModeChangeListener(
+        const sptr<IWindowTentModeChangeListener>& listener)
     {
         return WMError::WM_OK;
     }

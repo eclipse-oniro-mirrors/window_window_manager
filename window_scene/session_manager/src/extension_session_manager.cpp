@@ -74,6 +74,7 @@ void ExtensionSessionManager::UpdateAbilitySessionInfo(sptr<AAFwk::SessionInfo> 
     abilitySessionInfo->dpiFollowStrategy = static_cast<uint32_t>(sessionInfo.config_.dpiFollowStrategy_);
     abilitySessionInfo->brandColorStr = sessionInfo.brandColorStr_;
     abilitySessionInfo->callerPersistentId = sessionInfo.callerPersistentId_;
+    abilitySessionInfo->windowSceneId = sessionInfo.windowSceneId_;
     if (sessionInfo.want != nullptr) {
         abilitySessionInfo->want = sessionInfo.GetWantSafely();
     }
@@ -87,6 +88,7 @@ void ExtensionSessionManager::UpdateSessionInfo(SessionInfo& editSessionInfo, co
     editSessionInfo.parentWindowType_ = newSessionInfo.parentWindowType_;
     editSessionInfo.brandColorStr_ = newSessionInfo.brandColorStr_;
     editSessionInfo.callerPersistentId_ = newSessionInfo.callerPersistentId_;
+    editSessionInfo.windowSceneId_ = newSessionInfo.windowSceneId_;
     editSessionInfo.config_.displayId_ = newSessionInfo.config_.displayId_;
     editSessionInfo.config_.density_ = newSessionInfo.config_.density_;
     editSessionInfo.config_.orientation_ = newSessionInfo.config_.orientation_;

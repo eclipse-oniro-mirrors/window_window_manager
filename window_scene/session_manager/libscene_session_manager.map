@@ -238,6 +238,7 @@
             OHOS::Rosen::SceneSessionManager::RegisterGetFloatViewLimitCallback*;
             OHOS::Rosen::SceneSessionManager::ResetWantInfo*;
             OHOS::Rosen::SessionLifecycleListenerStub::OnRemoteRequest*;
+            OHOS::Rosen::SessionSurfaceListenerStub::OnRemoteRequest*;
             OHOS::Rosen::SessionRouterStackListenerStub::OnRemoteRequest*;
             OHOS::Rosen::UIEffectManager::GetInstance*;
             OHOS::Rosen::UIEffectManager::RegisterUIEffectAnimateToCallback*;
@@ -254,6 +255,7 @@
 
             VTT*OHOS::Rosen::SessionLifecycleListenerStub*;
             VTT*OHOS::Rosen::SessionRouterStackListenerStub*;
+            VTT*OHOS::Rosen::SessionSurfaceListenerStub*;
         };
     local:
     *;

@@ -3245,11 +3245,11 @@ HWTEST_F(SceneSessionManagerStubTest,
 }
 
 /**
- * @tc.name: TransIdMoveTargetWindow
- * @tc.desc: test TRANS_ID_MOVE_TARGET_WINDOW with valid parcel params, verify errCode/errMsg round-trip
+ * @tc.name: TransIdMoveById
+ * @tc.desc: test TRANS_ID_MOVE_BY_ID with valid parcel params, verify errCode/errMsg round-trip
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerStubTest, TransIdMoveTargetWindow, TestSize.Level1)
+HWTEST_F(SceneSessionManagerStubTest, TransIdMoveById, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
@@ -3264,7 +3264,7 @@ HWTEST_F(SceneSessionManagerStubTest, TransIdMoveTargetWindow, TestSize.Level1)
     data.WriteInt32(posY);
 
     uint32_t code = static_cast<uint32_t>(
-        ISceneSessionManager::SceneSessionManagerMessage::TRANS_ID_MOVE_TARGET_WINDOW);
+        ISceneSessionManager::SceneSessionManagerMessage::TRANS_ID_MOVE_BY_ID);
 
     int res = stub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(res, ERR_NONE);
@@ -3275,16 +3275,16 @@ HWTEST_F(SceneSessionManagerStubTest, TransIdMoveTargetWindow, TestSize.Level1)
 }
 
 /**
- * @tc.name: HandleMoveTargetWindow_ReadWindowIdFailed
- * @tc.desc: Test HandleMoveTargetWindow when ReadInt32 windowId failed, verify IPC error pass-through
+ * @tc.name: HandleMoveById_ReadWindowIdFailed
+ * @tc.desc: Test HandleMoveById when ReadInt32 windowId failed, verify IPC error pass-through
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerStubTest, HandleMoveTargetWindow_ReadWindowIdFailed, Function | SmallTest | Level2)
+HWTEST_F(SceneSessionManagerStubTest, HandleMoveById_ReadWindowIdFailed, Function | SmallTest | Level2)
 {
     MessageParcel data;
     MessageParcel reply;
 
-    int res = stub_->HandleMoveTargetWindow(data, reply);
+    int res = stub_->HandleMoveById(data, reply);
     EXPECT_EQ(res, ERR_INVALID_DATA);
     int32_t errCode = ERR_NONE;
     std::string errMsg = "";
@@ -3294,17 +3294,17 @@ HWTEST_F(SceneSessionManagerStubTest, HandleMoveTargetWindow_ReadWindowIdFailed,
 }
 
 /**
- * @tc.name: HandleMoveTargetWindow_ReadPosXFailed
- * @tc.desc: Test HandleMoveTargetWindow when ReadInt32 posX failed, verify IPC error pass-through
+ * @tc.name: HandleMoveById_ReadPosXFailed
+ * @tc.desc: Test HandleMoveById when ReadInt32 posX failed, verify IPC error pass-through
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerStubTest, HandleMoveTargetWindow_ReadPosXFailed, Function | SmallTest | Level2)
+HWTEST_F(SceneSessionManagerStubTest, HandleMoveById_ReadPosXFailed, Function | SmallTest | Level2)
 {
     MessageParcel data;
     MessageParcel reply;
 
     data.WriteInt32(1);
-    int res = stub_->HandleMoveTargetWindow(data, reply);
+    int res = stub_->HandleMoveById(data, reply);
     EXPECT_EQ(res, ERR_INVALID_DATA);
     int32_t errCode = ERR_NONE;
     std::string errMsg = "";
@@ -3314,18 +3314,18 @@ HWTEST_F(SceneSessionManagerStubTest, HandleMoveTargetWindow_ReadPosXFailed, Fun
 }
 
 /**
- * @tc.name: HandleMoveTargetWindow_ReadPosYFailed
- * @tc.desc: Test HandleMoveTargetWindow when ReadInt32 posY failed, verify IPC error pass-through
+ * @tc.name: HandleMoveById_ReadPosYFailed
+ * @tc.desc: Test HandleMoveById when ReadInt32 posY failed, verify IPC error pass-through
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerStubTest, HandleMoveTargetWindow_ReadPosYFailed, Function | SmallTest | Level2)
+HWTEST_F(SceneSessionManagerStubTest, HandleMoveById_ReadPosYFailed, Function | SmallTest | Level2)
 {
     MessageParcel data;
     MessageParcel reply;
 
     data.WriteInt32(1);
     data.WriteInt32(100);
-    int res = stub_->HandleMoveTargetWindow(data, reply);
+    int res = stub_->HandleMoveById(data, reply);
     EXPECT_EQ(res, ERR_INVALID_DATA);
     int32_t errCode = ERR_NONE;
     std::string errMsg = "";
@@ -3335,11 +3335,11 @@ HWTEST_F(SceneSessionManagerStubTest, HandleMoveTargetWindow_ReadPosYFailed, Fun
 }
 
 /**
- * @tc.name: HandleMoveTargetWindow_ServerErrorPassThrough
- * @tc.desc: Test HandleMoveTargetWindow passes through server error code for invalid session
+ * @tc.name: HandleMoveById_ServerErrorPassThrough
+ * @tc.desc: Test HandleMoveById passes through server error code for invalid session
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerStubTest, HandleMoveTargetWindow_ServerErrorPassThrough, Function | SmallTest | Level2)
+HWTEST_F(SceneSessionManagerStubTest, HandleMoveById_ServerErrorPassThrough, Function | SmallTest | Level2)
 {
     MessageParcel data;
     MessageParcel reply;
@@ -3348,7 +3348,7 @@ HWTEST_F(SceneSessionManagerStubTest, HandleMoveTargetWindow_ServerErrorPassThro
     data.WriteInt32(INVALID_SESSION_ID);
     data.WriteInt32(100);
     data.WriteInt32(200);
-    int res = stub_->HandleMoveTargetWindow(data, reply);
+    int res = stub_->HandleMoveById(data, reply);
     EXPECT_EQ(res, ERR_NONE);
     int32_t errCode = ERR_NONE;
     std::string errMsg = "";
@@ -3359,11 +3359,11 @@ HWTEST_F(SceneSessionManagerStubTest, HandleMoveTargetWindow_ServerErrorPassThro
 }
 
 /**
- * @tc.name: TransIdResizeWindow
- * @tc.desc: test TRANS_ID_RESIZE_WINDOW with valid parcel params, verify errCode/errMsg round-trip
+ * @tc.name: TransIdResizeById
+ * @tc.desc: test TRANS_ID_RESIZE_BY_ID with valid parcel params, verify errCode/errMsg round-trip
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerStubTest, TransIdResizeWindow, TestSize.Level1)
+HWTEST_F(SceneSessionManagerStubTest, TransIdResizeById, TestSize.Level1)
 {
     MessageParcel data;
     MessageParcel reply;
@@ -3378,7 +3378,7 @@ HWTEST_F(SceneSessionManagerStubTest, TransIdResizeWindow, TestSize.Level1)
     data.WriteInt32(height);
 
     uint32_t code = static_cast<uint32_t>(
-        ISceneSessionManager::SceneSessionManagerMessage::TRANS_ID_RESIZE_WINDOW);
+        ISceneSessionManager::SceneSessionManagerMessage::TRANS_ID_RESIZE_BY_ID);
 
     int res = stub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(res, ERR_NONE);
@@ -3389,16 +3389,16 @@ HWTEST_F(SceneSessionManagerStubTest, TransIdResizeWindow, TestSize.Level1)
 }
 
 /**
- * @tc.name: HandleResizeWindow_ReadWindowIdFailed
- * @tc.desc: Test HandleResizeWindow when ReadInt32 windowId failed, verify IPC error pass-through
+ * @tc.name: HandleResizeById_ReadWindowIdFailed
+ * @tc.desc: Test HandleResizeById when ReadInt32 windowId failed, verify IPC error pass-through
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerStubTest, HandleResizeWindow_ReadWindowIdFailed, Function | SmallTest | Level2)
+HWTEST_F(SceneSessionManagerStubTest, HandleResizeById_ReadWindowIdFailed, Function | SmallTest | Level2)
 {
     MessageParcel data;
     MessageParcel reply;
 
-    int res = stub_->HandleResizeWindow(data, reply);
+    int res = stub_->HandleResizeById(data, reply);
     EXPECT_EQ(res, ERR_INVALID_DATA);
     int32_t errCode = ERR_NONE;
     std::string errMsg = "";
@@ -3408,17 +3408,17 @@ HWTEST_F(SceneSessionManagerStubTest, HandleResizeWindow_ReadWindowIdFailed, Fun
 }
 
 /**
- * @tc.name: HandleResizeWindow_ReadWidthFailed
- * @tc.desc: Test HandleResizeWindow when ReadInt32 width failed, verify IPC error pass-through
+ * @tc.name: HandleResizeById_ReadWidthFailed
+ * @tc.desc: Test HandleResizeById when ReadInt32 width failed, verify IPC error pass-through
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerStubTest, HandleResizeWindow_ReadWidthFailed, Function | SmallTest | Level2)
+HWTEST_F(SceneSessionManagerStubTest, HandleResizeById_ReadWidthFailed, Function | SmallTest | Level2)
 {
     MessageParcel data;
     MessageParcel reply;
 
     data.WriteInt32(1);
-    int res = stub_->HandleResizeWindow(data, reply);
+    int res = stub_->HandleResizeById(data, reply);
     EXPECT_EQ(res, ERR_INVALID_DATA);
     int32_t errCode = ERR_NONE;
     std::string errMsg = "";
@@ -3428,18 +3428,18 @@ HWTEST_F(SceneSessionManagerStubTest, HandleResizeWindow_ReadWidthFailed, Functi
 }
 
 /**
- * @tc.name: HandleResizeWindow_ReadHeightFailed
- * @tc.desc: Test HandleResizeWindow when ReadInt32 height failed, verify IPC error pass-through
+ * @tc.name: HandleResizeById_ReadHeightFailed
+ * @tc.desc: Test HandleResizeById when ReadInt32 height failed, verify IPC error pass-through
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerStubTest, HandleResizeWindow_ReadHeightFailed, Function | SmallTest | Level2)
+HWTEST_F(SceneSessionManagerStubTest, HandleResizeById_ReadHeightFailed, Function | SmallTest | Level2)
 {
     MessageParcel data;
     MessageParcel reply;
 
     data.WriteInt32(1);
     data.WriteInt32(300);
-    int res = stub_->HandleResizeWindow(data, reply);
+    int res = stub_->HandleResizeById(data, reply);
     EXPECT_EQ(res, ERR_INVALID_DATA);
     int32_t errCode = ERR_NONE;
     std::string errMsg = "";
@@ -3449,11 +3449,11 @@ HWTEST_F(SceneSessionManagerStubTest, HandleResizeWindow_ReadHeightFailed, Funct
 }
 
 /**
- * @tc.name: HandleResizeWindow_ServerErrorPassThrough
- * @tc.desc: Test HandleResizeWindow passes through server error code for invalid session
+ * @tc.name: HandleResizeById_ServerErrorPassThrough
+ * @tc.desc: Test HandleResizeById passes through server error code for invalid session
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionManagerStubTest, HandleResizeWindow_ServerErrorPassThrough, Function | SmallTest | Level2)
+HWTEST_F(SceneSessionManagerStubTest, HandleResizeById_ServerErrorPassThrough, Function | SmallTest | Level2)
 {
     MessageParcel data;
     MessageParcel reply;
@@ -3462,7 +3462,7 @@ HWTEST_F(SceneSessionManagerStubTest, HandleResizeWindow_ServerErrorPassThrough,
     data.WriteInt32(INVALID_SESSION_ID);
     data.WriteInt32(300);
     data.WriteInt32(400);
-    int res = stub_->HandleResizeWindow(data, reply);
+    int res = stub_->HandleResizeById(data, reply);
     EXPECT_EQ(res, ERR_NONE);
     int32_t errCode = ERR_NONE;
     std::string errMsg = "";

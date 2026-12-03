@@ -329,10 +329,10 @@ int SceneSessionManagerStub::ProcessRemoteRequest(uint32_t code, MessageParcel& 
             return HandleSetWindowPosition(data, reply);
         case static_cast<uint32_t>(SceneSessionManagerMessage::TRANS_ID_IS_HOOK_EXTENSION_WINDOW):
             return HandleIsHookExtensionWindow(data, reply);
-        case static_cast<uint32_t>(SceneSessionManagerMessage::TRANS_ID_MOVE_TARGET_WINDOW):
-            return HandleMoveTargetWindow(data, reply);
-        case static_cast<uint32_t>(SceneSessionManagerMessage::TRANS_ID_RESIZE_WINDOW):
-            return HandleResizeWindow(data, reply);
+        case static_cast<uint32_t>(SceneSessionManagerMessage::TRANS_ID_MOVE_BY_ID):
+            return HandleMoveById(data, reply);
+        case static_cast<uint32_t>(SceneSessionManagerMessage::TRANS_ID_RESIZE_BY_ID):
+            return HandleResizeById(data, reply);
         default:
             WLOGFE("Failed to find function handler!");
             return IPCObjectStub::OnRemoteRequest(code, data, reply, option);
@@ -3351,7 +3351,7 @@ int SceneSessionManagerStub::HandleGetAppWindowShowingInfosByBundleName(MessageP
     return ERR_NONE;
 }
 
-int SceneSessionManagerStub::HandleMoveTargetWindow(MessageParcel& data, MessageParcel& reply)
+int SceneSessionManagerStub::HandleMoveById(MessageParcel& data, MessageParcel& reply)
 {
     TLOGI(WmsLogTag::WMS_LAYOUT, "in");
     int32_t windowId = 0;
@@ -3375,7 +3375,7 @@ int SceneSessionManagerStub::HandleMoveTargetWindow(MessageParcel& data, Message
         reply.WriteString("Internal task error, failed to read posY.");
         return ERR_INVALID_DATA;
     }
-    WSErrorResult result = MoveTargetWindow(windowId, posX, posY);
+    WSErrorResult result = MoveById(windowId, posX, posY);
     if (!reply.WriteInt32(static_cast<int32_t>(result.errCode))) {
         TLOGE(WmsLogTag::WMS_LAYOUT, "Write errCode fail");
         return ERR_INVALID_DATA;
@@ -3387,7 +3387,7 @@ int SceneSessionManagerStub::HandleMoveTargetWindow(MessageParcel& data, Message
     return ERR_NONE;
 }
 
-int SceneSessionManagerStub::HandleResizeWindow(MessageParcel& data, MessageParcel& reply)
+int SceneSessionManagerStub::HandleResizeById(MessageParcel& data, MessageParcel& reply)
 {
     TLOGI(WmsLogTag::WMS_LAYOUT, "in");
     int32_t windowId = 0;
@@ -3411,7 +3411,7 @@ int SceneSessionManagerStub::HandleResizeWindow(MessageParcel& data, MessageParc
         reply.WriteString("Internal task error, failed to read height.");
         return ERR_INVALID_DATA;
     }
-    WSErrorResult result = ResizeWindow(windowId, width, height);
+    WSErrorResult result = ResizeById(windowId, width, height);
     if (!reply.WriteInt32(static_cast<int32_t>(result.errCode))) {
         TLOGE(WmsLogTag::WMS_LAYOUT, "Write errCode fail");
         return ERR_INVALID_DATA;

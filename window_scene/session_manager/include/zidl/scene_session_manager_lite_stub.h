@@ -104,6 +104,8 @@ private:
     int HandleLockSessionByAbilityInfo(MessageParcel& data, MessageParcel& reply);
     int HandleHasFloatingWindowForeground(MessageParcel& data, MessageParcel& reply);
     int HandleRegisterSessionLifecycleListenerByIds(MessageParcel& data, MessageParcel& reply);
+    int HandleRegisterSessionSurfaceListener(MessageParcel& data, MessageParcel& reply);
+    int HandleUnregisterSessionSurfaceListener(MessageParcel& data, MessageParcel& reply);
     int HandleRegisterSessionLifecycleListenerByBundles(MessageParcel& data, MessageParcel& reply);
     int HandleRegisterSessionLifecycleListenerByAppInstance(MessageParcel& data, MessageParcel& reply);
     int HandleUnregisterSessionLifecycleListener(MessageParcel& data, MessageParcel& reply);
@@ -129,8 +131,8 @@ private:
     int HandleNotifyStackRecoverFromAMS(MessageParcel& data, MessageParcel& reply);
     int HandleUpdateSessionsExcludeParam(MessageParcel& data, MessageParcel& reply);
     int ProcessRemoteRequest(uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption& option);
-    int HandleMoveTargetWindow(MessageParcel& data, MessageParcel& reply);
-    int HandleResizeWindow(MessageParcel& data, MessageParcel& reply);
+    int HandleMoveById(MessageParcel& data, MessageParcel& reply);
+    int HandleResizeById(MessageParcel& data, MessageParcel& reply);
 };
 } // namespace OHOS::Rosen
 #endif // OHOS_ROSEN_WINDOW_SCENE_SESSION_MANAGER_LITE_STUB_H

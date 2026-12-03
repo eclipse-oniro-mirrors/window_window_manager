@@ -260,6 +260,7 @@ HWTEST_F(SceneSessionManagerAttributeTest, IsNeedNotifyScreenshotEvent, TestSize
     sceneSession->SetSessionState(SessionState::STATE_FOREGROUND);
     EXPECT_EQ(ssm_->IsNeedNotifyScreenshotEvent(subSession), true);
     subSession->property_->SetWindowType(WindowType::WINDOW_TYPE_DIALOG);
+    sceneSession->SetCallingPid(IPCSkeleton::GetCallingRealPid());
     EXPECT_NE(ssm_->UpdateSessionScreenshotListener(1100, false), WMError::WM_OK);
     EXPECT_EQ(ssm_->UpdateSessionScreenshotListener(sceneSession->GetPersistentId(), true), WMError::WM_OK);
     ssm_->OnScreenshot(0);

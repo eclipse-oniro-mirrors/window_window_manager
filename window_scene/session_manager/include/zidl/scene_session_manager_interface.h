@@ -190,8 +190,8 @@ public:
         TRANS_ID_GET_ALL_GROUP_INFO,
         TRANS_ID_SET_GAME_ADAPTIVE_RESOLUTION_FOR_WINDOW,
         TRANS_ID_UPDATE_EXTENSION_PARENT,
-        TRANS_ID_MOVE_TARGET_WINDOW,
-        TRANS_ID_RESIZE_WINDOW,
+        TRANS_ID_MOVE_BY_ID,
+        TRANS_ID_RESIZE_BY_ID,
     };
 
     virtual WSError SetSessionLabel(const sptr<IRemoteObject>& token, const std::string& label) = 0;
@@ -553,11 +553,11 @@ public:
     virtual WMError GetAppWindowShowingInfosByBundleName(const ApplicationInfo& appInfo,
         std::vector<AppWindowShowingInfo>& windowInfos) = 0;
 
-    virtual WSErrorResult MoveTargetWindow(int32_t windowId, int32_t posX, int32_t posY)
+    virtual WSErrorResult MoveById(int32_t windowId, int32_t posX, int32_t posY)
     {
         return WSErrorResult{WSError::WS_ERROR_INVALID_CALLING, "Not implemented"};
     }
-    virtual WSErrorResult ResizeWindow(int32_t windowId, int32_t width, int32_t height)
+    virtual WSErrorResult ResizeById(int32_t windowId, int32_t width, int32_t height)
     {
         return WSErrorResult{WSError::WS_ERROR_INVALID_CALLING, "Not implemented"};
     }
