@@ -749,6 +749,28 @@ typedef enum : uint8_t {
     INVALID_WATER_MARK = 2,
 } SurfaceWatermarkType;
 
+enum class WindowRecordFit {
+    ASPECT_FIT_TOP_LEFT,
+};
+
+struct RSWindowRecordConfig {
+    WindowRecordFit renderFit = WindowRecordFit::ASPECT_FIT_TOP_LEFT;
+    // First (bbox) list. Contains leash persistent ids and surface node ids. Every main window is
+    // supplied with both ids, and values from the two id spaces never collide across different
+    // windows. This list alone starts/stops the record session and selects the source display.
+    std::vector<NodeId> surfaceNodeIds = {};
+    // Second list. Ids that stay clipped to the record bbox but never extend it. It neither starts
+    // nor stops the session and never selects the source display; an empty first list means no
+    // session even when this list is non-empty.
+    std::vector<NodeId> nonBboxSurfaceNodeIds = {};
+ 
+    bool operator==(const RSWindowRecordConfig& other) const
+    {
+        return renderFit == other.renderFit &&
+               surfaceNodeIds == other.surfaceNodeIds &&
+               nonBboxSurfaceNodeIds == other.nonBboxSurfaceNodeIds;
+    }
+};
 } // namespace Rosen
 } // namespace OHOS
 #endif // RENDER_SERVICE_CLIENT_CORE_COMMON_RS_COMMON_DEF_H

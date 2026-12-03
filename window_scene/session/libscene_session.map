@@ -87,6 +87,7 @@
             OHOS::Rosen::SceneSession::SetSplitButtonVisible*;
             OHOS::Rosen::SceneSession::DumpSessionElementInfo*;
             OHOS::Rosen::SceneSession::MarkSystemSceneUIFirst*;
+            OHOS::Rosen::SceneSession::ReleaseGpuMemory*;
             OHOS::Rosen::SceneSession::NotifyOutsideDownEvent*;
             OHOS::Rosen::SceneSession::NotifyRotationProperty*;
             OHOS::Rosen::SceneSession::NotifyWindowVisibility*;
@@ -127,6 +128,7 @@
             OHOS::Rosen::SceneSession::SetDefaultDisplayIdIfNeed*;
             OHOS::Rosen::SceneSession::UpdateWindowModeForUITest*;
             OHOS::Rosen::SceneSession::GetEnableGestureBackHadSet*;
+            OHOS::Rosen::SceneSession::GetExtensionTokenInfo*;
             OHOS::Rosen::SceneSession::HookSceneSessionActivation*;
             OHOS::Rosen::SceneSession::PostProcessNotifyAvoidArea*;
             OHOS::Rosen::SceneSession::RegisterForceSplitListener*;
@@ -148,6 +150,7 @@
             OHOS::Rosen::SceneSession::RegisterTouchOutsideCallback*;
             OHOS::Rosen::SceneSession::RegisterTouchHotAreasChangeCallback*;
             OHOS::Rosen::SceneSession::RemoveNormalModalUIExtension*;
+            OHOS::Rosen::SceneSession::GetNormalModalUIExtensionEventInfo*;
             OHOS::Rosen::SceneSession::ResetSizeChangeReasonIfDirty*;
             OHOS::Rosen::SceneSession::SetHighlightChangeNotifyFunc*;
             OHOS::Rosen::SceneSession::UpdateDpiForceScale*;
@@ -363,6 +366,7 @@
             OHOS::Rosen::SceneSession::GetOriPosYBeforeRaisedByKeyboard*;
             OHOS::Rosen::SceneSession::GetAllUIExtensionTokenInfo*;
             OHOS::Rosen::SceneSession::GetUIExtPersistentIdBySurfaceNodeId*;
+            OHOS::Rosen::SceneSession::GetUIExtSurfaceNodeId*;
             OHOS::Rosen::SceneSession::SetPreCalcWindowPropertyCallback*;
             OHOS::Rosen::ScenePersistence::HasSnapshot*;
             OHOS::Rosen::ScenePersistence::HasSnapshot*;

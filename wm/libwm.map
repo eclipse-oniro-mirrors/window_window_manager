@@ -315,6 +315,7 @@
             OHOS::Rosen::WindowManager::MinimizeAllAppWindows*;
             OHOS::Rosen::WindowManager::MinimizeByWindowId*;
             OHOS::Rosen::WindowManager::MoveMainWindowToTargetDisplay*;
+            OHOS::Rosen::WindowManager::MoveById*;
             OHOS::Rosen::WindowManager::NotifyAccessibilityWindowInfo*;
             OHOS::Rosen::WindowManager::NotifyApplicationFocusChangedResult*;
             OHOS::Rosen::WindowManager::NotifyDisplayInfoChange*;
@@ -351,6 +352,7 @@
             OHOS::Rosen::WindowManager::RemoveSessionBlackList*;
             OHOS::Rosen::WindowManager::RemoveInstanceByUserId*;
             OHOS::Rosen::WindowManager::RequestFocus*;
+            OHOS::Rosen::WindowManager::ResizeById*;
             OHOS::Rosen::WindowManager::SetAppDragResizeType*;
             OHOS::Rosen::WindowManager::SetAppKeyFramePolicy*;
             OHOS::Rosen::WindowManager::SetForegroundWindowNum*;
@@ -419,6 +421,7 @@
             OHOS::Rosen::WindowOption::GetParentId*;
             OHOS::Rosen::WindowOption::GetParentWindowType*;
             OHOS::Rosen::WindowOption::GetRealParentId*;
+            OHOS::Rosen::WindowOption::GetCallerPersistentId*;
             OHOS::Rosen::WindowOption::GetRequestedOrientation*;
             OHOS::Rosen::WindowOption::GetStartModalExtensionTimeStamp*;
             OHOS::Rosen::WindowOption::GetSubWindowDecorEnable*;
@@ -432,6 +435,7 @@
             OHOS::Rosen::WindowOption::GetWindowMode*;
             OHOS::Rosen::WindowOption::GetWindowName*;
             OHOS::Rosen::WindowOption::GetWindowRect*;
+            OHOS::Rosen::WindowOption::GetWindowSceneId*;
             OHOS::Rosen::WindowOption::GetWindowSessionType*;
             OHOS::Rosen::WindowOption::GetWindowTag*;
             OHOS::Rosen::WindowOption::GetWindowTopmost*;
@@ -469,6 +473,7 @@
             OHOS::Rosen::WindowOption::SetParentId*;
             OHOS::Rosen::WindowOption::SetParentWindowType*;
             OHOS::Rosen::WindowOption::SetRealParentId*;
+            OHOS::Rosen::WindowOption::SetCallerPersistentId*;
             OHOS::Rosen::WindowOption::SetRequestedOrientation*;
             OHOS::Rosen::WindowOption::SetStartModalExtensionTimeStamp*;
             OHOS::Rosen::WindowOption::SetSubWindowDecorEnable*;
@@ -485,6 +490,7 @@
             OHOS::Rosen::WindowOption::SetWindowMode*;
             OHOS::Rosen::WindowOption::SetWindowName*;
             OHOS::Rosen::WindowOption::SetWindowRect*;
+            OHOS::Rosen::WindowOption::SetWindowSceneId*;
             OHOS::Rosen::WindowOption::SetWindowSessionType*;
             OHOS::Rosen::WindowOption::SetWindowTag*;
             OHOS::Rosen::WindowOption::SetWindowTopmost*;

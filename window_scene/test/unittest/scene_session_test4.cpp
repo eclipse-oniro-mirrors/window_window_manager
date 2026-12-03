@@ -2428,6 +2428,217 @@ HWTEST_F(SceneSessionTest4, StartMovingWithOptionsPassesFocusAndAvoidRectToStart
     EXPECT_EQ(sceneSession->moveDragController_->movingAvoidRect_, expectedAvoidRect);
 }
 
+sptr<SceneSession> CreateMovableSessionForStartMoveTest(WindowMode mode)
+{
+    SessionInfo info;
+    auto session = sptr<SceneSession>::MakeSptr(info, nullptr);
+    auto property = sptr<WindowSessionProperty>::MakeSptr();
+    property->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    property->SetDisplayId(DISPLAY_ID_INVALID);
+    property->SetWindowMode(mode);
+    property->SetWindowModeSupportType(WindowModeSupport::WINDOW_MODE_SUPPORT_ALL);
+    session->SetSessionProperty(property);
+    session->systemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
+    session->SetSessionRect({ 100, 100, 800, 600 });
+    session->SetSessionRequestRect({ 0, 0, 400, 300 });
+    session->moveDragController_ = sptr<MoveDragController>::MakeSptr(wptr(session));
+    session->moveDragController_->hasPointDown_ = true;
+    session->moveDragController_->SetMovable(true);
+    session->moveDragController_->moveTempProperty_ = {
+        1, MMI::PointerEvent::SOURCE_TYPE_TOUCHSCREEN, 300, 150, 100, 50, 300, 150 };
+    return session;
+}
+
+/**
+ * @tc.name: HandleStartMoveEventInitializesFloatingMoveAndParameters
+ * @tc.desc: Floating movement initializes the target rect and stores pointer and window parameters
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest4, HandleStartMoveEventInitializesFloatingMoveAndParameters, TestSize.Level1)
+{
+    auto session = CreateMovableSessionForStartMoveTest(WindowMode::WINDOW_MODE_FLOATING);
+    SessionEventParam param;
+    param.needFocused = false;
+    param.avoidRect = { 1, 2, 3, 4 };
+
+    ASSERT_TRUE(session->IsMovable(param.needFocused));
+    ASSERT_EQ(session->HandleStartMoveEvent(param), WSError::WS_OK);
+    EXPECT_TRUE(session->moveDragController_->GetStartMoveFlag());
+    EXPECT_EQ(session->moveDragController_->movingAvoidRect_, param.avoidRect);
+    const WSRect expectedRect = { 100, 100, 800, 600 };
+    EXPECT_EQ(session->moveDragController_->GetTargetRect(
+        MoveDragController::TargetRectCoordinate::RELATED_TO_START_DISPLAY), expectedRect);
+    const auto& captured = session->sessionEventParam_;
+    EXPECT_EQ(captured.pointerX_, 300);
+    EXPECT_EQ(captured.pointerY_, 150);
+    EXPECT_EQ(captured.sessionWidth_, 800);
+    EXPECT_EQ(captured.sessionHeight_, 600);
+    EXPECT_EQ(captured.windowGlobalPosX_, 100);
+    EXPECT_EQ(captured.windowGlobalPosY_, 100);
+}
+
+/**
+ * @tc.name: HandleStartMoveEventUsesProportionalScaleProperty
+ * @tc.desc: Proportional scaling preserves window coordinates when calculating the first move rect
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest4, HandleStartMoveEventUsesProportionalScaleProperty, TestSize.Level1)
+{
+    for (bool proportionalScale : { false, true }) {
+        auto session = CreateMovableSessionForStartMoveTest(WindowMode::WINDOW_MODE_FLOATING);
+        auto compatibleProperty = sptr<CompatibleModeProperty>::MakeSptr();
+        compatibleProperty->SetIsAdaptToProportionalScale(proportionalScale);
+        session->GetSessionProperty()->SetCompatibleModeProperty(compatibleProperty);
+        session->SetScale(2.0f, 2.0f, 0.0f, 0.0f);
+        SessionEventParam param;
+        param.needFocused = false;
+
+        ASSERT_TRUE(session->IsMovable(param.needFocused));
+        ASSERT_EQ(session->HandleStartMoveEvent(param), WSError::WS_OK);
+        const int32_t expectedPos = proportionalScale ? 100 : 50;
+        const WSRect expectedRect = { expectedPos, expectedPos, 800, 600 };
+        EXPECT_EQ(session->moveDragController_->GetTargetRect(
+            MoveDragController::TargetRectCoordinate::RELATED_TO_START_DISPLAY), expectedRect);
+    }
+}
+
+/**
+ * @tc.name: HandleStartMoveEventConvertsFullscreenAndRecordsFoldRect
+ * @tc.desc: Fullscreen and PC split movement use the floating rect and record the initial fold rect
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest4, HandleStartMoveEventConvertsFullscreenAndRecordsFoldRect, TestSize.Level1)
+{
+    for (auto mode : { WindowMode::WINDOW_MODE_FULLSCREEN, WindowMode::WINDOW_MODE_SPLIT_PRIMARY }) {
+        auto session = CreateMovableSessionForStartMoveTest(mode);
+        session->pcFoldScreenController_ = sptr<PcFoldScreenController>::MakeSptr(
+            wptr(session), session->GetPersistentId());
+        SessionEventParam param;
+        param.needFocused = false;
+
+        ASSERT_TRUE(session->IsMovable(param.needFocused));
+        ASSERT_EQ(session->HandleStartMoveEvent(param), WSError::WS_OK);
+        const WSRect expectedStartRect = { 100, 100, 800, 600 };
+        const WSRect expectedTargetRect = { 200, 100, 400, 300 };
+        EXPECT_EQ(session->pcFoldScreenController_->startMoveRect_, expectedStartRect);
+        EXPECT_EQ(session->pcFoldScreenController_->isStartFullScreen_, mode == WindowMode::WINDOW_MODE_FULLSCREEN);
+        EXPECT_TRUE(session->moveDragController_->GetStartMoveFlag());
+        EXPECT_EQ(session->moveDragController_->GetTargetRect(
+            MoveDragController::TargetRectCoordinate::RELATED_TO_START_DISPLAY), expectedTargetRect);
+        EXPECT_EQ(session->sessionEventParam_.sessionWidth_, 400);
+        EXPECT_EQ(session->sessionEventParam_.sessionHeight_, 300);
+    }
+}
+
+/**
+ * @tc.name: HandleStartMoveEventStopsWhenInputBarInitializationFails
+ * @tc.desc: An invalid input window display stops movement before movement initialization
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest4, HandleStartMoveEventStopsWhenInputBarInitializationFails, TestSize.Level1)
+{
+    auto session = CreateMovableSessionForStartMoveTest(WindowMode::WINDOW_MODE_FLOATING);
+    session->GetSessionProperty()->SetWindowType(WindowType::WINDOW_TYPE_INPUT_METHOD_FLOAT);
+    session->GetSessionProperty()->SetDisplayId(DISPLAY_ID_INVALID);
+    SessionEventParam param;
+    param.needFocused = false;
+    param.avoidRect = { 1, 2, 3, 4 };
+
+    ASSERT_TRUE(session->IsMovable(param.needFocused));
+    EXPECT_EQ(session->HandleStartMoveEvent(param), WSError::WS_ERROR_INVALID_OPERATION);
+    EXPECT_FALSE(session->moveDragController_->GetStartMoveFlag());
+    EXPECT_EQ(session->moveDragController_->movingAvoidRect_, WSRect::EMPTY_RECT);
+}
+
+/**
+ * @tc.name: HandleStartMoveEventRejectsRepeatedMove
+ * @tc.desc: A moving window rejects another start move without changing move state
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest4, HandleStartMoveEventRejectsRepeatedMove, TestSize.Level1)
+{
+    SessionInfo info;
+    sptr<SceneSession> session = sptr<SceneSession>::MakeSptr(info, nullptr);
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    property->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    property->SetWindowMode(WindowMode::WINDOW_MODE_FLOATING);
+    session->SetSessionProperty(property);
+    session->moveDragController_ = sptr<MoveDragController>::MakeSptr(wptr(session));
+    session->moveDragController_->hasPointDown_ = true;
+    session->moveDragController_->SetMovable(true);
+    session->moveDragController_->isStartMove_ = true;
+    SessionEventParam param;
+    param.needFocused = true;
+    param.avoidRect = { 1, 2, 3, 4 };
+
+    EXPECT_EQ(session->HandleStartMoveEvent(param), WSError::WS_ERROR_INVALID_OPERATION);
+    param.needFocused = false;
+    ASSERT_TRUE(session->IsMovable(param.needFocused));
+    EXPECT_EQ(session->HandleStartMoveEvent(param), WSError::WS_ERROR_REPEAT_OPERATION);
+    EXPECT_TRUE(session->moveDragController_->GetStartMoveFlag());
+    EXPECT_EQ(session->moveDragController_->movingAvoidRect_, WSRect::EMPTY_RECT);
+}
+
+/**
+ * @tc.name: HandleStartMoveEventRejectsMissingController
+ * @tc.desc: A missing move controller returns invalid operation
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest4, HandleStartMoveEventRejectsMissingController, TestSize.Level1)
+{
+    SessionInfo info;
+    auto session = sptr<SceneSession>::MakeSptr(info, nullptr);
+    ASSERT_EQ(session->moveDragController_, nullptr);
+    EXPECT_EQ(session->HandleStartMoveEvent({}), WSError::WS_ERROR_INVALID_OPERATION);
+}
+
+/**
+ * @tc.name: HandleStartMoveEventRequiresFocusWhenRequested
+ * @tc.desc: Missing focus rejects movement before applying the avoid rect
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest4, HandleStartMoveEventRequiresFocusWhenRequested, TestSize.Level1)
+{
+    auto session = CreateMovableSessionForStartMoveTest(WindowMode::WINDOW_MODE_FLOATING);
+    SessionEventParam param;
+    param.needFocused = true;
+    param.avoidRect = { 1, 2, 3, 4 };
+
+    EXPECT_EQ(session->HandleStartMoveEvent(param), WSError::WS_ERROR_INVALID_OPERATION);
+    EXPECT_FALSE(session->moveDragController_->GetStartMoveFlag());
+    EXPECT_EQ(session->moveDragController_->movingAvoidRect_, WSRect::EMPTY_RECT);
+}
+
+/**
+ * @tc.name: HandleStartMoveEventKeepsSplitRectOnPhoneAndPad
+ * @tc.desc: Non-PC split movement keeps the window rect and requests a keyboard area notification
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest4, HandleStartMoveEventKeepsSplitRectOnPhoneAndPad, TestSize.Level1)
+{
+    for (auto uiType : { WindowUIType::PHONE_WINDOW, WindowUIType::PAD_WINDOW }) {
+        auto session = CreateMovableSessionForStartMoveTest(WindowMode::WINDOW_MODE_SPLIT_SECONDARY);
+        session->systemConfig_.windowUIType_ = uiType;
+        session->systemConfig_.freeMultiWindowEnable_ = false;
+        const WSRect expectedRect = { 100, 100, 800, 600 };
+        session->SetSessionGlobalRect(expectedRect);
+        uint32_t notificationCount = 0;
+        session->forceNotifyOccupiedAreaChangeFunc_ = [&](DisplayId displayId) {
+            EXPECT_EQ(displayId, DISPLAY_ID_INVALID);
+            ++notificationCount;
+        };
+        SessionEventParam param;
+        param.needFocused = false;
+
+        ASSERT_TRUE(session->IsMovable(param.needFocused));
+        ASSERT_EQ(session->HandleStartMoveEvent(param), WSError::WS_OK);
+        EXPECT_TRUE(session->moveDragController_->GetStartMoveFlag());
+        EXPECT_EQ(session->moveDragController_->GetTargetRect(
+            MoveDragController::TargetRectCoordinate::RELATED_TO_START_DISPLAY), expectedRect);
+        EXPECT_EQ(notificationCount, 1u);
+    }
+}
+
 /**
  * @tc.name: StartMoveEventKeepsAvoidRectUnsetWhenFocusIsRequiredButMissing
  * @tc.desc: EVENT_START_MOVE returns early before applying avoid rect when focus is required and absent

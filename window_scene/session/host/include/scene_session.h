@@ -504,6 +504,7 @@ public:
     void SetSystemSceneForceUIFirst(bool forceUIFirst);
     void SetUIFirstSwitch(RSUIFirstSwitch uiFirstSwitch);
     void MarkSystemSceneUIFirst(bool isForced, bool isUIFirstEnabled);
+    void ReleaseGpuMemory();
     void SetRequestedOrientation(Orientation orientation, bool needAnimation = true);
     WSError SetDefaultRequestedOrientation(Orientation orientation);
     void SetWindowAnimationFlag(bool needDefaultAnimationFlag);
@@ -894,6 +895,7 @@ public:
     bool IsShowOnLockScreen(uint32_t lockScreenZOrder);
     void AddExtensionTokenInfo(const UIExtensionTokenInfo& tokenInfo);
     void RemoveExtensionTokenInfo(const sptr<IRemoteObject>& abilityToken);
+    std::optional<UIExtensionTokenInfo> GetExtensionTokenInfo(int32_t persistentId);
     bool HasExtensionTokenInfoWithTokenID(uint32_t callingTokenId);
     void CheckExtensionOnLockScreenToClose();
     void CloseExtensionSync(const UIExtensionTokenInfo& tokenInfo);
@@ -901,10 +903,12 @@ public:
     void AddNormalModalUIExtension(const ExtensionWindowEventInfo& extensionInfo);
     void RemoveNormalModalUIExtension(int32_t persistentId);
     void UpdateNormalModalUIExtension(const ExtensionWindowEventInfo& extensionInfo);
+    std::optional<ExtensionWindowEventInfo> GetNormalModalUIExtensionEventInfo(int32_t persistentId);
     std::optional<ExtensionWindowEventInfo> GetLastModalUIExtensionEventInfo();
     Vector2f GetSessionGlobalPosition(bool useUIExtension);
     void AddUIExtSurfaceNodeId(uint64_t surfaceNodeId, int32_t persistentId);
     void RemoveUIExtSurfaceNodeId(int32_t persistentId);
+    uint64_t GetUIExtSurfaceNodeId(int32_t persistentId);
     int32_t GetUIExtPersistentIdBySurfaceNodeId(uint64_t surfaceNodeId) const;
     void GetAllUIExtensionTokenInfo(std::vector<MMI::UIExtensionInfo>& uiExtensionInfoList) const;
     bool IsFreeMultiWindowMode() const
@@ -1493,6 +1497,7 @@ private:
     void NotifyCompatibleFloatAfterThrowSlip(const WSRect& rect);
     void SetDragResizeTypeDuringDrag(DragResizeType dragResizeType) { dragResizeTypeDuringDrag_ = dragResizeType; }
     DragResizeType GetDragResizeTypeDuringDrag() const { return dragResizeTypeDuringDrag_; }
+    WSError HandleStartMoveEvent(const SessionEventParam& param);
     void HandleSessionDragEvent(SessionEvent event);
     NotifySessionEventFunc onSessionEvent_;
     void ProcessWindowMoving(const std::shared_ptr<MMI::PointerEvent>& pointerEvent);

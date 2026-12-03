@@ -136,6 +136,7 @@ const std::string SETTING_LOCKED_KEY = "settings.general.accelerometer_rotation_
 const ScreenId SCREEN_ID_DEFAULT = 0;
 const ScreenId RS_ID_DEFAULT = 0;
 const ScreenId SCREEN_ID_FULL = 0;
+constexpr size_t MAX_RENDER_PARAM_SIZE = 65536; // 64KB, below IPC parcel limit
 const ScreenId SCREEN_ID_MAIN = 5;
 const ScreenId SCREEN_ID_PC = 4;
 const ScreenId SCREEN_ID_PC_MAIN = 9;
@@ -2586,7 +2587,7 @@ void ScreenSessionManager::SetCastPrivacyFromSettingData()
             continue;
         }
         bool isSuc = SetCastPrivacyToRS(screenSession, enable);
-        SetScreenPrivacyWindowTagSwitch(sessionIt.first, { "SCB_KEYBOARD_FLOATING" }, enable);
+        SetScreenPrivacyWindowTagSwitch(sessionIt.first, { "SCB_KEYBOARD_FLOATING", "SCB_FLOATING_WINDOW" }, enable);
         TLOGNFI(WmsLogTag::DMS, "set cast privacy done, isSuc:%{public}d, enable:%{public}d, screenId:%{public}" PRIu64"",
             isSuc, enable, sessionIt.first);
     }
@@ -3377,11 +3378,42 @@ bool ScreenSessionManager::IsValidDisplayOrientation(uint32_t displayOrientation
            displayOrientation == static_cast<uint32_t>(DisplayOrientation::LANDSCAPE_INVERTED);
 }
 
-void ScreenSessionManager::ApplyHookInfoToDisplayInfo(sptr<DisplayInfo>& displayInfo,
-    const sptr<ScreenSession>& screenSession, const DMHookInfo& info)
+bool ScreenSessionManager::FindHookInfoByDisplay(int32_t uid, DisplayId displayId, DMHookInfo& hookInfo)
+{
+    std::shared_lock<std::shared_mutex> lock(hookInfoMutex_);
+    auto it = displayHookMap_.find(uid);
+    if (it == displayHookMap_.end() || it->second.empty()) {
+        return false;
+    }
+    auto invalidIt = it->second.find(DISPLAY_ID_INVALID);
+    if (invalidIt != it->second.end()) {
+        TLOGD(WmsLogTag::DMS, "No display id is specified; by default, hook all displays.");
+        hookInfo = invalidIt->second;
+        return true;
+    }
+    auto dispIt = it->second.find(displayId);
+    if (dispIt != it->second.end()) {
+        TLOGD(WmsLogTag::DMS, "hook displayId: %{public}" PRIu64, displayId);
+        hookInfo = dispIt->second;
+        return true;
+    }
+    return false;
+}
+
+sptr<DisplayInfo> ScreenSessionManager::HookDisplayInfoByUid(sptr<DisplayInfo> displayInfo,
+    const sptr<ScreenSession>& screenSession, int32_t uid)
 {
     if (displayInfo == nullptr) {
-        return;
+        TLOGNFI(WmsLogTag::DMS, "ConvertToDisplayInfo error, displayInfo is nullptr.");
+        return nullptr;
+    }
+    if (uid == INVALID_UID) {
+        uid = IPCSkeleton::GetCallingUid();
+    }
+    DMHookInfo info;
+    if (!FindHookInfoByDisplay(uid, displayInfo->GetDisplayId(), info)) {
+        ApplyAdaptiveResolutionHook(displayInfo, uid);
+        return displayInfo;
     }
     TLOGNFI(WmsLogTag::DMS, "hW: %{public}u, hH: %{public}u, hD: %{public}f, hR: %{public}u, hER: %{public}d, hO: %{public}u, hEO: %{public}d, "
         "hDFS: %{public}f, hAX: %{public}d, hAY: %{public}d, hAW: %{public}u, hAH: %{public}u, dW: %{public}u, dH: %{public}u, dR: %{public}u, dO: %{public}u",
@@ -3400,57 +3432,43 @@ void ScreenSessionManager::ApplyHookInfoToDisplayInfo(sptr<DisplayInfo>& display
             displayInfo->SetRotation(targetRotation);
             DisplayOrientation targetOrientation = screenSession->CalcDisplayOrientation(targetRotation,
                 FoldDisplayMode::UNKNOWN);
-            TLOGNFI(WmsLogTag::DMS, "tR: %{public}u, tO: %{public}u", targetRotation, targetOrientation);
+        TLOGNFI(WmsLogTag::DMS, "tR: %{public}u, tO: %{public}u", targetRotation, targetOrientation);
             displayInfo->SetDisplayOrientation(targetOrientation);
         } else {
-            TLOGNFI(WmsLogTag::DMS, "ConvertToDisplayInfo error, screenSession is nullptr.");
-            return;
+        TLOGNFI(WmsLogTag::DMS, "ConvertToDisplayInfo error, screenSession is nullptr.");
+            return nullptr;
         }
     }
-    if (info.enableHookDisplayOrientation_ &&
-        info.displayOrientation_ < static_cast<uint32_t>(DisplayOrientation::UNKNOWN)) {
+    if (info.enableHookDisplayOrientation_ && IsValidDisplayOrientation(info.displayOrientation_)) {
         displayInfo->SetDisplayOrientation(static_cast<DisplayOrientation>(info.displayOrientation_));
     }
     displayInfo->SetActualPosX(info.actualRect_.posX_);
     displayInfo->SetActualPosY(info.actualRect_.posY_);
     displayInfo->SetActualWidth(info.actualRect_.width_);
     displayInfo->SetActualHeight(info.actualRect_.height_);
-    displayInfo->SetAvailableWidth(info.width_);
-    displayInfo->SetAvailableHeight(info.height_);
-}
-
-sptr<DisplayInfo> ScreenSessionManager::HookDisplayInfoByUid(sptr<DisplayInfo> displayInfo,
-    const sptr<ScreenSession>& screenSession, int32_t uid)
-{
-    if (displayInfo == nullptr) {
-        TLOGNFI(WmsLogTag::DMS, "ConvertToDisplayInfo error, displayInfo is nullptr.");
-        return nullptr;
-    }
-    if (uid == INVALID_UID) {
-        uid = IPCSkeleton::GetCallingUid();
-    }
-    DisplayId displayId = displayInfo->GetDisplayId();
-    // One-way lock order: hookInfoMutex_ (shared) -> adaptiveResolutionMutex_ (shared); no reverse path.
-    std::shared_lock<std::shared_mutex> lock(hookInfoMutex_);
-    auto it = displayHookMap_.find(uid);
-    if (it == displayHookMap_.end() || it->second.empty()) {
-        // No compat hook: still apply the adaptive hook.
-        ApplyAdaptiveResolutionHook(displayInfo, uid);
-        return displayInfo;
-    }
-    auto screenIt = it->second.find(displayId);
-    if (screenIt == it->second.end()) {
-        // Compat hook targets another display; the adaptive hook still applies here.
-        ApplyAdaptiveResolutionHook(displayInfo, uid);
-        return displayInfo;
-    }
-    auto& info = screenIt->second;
-    TLOGNFI(WmsLogTag::DMS, "uid: %{public}d, pid: %{public}d, displayId: %{public}" PRIu64 " apply hook",
-        uid, IPCSkeleton::GetCallingPid(), displayId);
-    ApplyHookInfoToDisplayInfo(displayInfo, screenSession, info);
-    // Apply the adaptive hook on top of the compat hook.
+    ApplyAvailableAreaHook(displayInfo, info, uid);
     ApplyAdaptiveResolutionHook(displayInfo, uid);
     return displayInfo;
+}
+
+void ScreenSessionManager::ApplyAvailableAreaHook(const sptr<DisplayInfo>& displayInfo,
+    const DMHookInfo& info, int32_t uid)
+{
+    if (info.displayId_ == DISPLAY_ID_INVALID) {
+        displayInfo->SetAvailableWidth(info.width_);
+        displayInfo->SetAvailableHeight(info.height_);
+    } else {
+        if (info.dpiForceScale_ <= 0 || std::fabs(info.dpiForceScale_ - 1.0f) < 1e-6f) {
+            return;
+        }
+        auto areaWidth = static_cast<uint32_t>(displayInfo->GetAvailableWidth() / info.dpiForceScale_);
+        auto areaHeight = static_cast<uint32_t>(displayInfo->GetAvailableHeight() / info.dpiForceScale_);
+        displayInfo->SetAvailableWidth(areaWidth);
+        displayInfo->SetAvailableHeight(areaHeight);
+        TLOGNFI(WmsLogTag::WMS_IMMS, "DisplayHookInfo uid=%{public}d, displayId=%{public}" PRIu64 ", "
+            "avaiWidth=%{public}u, avaiHeight=%{public}u, scale=%{public}f",
+            uid, info.displayId_, areaWidth, areaHeight, info.dpiForceScale_);
+    }
 }
 
 // A map entry means the config is active: entries are only inserted after the ratio
@@ -4444,13 +4462,12 @@ void ScreenSessionManager::UpdateDisplayHookInfo(int32_t uid, bool enable, const
                 DisplayId displayId = hookInfo.displayId_;
                 displayHookMap_[uid][displayId] = hookInfo;
                 std::ostringstream oss;
-                oss << "hDId: " << displayId << ", hW: " << hookInfo.width_ << ", hH: " << hookInfo.height_
-                    << ", hD: " << hookInfo.density_ << ", hR: " << hookInfo.rotation_
-                    << ", hER: " << hookInfo.enableHookRotation_ << ", hO: " << hookInfo.displayOrientation_
-                    << ", hEO: " << hookInfo.enableHookDisplayOrientation_ << ", hDFS: " << hookInfo.dpiForceScale_
-                    << ", hAX: " << hookInfo.actualRect_.posX_
-                    << ", hAY: " << hookInfo.actualRect_.posY_ << ", hAW: " << hookInfo.actualRect_.width_
-                    << ", hAH: " << hookInfo.actualRect_.height_;
+                oss << "hW: " << hookInfo.width_ << ", hH: " << hookInfo.height_ << ", hD: " << hookInfo.density_
+                    << ", hR: " << hookInfo.rotation_ << ", hER: " << hookInfo.enableHookRotation_
+                    << ", hO: " << hookInfo.displayOrientation_ << ", hEO: " << hookInfo.enableHookDisplayOrientation_
+                    << ", hAX: " << hookInfo.actualRect_.posX_ << ", hAY: " << hookInfo.actualRect_.posY_
+                    << ", hAW: " << hookInfo.actualRect_.width_ << ", hAH: " << hookInfo.actualRect_.height_
+                    << ", hDId: " << displayId << ", hDFS: " << hookInfo.dpiForceScale_;
                 std::regex pattern("%");
                 TLOGD(WmsLogTag::DMS, "update hookinfo %{public}s",
                     std::regex_replace(oss.str(), pattern, "%%").c_str());
@@ -4460,15 +4477,10 @@ void ScreenSessionManager::UpdateDisplayHookInfo(int32_t uid, bool enable, const
         }
     }
     NotifyDisplayChangedByUid(screenSessionMapCopy, DisplayChangeEvent::DISPLAY_SIZE_CHANGED, uid);
-    if (enable && uid != 0) {
-        for (const auto& sessionIt : screenSessionMapCopy) {
-            auto screenSession = sessionIt.second;
-            if (screenSession == nullptr || screenSession->GetDisplayId() != hookInfo.displayId_) {
-                continue;
-            }
-            DMRect area = screenSession->GetAvailableArea();
+    if (enable && uid != 0 && hookInfo.displayId_ != DISPLAY_ID_INVALID) {
+        DMRect area;
+        if (GetAvailableArea(hookInfo.displayId_, area) == DMError::DM_OK) {
             NotifyHookAvailableAreaChanged(area, hookInfo.displayId_, uid);
-            break;
         }
     }
     if (uid != 0 && hookInfo.displayId_ == DISPLAY_ID_INVALID) {
@@ -4828,6 +4840,16 @@ DMError ScreenSessionManager::SetResolution(ScreenId screenId, uint32_t width, u
     WatchParameter(BOOTEVENT_BOOT_COMPLETED.c_str(), BootFinishedUnfreezeCallback, this);
     // add asyc task to judge when to unfreeze screen
     AddScreenUnfreezeTask(screenSession, 0);
+    // The soft resolution just resized the render space the mirror black-edge effect crops
+    // into. Re-fit the crop from the new base instead of leaving a stale rect from the
+    // previous resolution while the effect is still marked active. Only the internal screen
+    // carries the effect; SetResolution on any other screen leaves it alone.
+    if (IsResolutionEffectActive()) {
+        sptr<ScreenSession> internalSession = GetInternalScreenSession();
+        if (internalSession != nullptr && internalSession->GetScreenId() == screenId) {
+            HandleResolutionEffectChange();
+        }
+    }
     return DMError::DM_OK;
 }
 
@@ -4899,6 +4921,26 @@ void ScreenSessionManager::MarkResolutionEffectIdle()
     resolutionEffectOwnerId_.store(SCREEN_ID_INVALID);
 }
 
+// The black-edge math must run in the space the screen actually renders in. With smart
+// resolution (ROG) active on the internal screen that space is the soft resolution while
+// screenReal* stays physical, so rects computed from the real resolution land mis-scaled and
+// mis-centered when written into the bounds-space property. The base must also be crop-proof:
+// the effect machinery rewrites bounds (rsId==0 loop-back), valid/area/mirror dims, but never
+// the rog fields, and every writer of the soft resolution maintains them. Screens without
+// smart resolution keep rog at 0 and fall back to the real resolution, so their behavior is
+// unchanged.
+static void GetEffectBaseResolution(const sptr<ScreenSession>& screenSession, uint32_t& width, uint32_t& height)
+{
+    ScreenProperty property = screenSession->GetScreenProperty();
+    if (property.GetRogWidth() != 0 && property.GetRogHeight() != 0) {
+        width = property.GetRogWidth();
+        height = property.GetRogHeight();
+        return;
+    }
+    width = property.GetScreenRealWidth();
+    height = property.GetScreenRealHeight();
+}
+
 bool ScreenSessionManager::HandleResolutionEffectChange()
 {
     if (!IS_SUPPORT_RESOLUTION_EFFECT_CHANGE) {
@@ -4944,10 +4986,15 @@ bool ScreenSessionManager::CalculateTargetResolution(const sptr<ScreenSession>& 
     const sptr<ScreenSession>& externalSession, const bool& effectFlag,
     uint32_t& targetWidth, uint32_t& targetHeight)
 {
-    uint32_t innerWidth = internalSession->GetScreenProperty().GetScreenRealWidth();
-    uint32_t innerHeight = internalSession->GetScreenProperty().GetScreenRealHeight();
-    uint32_t externalWidth = externalSession->GetScreenProperty().GetScreenRealWidth();
-    uint32_t externalHeight = externalSession->GetScreenProperty().GetScreenRealHeight();
+    // Base both screens on the render-space resolution: soft resolution under smart
+    // resolution (ROG), real resolution otherwise. External mirror targets never run ROG,
+    // so the fallback keeps their behavior identical.
+    uint32_t innerWidth = 0;
+    uint32_t innerHeight = 0;
+    uint32_t externalWidth = 0;
+    uint32_t externalHeight = 0;
+    GetEffectBaseResolution(internalSession, innerWidth, innerHeight);
+    GetEffectBaseResolution(externalSession, externalWidth, externalHeight);
     if (externalSession->GetScreenProperty().GetScreenType() == ScreenType::VIRTUAL) {
         // Virtual screens never rotate (always ROTATION_0), so the rotation comparison used
         // for physical screens is meaningless for them, and the cast engine may report the
@@ -5004,12 +5051,13 @@ bool ScreenSessionManager::SetResolutionEffect(ScreenId screenId, uint32_t width
         TLOGNFE(WmsLogTag::DMS, "only internal session valid");
         return false;
     }
-    uint32_t realWidth = internalSession->GetScreenProperty().GetScreenRealWidth();
-    uint32_t realHeight = internalSession->GetScreenProperty().GetScreenRealHeight();
-    // Calculate the center position
+    uint32_t baseWidth = 0;
+    uint32_t baseHeight = 0;
+    GetEffectBaseResolution(internalSession, baseWidth, baseHeight);
+    // Calculate the center position in the render-space resolution
     DMRect toRect = {
-        std::floor((realWidth - width) / 2),
-        std::floor((realHeight - height) / 2),
+        std::floor((baseWidth - width) / 2),
+        std::floor((baseHeight - height) / 2),
         width,
         height
     };
@@ -5049,9 +5097,13 @@ bool ScreenSessionManager::RecoveryResolutionEffect()
         TLOGNFE(WmsLogTag::DMS, "internalSession null");
         return false;
     }
-    auto internalProperty = internalSession->GetScreenProperty();
-    DMRect realResolutionRect = { 0, 0, internalProperty.GetScreenRealWidth(),
-        internalProperty.GetScreenRealHeight()};
+    // Restore in the same render-space resolution the effect was applied in: the soft
+    // resolution under smart resolution (ROG), the real resolution otherwise. Restoring the
+    // physical rect on a smart-resolution screen would clobber the soft bounds.
+    uint32_t baseWidth = 0;
+    uint32_t baseHeight = 0;
+    GetEffectBaseResolution(internalSession, baseWidth, baseHeight);
+    DMRect realResolutionRect = { 0, 0, baseWidth, baseHeight };
     TLOGNFI(WmsLogTag::DMS, "realResolutionRect %{public}d %{public}d %{public}d %{public}d",
         realResolutionRect.posX_, realResolutionRect.posY_, realResolutionRect.width_, realResolutionRect.height_);
     // Capture the owner and settle the bookkeeping up front; its region is reset from the local
@@ -5077,9 +5129,12 @@ bool ScreenSessionManager::RecoveryResolutionEffect()
         GetMirrorExternalSession(externalSession);
         ReconcileMirrorCursorParams(externalSession);
     } else {
-        auto ownerProperty = externalSession->GetScreenProperty();
-        DMRect ownerRealRect = { 0, 0, ownerProperty.GetScreenRealWidth(),
-            ownerProperty.GetScreenRealHeight()};
+        uint32_t ownerBaseWidth = 0;
+        uint32_t ownerBaseHeight = 0;
+        GetEffectBaseResolution(externalSession, ownerBaseWidth, ownerBaseHeight);
+        DMRect ownerRealRect = { 0, 0, ownerBaseWidth, ownerBaseHeight };
+        TLOGNFI(WmsLogTag::DMS, "ownerRealRect %{public}d %{public}d %{public}d %{public}d",
+            ownerRealRect.posX_, ownerRealRect.posY_, ownerRealRect.width_, ownerRealRect.height_);
         SetExternalScreenResolutionEffect(externalSession, ownerRealRect);
     }
     HandleCastVirtualScreenMirrorRegion();
@@ -5726,6 +5781,11 @@ void ScreenSessionManager::InitScreenProperty(ScreenId screenId, RSScreenModeInf
     if (screenId == SCREEN_ID_DEFAULT && rogSize.isSupportRog) {
         property.SetScreenRealWidth(property.GetPhyBounds().rect_.GetWidth());
         property.SetScreenRealHeight(property.GetPhyBounds().rect_.GetHeight());
+        // Persist the soft resolution on the property: ValidateRogProperty only saves it at
+        // first boot, so without this a DMS restart (session re-created while bounds are
+        // restored from the persist parameters) leaves rog at 0 and the resolution effect
+        // would wrongly fall back to the physical base.
+        property.SetRogScreenResolution(rogSize.width, rogSize.height);
     } else {
         property.SetScreenRealWidth(property.GetBounds().rect_.GetWidth());
         property.SetScreenRealHeight(property.GetBounds().rect_.GetHeight());
@@ -5783,8 +5843,8 @@ void ScreenSessionManager::GetInternalWidth()
         return;
     }
     ScreenProperty screenProperty = screenSession->GetScreenProperty();
-    uint32_t screenWidth = screenProperty.GetScreenRealWidth();
-    uint32_t screenHeight = screenProperty.GetScreenRealHeight();
+    uint32_t screenWidth = screenProperty.GetPhyBounds().rect_.GetWidth();
+    uint32_t screenHeight = screenProperty.GetPhyBounds().rect_.GetHeight();
     g_internalWidth = (screenWidth > screenHeight) ? screenWidth : screenHeight;
     TLOGNFI(WmsLogTag::DMS, "ScreenId: %{public}" PRIu64", g_internalWidth is:%{public}u",
         screenId, static_cast<uint32_t>(g_internalWidth));
@@ -6270,6 +6330,61 @@ DMError ScreenSessionManager::SetSupportsInput(DisplayId displayId, bool support
         return DMError::DM_ERROR_ILLEGAL_PARAM;
     }
     screenSession->SetSupportsInput(supportsInput);
+    return DMError::DM_OK;
+}
+
+DMError ScreenSessionManager::RSIOPluginRenderParamUpdate(DisplayId displayId, const std::vector<uint8_t>& params)
+{
+    if (!SessionPermission::IsSystemCalling() && !SessionPermission::IsStartByHdcd()) {
+        TLOGNFE(WmsLogTag::DMS, "permission denied!");
+        return DMError::DM_ERROR_NOT_SYSTEM_APP;
+    }
+    TLOGNFI(WmsLogTag::DMS, "displayId: %{public}" PRIu64 ", params size %{public}zu",
+        displayId, params.size());
+    if (displayId == DISPLAY_ID_INVALID) {
+        TLOGNFE(WmsLogTag::DMS, "displayId invalid");
+        return DMError::DM_ERROR_INVALID_PARAM;
+    }
+    if (params.empty() || params.size() > MAX_RENDER_PARAM_SIZE) {
+        TLOGNFE(WmsLogTag::DMS, "params invalid, size %{public}zu", params.size());
+        return DMError::DM_ERROR_INVALID_PARAM;
+    }
+ 
+    ScreenId rsId = SCREEN_ID_INVALID;
+    if (!ConvertScreenIdToRsScreenId(displayId, rsId)) {
+        TLOGNFE(WmsLogTag::DMS, "Get rs ScreenId failed");
+        return DMError::DM_ERROR_INVALID_PARAM;
+    }
+    int32_t ret = rsInterface_.SetPostProcessingShader(rsId, params);
+    if (ret != 0) {
+        TLOGE(WmsLogTag::DMS, "Set post processing shader failed! rsId %{public}" PRIu64 ", ret %{public}d",
+            rsId, ret);
+        return DMError::DM_ERROR_RENDER_SERVICE_FAILED;
+    }
+    return DMError::DM_OK;
+}
+
+DMError ScreenSessionManager::SetSkipColorSpaceConversion(DisplayId displayId, bool isSkipColorSpaceConversion)
+{
+    TLOGNFI(WmsLogTag::DMS, "displayId: %{public}" PRIu64", isSkipColorSpaceConversion: %{public}d",
+        displayId, isSkipColorSpaceConversion);
+    if (!SessionPermission::IsSystemCalling() && !SessionPermission::IsStartByHdcd()) {
+        TLOGNFE(WmsLogTag::DMS, "permission denied!");
+        return DMError::DM_ERROR_NOT_SYSTEM_APP;
+    }
+    // convert displayId to screenId
+    sptr<ScreenSession> screenSession = GetScreenSession(displayId);
+    if (screenSession == nullptr) {
+        TLOGNFE(WmsLogTag::DMS, "GetScreenSession failed");
+        return DMError::DM_ERROR_ILLEGAL_PARAM;
+    }
+    ScreenId screenId = screenSession->GetScreenId();
+    ScreenId rsScreenId = SCREEN_ID_INVALID;
+    if (!screenIdManager_.ConvertToRsScreenId(screenId, rsScreenId)) {
+        TLOGNFE(WmsLogTag::DMS, "convert to rsScreenId failed, screenId: %{public}" PRIu64, screenId);
+        return DMError::DM_ERROR_ILLEGAL_PARAM;
+    }
+    rsInterface_.SetSkipColorSpaceConversion(rsScreenId, isSkipColorSpaceConversion);
     return DMError::DM_OK;
 }
 
@@ -7319,25 +7434,48 @@ bool ScreenSessionManager::isNeedSkipPowerOn(ScreenId screenId)
     return false;
 }
 
-void ScreenSessionManager::CallRsSetScreenPowerStatusSyncWithFallback(ScreenId screenId,
-    ScreenPowerStatus status, PowerStateChangeReason reason, bool isApAod)
+void ScreenSessionManager::CallRsSetScreenPowerStatusSyncWithFallback(std::vector<ScreenId>& screenIds,
+ScreenPowerStatus status, PowerStateChangeReason reason, bool isApAod)
 {
-    if (!HasInternalScreen()) {
-        ScreenId rsScreenId = SCREEN_ID_INVALID;
-        if (!screenIdManager_.ConvertToRsScreenId(screenId, rsScreenId)) {
-            auto screenSession = GetScreenSession(screenId);
-            if (screenSession == nullptr) {
-                TLOGNFE(WmsLogTag::DMS, "No corresponding rsId, skip screen: %{public}" PRIu64, screenId);
-                return;
-            }
-            rsScreenId = screenSession->GetRSScreenId();
-            TLOGNFW(WmsLogTag::DMS, "convert to rsScreenId failed, fallback to rsId: %{public}" PRIu64,
-                rsScreenId);
+    std::vector<ScreenId> rsScreenIds;
+    rsScreenIds.reserve(screenIds.size());
+    for (auto screenId : screenIds) {
+        TLOGNFI(WmsLogTag::DMS, "[UL_POWER] %{public}s, screen id is %{public}d",
+        status == ScreenPowerStatus::POWER_STATUS_ON ? "Power on" : "Power off", (int)screenId);
+        if (status == ScreenPowerStatus::POWER_STATUS_ON && isNeedSkipPowerOn(screenId)) {
+            continue;
         }
-        CallRsSetScreenPowerStatusSync(rsScreenId, status, reason, isApAod);
-    } else {
-        CallRsSetScreenPowerStatusSync(screenId, status, reason, isApAod);
+        if (HasInternalScreen()) {
+            rsScreenIds.push_back(screenId);
+            continue;
+        }
+        ScreenId rsScreenId = SCREEN_ID_INVALID;
+        if (!ConvertToRsScreenIdWithFallback(screenId, rsScreenId)) {
+            continue;
+        }
+        rsScreenIds.push_back(rsScreenId);
     }
+    TLOGNFI(WmsLogTag::DMS, "[UL_POWER][PERF] collect rsScreenIds done, inputNum:%{public}zu, "
+    "validNum:%{public}zu, status:%{public}u", screenIds.size(), rsScreenIds.size(),
+    static_cast<uint32_t>(status));
+    if (!rsScreenIds.empty()) {
+        PostScreenPowerEventSync(rsScreenIds, status, reason, isApAod);
+    }
+}
+
+bool ScreenSessionManager::ConvertToRsScreenIdWithFallback(ScreenId screenId, ScreenId& rsScreenId)
+{
+    rsScreenId = SCREEN_ID_INVALID;
+    if (!screenIdManager_.ConvertToRsScreenId(screenId, rsScreenId)) {
+        auto screenSession = GetScreenSession(screenId);
+        if (screenSession == nullptr) {
+            TLOGNFE(WmsLogTag::DMS, "No corresponding rsId, skip screen: %{public}" PRIu64, screenId);
+            return false;
+        }
+        rsScreenId = screenSession->GetRSScreenId();
+        TLOGNFW(WmsLogTag::DMS, "convert to rsScreenId failed, fallback to rsId: %{public}" PRIu64, rsScreenId);
+    }
+    return true;
 }
 
 void ScreenSessionManager::SetRsSetScreenPowerStatusSync(std::vector<ScreenId>& screenIds,
@@ -7354,21 +7492,12 @@ void ScreenSessionManager::SetRsSetScreenPowerStatusSync(std::vector<ScreenId>& 
 #endif
     if (g_isPcDevice && status == ScreenPowerStatus::POWER_STATUS_ON) {
         std::sort(screenIds.begin(), screenIds.end(), SortByScreenId);
-        for (auto screenId : screenIds) {
-            TLOGNFI(WmsLogTag::DMS, "[UL_POWER] Power on, screen id is %{public}d", (int)screenId);
-            if(isNeedSkipPowerOn(screenId)) {
-                continue;
-            }
-            CallRsSetScreenPowerStatusSyncWithFallback(screenId, status, reason, isApAod);
-        }
+        CallRsSetScreenPowerStatusSyncWithFallback(screenIds, status, reason, isApAod);
     } else if (g_isPcDevice && (status == ScreenPowerStatus::POWER_STATUS_OFF ||
         status == ScreenPowerStatus::POWER_STATUS_SUSPEND)) {
-            std::sort(screenIds.begin(), screenIds.end(), SortByScreenId);
-            std::reverse(screenIds.begin(), screenIds.end());
-            for (auto screenId : screenIds) {
-                TLOGNFI(WmsLogTag::DMS, "[UL_POWER] Power off, screen id is %{public}d", (int)screenId);
-                CallRsSetScreenPowerStatusSyncWithFallback(screenId, status, reason, isApAod);
-            }
+        std::sort(screenIds.begin(), screenIds.end(), SortByScreenId);
+        std::reverse(screenIds.begin(), screenIds.end());
+        CallRsSetScreenPowerStatusSyncWithFallback(screenIds, status, reason, isApAod);
     } else {
         for (auto screenId : screenIds) {
             CallRsSetScreenPowerStatusSync(screenId, status, reason, isApAod);
@@ -7468,39 +7597,64 @@ void ScreenSessionManager::TriggerDisplayModeUpdate(FoldDisplayMode targetDispla
     taskScheduler_->PostAsyncTask(updateDisplayModeTask, "updateDisplayModeTask");
 }
 #endif
+
 void ScreenSessionManager::CallRsSetScreenPowerStatusSync(ScreenId screenId, ScreenPowerStatus status,
     PowerStateChangeReason reason, bool isApAod)
 {
-    auto rsSetScreenPowerStatusTask = [=] {
-        bool phyMirrorEnable = IsDefaultMirrorMode(screenId);
-        if (phyMirrorEnable && !g_isPcDevice) {
-            auto screenSession = GetScreenSession(screenId);
-            if (screenSession == nullptr) {
-                return;
+    screenPowerTaskScheduler_->PostVoidSyncTask([this, screenId, status, reason, isApAod] {
+        ApplyScreenPowerStatusRs(screenId, status, reason, isApAod);
+    }, "rsInterface_.SetScreenPowerStatus task");
+    PostProcessScreenPowerStatus(screenId, status);
+}
+
+void ScreenSessionManager::PostScreenPowerEventSync(std::vector<ScreenId>& screenIds,
+    ScreenPowerStatus status, PowerStateChangeReason reason, bool isApAod)
+{
+    screenPowerTaskScheduler_->PostVoidSyncTask(
+        [this, screenIds, status, reason, isApAod] {
+            for (auto screenId : screenIds) {
+                ApplyScreenPowerStatusRs(screenId, status, reason, isApAod);
             }
-            auto sourceMode = screenSession->GetSourceMode();
-            if (status != ScreenPowerStatus::POWER_STATUS_ON &&
-                (powerStateChangeReason_ == PowerStateChangeReason::STATE_CHANGE_REASON_COLLABORATION ||
-                reason == PowerStateChangeReason::STATE_CHANGE_REASON_APPCAST)) {
-                return;
-            }
-            if (sourceMode == ScreenSourceMode::SCREEN_UNIQUE &&
-                status != ScreenPowerStatus::POWER_STATUS_ON &&
-                powerStateChangeReason_ == PowerStateChangeReason::STATE_CHANGE_REASON_HARD_KEY) {
-                return;
-            }
+        },
+        "ScreenPowerEventRs");
+    for (auto screenId : screenIds) {
+        PostProcessScreenPowerStatus(screenId, status);
+    }
+}
+
+void ScreenSessionManager::ApplyScreenPowerStatusRs(ScreenId screenId, ScreenPowerStatus status,
+PowerStateChangeReason reason, bool isApAod)
+{
+    bool phyMirrorEnable = IsDefaultMirrorMode(screenId);
+    if (phyMirrorEnable && !g_isPcDevice) {
+        auto screenSession = GetScreenSession(screenId);
+        if (screenSession == nullptr) {
+            return;
         }
-        auto transState = ConvertPowerStatus2ScreenState(status, isApAod);
-        if (reason == PowerStateChangeReason::STATE_CHANGE_REASON_FOR_ONE_SCREEN_OFF) {
-            TLOGNFI(WmsLogTag::DMS, "[UL_POWER]set transitionstate SCREEN_ON when off one screen");
-            transState = ScreenTransitionState::SCREEN_ON;
+        auto sourceMode = screenSession->GetSourceMode();
+        if (status != ScreenPowerStatus::POWER_STATUS_ON &&
+            (powerStateChangeReason_ == PowerStateChangeReason::STATE_CHANGE_REASON_COLLABORATION ||
+            reason == PowerStateChangeReason::STATE_CHANGE_REASON_APPCAST)) {
+            return;
         }
-        SetRSScreenPowerStatusExt(screenId, status);
-        if (ScreenStateMachine::GetInstance().GetTransitionState() != ScreenTransitionState::SCREEN_INIT) {
-            ScreenStateMachine::GetInstance().ToTransition(transState, false);
+        if (sourceMode == ScreenSourceMode::SCREEN_UNIQUE &&
+            status != ScreenPowerStatus::POWER_STATUS_ON &&
+            powerStateChangeReason_ == PowerStateChangeReason::STATE_CHANGE_REASON_HARD_KEY) {
+            return;
         }
-    };
-    screenPowerTaskScheduler_->PostVoidSyncTask(rsSetScreenPowerStatusTask, "rsInterface_.SetScreenPowerStatus task");
+    }
+    auto transState = ConvertPowerStatus2ScreenState(status, isApAod);
+    if (reason == PowerStateChangeReason::STATE_CHANGE_REASON_FOR_ONE_SCREEN_OFF) {
+        transState = ScreenTransitionState::SCREEN_ON;
+    }
+    SetRSScreenPowerStatusExt(screenId, status);
+    if (ScreenStateMachine::GetInstance().GetTransitionState() != ScreenTransitionState::SCREEN_INIT) {
+        ScreenStateMachine::GetInstance().ToTransition(transState, false);
+    }
+}
+
+void ScreenSessionManager::PostProcessScreenPowerStatus(ScreenId screenId, ScreenPowerStatus status)
+{
     #ifdef WM_MULTI_SCREEN_ENABLE
     if (g_isPcDevice && status == ScreenPowerStatus::POWER_STATUS_ON &&
         IsDefaultMirrorMode(screenId)) {
@@ -11282,7 +11436,8 @@ std::shared_ptr<Media::PixelMap> ScreenSessionManager::GetScreenSnapshot(Display
         realDisplayId = 0;
     }
 #endif
-    TLOGNFW(WmsLogTag::DMS, "dma=%{public}d, displayId:%{public}" PRIu64, isUseDma, realDisplayId);
+    TLOGNFW(WmsLogTag::DMS, "dma=%{public}d, dId:%{public}" PRIu64 ", calling:%{public}s, pid:%{public}d",
+        isUseDma, realDisplayId, SysCapUtil::GetClientName().c_str(), IPCSkeleton::GetCallingPid());
     std::shared_ptr<RSDisplayNode> displayNode = GetDisplayNodeByDisplayId(realDisplayId);
     if (displayNode == nullptr || displayNode->GetRSUIContext() == nullptr ||
         displayNode->GetRSUIContext()->GetRSRenderInterface() == nullptr) {
@@ -11354,7 +11509,8 @@ std::vector<std::shared_ptr<Media::PixelMap>> ScreenSessionManager::GetScreenHDR
     config.isHdrCapture = true;
     config.useDma = isUseDma;
     config.displayIntent = static_cast<DisplayIntent>(displayIntent);
-    TLOGNFI(WmsLogTag::DMS, "take surface capture with dma=%{public}d", isUseDma);
+    TLOGNFI(WmsLogTag::DMS, "take surface capture with dma=%{public}d, calling:%{public}s, pid:%{public}d",
+            isUseDma, SysCapUtil::GetClientName().c_str(), IPCSkeleton::GetCallingPid());
 #ifdef FOLD_ABILITY_ENABLE
     if (foldScreenController_ != nullptr && FoldScreenStateInternel::IsSecondaryDisplayFoldDevice()) {
         config.mainScreenRect = foldScreenController_->GetScreenSnapshotRect();
@@ -14978,32 +15134,50 @@ void ScreenSessionManager::NotifyAvailableAreaChanged(DMRect area, DisplayId dis
 
 void ScreenSessionManager::NotifyHookAvailableAreaChanged(DMRect area, DisplayId displayId)
 {
-    std::vector<int32_t> uids;
+    std::vector<std::pair<int32_t, float>> uidScales; // uid -> dpiForceScale
     {
         std::shared_lock<std::shared_mutex> lock(hookInfoMutex_);
         for (auto& [uid, hookMap] : displayHookMap_) {
-            uids.push_back(uid);
+            auto screenIt = hookMap.find(displayId);
+            if (screenIt != hookMap.end()) {
+                uidScales.emplace_back(uid, screenIt->second.dpiForceScale_);
+            }
         }
     }
-    for (auto uid : uids) {
-        NotifyHookAvailableAreaChanged(area, displayId, uid);
+    for (auto& [uid, curScale] : uidScales) {
+        DMRect hookArea = area;
+        if (curScale > 0) {
+            hookArea.width_ = static_cast<uint32_t>(area.width_ / curScale);
+            hookArea.height_ = static_cast<uint32_t>(area.height_ / curScale);
+        }
+        TLOGNFI(WmsLogTag::DMS, "NotifyHookAvailableAreaChanged uid=%{public}d, displayId=%{public}" PRIu64
+            ", scale=%{public}f, area=[%{public}d,%{public}d,%{public}u,%{public}u]",
+            uid, displayId, curScale, hookArea.posX_, hookArea.posY_, hookArea.width_, hookArea.height_);
+        ScreenSessionManagerAdapter::GetInstance().NotifyAvailableAreaChanged(hookArea, displayId, uid);
     }
 }
 
 void ScreenSessionManager::NotifyHookAvailableAreaChanged(DMRect area, DisplayId displayId, int32_t uid)
 {
-    std::shared_lock<std::shared_mutex> lock(hookInfoMutex_);
-    auto hookMap = displayHookMap_.find(uid);
-    if (hookMap == displayHookMap_.end()) {
+    float curScale = 0.0f;
+    bool found = false;
+    {
+        std::shared_lock<std::shared_mutex> lock(hookInfoMutex_);
+        auto hookMap = displayHookMap_.find(uid);
+        if (hookMap == displayHookMap_.end()) {
+            return;
+        }
+        auto screenIt = hookMap->second.find(displayId);
+        if (screenIt == hookMap->second.end()) {
+            return;
+        }
+        curScale = screenIt->second.dpiForceScale_;
+        found = true;
+    }
+    if (!found) {
         return;
     }
-    auto screenIt = hookMap->second.find(displayId);
-    if (screenIt == hookMap->second.end()) {
-        return;
-    }
-    const auto& info = screenIt->second;
     DMRect hookArea = area;
-    float curScale = info.dpiForceScale_;
     if (curScale > 0) {
         hookArea.width_ = static_cast<uint32_t>(area.width_ / curScale);
         hookArea.height_ = static_cast<uint32_t>(area.height_ / curScale);
@@ -15122,18 +15296,6 @@ DMError ScreenSessionManager::GetAvailableArea(DisplayId displayId, DMRect& area
         return DMError::DM_ERROR_NULLPTR;
     }
     area = screenSession->GetAvailableArea();
-    if (IsHook()) {
-        DMHookInfo hookinfo;
-        hookinfo.displayId_ = displayId;
-        GetDisplayHookInfo(IPCSkeleton::GetCallingUid(), hookinfo);
-        if (hookinfo.dpiForceScale_ > 0) {
-            area.width_ = static_cast<uint32_t>(area.width_ / hookinfo.dpiForceScale_);
-            area.height_ = static_cast<uint32_t>(area.height_ / hookinfo.dpiForceScale_);
-        }
-        TLOGNFI(WmsLogTag::WMS_IMMS, "GetDisplayHookInfo uid=%{public}d, displayId=%{public}" PRIu64 ", "
-            "avaiWidth=%{public}u, avaiHeight=%{public}u, scale=%{public}f",
-            GetCallingUid(), displayId, area.width_, area.height_, hookinfo.dpiForceScale_);
-    }
     return DMError::DM_OK;
 }
 
@@ -19430,6 +19592,28 @@ void ScreenSessionManager::SaveScreenCapabilityToDB()
     ScreenSettingHelper::SaveScreenCapability(jsonArray.dump());
 }
 
+void ScreenSessionManager::SetHoverBlockList(const std::vector<std::string>& hoverBlockList)
+{
+#ifdef FOLD_ABILITY_ENABLE
+    if (foldScreenController_ == nullptr) {
+        return;
+    }
+    foldScreenController_->SetHoverBlockList(hoverBlockList);
+#endif
+}
+
+bool ScreenSessionManager::IsHoverBlockPid(const int32_t agentPid)
+{
+#ifdef FOLD_ABILITY_ENABLE
+    if (foldScreenController_ == nullptr) {
+        return false;
+    }
+    return foldScreenController_->IsHoverBlockPid(agentPid);
+#else
+    return false;
+#endif
+}
+
 DMError ScreenSessionManager::CheckWindowMirrorParams(const std::vector<ScreenId>& screenIds,
     const WindowMirrorOption& option) const
 {
@@ -19476,7 +19660,7 @@ DMError ScreenSessionManager::GetWindowMirrorScreenSessions(const std::vector<Sc
 }
 
 DMError ScreenSessionManager::ConvertWindowIdsToSurfaceNodeIds(const std::vector<uint64_t>& windowIds,
-    std::vector<uint64_t>& surfaceNodeIds)
+    std::vector<uint64_t>& surfaceNodeIds, std::vector<uint64_t>& mainSurfaceNodeIds)
 {
     // Convert window ids (persistentId/missionId space) to surfaceNodeIds via WMS.
     auto clientProxy = GetClientProxy();
@@ -19484,17 +19668,47 @@ DMError ScreenSessionManager::ConvertWindowIdsToSurfaceNodeIds(const std::vector
         TLOGNFE(WmsLogTag::DMS, "clientProxy_ is nullptr");
         return DMError::DM_ERROR_NULLPTR;
     }
-    std::vector<uint64_t> convertedWindowIds(windowIds);
-    clientProxy->OnGetSurfaceNodeIdsFromMissionIdsChanged(convertedWindowIds, surfaceNodeIds);
+    std::vector<uint64_t> mainSurfaceIds;
+    std::vector<uint64_t> mainPersistentIds;
+    for (uint64_t windowId : windowIds) {
+        std::vector<uint64_t> missionIds{windowId};
+        std::vector<uint64_t> convertedIds;
+        clientProxy->OnGetSurfaceNodeIdsFromMissionIdsChanged(missionIds, convertedIds);
+        if (convertedIds.empty()) {
+            continue;
+        }
+        mainSurfaceIds.push_back(convertedIds.front());
+        mainPersistentIds.push_back(windowId);
+        surfaceNodeIds.insert(surfaceNodeIds.end(), convertedIds.begin(), convertedIds.end());
+    }
+    mainSurfaceNodeIds.clear();
+    mainSurfaceNodeIds.insert(mainSurfaceNodeIds.end(), mainSurfaceIds.begin(), mainSurfaceIds.end());
+    mainSurfaceNodeIds.insert(mainSurfaceNodeIds.end(), mainPersistentIds.begin(), mainPersistentIds.end());
     TLOGNFI(WmsLogTag::DMS, "MakeWindowMirror convert result, windowIds:[%{public}s], "
-        "convertedWindowIds:[%{public}s], surfaceNodeIds:[%{public}s]", JoinIds(windowIds).c_str(),
-        JoinIds(convertedWindowIds).c_str(), JoinIds(surfaceNodeIds).c_str());
-    if (surfaceNodeIds.empty()) {
+        "surfaceNodeIds:[%{public}s], mainSurfaceNodeIds:[%{public}s]",
+        JoinIds(windowIds).c_str(), JoinIds(surfaceNodeIds).c_str(), JoinIds(mainSurfaceNodeIds).c_str());
+    if (surfaceNodeIds.empty() || mainSurfaceNodeIds.empty()) {
         TLOGNFE(WmsLogTag::DMS, "no valid surfaceNodeIds, convert failed");
         return DMError::DM_ERROR_INVALID_PARAM;
     }
     TLOGNFI(WmsLogTag::DMS, "MakeWindowMirror record ids:[%{public}s]", JoinIds(surfaceNodeIds).c_str());
     return DMError::DM_OK;
+}
+
+std::vector<uint64_t> ScreenSessionManager::FilterSubWindowSurfaceNodeIds(
+    const std::vector<uint64_t>& surfaceNodeIds, const std::vector<uint64_t>& mainSurfaceNodeIds) const
+{
+    // mainSurfaceNodeIds is [main surface ids..., main persistent ids...]; both id spaces of every
+    // main window are removed so only sub window surfaces (and their leash ids) stay as content.
+    std::unordered_set<uint64_t> mainIds(mainSurfaceNodeIds.begin(), mainSurfaceNodeIds.end());
+    std::vector<uint64_t> subSurfaceNodeIds;
+    subSurfaceNodeIds.reserve(surfaceNodeIds.size());
+    for (uint64_t id : surfaceNodeIds) {
+        if (mainIds.find(id) == mainIds.end()) {
+            subSurfaceNodeIds.push_back(id);
+        }
+    }
+    return subSurfaceNodeIds;
 }
 
 DMError ScreenSessionManager::ResolveWindowMirrorRecordScreenId(ScreenId mainId, size_t windowCount,
@@ -19588,6 +19802,36 @@ void ScreenSessionManager::AddWindowMirrorSession(const std::vector<ScreenId>& s
     windowMirrorSessionMap_[sessionId] = std::move(session);
 }
 
+void ScreenSessionManager::ReplaceWindowMirrorSessions(const std::vector<ScreenId>& screenIds,
+    const std::vector<uint64_t>& windowIds)
+{
+    {
+        std::lock_guard<std::mutex> lock(windowMirrorMutex_);
+        // A window mirror session owns the full window set of its screens. Drop every session that
+        // targets any of the given screens so windows removed from the new set are not left behind
+        // and cannot write a stale window list back through surface change events.
+        for (auto iter = windowMirrorSessionMap_.begin(); iter != windowMirrorSessionMap_.end();) {
+            bool hit = false;
+            for (ScreenId sessionScreenId : iter->second.screenIds_) {
+                if (std::find(screenIds.begin(), screenIds.end(), sessionScreenId) != screenIds.end()) {
+                    hit = true;
+                    break;
+                }
+            }
+            if (!hit) {
+                ++iter;
+                continue;
+            }
+            for (int32_t persistentId : iter->second.orderedPersistentIds_) {
+                windowMirrorPersistentIdToSessionMap_.erase(persistentId);
+            }
+            iter = windowMirrorSessionMap_.erase(iter);
+        }
+    }
+    std::vector<int32_t> newPersistentIds;
+    AddWindowMirrorSession(screenIds, windowIds, newPersistentIds);
+}
+
 DMError ScreenSessionManager::MakeWindowMirror(ScreenId mainId, const std::vector<ScreenId>& screenIds,
     const WindowMirrorOption& option)
 {
@@ -19602,7 +19846,8 @@ DMError ScreenSessionManager::MakeWindowMirror(ScreenId mainId, const std::vecto
         return ret;
     }
     std::vector<uint64_t> surfaceNodeIds;
-    ret = ConvertWindowIdsToSurfaceNodeIds(option.windowIds_, surfaceNodeIds);
+    std::vector<uint64_t> mainSurfaceNodeIds;
+    ret = ConvertWindowIdsToSurfaceNodeIds(option.windowIds_, surfaceNodeIds, mainSurfaceNodeIds);
     if (ret != DMError::DM_OK) {
         return ret;
     }
@@ -19613,7 +19858,9 @@ DMError ScreenSessionManager::MakeWindowMirror(ScreenId mainId, const std::vecto
     }
     RSWindowRecordConfig recordConfig;
     recordConfig.renderFit = option.renderFit_;
-    recordConfig.surfaceNodeIds = surfaceNodeIds;
+    // Main windows define the recording region, sub windows are the recording content.
+    recordConfig.surfaceNodeIds = mainSurfaceNodeIds;
+    recordConfig.nonBboxSurfaceNodeIds = FilterSubWindowSurfaceNodeIds(surfaceNodeIds, mainSurfaceNodeIds);
     // only multi windows: recordConfig.screenId = recordScreenId;
     ApplyWindowRecordConfigToScreens(screenSessions, recordConfig);
 
@@ -19629,9 +19876,49 @@ DMError ScreenSessionManager::MakeWindowMirror(ScreenId mainId, const std::vecto
         }
     }
     TLOGNFI(WmsLogTag::DMS, "MakeWindowMirror ok, mainId: %{public}" PRIu64 ", screens: %{public}zu, "
-        "windows: %{public}zu, surfaces: %{public}zu, renderFit: %{public}d",
-        mainId, screenIds.size(), option.windowIds_.size(), surfaceNodeIds.size(),
-        static_cast<int32_t>(option.renderFit_));
+        "windows: %{public}zu, surfaces: %{public}zu, renderFit: %{public}d", mainId, screenIds.size(),
+        option.windowIds_.size(), surfaceNodeIds.size(), static_cast<int32_t>(option.renderFit_));
+    return DMError::DM_OK;
+}
+
+DMError ScreenSessionManager::UpdateWindowMirror(ScreenId mainId, const std::vector<ScreenId>& screenIds,
+    const WindowMirrorOption& option)
+{
+    DMError ret = CheckWindowMirrorParams(screenIds, option);
+    if (ret != DMError::DM_OK) {
+        return ret;
+    }
+    TLOGNFI(WmsLogTag::DMS, "UpdateWindowMirror start, mainId: %{public}" PRIu64 ", screens:[%{public}s], "
+        "windowIds:[%{public}s], renderFit: %{public}d", mainId, JoinIds(screenIds).c_str(),
+        JoinIds(option.windowIds_).c_str(), static_cast<int32_t>(option.renderFit_));
+    std::vector<sptr<ScreenSession>> screenSessions;
+    ret = GetWindowMirrorScreenSessions(screenIds, screenSessions);
+    if (ret != DMError::DM_OK) {
+        return ret;
+    }
+    std::vector<uint64_t> surfaceNodeIds;
+    std::vector<uint64_t> mainSurfaceNodeIds;
+    ret = ConvertWindowIdsToSurfaceNodeIds(option.windowIds_, surfaceNodeIds, mainSurfaceNodeIds);
+    if (ret != DMError::DM_OK) {
+        return ret;
+    }
+    RSWindowRecordConfig recordConfig;
+    recordConfig.renderFit = option.renderFit_;
+    recordConfig.surfaceNodeIds = mainSurfaceNodeIds;
+    recordConfig.nonBboxSurfaceNodeIds = FilterSubWindowSurfaceNodeIds(surfaceNodeIds, mainSurfaceNodeIds);
+    ApplyWindowRecordConfigToScreens(screenSessions, recordConfig);
+
+    // Replace the sessions bound to these screens so added/removed windows are reflected in the
+    // session bookkeeping as well, then refresh the shared listener with the full window union.
+    ReplaceWindowMirrorSessions(screenIds, option.windowIds_);
+    DMError regRet = RegisterWindowMirrorListenerLocked();
+    if (regRet != DMError::DM_OK) {
+        TLOGNFW(WmsLogTag::DMS, "update register listener failed, windows: %{public}zu, ret: %{public}d",
+            option.windowIds_.size(), static_cast<int32_t>(regRet));
+    }
+    TLOGNFI(WmsLogTag::DMS, "UpdateWindowMirror ok, mainId: %{public}" PRIu64 ", screens: %{public}zu, "
+        "windows: %{public}zu, surfaces: %{public}zu", mainId, screenIds.size(), option.windowIds_.size(),
+        surfaceNodeIds.size());
     return DMError::DM_OK;
 }
 
@@ -19912,21 +20199,24 @@ void ScreenSessionManager::UpdateWindowMirrorConfig(const std::vector<ScreenId>&
         TLOGNFE(WmsLogTag::DMS, "clientProxy_ is nullptr");
         return;
     }
-    std::vector<uint64_t> recordSurfaceNodeIds;
-    std::vector<uint64_t> convertedWindowIds(recordWindowIds);
-    clientProxy->OnGetSurfaceNodeIdsFromMissionIdsChanged(convertedWindowIds, recordSurfaceNodeIds);
-    if (recordSurfaceNodeIds.empty()) {
+    std::vector<uint64_t> surfaceNodeIds;
+    std::vector<uint64_t> mainSurfaceNodeIds;
+    DMError convertRet = ConvertWindowIdsToSurfaceNodeIds(recordWindowIds, surfaceNodeIds,
+        mainSurfaceNodeIds);
+    if (convertRet != DMError::DM_OK) {
         TLOGNFW(WmsLogTag::DMS, "no valid surfaceNodeIds, clear record config, persistentId: %{public}d",
             logPersistentId);
         HandleWindowMirrorConvertEmpty(screenIds, recordWindowIds);
         return;
     }
-    if (recordSurfaceNodeIds.size() > MAX_WINDOW_MIRROR_WINDOW_NUM) {
-        TLOGNFW(WmsLogTag::DMS, "invalid recordSurfaceNodeIds size: %{public}zu", recordSurfaceNodeIds.size());
+    if (surfaceNodeIds.size() > MAX_WINDOW_MIRROR_WINDOW_NUM) {
+        TLOGNFW(WmsLogTag::DMS, "invalid surfaceNodeIds size: %{public}zu", surfaceNodeIds.size());
         return;
     }
-    LogWindowMirrorConfigUpdate(screenIds, recordSurfaceNodeIds, logPersistentId);
-    ApplyWindowMirrorSurfaceNodeIds(screenIds, recordSurfaceNodeIds, logPersistentId);
+    std::vector<uint64_t> subSurfaceNodeIds = FilterSubWindowSurfaceNodeIds(surfaceNodeIds,
+        mainSurfaceNodeIds);
+    LogWindowMirrorConfigUpdate(screenIds, subSurfaceNodeIds, mainSurfaceNodeIds, logPersistentId);
+    ApplyWindowMirrorSurfaceNodeIds(screenIds, subSurfaceNodeIds, mainSurfaceNodeIds, logPersistentId);
 }
 
 void ScreenSessionManager::HandleWindowMirrorConvertEmpty(const std::vector<ScreenId>& screenIds,
@@ -19954,23 +20244,29 @@ void ScreenSessionManager::HandleWindowMirrorConvertEmpty(const std::vector<Scre
 }
 
 void ScreenSessionManager::LogWindowMirrorConfigUpdate(const std::vector<ScreenId>& screenIds,
-    const std::vector<uint64_t>& recordSurfaceNodeIds, int32_t logPersistentId)
+    const std::vector<uint64_t>& subSurfaceNodeIds, const std::vector<uint64_t>& mainSurfaceNodeIds,
+    int32_t logPersistentId)
 {
     std::ostringstream screenIdsLog;
     for (ScreenId id : screenIds) {
         screenIdsLog << id << " ";
     }
-    std::ostringstream recordIdsLog;
-    for (uint64_t id : recordSurfaceNodeIds) {
-        recordIdsLog << id << " ";
+    std::ostringstream subIdsLog;
+    for (uint64_t id : subSurfaceNodeIds) {
+        subIdsLog << id << " ";
+    }
+    std::ostringstream mainIdsLog;
+    for (uint64_t id : mainSurfaceNodeIds) {
+        mainIdsLog << id << " ";
     }
     TLOGNFI(WmsLogTag::DMS, "update window mirror config, persistentId: %{public}d, "
-        "screens:[%{public}s], recordSurfaceNodeIds:[%{public}s]", logPersistentId, screenIdsLog.str().c_str(),
-        recordIdsLog.str().c_str());
+        "screens:[%{public}s], nonBboxSurfaceNodeIds(sub):[%{public}s], surfaceNodeIds(bbox main):[%{public}s]",
+        logPersistentId, screenIdsLog.str().c_str(), subIdsLog.str().c_str(), mainIdsLog.str().c_str());
 }
 
 void ScreenSessionManager::ApplyWindowMirrorSurfaceNodeIds(const std::vector<ScreenId>& screenIds,
-    const std::vector<uint64_t>& recordSurfaceNodeIds, int32_t logPersistentId)
+    const std::vector<uint64_t>& subSurfaceNodeIds, const std::vector<uint64_t>& mainSurfaceNodeIds,
+    int32_t logPersistentId)
 {
     for (ScreenId screenId : screenIds) {
         sptr<ScreenSession> screenSession = GetScreenSession(screenId);
@@ -19979,11 +20275,12 @@ void ScreenSessionManager::ApplyWindowMirrorSurfaceNodeIds(const std::vector<Scr
             continue;
         }
         Rosen::RSWindowRecordConfig recordConfig = screenSession->GetWindowRecordConfig();
-        if (recordConfig.surfaceNodeIds.empty()) {
+        if (recordConfig.surfaceNodeIds.empty() && recordConfig.nonBboxSurfaceNodeIds.empty()) {
             TLOGNFI(WmsLogTag::DMS, "record config already cleared, skip update");
             continue;
         }
-        recordConfig.surfaceNodeIds = recordSurfaceNodeIds;
+        recordConfig.surfaceNodeIds = mainSurfaceNodeIds;
+        recordConfig.nonBboxSurfaceNodeIds = subSurfaceNodeIds;
         screenSession->SetWindowRecordConfig(recordConfig);
 
         auto displayNode = screenSession->GetDisplayNode();
@@ -19995,8 +20292,8 @@ void ScreenSessionManager::ApplyWindowMirrorSurfaceNodeIds(const std::vector<Scr
         RSTransactionAdapter::FlushImplicitTransaction(displayNode);
     }
     TLOGNFI(WmsLogTag::DMS, "window mirror config updated, persistentId: %{public}d, "
-        "screens: %{public}zu, ids: %{public}zu", logPersistentId, screenIds.size(),
-        recordSurfaceNodeIds.size());
+        "screens: %{public}zu, sub ids: %{public}zu, main ids: %{public}zu", logPersistentId,
+        screenIds.size(), subSurfaceNodeIds.size(), mainSurfaceNodeIds.size());
 }
 
 void ScreenSessionManager::ClearWindowMirrorConfig(const std::vector<ScreenId>& screenIds)
@@ -20008,10 +20305,11 @@ void ScreenSessionManager::ClearWindowMirrorConfig(const std::vector<ScreenId>& 
             continue;
         }
         Rosen::RSWindowRecordConfig recordConfig = screenSession->GetWindowRecordConfig();
-        if (recordConfig.surfaceNodeIds.empty()) {
+        if (recordConfig.surfaceNodeIds.empty() && recordConfig.nonBboxSurfaceNodeIds.empty()) {
             continue;
         }
         recordConfig.surfaceNodeIds.clear();
+        recordConfig.nonBboxSurfaceNodeIds.clear();
         screenSession->SetWindowRecordConfig(recordConfig);
 
         auto displayNode = screenSession->GetDisplayNode();
@@ -20023,28 +20321,6 @@ void ScreenSessionManager::ClearWindowMirrorConfig(const std::vector<ScreenId>& 
         RSTransactionAdapter::FlushImplicitTransaction(displayNode);
     }
     TLOGNFI(WmsLogTag::DMS, "window mirror config cleared, screens: %{public}zu", screenIds.size());
-}
-
-void ScreenSessionManager::SetHoverBlockList(const std::vector<std::string>& hoverBlockList)
-{
-#ifdef FOLD_ABILITY_ENABLE
-    if (foldScreenController_ == nullptr) {
-        return;
-    }
-    foldScreenController_->SetHoverBlockList(hoverBlockList);
-#endif
-}
-
-bool ScreenSessionManager::IsHoverBlockPid(const int32_t agentPid)
-{
-#ifdef FOLD_ABILITY_ENABLE
-    if (foldScreenController_ == nullptr) {
-        return false;
-    }
-    return foldScreenController_->IsHoverBlockPid(agentPid);
-#else
-    return false;
-#endif
 }
 // LCOV_EXCL_STOP
 } // namespace OHOS::Rosen

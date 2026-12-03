@@ -633,6 +633,7 @@ public:
     void RemoveExtensionWindowStageFromSCB(const sptr<ISessionStage>& sessionStage,
         const sptr<IRemoteObject>& token, bool isConstrainedModal = false) override;
     void UpdateModalExtensionRect(const sptr<IRemoteObject>& token, Rect rect) override;
+    void UpdateModalExtensionRectInner(const sptr<IRemoteObject>& token, Rect rect, int32_t pid);
     void ProcessModalExtensionPointDown(const sptr<IRemoteObject>& token, int32_t posX, int32_t posY) override;
     WSError AddOrRemoveSecureSession(int32_t persistentId, bool shouldHide) override;
     WSError CheckExtWindowFlagsPermission(ExtensionWindowFlags& actions) const;
@@ -642,6 +643,15 @@ public:
     WSError GetHostWindowRect(int32_t hostWindowId, Rect& rect, bool useHookedSize = false) override;
     WSError GetHostGlobalScaledRect(int32_t hostWindowId, Rect& globalScaledRect,
         bool useHookedSize = false) override;
+    WSError UpdateExtensionParent(const sptr<IRemoteObject>& token,
+        const UpdateExtensionParentParams& params, uint32_t& newSubWindowLevel) override;
+    void TransferExtensionFlags(int32_t persistentId, uint32_t extensionWindowFlags,
+        sptr<SceneSession> oldParentSession, sptr<SceneSession> newParentSession);
+    void TransferExtensionParentSession(int32_t persistentId, UIExtensionUsage usage,
+        const UpdateExtensionParentParams& params, sptr<SceneSession>& oldParentSession,
+        sptr<SceneSession>& newParentSession);
+    void TransferExtensionSubSession(const std::vector<int32_t>& subWindowIds, uint32_t& newSubWindowLevel,
+            sptr<SceneSession>& oldParentSession, sptr<SceneSession>& newParentSession);
     WMError GetCallingWindowWindowStatus(uint32_t callingWindowId, WindowStatus& windowStatus) override;
     WMError GetCallingWindowRect(uint32_t callingWindowId, Rect& rect) override;
     WMError GetWindowModeType(WindowModeType& windowModeType) override;
@@ -940,6 +950,8 @@ public:
     WSError PendingSessionToForeground(const sptr<IRemoteObject>& token,
         int32_t windowMode = DEFAULT_INVALID_WINDOW_MODE) override;
     WSErrorResult RestoreSessionToForeground(int32_t persistentId);
+    WSErrorResult MoveById(int32_t windowId, int32_t posX, int32_t posY) override;
+    WSErrorResult ResizeById(int32_t windowId, int32_t width, int32_t height) override;
     WSError PendingSessionToBackground(const sptr<IRemoteObject>& token, const BackgroundParams& params);
     WSError PendingSessionToBackgroundForDelegator(const sptr<IRemoteObject>& token,
         bool shouldBackToCaller = true, int32_t reason = 0) override;
@@ -1016,6 +1028,7 @@ public:
     void RegisterIsSessionBoundedSystemTrayFunc(const sptr<SceneSession>& sceneSession);
     void RegisterMinimizeAllCallback(MinimizeAllFunc&& func);
     void UpdateShowOnDockByPersistentIds(const std::vector<int32_t>& persistentIds);
+    WMError UpdateSessionsExcludeParam(const std::vector<SessionsExcludeParam>& sessionsExcludeParam);
 
     /*
      * Window Pattern
@@ -1277,7 +1290,7 @@ private:
     std::mutex requestTaskInfoMapMutex_;
     int32_t currentScbRequestId_ = SCB_REQUEST_ID_START;
     std::mutex scbRequestIdMutex_;
-    sptr<SceneSession> GetSceneSessionBySessionInfo(const SessionInfo& sessionInfo);
+    sptr<SceneSession> GetSceneSessionBySessionInfo(const SessionInfo& sessionInfo, bool allowAncoReuse = false);
     void CreateRootSceneSession();
     void RegisterRootSceneSession();
     void InitSceneSession(sptr<SceneSession>& sceneSession, const SessionInfo& sessionInfo,
@@ -1496,6 +1509,7 @@ private:
     void UpdateWindowDrawingData(uint64_t surfaceId, int32_t pid, int32_t uid);
     bool GetSpecifiedDrawingData(uint64_t surfaceId, int32_t& pid, int32_t& uid);
     void RemoveSpecifiedDrawingData(uint64_t surfaceId);
+    void ClearSessionCachedRecords(const sptr<SceneSession>& session);
     WMError ReleaseScreenLockForApp(const std::string& bundleName);
     WMError RelockScreenLockForApp(const std::string& bundleName);
     void GetAllSessionsToReleaseScreenLock(
@@ -1913,6 +1927,8 @@ private:
     bool CheckModalSubWindowPermission(const sptr<WindowSessionProperty>& property);
     WSError CheckSubWindowCallingProcess(const sptr<WindowSessionProperty>& property,
         const sptr<SceneSession>& parentSession);
+    WSError CheckCrossWindowControlCalling();
+    WSError CheckWindowControlTarget(int32_t windowId, sptr<SceneSession>& sceneSession);
 
     /*
      * Window Snapshot

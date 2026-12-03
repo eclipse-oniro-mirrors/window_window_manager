@@ -3519,6 +3519,60 @@ WSError SceneSessionManagerProxy::GetHostWindowRect(int32_t hostWindowId, Rect& 
     return static_cast<WSError>(reply.ReadInt32());
 }
 
+WSError SceneSessionManagerProxy::UpdateExtensionParent(const sptr<IRemoteObject>& token,
+    const UpdateExtensionParentParams& params, uint32_t& newSubWindowLevel)
+{
+    TLOGD(WmsLogTag::WMS_UIEXT, "run SceneSessionManagerProxy::UpdateExtensionParent");
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option(MessageOption::TF_SYNC);
+    if (!data.WriteInterfaceToken(GetDescriptor())) {
+        TLOGE(WmsLogTag::WMS_UIEXT, "Write interface token failed.");
+        return WSError::WS_ERROR_IPC_FAILED;
+    }
+    if (!data.WriteRemoteObject(token)) {
+        TLOGE(WmsLogTag::WMS_UIEXT, "Write token failed");
+        return WSError::WS_ERROR_IPC_FAILED;
+    }
+    if (!data.WriteInt32(params.newHostWindowId)) {
+        TLOGE(WmsLogTag::WMS_UIEXT, "Write newHostWindowId failed");
+        return WSError::WS_ERROR_IPC_FAILED;
+    }
+    if (!data.WriteInt64(params.startModalExtensionTimeStamp)) {
+        TLOGE(WmsLogTag::WMS_UIEXT, "Write startModalExtensionTimeStamp failed");
+        return WSError::WS_ERROR_IPC_FAILED;
+    }
+    if (!data.WriteBool(params.isConstrainedModal)) {
+        TLOGE(WmsLogTag::WMS_UIEXT, "Write isConstrainedModal failed");
+        return WSError::WS_ERROR_IPC_FAILED;
+    }
+    if (!data.WriteUint32(params.extensionWindowFlags)) {
+        TLOGE(WmsLogTag::WMS_UIEXT, "Write extensionWindowFlags failed");
+        return WSError::WS_ERROR_IPC_FAILED;
+    }
+    if (!data.WriteInt32Vector(params.subWindowIds)) {
+        TLOGE(WmsLogTag::WMS_UIEXT, "Write subWindowIds failed");
+        return WSError::WS_ERROR_IPC_FAILED;
+    }
+    sptr<IRemoteObject> remote = Remote();
+    if (remote == nullptr) {
+        TLOGE(WmsLogTag::WMS_UIEXT, "remote is null");
+        return WSError::WS_ERROR_IPC_FAILED;
+    }
+    if (remote->SendRequest(
+        static_cast<uint32_t>(SceneSessionManagerMessage::TRANS_ID_UPDATE_EXTENSION_PARENT),
+        data, reply, option) != ERR_NONE) {
+        TLOGE(WmsLogTag::WMS_UIEXT, "SendRequest UpdateExtensionParent failed");
+        return WSError::WS_ERROR_IPC_FAILED;
+    }
+    if (!reply.ReadUint32(newSubWindowLevel)) {
+        TLOGE(WmsLogTag::WMS_UIEXT, "Read newSubWindowLevel failed");
+        return WSError::WS_ERROR_IPC_FAILED;
+    }
+    WSError ret = static_cast<WSError>(reply.ReadInt32());
+    return ret;
+}
+
 WSError SceneSessionManagerProxy::GetHostGlobalScaledRect(int32_t hostWindowId, Rect& globalScaledRect,
     bool useHookedSize)
 {
@@ -5294,5 +5348,83 @@ WMError SceneSessionManagerProxy::SetGameAdaptiveResolutionForWindow(const GameA
         return WMError::WM_ERROR_IPC_FAILED;
     }
     return static_cast<WMError>(ret);
+}
+
+WSErrorResult SceneSessionManagerProxy::MoveById(int32_t windowId, int32_t posX, int32_t posY)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option(MessageOption::TF_SYNC);
+    if (!data.WriteInterfaceToken(GetDescriptor())) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "Write interface token failed.");
+        return WSErrorResult{WSError::WS_ERROR_IPC_FAILED, "Internal task error, failed to write interface token."};
+    }
+    if (!data.WriteInt32(windowId)) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "Write windowId failed");
+        return WSErrorResult{WSError::WS_ERROR_IPC_FAILED, "Internal task error, failed to write window id."};
+    }
+    if (!data.WriteInt32(posX)) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "Write posX failed");
+        return WSErrorResult{WSError::WS_ERROR_IPC_FAILED, "Internal task error, failed to write posX."};
+    }
+    if (!data.WriteInt32(posY)) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "Write posY failed");
+        return WSErrorResult{WSError::WS_ERROR_IPC_FAILED, "Internal task error, failed to write posY."};
+    }
+    sptr<IRemoteObject> remote = Remote();
+    if (remote == nullptr) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "Remote is null");
+        return WSErrorResult{WSError::WS_ERROR_IPC_FAILED,
+            "Internal task error, the remote binder object is null."};
+    }
+    int32_t errCode = ERR_NONE;
+    std::string errMsg = "";
+    if (remote->SendRequest(static_cast<uint32_t>(
+        SceneSessionManagerMessage::TRANS_ID_MOVE_BY_ID),
+        data, reply, option) != ERR_NONE || !reply.ReadInt32(errCode) || !reply.ReadString(errMsg)) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "SendRequest failed");
+        return WSErrorResult{WSError::WS_ERROR_IPC_FAILED,
+            "Internal task error, IPC SendRequest invocation failed."};
+    }
+    return WSErrorResult{static_cast<WSError>(errCode), errMsg};
+}
+
+WSErrorResult SceneSessionManagerProxy::ResizeById(int32_t windowId, int32_t width, int32_t height)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option(MessageOption::TF_SYNC);
+    if (!data.WriteInterfaceToken(GetDescriptor())) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "Write interface token failed.");
+        return WSErrorResult{WSError::WS_ERROR_IPC_FAILED, "Internal task error, failed to write interface token."};
+    }
+    if (!data.WriteInt32(windowId)) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "Write windowId failed");
+        return WSErrorResult{WSError::WS_ERROR_IPC_FAILED, "Internal task error, failed to write window id."};
+    }
+    if (!data.WriteInt32(width)) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "Write width failed");
+        return WSErrorResult{WSError::WS_ERROR_IPC_FAILED, "Internal task error, failed to write width."};
+    }
+    if (!data.WriteInt32(height)) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "Write height failed");
+        return WSErrorResult{WSError::WS_ERROR_IPC_FAILED, "Internal task error, failed to write height."};
+    }
+    sptr<IRemoteObject> remote = Remote();
+    if (remote == nullptr) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "Remote is null");
+        return WSErrorResult{WSError::WS_ERROR_IPC_FAILED,
+            "Internal task error, the remote binder object is null."};
+    }
+    int32_t errCode = ERR_NONE;
+    std::string errMsg = "";
+    if (remote->SendRequest(static_cast<uint32_t>(
+        SceneSessionManagerMessage::TRANS_ID_RESIZE_BY_ID),
+        data, reply, option) != ERR_NONE || !reply.ReadInt32(errCode) || !reply.ReadString(errMsg)) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "SendRequest failed");
+        return WSErrorResult{WSError::WS_ERROR_IPC_FAILED,
+            "Internal task error, IPC SendRequest invocation failed."};
+    }
+    return WSErrorResult{static_cast<WSError>(errCode), errMsg};
 }
 } // namespace OHOS::Rosen

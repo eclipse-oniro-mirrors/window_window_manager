@@ -17,6 +17,7 @@
 #include "iremote_object_mocker.h"
 #include "parameters.h"
 #include "scene_board_judgement.h"
+#include "window_impl.h"
 #include "window_manager.cpp"
 #include "window_manager.h"
 #include "window_manager_hilog.h"
@@ -74,9 +75,36 @@ public:
         return WMError::WM_OK;
     }
 
+    WMError MoveById(int32_t windowId, int32_t posX, int32_t posY) override
+    {
+        lastMovedWindowId_ = windowId;
+        lastMovedPosX_ = posX;
+        lastMovedPosY_ = posY;
+        return moveMainWindowToRet_;
+    }
+
+    WMError ResizeById(int32_t windowId, int32_t width, int32_t height) override
+    {
+        lastResizedWindowId_ = windowId;
+        lastResizedWidth_ = width;
+        lastResizedHeight_ = height;
+        return resizeMainWindowToRet_;
+    }
+
+    static int32_t lastMovedWindowId_;
+    static int32_t lastMovedPosX_;
+    static int32_t lastMovedPosY_;
+    WMError moveMainWindowToRet_ = WMError::WM_OK;
+
+    static int32_t lastResizedWindowId_;
+    static int32_t lastResizedWidth_;
+    static int32_t lastResizedHeight_;
+    WMError resizeMainWindowToRet_ = WMError::WM_OK;
+    WMError setWindowPositionRet_ = WMError::WM_OK;
+
     WMError SetWindowPosition(const WindowPositionInfo& windowPositionInfo) override
     {
-        return WMError::WM_OK;
+        return setWindowPositionRet_;
     }
 
     WMError SetStartWindowBackgroundColor(
@@ -124,6 +152,12 @@ std::string MockWindowAdapter::lastModuleName_;
 std::string MockWindowAdapter::lastAbilityName_;
 uint32_t MockWindowAdapter::lastColor_ = 0;
 int32_t MockWindowAdapter::lastUid_ = 0;
+int32_t MockWindowAdapter::lastMovedWindowId_ = INVALID_SESSION_ID;
+int32_t MockWindowAdapter::lastMovedPosX_ = 0;
+int32_t MockWindowAdapter::lastMovedPosY_ = 0;
+int32_t MockWindowAdapter::lastResizedWindowId_ = INVALID_SESSION_ID;
+int32_t MockWindowAdapter::lastResizedWidth_ = 0;
+int32_t MockWindowAdapter::lastResizedHeight_ = 0;
 
 class TestCameraFloatWindowChangedListener : public ICameraFloatWindowChangedListener {
 public:
@@ -3329,29 +3363,127 @@ HWTEST_F(WindowManagerTest, MoveMainWindowToTargetDisplay, TestSize.Level1)
 }
 
 /**
+ * @tc.name: MoveById
+ * @tc.desc: MoveById pass-through and error mapping
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowManagerTest, MoveById, TestSize.Level1)
+{
+    constexpr int32_t testWindowId = 1;
+    constexpr int32_t testPosX = 100;
+    constexpr int32_t testPosY = 200;
+
+    // proxy null: windowAdapter inited but proxy is null -> adapter returns IPC failed, not WM_OK
+    WMError ret;
+    WindowAdapter windowAdapter;
+    windowAdapter.isProxyValid_ = true;
+    windowAdapter.windowManagerServiceProxy_ = nullptr;
+    ret = instance_->MoveById(testWindowId, testPosX, testPosY);
+    EXPECT_NE(WMError::WM_OK, ret);
+
+    // mock adapter returns ok
+    MockWindowAdapter::lastMovedWindowId_ = INVALID_SESSION_ID;
+    ret = mockInstance_->MoveById(testWindowId, testPosX, testPosY);
+    EXPECT_EQ(WMError::WM_OK, ret);
+    EXPECT_EQ(MockWindowAdapter::lastMovedWindowId_, testWindowId);
+    EXPECT_EQ(MockWindowAdapter::lastMovedPosX_, testPosX);
+    EXPECT_EQ(MockWindowAdapter::lastMovedPosY_, testPosY);
+
+    // mock adapter returns permission error
+    mockAdapter_->moveMainWindowToRet_ = WMError::WM_ERROR_INVALID_PERMISSION;
+    ret = mockInstance_->MoveById(testWindowId, testPosX, testPosY);
+    EXPECT_EQ(WMError::WM_ERROR_INVALID_PERMISSION, ret);
+    mockAdapter_->moveMainWindowToRet_ = WMError::WM_OK;
+}
+
+/**
+ * @tc.name: ResizeById
+ * @tc.desc: ResizeById pass-through and error mapping
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowManagerTest, ResizeById, TestSize.Level1)
+{
+    constexpr int32_t testWindowId = 1;
+    constexpr int32_t testWidth = 300;
+    constexpr int32_t testHeight = 400;
+
+    // proxy null: windowAdapter inited but proxy is null -> adapter returns IPC failed, not WM_OK
+    WMError ret;
+    WindowAdapter windowAdapter;
+    windowAdapter.isProxyValid_ = true;
+    windowAdapter.windowManagerServiceProxy_ = nullptr;
+    ret = instance_->ResizeById(testWindowId, testWidth, testHeight);
+    EXPECT_NE(WMError::WM_OK, ret);
+
+    // mock adapter returns ok
+    MockWindowAdapter::lastResizedWindowId_ = INVALID_SESSION_ID;
+    ret = mockInstance_->ResizeById(testWindowId, testWidth, testHeight);
+    EXPECT_EQ(WMError::WM_OK, ret);
+    EXPECT_EQ(MockWindowAdapter::lastResizedWindowId_, testWindowId);
+    EXPECT_EQ(MockWindowAdapter::lastResizedWidth_, testWidth);
+    EXPECT_EQ(MockWindowAdapter::lastResizedHeight_, testHeight);
+
+    // mock adapter returns permission error
+    mockAdapter_->resizeMainWindowToRet_ = WMError::WM_ERROR_INVALID_PERMISSION;
+    ret = mockInstance_->ResizeById(testWindowId, testWidth, testHeight);
+    EXPECT_EQ(WMError::WM_ERROR_INVALID_PERMISSION, ret);
+    mockAdapter_->resizeMainWindowToRet_ = WMError::WM_OK;
+}
+
+/**
  * @tc.name: SetWindowPosition
  * @tc.desc: SetWindowPosition
  * @tc.type: FUNC
  */
 HWTEST_F(WindowManagerTest, SetWindowPosition, TestSize.Level1)
 {
-    // 1. Set up the test environment
+    constexpr int32_t testWindowId = 1;
+    constexpr int32_t unregisteredWindowId = 9999;
+
+    // Register a fake main window so the client pre-check (Window::GetWindowWithId) passes.
+    // WindowSessionImpl::windowSessionMap_ feeds the lookup in sceneboard mode, while
+    // WindowImpl::windowMap_ does so in the split-architecture mode.
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("SetWindowPositionTest");
+    sptr<WindowSessionImpl> window = sptr<WindowSessionImpl>::MakeSptr(option);
+    ASSERT_NE(window, nullptr);
+    window->property_->SetPersistentId(testWindowId);
+    WindowSessionImpl::windowSessionMap_.insert(std::make_pair(window->GetWindowName(),
+        std::pair<int32_t, sptr<WindowSessionImpl>>(window->GetPersistentId(), window)));
+    if (!SceneBoardJudgement::IsSceneBoardEnabled()) {
+        WindowImpl::windowMap_.insert(std::make_pair(window->GetWindowName(),
+            std::pair<uint32_t, sptr<Window>>(static_cast<uint32_t>(testWindowId), window)));
+    }
+
+    // 1. Happy path: TOP sentinel, the mock adapter returns OK through the full client path.
     WindowPositionParams position;
-    position.windowId = 1;
-    position.insertAfter = 0;
+    position.windowId = testWindowId;
+    position.insertAfter = static_cast<int32_t>(WindowPosition::TOP);
     WindowPositionInfo windowPositionInfo;
     windowPositionInfo.windowPositions.push_back(position);
+    EXPECT_EQ(WMError::WM_OK, mockInstance_->SetWindowPosition(windowPositionInfo));
 
-    WMError ret;
-    windowAdapter_->isProxyValid_ = true; // skip InitSSMProxy, proxy remains null
-    windowAdapter_->windowManagerServiceProxy_ = nullptr;
-    // 2. Call the function to be tested
-    ret = instance_->SetWindowPosition(windowPositionInfo);
-    // 3. Verify the result
-    EXPECT_NE(WMError::WM_OK, ret);
+    // 2. The adapter error is propagated unchanged.
+    mockAdapter_->setWindowPositionRet_ = WMError::WM_ERROR_INVALID_PERMISSION;
+    EXPECT_EQ(WMError::WM_ERROR_INVALID_PERMISSION, mockInstance_->SetWindowPosition(windowPositionInfo));
+    mockAdapter_->setWindowPositionRet_ = WMError::WM_OK;
 
-    ret = mockInstance_->SetWindowPosition(windowPositionInfo);
-    EXPECT_EQ(WMError::WM_OK, ret);
+    // 3. Client pre-check: windowId <= 0 is rejected before the adapter is reached.
+    position.windowId = 0;
+    windowPositionInfo.windowPositions.clear();
+    windowPositionInfo.windowPositions.push_back(position);
+    EXPECT_EQ(WMError::WM_ERROR_INVALID_WINDOW, instance_->SetWindowPosition(windowPositionInfo));
+
+    // 4. Client pre-check: a window not created by the current process is rejected.
+    position.windowId = unregisteredWindowId;
+    windowPositionInfo.windowPositions.clear();
+    windowPositionInfo.windowPositions.push_back(position);
+    EXPECT_EQ(WMError::WM_ERROR_INVALID_WINDOW, instance_->SetWindowPosition(windowPositionInfo));
+
+    WindowSessionImpl::windowSessionMap_.erase(window->GetWindowName());
+    if (!SceneBoardJudgement::IsSceneBoardEnabled()) {
+        WindowImpl::windowMap_.erase(window->GetWindowName());
+    }
 }
 
 /**

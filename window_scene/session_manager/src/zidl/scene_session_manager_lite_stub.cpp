@@ -237,6 +237,12 @@ int SceneSessionManagerLiteStub::ProcessRemoteRequest(uint32_t code, MessageParc
             return HandleUpdateRogWindowConfig(data, reply);
         case static_cast<uint32_t>(SceneSessionManagerLiteMessage::TRANS_ID_NOTIFY_STACK_RECOVER):
             return HandleNotifyStackRecoverFromAMS(data, reply);
+        case static_cast<uint32_t>(SceneSessionManagerLiteMessage::TRANS_ID_UPDATE_SESSIONS_EXCLUDE_PARAM):
+            return HandleUpdateSessionsExcludeParam(data, reply);
+        case static_cast<uint32_t>(SceneSessionManagerLiteMessage::TRANS_ID_MOVE_BY_ID):
+            return HandleMoveById(data, reply);
+        case static_cast<uint32_t>(SceneSessionManagerLiteMessage::TRANS_ID_RESIZE_BY_ID):
+            return HandleResizeById(data, reply);
         default:
             WLOGFE("Failed to find function handler!");
             return IPCObjectStub::OnRemoteRequest(code, data, reply, option);
@@ -2191,6 +2197,79 @@ int SceneSessionManagerLiteStub::HandleNotifyStackRecoverFromAMS(MessageParcel& 
     }
     WSError errCode = NotifyStackRecoverFromAMS(persistentId, isStackRecover);
     reply.WriteInt32(static_cast<int32_t>(errCode));
+    return ERR_NONE;
+}
+
+int SceneSessionManagerLiteStub::HandleUpdateSessionsExcludeParam(MessageParcel& data, MessageParcel& reply)
+{
+    TLOGD(WmsLogTag::WMS_MAIN, "in");
+    int32_t size = 0;
+    if (!data.ReadInt32(size) || size < 0 || size > MAX_VECTOR_SIZE) {
+        TLOGE(WmsLogTag::WMS_MAIN, "read sessionsExcludeParam size failed");
+        return ERR_INVALID_DATA;
+    }
+    std::vector<SessionsExcludeParam> sessionsExcludeParam;
+    for (int32_t i = 0; i < size; i++) {
+        SessionsExcludeParam param;
+        if (!data.ReadInt32(param.persistentId) || !data.ReadBool(param.isExcludeFromDockInner)) {
+            TLOGE(WmsLogTag::WMS_MAIN, "read sessionsExcludeParam failed");
+            return ERR_INVALID_DATA;
+        }
+        sessionsExcludeParam.push_back(param);
+    }
+    WMError ret = UpdateSessionsExcludeParam(sessionsExcludeParam);
+    if (!reply.WriteInt32(static_cast<int32_t>(ret))) {
+        TLOGE(WmsLogTag::WMS_MAIN, "write ret failed");
+        return ERR_INVALID_DATA;
+    }
+    return ERR_NONE;
+}
+
+int SceneSessionManagerLiteStub::HandleMoveById(MessageParcel& data, MessageParcel& reply)
+{
+    TLOGD(WmsLogTag::WMS_LAYOUT, "in");
+    int32_t windowId;
+    if (!data.ReadInt32(windowId)) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "read windowId failed");
+        return ERR_INVALID_DATA;
+    }
+    int32_t posX;
+    if (!data.ReadInt32(posX)) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "read posX failed");
+        return ERR_INVALID_DATA;
+    }
+    int32_t posY;
+    if (!data.ReadInt32(posY)) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "read posY failed");
+        return ERR_INVALID_DATA;
+    }
+    WSErrorResult result = MoveById(windowId, posX, posY);
+    reply.WriteInt32(static_cast<int32_t>(result.errCode));
+    reply.WriteString(result.errMsg);
+    return ERR_NONE;
+}
+
+int SceneSessionManagerLiteStub::HandleResizeById(MessageParcel& data, MessageParcel& reply)
+{
+    TLOGD(WmsLogTag::WMS_LAYOUT, "in");
+    int32_t windowId;
+    if (!data.ReadInt32(windowId)) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "read windowId failed");
+        return ERR_INVALID_DATA;
+    }
+    int32_t width;
+    if (!data.ReadInt32(width)) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "read width failed");
+        return ERR_INVALID_DATA;
+    }
+    int32_t height;
+    if (!data.ReadInt32(height)) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "read height failed");
+        return ERR_INVALID_DATA;
+    }
+    WSErrorResult result = ResizeById(windowId, width, height);
+    reply.WriteInt32(static_cast<int32_t>(result.errCode));
+    reply.WriteString(result.errMsg);
     return ERR_NONE;
 }
 } // namespace OHOS::Rosen

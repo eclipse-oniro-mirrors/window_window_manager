@@ -1013,4 +1013,10 @@ DMError ScreenManager::StopWindowMirror(const std::vector<ScreenId>& mirrorScree
 {
     return SingletonContainer::Get<ScreenManagerAdapter>().StopWindowMirror(mirrorScreenIds);
 }
+
+DMError ScreenManager::UpdateWindowMirror(ScreenId mainId, const std::vector<ScreenId>& screenIds,
+    const WindowMirrorOption& option)
+{
+    return SingletonContainer::Get<ScreenManagerAdapter>().UpdateWindowMirror(mainId, screenIds, option);
+}
 } // namespace OHOS::Rosen

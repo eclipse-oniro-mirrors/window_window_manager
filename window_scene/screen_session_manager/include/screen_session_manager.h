@@ -356,6 +356,8 @@ public:
     DMError MakeWindowMirror(ScreenId mainId, const std::vector<ScreenId>& screenIds,
         const WindowMirrorOption& option) override;
     DMError StopWindowMirror(const std::vector<ScreenId>& mirrorScreenIds) override;
+    DMError UpdateWindowMirror(ScreenId mainId, const std::vector<ScreenId>& screenIds,
+        const WindowMirrorOption& option) override;
     void OnWindowMirrorSurfaceChanged(int32_t targetPersistentId,
         const std::vector<uint64_t>& surfaceNodeIds);
 
@@ -409,12 +411,18 @@ public:
     void SetScreenPowerForFold(ScreenPowerStatus status);
     void SetScreenPowerForFold(ScreenId screenId, ScreenPowerStatus status);
     void TriggerDisplayModeUpdate(FoldDisplayMode targetDisplayMode);
+    void PostScreenPowerEventSync(std::vector<ScreenId>& screenIds, ScreenPowerStatus status,
+        PowerStateChangeReason reason, bool isApAod = false);
     void CallRsSetScreenPowerStatusSync(ScreenId screenId, ScreenPowerStatus status,
         PowerStateChangeReason reason = PowerStateChangeReason::STATE_CHANGE_REASON_UNKNOWN, bool isApAod = false);
-    void CallRsSetScreenPowerStatusSyncWithFallback(ScreenId screenId, ScreenPowerStatus status,
+    void CallRsSetScreenPowerStatusSyncWithFallback(std::vector<ScreenId>& screenIds, ScreenPowerStatus status,
         PowerStateChangeReason reason = PowerStateChangeReason::STATE_CHANGE_REASON_UNKNOWN, bool isApAod = false);
+    bool ConvertToRsScreenIdWithFallback(ScreenId screenId, ScreenId& rsScreenId);
     void CallRsSetScreenPowerStatusForConcurrent(ScreenId screenId, ScreenPowerStatus status);
     void CallRsSetScreenPowerStatusSyncForFold(ScreenPowerStatus status, bool isApAod = false);
+    void ApplyScreenPowerStatusRs(ScreenId screenId, ScreenPowerStatus status,
+        PowerStateChangeReason reason, bool isApAod = false);
+    void PostProcessScreenPowerStatus(ScreenId screenId, ScreenPowerStatus status);
     void TryToRecoverFoldDisplayMode(ScreenPowerStatus status);
     bool GetScreenLcdStatus(ScreenId screenId, PanelPowerStatus& status);
     bool WaitAodOpNotify();
@@ -646,6 +654,8 @@ public:
     DMError GetBrightnessInfo(DisplayId displayId, ScreenBrightnessInfo& brightnessInfo) override;
     DMError GetSupportsInput(DisplayId displayId, bool& supportsInput) override;
     DMError SetSupportsInput(DisplayId displayId, bool supportsInput) override;
+    DMError RSIOPluginRenderParamUpdate(DisplayId displayId, const std::vector<uint8_t>& params) override;
+    DMError SetSkipColorSpaceConversion(DisplayId displayId, bool isSkipColorSpaceConversion) override;
     DMError GetBundleName(DisplayId displayId, std::string& bundleName) override;
     DMError SetVirtualScreenAutoRotation(ScreenId screenId, bool enable) override;
     DMError SetVirtualScreenCursorMode(ScreenId screenId, RSVirtualScreenCursorMode mode) override;
@@ -918,11 +928,11 @@ private:
     bool GetPowerStatus(ScreenPowerState state, PowerStateChangeReason reason, ScreenPowerStatus& status);
     void SetRelativePositionForDisconnect(MultiScreenPositionOptions defaultScreenOptions);
     int Dump(int fd, const std::vector<std::u16string>& args) override;
+    bool FindHookInfoByDisplay(int32_t uid, DisplayId displayId, DMHookInfo& hookInfo);
     sptr<DisplayInfo> HookDisplayInfoByUid(sptr<DisplayInfo> displayInfo, const sptr<ScreenSession>& screenSession,
         int32_t uid = INVALID_UID);
+    void ApplyAvailableAreaHook(const sptr<DisplayInfo>& displayInfo, const DMHookInfo& info, int32_t uid);
     DMError GetHookedAvailableArea(DisplayId displayId, int32_t uid, DMRect& area);
-    void ApplyHookInfoToDisplayInfo(sptr<DisplayInfo>& displayInfo, const sptr<ScreenSession>& screenSession,
-        const DMHookInfo& info);
     bool IsAdaptiveResolutionActive(int32_t uid, DMAdaptiveResolutionConfig& config);
     void ApplyAdaptiveResolutionHook(const sptr<DisplayInfo>& displayInfo, int32_t uid);
     bool IsValidDisplayOrientation(uint32_t displayOrientation);
@@ -1246,13 +1256,17 @@ private:
     DMError GetWindowMirrorScreenSessions(const std::vector<ScreenId>& screenIds,
         std::vector<sptr<ScreenSession>>& screenSessions);
     DMError ConvertWindowIdsToSurfaceNodeIds(const std::vector<uint64_t>& windowIds,
-        std::vector<uint64_t>& surfaceNodeIds);
+        std::vector<uint64_t>& surfaceNodeIds, std::vector<uint64_t>& mainSurfaceNodeIds);
+    std::vector<uint64_t> FilterSubWindowSurfaceNodeIds(const std::vector<uint64_t>& surfaceNodeIds,
+        const std::vector<uint64_t>& mainSurfaceNodeIds) const;
     DMError ResolveWindowMirrorRecordScreenId(ScreenId mainId, size_t windowCount,
         uint64_t& recordScreenId);
     void ApplyWindowRecordConfigToScreens(const std::vector<sptr<ScreenSession>>& screenSessions,
         const RSWindowRecordConfig& recordConfig);
     void AddWindowMirrorSession(const std::vector<ScreenId>& screenIds,
         const std::vector<uint64_t>& windowIds, std::vector<int32_t>& newPersistentIds);
+    void ReplaceWindowMirrorSessions(const std::vector<ScreenId>& screenIds,
+        const std::vector<uint64_t>& windowIds);
     void RemoveWindowFromOldSessionLocked(int32_t persistentId);
     DMError RegisterWindowMirrorListenerLocked();
     DMError UnregisterWindowMirrorListener(const sptr<ISessionSurfaceListener>& listener);
@@ -1270,9 +1284,11 @@ private:
     void HandleWindowMirrorConvertEmpty(const std::vector<ScreenId>& screenIds,
         const std::vector<uint64_t>& recordWindowIds);
     void LogWindowMirrorConfigUpdate(const std::vector<ScreenId>& screenIds,
-        const std::vector<uint64_t>& recordSurfaceNodeIds, int32_t logPersistentId);
+        const std::vector<uint64_t>& subSurfaceNodeIds, const std::vector<uint64_t>& mainSurfaceNodeIds,
+        int32_t logPersistentId);
     void ApplyWindowMirrorSurfaceNodeIds(const std::vector<ScreenId>& screenIds,
-        const std::vector<uint64_t>& recordSurfaceNodeIds, int32_t logPersistentId);
+        const std::vector<uint64_t>& subSurfaceNodeIds, const std::vector<uint64_t>& mainSurfaceNodeIds,
+        int32_t logPersistentId);
 
     std::mutex screenAgentMapMutex_;
     mutable std::recursive_mutex physicalScreenSessionMapMutex_;
