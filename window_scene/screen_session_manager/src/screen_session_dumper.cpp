@@ -1230,7 +1230,7 @@ void ScreenSessionDumper::SetSuperFoldStatusChange(std::string input)
                 SetSuperFoldPowerValue(ANGLE_CHANGE_FOLDED);
                 break;
             default:
-                SuperFoldStateManager::GetInstance().HandleSuperFoldStatusChange(superFoldStatus);                
+                SuperFoldStateManager::GetInstance().HandleSuperFoldStatusChange(superFoldStatus);
                 break;
         }
         TLOGI(WmsLogTag::DMS, "state: %{public}d, event: %{public}d",
