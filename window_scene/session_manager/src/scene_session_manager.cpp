@@ -193,6 +193,14 @@ constexpr std::size_t MAX_APP_BOUND_TRAY_MAP_SIZE = 50;
 constexpr int32_t RS_CMD_BLOCKING_TIMEOUT_MS = 50;
 constexpr float DEFAULT_BLUR_RADIUS = 200.0f;
 
+// Floating window control policy.
+constexpr const char* FLOAT_WINDOW_CONTROL_POLICY = "wms_floatwindow";
+constexpr const char* PIP_CONTROL_POLICY = "wms_pictureinpicture";
+constexpr const char* FLOAT_BALL_CONTROL_POLICY = "wms_floatball";
+constexpr const char* FLOAT_VIEW_CONTROL_POLICY = "wms_floatview";
+constexpr int64_t FLOATING_WINDOW_DISABLE_BIT = 1;
+constexpr int64_t FLOAT_BALL_AUTO_LAUNCH_DISABLE_BIT = 1 << 1;
+
 // WMS Event.
 constexpr int32_t FLUSH_WINDOW_INFO_MAX_COUNT = 3;
 constexpr int32_t FLUSH_WINDOW_INFO_DELAY_INTERVAL = 2000;
@@ -5631,6 +5639,14 @@ WSErrorResult SceneSessionManager::CreateAndConnectSpecificSession(const sptr<IS
                 return result;
             }
         }
+        // policy restrict
+        const std::string& bundleName = property->GetSessionInfo().bundleName_;
+        if (IsFloatingWindowCreationBlocked(type, bundleName)) {
+            TLOGNE(WmsLogTag::WMS_LIFE, "floating window creation restricted by policy, type:%{public}d, "
+                "bundle:%{public}s", type, bundleName.c_str());
+            return WSErrorResult{WSError::WS_ERROR_FEATURE_DISABLED, FLOATING_WINDOW_CONTROL_MSG};
+        }
+        bool isFbAutoLaunchBlocked = type == WindowType::WINDOW_TYPE_FB && IsFloatingBallAutoLaunchBlocked(bundleName);
         // create specific session
         SessionInfo info;
         info.windowType_ = static_cast<uint32_t>(type);
@@ -5644,6 +5660,11 @@ WSErrorResult SceneSessionManager::CreateAndConnectSpecificSession(const sptr<IS
         if (newSession == nullptr) {
             TLOGNE(WmsLogTag::WMS_LIFE, "session is nullptr");
             return WSErrorResult{WSError::WS_ERROR_NULLPTR, "Session is null."};
+        }
+        if (isFbAutoLaunchBlocked) {
+            newSession->SetFbAutoRestoreBlocked(true);
+            TLOGI(WmsLogTag::WMS_LIFE, "floating ball auto restore main window disabled by policy, "
+                "bundle:%{public}s", bundleName.c_str());
         }
         newSession->SetClientDisplayId(initClientDisplayId);
         property->SetSystemCalling(isSystemCalling);
@@ -14467,7 +14488,15 @@ void SceneSessionManager::ApplyFeatureConfig(const std::unordered_map<std::strin
                 {"pipMultiConfig", std::bind(&SystemSessionConfig::ConvertPipMultiConfig,
                     &systemConfig_, std::placeholders::_1)},
                 {"supportCreateFloatingBall", std::bind(&SystemSessionConfig::ConvertSupportCreateFloatingBall,
-                    &systemConfig_, std::placeholders::_1)}
+                    &systemConfig_, std::placeholders::_1)},
+                {FLOAT_WINDOW_CONTROL_POLICY, std::bind(&SceneSessionManager::UpdateFloatingWindowControlPolicy,
+                    this, FLOAT_WINDOW_CONTROL_POLICY, std::placeholders::_1)},
+                {PIP_CONTROL_POLICY, std::bind(&SceneSessionManager::UpdateFloatingWindowControlPolicy,
+                    this, PIP_CONTROL_POLICY, std::placeholders::_1)},
+                {FLOAT_BALL_CONTROL_POLICY, std::bind(&SceneSessionManager::UpdateFloatingWindowControlPolicy,
+                    this, FLOAT_BALL_CONTROL_POLICY, std::placeholders::_1)},
+                {FLOAT_VIEW_CONTROL_POLICY, std::bind(&SceneSessionManager::UpdateFloatingWindowControlPolicy,
+                    this, FLOAT_VIEW_CONTROL_POLICY, std::placeholders::_1)}
             };
         }
         for (const auto& [configName, configValue] : configMap) {
@@ -14482,6 +14511,73 @@ void SceneSessionManager::ApplyFeatureConfig(const std::unordered_map<std::strin
         return WMError::WM_OK;
     };
     taskScheduler_->PostSyncTask(task, "ApplyFeatureConfig");
+}
+
+void SceneSessionManager::UpdateFloatingWindowControlPolicy(const std::string& policyName,
+    const std::string& policyValue)
+{
+    std::unordered_map<std::string, int64_t> policy;
+    auto json = nlohmann::json::parse(policyValue, nullptr, false);
+    if (json.is_discarded() || !json.is_object()) {
+        TLOGE(WmsLogTag::WMS_LIFE, "invalid floating window control policy, name:%{public}s",
+            policyName.c_str());
+        return;
+    }
+    for (auto iter = json.begin(); iter != json.end(); ++iter) {
+        if (!iter.value().is_number_integer() && !iter.value().is_number_unsigned()) {
+            continue;
+        }
+        policy[iter.key()] = iter.value().get<int64_t>();
+    }
+    std::unique_lock<std::shared_mutex> lock(floatingWindowControlPolicyMutex_);
+    if (policyName == FLOAT_WINDOW_CONTROL_POLICY) {
+        floatWindowControlPolicy_ = std::move(policy);
+    } else if (policyName == PIP_CONTROL_POLICY) {
+        pipControlPolicy_ = std::move(policy);
+    } else if (policyName == FLOAT_BALL_CONTROL_POLICY) {
+        floatBallControlPolicy_ = std::move(policy);
+    } else if (policyName == FLOAT_VIEW_CONTROL_POLICY) {
+        floatViewControlPolicy_ = std::move(policy);
+    }
+}
+
+bool SceneSessionManager::IsFloatingWindowCreationBlocked(WindowType windowType,
+    const std::string& bundleName) const
+{
+    if (bundleName.empty()) {
+        return false;
+    }
+    std::shared_lock<std::shared_mutex> lock(floatingWindowControlPolicyMutex_);
+    const std::unordered_map<std::string, int64_t>* policy = nullptr;
+    if (WindowHelper::IsAppFloatingWindow(windowType)) {
+        policy = &floatWindowControlPolicy_;
+    } else if (WindowHelper::IsPipWindow(windowType)) {
+        policy = &pipControlPolicy_;
+    } else if (WindowHelper::IsFbWindow(windowType)) {
+        policy = &floatBallControlPolicy_;
+    } else if (WindowHelper::IsFvWindow(windowType)) {
+        policy = &floatViewControlPolicy_;
+    } else {
+        return false;
+    }
+    auto iter = policy->find(bundleName);
+    if (iter == policy->end()) {
+        return false;
+    }
+    return (iter->second & FLOATING_WINDOW_DISABLE_BIT) != 0;
+}
+
+bool SceneSessionManager::IsFloatingBallAutoLaunchBlocked(const std::string& bundleName) const
+{
+    if (bundleName.empty()) {
+        return false;
+    }
+    std::shared_lock<std::shared_mutex> lock(floatingWindowControlPolicyMutex_);
+    auto iter = floatBallControlPolicy_.find(bundleName);
+    if (iter == floatBallControlPolicy_.end()) {
+        return false;
+    }
+    return (iter->second & FLOAT_BALL_AUTO_LAUNCH_DISABLE_BIT) != 0;
 }
 
 WMError SceneSessionManager::GetUnreliableWindowInfo(int32_t windowId,

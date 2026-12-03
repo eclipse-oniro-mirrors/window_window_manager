@@ -36,6 +36,7 @@ group("unittest") {
     ":ws_scene_session_manager_adaptive_test",
     ":ws_scene_session_manager_stub_lifecycle_test",
     ":ws_scene_session_manager_supplement_test",
+    ":ws_scene_session_manager_floating_window_control_test",
     ":ws_scene_system_ability_listener_test",
     ":ws_session_change_recorder_test",
     ":ws_session_helper_test",
@@ -335,6 +336,24 @@ ohos_unittest("ws_task_scheduler_test") {
   module_out_path = module_out_path
 
   sources = [ "task_scheduler_test.cpp" ]
+
+  deps = [ ":ws_unittest_common" ]
+
+  external_deps = test_external_deps
+  external_deps += [ "eventhandler:libeventhandler" ]
+}
+
+ohos_unittest("ws_scene_session_manager_floating_window_control_test") {
+  module_out_path = module_out_path
+  include_dirs = [
+    "${window_base_path}/test/common/utils/include/",
+    "${window_base_path}/window_scene/test/mock",
+  ]
+
+  sources = [
+    "${window_base_path}/window_scene/test/mock/mock_accesstoken_kit.cpp",
+    "scene_session_manager_floating_window_control_test.cpp",
+  ]
 
   deps = [ ":ws_unittest_common" ]
 

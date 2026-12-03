@@ -524,38 +524,54 @@ WMError SystemSession::RestoreFbMainWindow(const std::shared_ptr<AAFwk::Want>& w
         return WMError::WM_ERROR_INVALID_PERMISSION;
     }
     bool canAutoRestore =
- 	    SessionPermission::VerifyCallingPermission(PermissionConstants::PERMISSION_FLOATING_BALL_AUTO_RESTORE);
+        SessionPermission::VerifyCallingPermission(PermissionConstants::PERMISSION_FLOATING_BALL_AUTO_RESTORE);
+    bool isAutoRestoreBlocked = IsFbAutoRestoreBlocked();
     int32_t callingPid = IPCSkeleton::GetCallingPid();
-    return PostSyncTask([weakThis = wptr(this), &want, callingPid, canAutoRestore, where = __func__]() {
+    return PostSyncTask([weakThis = wptr(this), &want, callingPid, canAutoRestore, isAutoRestoreBlocked,
+        where = __func__]() {
         auto session = weakThis.promote();
         if (!session) {
             TLOGNE(WmsLogTag::WMS_SYSTEM, "%{public}s session is null", where);
             return WMError::WM_ERROR_INVALID_OPERATION;
         }
-        if (callingPid != session->GetCallingPid()) {
-            TLOGNE(WmsLogTag::WMS_SYSTEM, "%{public}s permission denied, not call by the same process", where);
-            return WMError::WM_ERROR_INVALID_CALLING;
-        }
-        if (session->GetSessionInfo().bundleName_ != want->GetBundle()) {
-            TLOGNE(WmsLogTag::WMS_SYSTEM, "Session bundle %{public}s is not want bundle %{public}s",
-                session->GetSessionInfo().bundleName_.c_str(), want->GetBundle().c_str());
-            return WMError::WM_ERROR_FB_RESTORE_MAIN_WINDOW_FAILED;
-        }
-        {
-            std::lock_guard<std::mutex> lock(session->fbClickMutex_);
-            if (session->fbClickCnt_ == 0 && !canAutoRestore) {
+        return session->RestoreFbMainWindowInner(want, callingPid, canAutoRestore, isAutoRestoreBlocked, where);
+    });
+}
+
+WMError SystemSession::RestoreFbMainWindowInner(const std::shared_ptr<AAFwk::Want>& want, int32_t callingPid,
+    bool canAutoRestore, bool isAutoRestoreBlocked, const char* where)
+{
+    if (callingPid != GetCallingPid()) {
+        TLOGNE(WmsLogTag::WMS_SYSTEM, "%{public}s permission denied, not call by the same process", where);
+        return WMError::WM_ERROR_INVALID_CALLING;
+    }
+    if (GetSessionInfo().bundleName_ != want->GetBundle()) {
+        TLOGNE(WmsLogTag::WMS_SYSTEM, "Session bundle %{public}s is not want bundle %{public}s",
+            GetSessionInfo().bundleName_.c_str(), want->GetBundle().c_str());
+        return WMError::WM_ERROR_FB_RESTORE_MAIN_WINDOW_FAILED;
+    }
+    {
+        std::lock_guard<std::mutex> lock(fbClickMutex_);
+        // Only the auto restore scene (no click) needs policy and auto restore permission check.
+        if (fbClickCnt_ == 0) {
+            if (isAutoRestoreBlocked) {
+                TLOGNE(WmsLogTag::WMS_SYSTEM,
+                    "%{public}s auto restore main window disabled by policy, deny", where);
+                return WMError::WM_ERROR_FEATURE_DISABLED;
+            }
+            if (!canAutoRestore) {
                 TLOGNE(WmsLogTag::WMS_SYSTEM, "%{public}s not click or cannot auto restore, deny", where);
                 return WMError::WM_ERROR_FB_RESTORE_MAIN_WINDOW_FAILED;
             }
-            session->fbClickCnt_ = 0;
         }
-        TLOGNI(WmsLogTag::WMS_SYSTEM,
-            "%{public}s restore window, bundle %{public}s, ability %{public}s, session bundle %{public}s",
-            where, want->GetBundle().c_str(), want->GetElement().GetAbilityName().c_str(),
-            session->GetSessionInfo().bundleName_.c_str());
-        session->NotifyRestoreFloatingBallMainWindow(want);
-        return WMError::WM_OK;
-    });
+        fbClickCnt_ = 0;
+    }
+    TLOGNI(WmsLogTag::WMS_SYSTEM,
+        "%{public}s restore window, bundle %{public}s, ability %{public}s, session bundle %{public}s",
+        where, want->GetBundle().c_str(), want->GetElement().GetAbilityName().c_str(),
+        GetSessionInfo().bundleName_.c_str());
+    NotifyRestoreFloatingBallMainWindow(want);
+    return WMError::WM_OK;
 }
 
 void SystemSession::NotifyUpdateFloatingBall(const FloatingBallTemplateInfo& fbTemplateInfo)

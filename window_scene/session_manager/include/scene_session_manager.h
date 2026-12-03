@@ -289,6 +289,9 @@ public:
     void SetFindScenePanelRsNodeByZOrderFunc(FindScenePanelRsNodeByZOrderFunc&& func);
     const AppWindowSceneConfig& GetWindowSceneConfig() const;
     void ApplyFeatureConfig(const std::unordered_map<std::string, std::string>& configMap);
+    void UpdateFloatingWindowControlPolicy(const std::string& policyName, const std::string& policyValue);
+    bool IsFloatingWindowCreationBlocked(WindowType windowType, const std::string& bundleName) const;
+    bool IsFloatingBallAutoLaunchBlocked(const std::string& bundleName) const;
     WMError GetAllJsonProfile(AppExecFwk::ProfileType profileType, int32_t userId,
         std::vector<AppExecFwk::JsonProfileInfo>& jsonProfileInfos);
     WMError GetJsonProfile(AppExecFwk::ProfileType profileType, const std::string& bundleName,
@@ -1718,6 +1721,11 @@ private:
     std::shared_ptr<PipController> pipController_ = nullptr;
 
     SystemSessionConfig systemConfig_;
+    std::unordered_map<std::string, int64_t> floatWindowControlPolicy_;
+    std::unordered_map<std::string, int64_t> pipControlPolicy_;
+    std::unordered_map<std::string, int64_t> floatBallControlPolicy_;
+    std::unordered_map<std::string, int64_t> floatViewControlPolicy_;
+    mutable std::shared_mutex floatingWindowControlPolicyMutex_;
     float snapshotScale_ = 0.5;
     /*
      * app dpi scale clamp range, parsed from window_manager_config.xml appDpiScaleConfig

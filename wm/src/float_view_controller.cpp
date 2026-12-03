@@ -285,6 +285,9 @@ WMErrorResult FloatViewController::CreateFloatViewWindow()
         weakRef_);
     if (window == nullptr || errCode != WMError::WM_OK) {
         TLOGW(WmsLogTag::WMS_SYSTEM, "Window create failed, reason: %{public}d", errCode);
+        if (errCode == WMError::WM_ERROR_FEATURE_DISABLED) {
+            return { errCode, FLOATING_WINDOW_CONTROL_MSG };
+        }
         if (errCode == WMError::WM_ERROR_FLOAT_CONFLICT_WITH_OTHERS) {
             return { WMError::WM_ERROR_FLOAT_CONFLICT_WITH_OTHERS,
                      "App has already started floating ball or pip window." };
