@@ -24360,8 +24360,14 @@ WSErrorResult SceneSessionManager::MoveById(int32_t windowId, int32_t posX, int3
         return WSErrorResult{ret, "Check move target failed."};
     }
     WSRect curRect = sceneSession->GetSessionRect();
-    WSRect newRect = { posX, posY, curRect.width_, curRect.height_ };
-    sceneSession->UpdateSessionRect(newRect, SizeChangeReason::MOVE);
+    if (Rect::IsRightBottomOverflow(posX, posY, curRect.width_, curRect.height_)) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "Illegal position, windowId: %{public}d, posX: %{public}d, posY: %{public}d",
+            windowId, posX, posY);
+        return WSErrorResult{WSError::WS_ERROR_INVALID_PARAM, "Illegal window position"};
+    }
+    // posX/posY are global display coordinates
+    WSRect newGlobalRect = { posX, posY, curRect.width_, curRect.height_ };
+    sceneSession->UpdateGlobalDisplayRectFromClient(newGlobalRect, SizeChangeReason::MOVE);
     return WSErrorResult{WSError::WS_OK, ""};
 }
 
