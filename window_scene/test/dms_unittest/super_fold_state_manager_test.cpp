@@ -50,9 +50,11 @@ public:
     void SetUp() override;
     void TearDown() override;
     static ScreenSessionManager& ssm_;
+    static bool originalPcStatus_;
 };
 
 ScreenSessionManager& SuperFoldStateManagerTest::ssm_ = ScreenSessionManager::GetInstance();
+bool SuperFoldStateManagerTest::originalPcStatus_ = false;
 
 void SuperFoldStateManagerTest::SetUpTestCase()
 {
@@ -64,10 +66,13 @@ void SuperFoldStateManagerTest::TearDownTestCase()
 
 void SuperFoldStateManagerTest::SetUp()
 {
+    originalPcStatus_ = ssm_->GetPcStatus();
+    ssm_->SetPcStatus(true);
 }
 
 void SuperFoldStateManagerTest::TearDown()
 {
+    ssm_->SetPcStatus(originalPcStatus_);
     LOG_SetCallback(nullptr);
 }
 
