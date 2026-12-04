@@ -15,30 +15,34 @@
 
 /**
  * @file window_pattern_bind_dock_snapshot_test.cpp
- * @brief bindDock 子窗口快照持久化相关改动的单元测试。
- * 覆盖的改动点：
- * Session::InitScenePersistenceForBindDock()：为 bindDock 子窗口懒建 scenePersistence_。
- * Session::CheckSurfaceNodeForSnapshot()：bindDock 子窗口 buffer 不可用时不删除快照，并返回 false。
- * SceneSessionManager::GetSessionSnapshotPixelMap()：非 bindDock 子窗口直接跳过返回 nullptr；
- * 缓存为空时回退实时抓图（needSnapshot=false 直接兜底；needSnapshot=true 首次抓图失败且无缓存时也兜底二次抓图）；
- * bindDock 子窗口 useCurWindow 对齐（LEASH_NODE 除外）。
+ * @brief Unit tests for the bindDock sub-window snapshot persistence changes.
  *
- * 依赖说明：
- * IsSubWindowBindDock() 是普通成员函数 bool IsSubWindowBindDock() const（非虚），
- * 实现读取 GetSessionProperty()->IsSubWindowBindDock()；
+ * Covered changes:
+ * Session::InitScenePersistenceForBindDock(): lazily creates scenePersistence_ for bindDock sub-windows.
+ * Session::CheckSurfaceNodeForSnapshot(): does not delete the snapshot and returns false when the
+ * bindDock sub-window buffer is unavailable.
+ * SceneSessionManager::GetSessionSnapshotPixelMap(): skips and returns nullptr directly for non-bindDock
+ * sub-windows; falls back to live capture when the cache is empty (needSnapshot=false falls back directly;
+ * needSnapshot=true also falls back to a second capture when the first capture fails and there is no cache);
+ * aligns useCurWindow for bindDock sub-windows (except LEASH_NODE).
  *
- * 测试通过 GetSessionProperty()->SetBindDock() 设置「子窗口是否绑定 Dock」。
+ * Dependency notes:
+ * IsSubWindowBindDock() is a non-virtual member function bool IsSubWindowBindDock() const, whose
+ * implementation reads GetSessionProperty()->IsSubWindowBindDock().
  *
- * 为验证 GetSessionSnapshotPixelMap 的兜底与 useCurWindow 对齐逻辑，本文件 override 了
- * `Session::Snapshot(const SnapshotOptions&)`（session.h 中已声明为 virtual）以记录调用与入参。
+ * Tests set whether the sub-window is bound to Dock via GetSessionProperty()->SetBindDock().
  *
- * 本文件需要访问被测类的 protected/private 成员（scenePersistence_、sceneSessionMap_、
- * RSSurfaceNode::bufferAvailable_），因此在系统头之后、项目头之前打开访问控制宏。
+ * To verify the fallback and useCurWindow alignment logic of GetSessionSnapshotPixelMap, this file overrides
+ * `Session::Snapshot(const SnapshotOptions&)` (declared virtual in session.h) to record calls and arguments.
+ *
+ * This file needs to access protected/private members of the class under test (scenePersistence_,
+ * sceneSessionMap_, RSSurfaceNode::bufferAvailable_), so the access-control macros are enabled after the
+ * system headers and before the project headers.
  */
 
 #include <gtest/gtest.h>
 
-// 允许单测访问被测类的 protected/private 成员（仅本编译单元生效）
+// Allow unit tests to access protected/private members of the class under test (effective only in this TU).
 #define private public  // NOLINT(readability-identifier-naming)
 #define protected public  // NOLINT(readability-identifier-naming)
 
@@ -59,8 +63,8 @@ namespace Rosen {
 namespace {
 
 /**
- * 测试用 Session 子类：bindDock 状态通过 GetSessionProperty()->SetBindDock() 设置，
- * Session::IsSubWindowBindDock()（非虚，由其它团队实现）会读取该属性。
+ * Test Session subclass: the bindDock state is set via GetSessionProperty()->SetBindDock(), and
+ * Session::IsSubWindowBindDock() (non-virtual, implemented by another team) reads that property.
  */
 class BindDockSession : public Session {
 public:
@@ -69,9 +73,9 @@ public:
 };
 
 /**
- * 测试用 SceneSession 子类：bindDock 状态通过 GetSessionProperty()->SetBindDock() 设置；
- * 并 override Snapshot(const SnapshotOptions&)（session.h 已声明 virtual）记录调用与 useCurWindow，
- * 用于验证 GetSessionSnapshotPixelMap 的兜底抓图与 useCurWindow 对齐逻辑。
+ * Test SceneSession subclass: the bindDock state is set via GetSessionProperty()->SetBindDock(); it also
+ * overrides Snapshot(const SnapshotOptions&) (declared virtual in session.h) to record calls and useCurWindow,
+ * for verifying the fallback capture and useCurWindow alignment logic of GetSessionSnapshotPixelMap.
  */
 class BindDockSceneSession : public SceneSession {
 public:
@@ -162,7 +166,7 @@ namespace {
 
 /**
  * @tc.name: InitScenePersistenceForBindDockMainWindow
- * @tc.desc: 主窗口不会创建 scenePersistence_
+ * @tc.desc: The main window does not create scenePersistence_
  * @tc.type: FUNC
  */
 HWTEST_F(WindowPatternBindDockSnapshotTest, InitScenePersistenceForBindDockMainWindow, TestSize.Level1)
@@ -177,7 +181,7 @@ HWTEST_F(WindowPatternBindDockSnapshotTest, InitScenePersistenceForBindDockMainW
 
 /**
  * @tc.name: InitScenePersistenceForBindDockSubWindowNotBindDock
- * @tc.desc: 子窗口但未绑定 Dock 时不会创建 scenePersistence_
+ * @tc.desc: A sub-window that is not bound to Dock does not create scenePersistence_
  * @tc.type: FUNC
  */
 HWTEST_F(WindowPatternBindDockSnapshotTest, InitScenePersistenceForBindDockSubWindowNotBindDock, TestSize.Level1)
@@ -192,7 +196,7 @@ HWTEST_F(WindowPatternBindDockSnapshotTest, InitScenePersistenceForBindDockSubWi
 
 /**
  * @tc.name: InitScenePersistenceForBindDockSubWindow
- * @tc.desc: bindDock 子窗口会创建 scenePersistence_
+ * @tc.desc: A bindDock sub-window creates scenePersistence_
  * @tc.type: FUNC
  */
 HWTEST_F(WindowPatternBindDockSnapshotTest, InitScenePersistenceForBindDockSubWindow, TestSize.Level1)
@@ -208,7 +212,7 @@ HWTEST_F(WindowPatternBindDockSnapshotTest, InitScenePersistenceForBindDockSubWi
 
 /**
  * @tc.name: InitScenePersistenceForBindDockAlreadyExist
- * @tc.desc: scenePersistence_ 已存在时不重复创建
+ * @tc.desc: scenePersistence_ is not created again when it already exists
  * @tc.type: FUNC
  */
 HWTEST_F(WindowPatternBindDockSnapshotTest, InitScenePersistenceForBindDockAlreadyExist, TestSize.Level1)
@@ -226,7 +230,7 @@ HWTEST_F(WindowPatternBindDockSnapshotTest, InitScenePersistenceForBindDockAlrea
 
 /**
  * @tc.name: CheckSurfaceNodeForSnapshotBindDockBufferUnavailable
- * @tc.desc: bindDock 子窗口 buffer 不可用时不删除快照（返回 false）
+ * @tc.desc: The snapshot is not deleted when the bindDock sub-window buffer is unavailable (returns false)
  * @tc.type: FUNC
  */
 HWTEST_F(WindowPatternBindDockSnapshotTest, CheckSurfaceNodeForSnapshotBindDockBufferUnavailable, TestSize.Level1)
@@ -247,7 +251,7 @@ HWTEST_F(WindowPatternBindDockSnapshotTest, CheckSurfaceNodeForSnapshotBindDockB
 
 /**
  * @tc.name: CheckSurfaceNodeForSnapshotNotBindDockBufferUnavailable
- * @tc.desc: 非 bindDock 窗口 buffer 不可用时删除快照（返回 false）
+ * @tc.desc: The snapshot is deleted when a non-bindDock window buffer is unavailable (returns false)
  * @tc.type: FUNC
  */
 HWTEST_F(WindowPatternBindDockSnapshotTest, CheckSurfaceNodeForSnapshotNotBindDockBufferUnavailable, TestSize.Level1)
@@ -268,7 +272,7 @@ HWTEST_F(WindowPatternBindDockSnapshotTest, CheckSurfaceNodeForSnapshotNotBindDo
 
 /**
  * @tc.name: GetSessionSnapshotPixelMapSubWindowNotBindDock
- * @tc.desc: 非 bindDock 子窗口跳过快照，直接返回 nullptr
+ * @tc.desc: A non-bindDock sub-window skips snapshotting and returns nullptr directly
  * @tc.type: FUNC
  */
 HWTEST_F(WindowPatternBindDockSnapshotTest, GetSessionSnapshotPixelMapSubWindowNotBindDock, TestSize.Level1)
@@ -284,7 +288,7 @@ HWTEST_F(WindowPatternBindDockSnapshotTest, GetSessionSnapshotPixelMapSubWindowN
 
 /**
  * @tc.name: GetSessionSnapshotPixelMapBindDockFallbackLiveCapture
- * @tc.desc: bindDock 子窗口缓存为空且 needSnapshot=false 时，回退到实时抓图
+ * @tc.desc: A bindDock sub-window falls back to live capture when the cache is empty and needSnapshot=false
  * @tc.type: FUNC
  */
 HWTEST_F(WindowPatternBindDockSnapshotTest, GetSessionSnapshotPixelMapBindDockFallbackLiveCapture, TestSize.Level1)
@@ -298,14 +302,15 @@ HWTEST_F(WindowPatternBindDockSnapshotTest, GetSessionSnapshotPixelMapBindDockFa
     float scaleParam = 0.5f;
     auto result = ssm_->GetSessionSnapshotPixelMap(persistentId, scaleParam, SnapshotNodeType::DEFAULT_NODE, false);
     EXPECT_EQ(result, nullptr);
-    // needSnapshot=false 且缓存为空时，应回退到实时抓图（Snapshot 被调用一次），useCurWindow 对齐为 true。
+    // When needSnapshot=false and the cache is empty, it falls back to live capture (Snapshot called once),
+    // with useCurWindow aligned to true.
     EXPECT_EQ(sceneSession->GetSnapshotCallCount(), 1);
     EXPECT_EQ(sceneSession->GetLastSnapshotUseCurWindow(), true);
 }
 
 /**
  * @tc.name: GetSessionSnapshotPixelMapBindDockFallbackWhenNeedSnapshot
- * @tc.desc: needSnapshot=true 且实时抓图失败、无缓存时，仍走 bindDock 兜底二次抓图
+ * @tc.desc: When needSnapshot=true and the live capture fails with no cache, the bindDock fallback capture is still used
  * @tc.type: FUNC
  */
 HWTEST_F(WindowPatternBindDockSnapshotTest, GetSessionSnapshotPixelMapBindDockFallbackWhenNeedSnapshot, TestSize.Level1)
@@ -319,13 +324,14 @@ HWTEST_F(WindowPatternBindDockSnapshotTest, GetSessionSnapshotPixelMapBindDockFa
     float scaleParam = 0.5f;
     auto result = ssm_->GetSessionSnapshotPixelMap(persistentId, scaleParam, SnapshotNodeType::DEFAULT_NODE, true);
     EXPECT_EQ(result, nullptr);
-    // needSnapshot=true 时先走实时抓图，失败且无缓存时仍会走 bindDock 兜底二次抓图。
+    // When needSnapshot=true, it first performs live capture; on failure with no cache it still performs
+    // the bindDock fallback capture.
     EXPECT_EQ(sceneSession->GetSnapshotCallCount(), 2);
 }
 
 /**
  * @tc.name: GetSessionSnapshotPixelMapBindDockUseCurWindowLeash
- * @tc.desc: LEASH_NODE 走灰色应用链路，兜底抓图 useCurWindow 应对齐为 false
+ * @tc.desc: LEASH_NODE goes through the gray-application path, so the fallback capture useCurWindow is aligned to false
  * @tc.type: FUNC
  */
 HWTEST_F(WindowPatternBindDockSnapshotTest, GetSessionSnapshotPixelMapBindDockUseCurWindowLeash, TestSize.Level1)
