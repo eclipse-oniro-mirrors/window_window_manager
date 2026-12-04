@@ -13468,7 +13468,7 @@ void ScreenSessionManager::HandleFoldStatusWhenSwitchMode(bool isTargetPcMode)
         TLOGNFI(WmsLogTag::DMS, "switch to pc mode, replay sensor to recover fold status");
         SuperFoldSensorManager::GetInstance().SetStateMachineToActived();
     } else {
-        TLOGNFI(WmsLogTag::DMS, "switch to pad mode, reset fold status to unknown");
+        TLOGNFI(WmsLogTag::DMS, "switch to pad mode, reset fold status to expand");
         SuperFoldStateManager::GetInstance().ResetSuperFoldStatus();
     }
 #endif

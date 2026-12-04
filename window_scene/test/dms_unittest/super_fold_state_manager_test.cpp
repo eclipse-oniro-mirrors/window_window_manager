@@ -791,10 +791,10 @@ HWTEST_F(SuperFoldStateManagerTest, ResetSuperFoldStatus01, TestSize.Level1)
         ssm_->SetPcStatus(true);
         SuperFoldSensorManager::GetInstance().UnregisterPostureCallback();
         SuperFoldStateManager::GetInstance().ResetSuperFoldStatus();
-        SuperFoldStateManager::GetInstance().TransferState(SuperFoldStatus::EXPANDED);
-        EXPECT_EQ(SuperFoldStateManager::GetInstance().GetCurrentStatus(), SuperFoldStatus::EXPANDED);
+        SuperFoldStateManager::GetInstance().TransferState(SuperFoldStatus::HALF_FOLDED);
+        EXPECT_EQ(SuperFoldStateManager::GetInstance().GetCurrentStatus(), SuperFoldStatus::HALF_FOLDED);
         SuperFoldStateManager::GetInstance().ResetSuperFoldStatus();
-        EXPECT_EQ(SuperFoldStateManager::GetInstance().GetCurrentStatus(), SuperFoldStatus::UNKNOWN);
+        EXPECT_EQ(SuperFoldStateManager::GetInstance().GetCurrentStatus(), SuperFoldStatus::EXPANDED);
         EXPECT_FALSE(SuperFoldStateManager::GetInstance().GetKeyboardState());
         SuperFoldSensorManager::GetInstance().RegisterPostureCallback();
         ssm_->SetPcStatus(isPcNow);
@@ -812,9 +812,9 @@ HWTEST_F(SuperFoldStateManagerTest, ResetSuperFoldStatus02, TestSize.Level1)
         bool isPcNow = ssm_->GetPcStatus();
         ssm_->SetPcStatus(false);
         SuperFoldStateManager::GetInstance().TransferState(SuperFoldStatus::HALF_FOLDED);
-        EXPECT_EQ(SuperFoldStateManager::GetInstance().GetCurrentStatus(), SuperFoldStatus::UNKNOWN);
+        EXPECT_EQ(SuperFoldStateManager::GetInstance().GetCurrentStatus(), SuperFoldStatus::EXPANDED);
         SuperFoldStateManager::GetInstance().ResetSuperFoldStatus();
-        EXPECT_EQ(SuperFoldStateManager::GetInstance().GetCurrentStatus(), SuperFoldStatus::UNKNOWN);
+        EXPECT_EQ(SuperFoldStateManager::GetInstance().GetCurrentStatus(), SuperFoldStatus::EXPANDED);
         ssm_->SetPcStatus(isPcNow);
     }
 }

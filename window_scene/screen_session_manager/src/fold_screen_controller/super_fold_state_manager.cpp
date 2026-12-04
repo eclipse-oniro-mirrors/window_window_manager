@@ -496,7 +496,7 @@ SuperFoldStatus SuperFoldStateManager::GetCurrentStatus()
 {
     if (ScreenSessionManager::GetInstance().IsSuperFoldMultiPadMode()) {
         TLOGD(WmsLogTag::DMS, "pad mode cannot perceive fold status");
-        return SuperFoldStatus::UNKNOWN;
+        return SuperFoldStatus::EXPANDED;
     }
     if (isHalfScreen_) {
         return SuperFoldStatus::KEYBOARD;
@@ -514,19 +514,19 @@ void SuperFoldStateManager::ResetSuperFoldStatus()
 {
     {
         std::unique_lock<std::mutex> lock(superStatusMutex_);
-        curState_.store(SuperFoldStatus::UNKNOWN);
+        curState_.store(SuperFoldStatus::EXPANDED);
         isHalfFolded_ = false;
         isKeyboardOn_ = false;
     }
-    TLOGI(WmsLogTag::DMS, "reset super fold status to unknown");
-    ScreenSessionManager::GetInstance().NotifyFoldStatusChanged(FoldStatus::UNKNOWN);
+    TLOGI(WmsLogTag::DMS, "reset super fold status to EXPANDED");
+    ScreenSessionManager::GetInstance().NotifyFoldStatusChanged(FoldStatus::EXPAND);
     auto screenSession = ScreenSessionManager::GetInstance().GetDefaultScreenSession();
     if (screenSession == nullptr) {
         TLOGE(WmsLogTag::DMS, "screen session is null!");
         return;
     }
     ScreenSessionManager::GetInstance().OnSuperFoldStatusChange(screenSession->GetScreenId(),
-        SuperFoldStatus::UNKNOWN);
+        SuperFoldStatus::EXPANDED);
 }
 
 sptr<FoldCreaseRegion> SuperFoldStateManager::GetCurrentFoldCreaseRegion()
