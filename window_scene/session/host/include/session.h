@@ -333,6 +333,7 @@ public:
                                              std::optional<WSRect> updateRect,
                                              std::shared_ptr<RSTransaction> rsTransaction) { return WSError::WS_OK; }
 
+    std::atomic<bool> isTransferringBackPressed_ { false };
     WSError TransferBackPressedEventForConsumed(bool& isConsumed);
     WSError TransferKeyEventForConsumed(const std::shared_ptr<MMI::KeyEvent>& keyEvent, bool& isConsumed,
         bool isPreImeEvent = false);

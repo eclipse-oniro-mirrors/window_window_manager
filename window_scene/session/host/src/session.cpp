@@ -3347,18 +3347,33 @@ WSError Session::TransferKeyEvent(const std::shared_ptr<MMI::KeyEvent>& keyEvent
 
 WSError Session::TransferBackPressedEventForConsumed(bool& isConsumed)
 {
-    if (!windowEventChannel_) {
-        WLOGFE("windowEventChannel_ is null");
+    sptr<IWindowEventChannel> eventChannel = windowEventChannel_;
+    if (!eventChannel) {
+        TLOGE(WmsLogTag::WMS_EVENT, "windowEventChannel_ is null");
+        return WSError::WS_ERROR_NULLPTR;
+    }
+
+    bool expected = false;
+    if (!isTransferringBackPressed_.compare_exchange_strong(expected, true)) {
+        TLOGE(WmsLogTag::WMS_EVENT, "previous backpressed event is still pending, persistentId:%{public}d",
+            GetPersistentId());
+        isConsumed = false;
+        return WSError::WS_ERROR_IPC_FAILED;
+    }
+
+    auto queueHelper = GetBackPressedFfrtQueueHelper();
+    if (!queueHelper) {
+        isTransferringBackPressed_.store(false);
+        TLOGE(WmsLogTag::WMS_EVENT, "backPressedFfrtQueueHelper is null");
+        isConsumed = false;
         return WSError::WS_ERROR_NULLPTR;
     }
 
     auto consumedFlag = std::make_shared<bool>(false);
     auto retCode = std::make_shared<WSError>(WSError::WS_OK);
-    sptr<IWindowEventChannel> eventChannel = windowEventChannel_;
     int32_t persistentId = GetPersistentId();
-
-    bool isTimeout = GetBackPressedFfrtQueueHelper()->SubmitTaskAndWait(
-        [eventChannel, consumedFlag, retCode, persistentId] {
+    bool isTimeout = queueHelper->SubmitTaskAndWait(
+        [eventChannel, consumedFlag, retCode, persistentId, weakThis = wptr(this)] {
             std::string timerName =
                 "WMS:Session:TransferBackPressed:" + std::to_string(persistentId);
             int timerId = HiviewDFX::XCollie::GetInstance().SetTimer(timerName,
@@ -3371,6 +3386,9 @@ WSError Session::TransferBackPressedEventForConsumed(bool& isConsumed)
             HiviewDFX::XCollie::GetInstance().CancelTimer(timerId);
             *consumedFlag = consumed;
             *retCode = ret;
+            if (auto session = weakThis.promote()) {
+                session->isTransferringBackPressed_.store(false);
+            }
         },
         TRANSFER_BACKPRESSED_EVENT_TIMEOUT, __func__);
     if (isTimeout) {
