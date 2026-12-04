@@ -38,6 +38,8 @@
  * This file needs to access protected/private members of the class under test (scenePersistence_,
  * sceneSessionMap_, RSSurfaceNode::bufferAvailable_), so the access-control macros are enabled after the
  * system headers and before the project headers.
+ *
+ * This file is registered in the window_pattern_snapshot_test unit test target.
  */
 
 #include <gtest/gtest.h>
