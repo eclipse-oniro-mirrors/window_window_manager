@@ -251,10 +251,15 @@ void KeyboardSession::SyncCastVisibilityForCallingSession(const sptr<SceneSessio
         return;
     }
     auto panelSession = GetKeyboardPanelSession();
+    if (panelSession == nullptr) {
+        TLOGE(WmsLogTag::WMS_KEYBOARD, "panelSession is null, skip sync cast visibility, callingId: %{public}d",
+            callingSession->GetPersistentId());
+        return;
+    }
     bool isCallingSessionSkip = GetSkipFlagForCallingSession(callingSession);
     TLOGI(WmsLogTag::WMS_KEYBOARD, "Sync cast visibility for calling session, callingId: %{public}d, "
-        "panelSession is null: %{public}d, isCallingSessionSkip: %{public}d",
-        callingSession->GetPersistentId(), panelSession == nullptr, isCallingSessionSkip);
+        "isCallingSessionSkip: %{public}d",
+        callingSession->GetPersistentId(), isCallingSessionSkip);
     SetSessionBlackListWhenShow(isCallingSessionSkip, panelSession);
     SetSkipEventOnCastPlus(isCallingSessionSkip);
     panelSession->SetSkipEventOnCastPlus(isCallingSessionSkip);
