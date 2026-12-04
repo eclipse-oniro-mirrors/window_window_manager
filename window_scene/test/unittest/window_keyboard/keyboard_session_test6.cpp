@@ -1638,6 +1638,381 @@ HWTEST_F(KeyboardSessionTest6, SetSurfaceNode02, TestSize.Level1)
     keyboardSession->SetSurfaceNode(nullptr);
     EXPECT_EQ(keyboardSession->surfaceNode_, nullptr);
 }
+
+/**
+ * @tc.name: SetCallingSessionIdHotSwitchNewHostSkipAdd
+ * @tc.desc: 热切到 skip=true 的新宿主时，键盘与面板都走 add 投屏黑名单
+ * @tc.type: FUNC
+ */
+HWTEST_F(KeyboardSessionTest6, SetCallingSessionIdHotSwitchNewHostSkipAdd, TestSize.Level1)
+{
+    auto keyboardSession = GetKeyboardSession("HotSwitchAdd", "HotSwitchAdd");
+    ASSERT_NE(keyboardSession, nullptr);
+    keyboardSession->state_ = SessionState::STATE_FOREGROUND;
+    keyboardSession->GetSessionProperty()->SetCallingSessionId(100); // 旧宿主
+
+    auto oldHost = GetSceneSession("OldHostAdd", "OldHostAdd");
+    ASSERT_NE(oldHost, nullptr);
+    oldHost->persistentId_ = 100;
+    auto newHost = GetSceneSession("NewHostAdd", "NewHostAdd");
+    ASSERT_NE(newHost, nullptr);
+    newHost->persistentId_ = 200;
+    newHost->GetSessionProperty()->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    newHost->isSkipSelfWhenShowOnVirtualScreen_.store(true);
+    keyboardSession->keyboardCallback_->onGetSceneSession =
+        [oldHost, newHost](uint32_t id) -> sptr<SceneSession> {
+        if (id == 100) {
+            return oldHost;
+        }
+        if (id == 200) {
+            return newHost;
+        }
+        return nullptr;
+    };
+
+    auto panelSession = GetSceneSession("HotSwitchAddPanel", "HotSwitchAddPanel");
+    ASSERT_NE(panelSession, nullptr);
+    keyboardSession->keyboardPanelSession_ = panelSession;
+
+    std::unordered_set<std::string> expectedTags = { "SCB_KEYBOARD_FLOATING" };
+    bool keyboardAddCalled = false;
+    bool panelAddCalled = false;
+    keyboardSession->specificCallback_->onAddSessionBlackList_ =
+        [&keyboardAddCalled, expectedTags](int32_t, const std::unordered_set<std::string>& tags) {
+            keyboardAddCalled = (tags == expectedTags);
+            return WMError::WM_OK;
+        };
+    panelSession->specificCallback_->onAddSessionBlackList_ =
+        [&panelAddCalled, expectedTags](int32_t, const std::unordered_set<std::string>& tags) {
+            panelAddCalled = (tags == expectedTags);
+            return WMError::WM_OK;
+        };
+
+    keyboardSession->SetCallingSessionId(200);
+    usleep(WAIT_ASYNC_US);
+
+    EXPECT_TRUE(keyboardAddCalled);
+    EXPECT_TRUE(panelAddCalled);
+    EXPECT_EQ(keyboardSession->GetCallingSessionId(), 200);
+}
+
+/**
+ * @tc.name: SetCallingSessionIdHotSwitchNewHostSkipRemove
+ * @tc.desc: 热切到 skip=false 的新宿主时，键盘与面板都走 remove 投屏黑名单
+ * @tc.type: FUNC
+ */
+HWTEST_F(KeyboardSessionTest6, SetCallingSessionIdHotSwitchNewHostSkipRemove, TestSize.Level1)
+{
+    auto keyboardSession = GetKeyboardSession("HotSwitchRemove", "HotSwitchRemove");
+    ASSERT_NE(keyboardSession, nullptr);
+    keyboardSession->state_ = SessionState::STATE_FOREGROUND;
+    keyboardSession->GetSessionProperty()->SetCallingSessionId(100);
+
+    auto oldHost = GetSceneSession("OldHostRemove", "OldHostRemove");
+    ASSERT_NE(oldHost, nullptr);
+    oldHost->persistentId_ = 100;
+    auto newHost = GetSceneSession("NewHostRemove", "NewHostRemove");
+    ASSERT_NE(newHost, nullptr);
+    newHost->persistentId_ = 200;
+    newHost->GetSessionProperty()->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    newHost->isSkipSelfWhenShowOnVirtualScreen_.store(false);
+    keyboardSession->keyboardCallback_->onGetSceneSession =
+        [oldHost, newHost](uint32_t id) -> sptr<SceneSession> {
+        if (id == 100) {
+            return oldHost;
+        }
+        if (id == 200) {
+            return newHost;
+        }
+        return nullptr;
+    };
+
+    auto panelSession = GetSceneSession("HotSwitchRemovePanel", "HotSwitchRemovePanel");
+    ASSERT_NE(panelSession, nullptr);
+    keyboardSession->keyboardPanelSession_ = panelSession;
+
+    std::unordered_set<std::string> expectedTags = { "SCB_KEYBOARD_FLOATING" };
+    bool keyboardRemoveCalled = false;
+    bool panelRemoveCalled = false;
+    keyboardSession->specificCallback_->onRemoveSessionBlackList_ =
+        [&keyboardRemoveCalled, expectedTags](int32_t, const std::unordered_set<std::string>& tags) {
+            keyboardRemoveCalled = (tags == expectedTags);
+            return WMError::WM_OK;
+        };
+    panelSession->specificCallback_->onRemoveSessionBlackList_ =
+        [&panelRemoveCalled, expectedTags](int32_t, const std::unordered_set<std::string>& tags) {
+            panelRemoveCalled = (tags == expectedTags);
+            return WMError::WM_OK;
+        };
+
+    keyboardSession->SetCallingSessionId(200);
+    usleep(WAIT_ASYNC_US);
+
+    EXPECT_TRUE(keyboardRemoveCalled);
+    EXPECT_TRUE(panelRemoveCalled);
+}
+
+/**
+ * @tc.name: SetCallingSessionIdHotSwitchUsesNewHostFlag
+ * @tc.desc: 旧宿主 skip=true、新宿主 skip=false 时，必须按新宿主走 remove（防回归：曾误用旧宿主）
+ * @tc.type: FUNC
+ */
+HWTEST_F(KeyboardSessionTest6, SetCallingSessionIdHotSwitchUsesNewHostFlag, TestSize.Level1)
+{
+    auto keyboardSession = GetKeyboardSession("HotSwitchNewFlag", "HotSwitchNewFlag");
+    ASSERT_NE(keyboardSession, nullptr);
+    keyboardSession->state_ = SessionState::STATE_FOREGROUND;
+    keyboardSession->GetSessionProperty()->SetCallingSessionId(100);
+
+    auto oldHost = GetSceneSession("OldHostFlag", "OldHostFlag");
+    ASSERT_NE(oldHost, nullptr);
+    oldHost->persistentId_ = 100;
+    oldHost->GetSessionProperty()->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    oldHost->isSkipSelfWhenShowOnVirtualScreen_.store(true); // 旧宿主 true：若被误用会走 add
+    auto newHost = GetSceneSession("NewHostFlag", "NewHostFlag");
+    ASSERT_NE(newHost, nullptr);
+    newHost->persistentId_ = 200;
+    newHost->GetSessionProperty()->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    newHost->isSkipSelfWhenShowOnVirtualScreen_.store(false); // 新宿主 false：期望走 remove
+    keyboardSession->keyboardCallback_->onGetSceneSession =
+        [oldHost, newHost](uint32_t id) -> sptr<SceneSession> {
+        if (id == 100) {
+            return oldHost;
+        }
+        if (id == 200) {
+            return newHost;
+        }
+        return nullptr;
+    };
+
+    auto panelSession = GetSceneSession("HotSwitchNewFlagPanel", "HotSwitchNewFlagPanel");
+    ASSERT_NE(panelSession, nullptr);
+    keyboardSession->keyboardPanelSession_ = panelSession;
+
+    bool addCalled = false;
+    bool removeCalled = false;
+    keyboardSession->specificCallback_->onAddSessionBlackList_ =
+        [&addCalled](int32_t, const std::unordered_set<std::string>&) {
+            addCalled = true;
+            return WMError::WM_OK;
+        };
+    keyboardSession->specificCallback_->onRemoveSessionBlackList_ =
+        [&removeCalled](int32_t, const std::unordered_set<std::string>&) {
+            removeCalled = true;
+            return WMError::WM_OK;
+        };
+
+    keyboardSession->SetCallingSessionId(200);
+    usleep(WAIT_ASYNC_US);
+
+    EXPECT_FALSE(addCalled);
+    EXPECT_TRUE(removeCalled);
+}
+
+/**
+ * @tc.name: SetCallingSessionIdHotSwitchNewHostNull
+ * @tc.desc: 前置检查通过后新宿主 session 为空时，不设置可见性且不崩溃
+ * @tc.type: FUNC
+ */
+HWTEST_F(KeyboardSessionTest6, SetCallingSessionIdHotSwitchNewHostNull, TestSize.Level1)
+{
+    auto keyboardSession = GetKeyboardSession("HotSwitchNull", "HotSwitchNull");
+    ASSERT_NE(keyboardSession, nullptr);
+    keyboardSession->state_ = SessionState::STATE_FOREGROUND;
+    keyboardSession->GetSessionProperty()->SetCallingSessionId(100);
+
+    auto oldHost = GetSceneSession("OldHostNull", "OldHostNull");
+    ASSERT_NE(oldHost, nullptr);
+    oldHost->persistentId_ = 100;
+    auto newHost = GetSceneSession("NewHostNull", "NewHostNull");
+    ASSERT_NE(newHost, nullptr);
+    newHost->persistentId_ = 200;
+
+    int32_t newHostQueryCount = 0;
+    keyboardSession->keyboardCallback_->onGetSceneSession =
+        [oldHost, newHost, &newHostQueryCount](uint32_t id) -> sptr<SceneSession> {
+        if (id == 100) {
+            return oldHost;
+        }
+        if (id == 200) {
+            // 前置检查第一次返回新宿主，热切块内第二次获取返回空（该空值传给 SyncCastVisibilityForCallingSession）
+            return (++newHostQueryCount == 1) ? newHost : nullptr;
+        }
+        return nullptr;
+    };
+
+    auto panelSession = GetSceneSession("HotSwitchNullPanel", "HotSwitchNullPanel");
+    ASSERT_NE(panelSession, nullptr);
+    keyboardSession->keyboardPanelSession_ = panelSession;
+
+    bool visibilityCalled = false;
+    keyboardSession->specificCallback_->onAddSessionBlackList_ =
+        [&visibilityCalled](int32_t, const std::unordered_set<std::string>&) {
+            visibilityCalled = true;
+            return WMError::WM_OK;
+        };
+    keyboardSession->specificCallback_->onRemoveSessionBlackList_ =
+        [&visibilityCalled](int32_t, const std::unordered_set<std::string>&) {
+            visibilityCalled = true;
+            return WMError::WM_OK;
+        };
+
+    keyboardSession->SetCallingSessionId(200);
+    usleep(WAIT_ASYNC_US);
+
+    EXPECT_FALSE(visibilityCalled);
+    EXPECT_EQ(keyboardSession->GetCallingSessionId(), 200);
+}
+
+/**
+ * @tc.name: ShowSetsCastVisibilityForCallingSession
+ * @tc.desc: Show 时按宿主 skip=true 设置投屏可见性，键盘走 add 黑名单
+ * @tc.type: FUNC
+ */
+HWTEST_F(KeyboardSessionTest6, ShowSetsCastVisibilityForCallingSession, TestSize.Level1)
+{
+    auto keyboardSession = GetKeyboardSession("ShowCastVis", "ShowCastVis");
+    ASSERT_NE(keyboardSession, nullptr);
+    auto panelSession = GetSceneSession("ShowCastVisPanel", "ShowCastVisPanel");
+    ASSERT_NE(panelSession, nullptr);
+    keyboardSession->keyboardPanelSession_ = panelSession;
+
+    auto host = GetSceneSession("ShowCastVisHost", "ShowCastVisHost");
+    ASSERT_NE(host, nullptr);
+    host->persistentId_ = 300;
+    host->GetSessionProperty()->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    host->isSkipSelfWhenShowOnVirtualScreen_.store(true);
+    keyboardSession->keyboardCallback_->onGetSceneSession =
+        [host](uint32_t id) -> sptr<SceneSession> {
+        return (id == 300) ? host : nullptr;
+    };
+
+    std::unordered_set<std::string> expectedTags = { "SCB_KEYBOARD_FLOATING" };
+    bool keyboardAddCalled = false;
+    keyboardSession->specificCallback_->onAddSessionBlackList_ =
+        [&keyboardAddCalled, expectedTags](int32_t, const std::unordered_set<std::string>& tags) {
+            keyboardAddCalled = (tags == expectedTags);
+            return WMError::WM_OK;
+        };
+
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    property->SetCallingSessionId(300);
+    struct RSSurfaceNodeConfig config;
+    std::shared_ptr<RSSurfaceNode> surfaceNode = RSSurfaceNode::Create(config);
+    keyboardSession->SetSurfaceNode(surfaceNode);
+
+    EXPECT_EQ(keyboardSession->Show(property), WSError::WS_OK);
+    usleep(WAIT_ASYNC_US);
+
+    EXPECT_TRUE(keyboardAddCalled);
+}
+
+/**
+ * @tc.name: SyncCastVisibilityForCallingSessionNull
+ * @tc.desc: 直接调用新函数，宿主为空时直接返回，不设置可见性且不崩溃
+ * @tc.type: FUNC
+ */
+HWTEST_F(KeyboardSessionTest6, SyncCastVisibilityForCallingSessionNull, TestSize.Level1)
+{
+    auto keyboardSession = GetKeyboardSession("SyncCastNull", "SyncCastNull");
+    ASSERT_NE(keyboardSession, nullptr);
+
+    bool addCalled = false;
+    bool removeCalled = false;
+    keyboardSession->specificCallback_->onAddSessionBlackList_ =
+        [&addCalled](int32_t, const std::unordered_set<std::string>&) {
+            addCalled = true;
+            return WMError::WM_OK;
+        };
+    keyboardSession->specificCallback_->onRemoveSessionBlackList_ =
+        [&removeCalled](int32_t, const std::unordered_set<std::string>&) {
+            removeCalled = true;
+            return WMError::WM_OK;
+        };
+
+    keyboardSession->SyncCastVisibilityForCallingSession(nullptr);
+
+    EXPECT_FALSE(addCalled);
+    EXPECT_FALSE(removeCalled);
+}
+
+/**
+ * @tc.name: SyncCastVisibilityForCallingSessionSkipTrue
+ * @tc.desc: 直接调用新函数，宿主 skip=true 时键盘与面板都走 add 黑名单
+ * @tc.type: FUNC
+ */
+HWTEST_F(KeyboardSessionTest6, SyncCastVisibilityForCallingSessionSkipTrue, TestSize.Level1)
+{
+    auto keyboardSession = GetKeyboardSession("SyncCastTrue", "SyncCastTrue");
+    ASSERT_NE(keyboardSession, nullptr);
+    auto panelSession = GetSceneSession("SyncCastTruePanel", "SyncCastTruePanel");
+    ASSERT_NE(panelSession, nullptr);
+    keyboardSession->keyboardPanelSession_ = panelSession;
+
+    auto host = GetSceneSession("SyncCastTrueHost", "SyncCastTrueHost");
+    ASSERT_NE(host, nullptr);
+    host->persistentId_ = 400;
+    host->GetSessionProperty()->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    host->isSkipSelfWhenShowOnVirtualScreen_.store(true);
+
+    std::unordered_set<std::string> expectedTags = { "SCB_KEYBOARD_FLOATING" };
+    bool keyboardAddCalled = false;
+    bool panelAddCalled = false;
+    keyboardSession->specificCallback_->onAddSessionBlackList_ =
+        [&keyboardAddCalled, expectedTags](int32_t, const std::unordered_set<std::string>& tags) {
+            keyboardAddCalled = (tags == expectedTags);
+            return WMError::WM_OK;
+        };
+    panelSession->specificCallback_->onAddSessionBlackList_ =
+        [&panelAddCalled, expectedTags](int32_t, const std::unordered_set<std::string>& tags) {
+            panelAddCalled = (tags == expectedTags);
+            return WMError::WM_OK;
+        };
+
+    keyboardSession->SyncCastVisibilityForCallingSession(host);
+
+    EXPECT_TRUE(keyboardAddCalled);
+    EXPECT_TRUE(panelAddCalled);
+}
+
+/**
+ * @tc.name: SyncCastVisibilityForCallingSessionSkipFalse
+ * @tc.desc: 直接调用新函数，宿主 skip=false 时键盘与面板都走 remove 黑名单
+ * @tc.type: FUNC
+ */
+HWTEST_F(KeyboardSessionTest6, SyncCastVisibilityForCallingSessionSkipFalse, TestSize.Level1)
+{
+    auto keyboardSession = GetKeyboardSession("SyncCastFalse", "SyncCastFalse");
+    ASSERT_NE(keyboardSession, nullptr);
+    auto panelSession = GetSceneSession("SyncCastFalsePanel", "SyncCastFalsePanel");
+    ASSERT_NE(panelSession, nullptr);
+    keyboardSession->keyboardPanelSession_ = panelSession;
+
+    auto host = GetSceneSession("SyncCastFalseHost", "SyncCastFalseHost");
+    ASSERT_NE(host, nullptr);
+    host->persistentId_ = 400;
+    host->GetSessionProperty()->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    host->isSkipSelfWhenShowOnVirtualScreen_.store(false);
+
+    std::unordered_set<std::string> expectedTags = { "SCB_KEYBOARD_FLOATING" };
+    bool keyboardRemoveCalled = false;
+    bool panelRemoveCalled = false;
+    keyboardSession->specificCallback_->onRemoveSessionBlackList_ =
+        [&keyboardRemoveCalled, expectedTags](int32_t, const std::unordered_set<std::string>& tags) {
+            keyboardRemoveCalled = (tags == expectedTags);
+            return WMError::WM_OK;
+        };
+    panelSession->specificCallback_->onRemoveSessionBlackList_ =
+        [&panelRemoveCalled, expectedTags](int32_t, const std::unordered_set<std::string>& tags) {
+            panelRemoveCalled = (tags == expectedTags);
+            return WMError::WM_OK;
+        };
+
+    keyboardSession->SyncCastVisibilityForCallingSession(host);
+
+    EXPECT_TRUE(keyboardRemoveCalled);
+    EXPECT_TRUE(panelRemoveCalled);
+}
 } // namespace
 } // namespace Rosen
 } // namespace OHOS

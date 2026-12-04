@@ -245,6 +245,21 @@ WSError KeyboardSession::NotifyClientToUpdateRect(const std::string& updateReaso
     return WSError::WS_OK;
 }
 
+void KeyboardSession::SyncCastVisibilityForCallingSession(const sptr<SceneSession>& callingSession)
+{
+    if (callingSession == nullptr) {
+        return;
+    }
+    auto panelSession = GetKeyboardPanelSession();
+    bool isCallingSessionSkip = GetSkipFlagForCallingSession(callingSession);
+    TLOGI(WmsLogTag::WMS_KEYBOARD, "Sync cast visibility for calling session, callingId: %{public}d, "
+        "panelSession is null: %{public}d, isCallingSessionSkip: %{public}d",
+        callingSession->GetPersistentId(), panelSession == nullptr, isCallingSessionSkip);
+    SetSessionBlackListWhenShow(isCallingSessionSkip, panelSession);
+    SetSkipEventOnCastPlus(isCallingSessionSkip);
+    panelSession->SetSkipEventOnCastPlus(isCallingSessionSkip);
+}
+
 void KeyboardSession::SetCallingSessionId(uint32_t callingSessionId)
 {
     PostTask([weakThis = wptr(this), callingSessionId]() mutable {
@@ -279,16 +294,7 @@ void KeyboardSession::SetCallingSessionId(uint32_t callingSessionId)
                 callingSession->NotifyKeyboardAnimationWillBegin(false, panelRect, endRect, false, nullptr);
                 callingSession->NotifyKeyboardAnimationCompleted(false, panelRect, endRect);
             }
-            if (newCallingSession != nullptr) {
-                auto panelSession = session->GetKeyboardPanelSession();
-                bool isCallingSessionSkip = session->GetSkipFlagForCallingSession(newCallingSession);
-                TLOGI(WmsLogTag::WMS_KEYBOARD, "newCallingSession set cast visibility, callingId: %{public}d, "
-                "panelSession is null: %{public}d, isCallingSessionSkip: %{public}d",
-                session->GetCallingSessionId(), panelSession == nullptr, isCallingSessionSkip);
-                session->SetSessionBlackListWhenShow(isCallingSessionSkip, panelSession);
-                session->SetSkipEventOnCastPlus(isCallingSessionSkip);
-                panelSession->SetSkipEventOnCastPlus(isCallingSessionSkip);
-            }
+            session->SyncCastVisibilityForCallingSession(newCallingSession);
         }
         session->GetSessionProperty()->SetCallingSessionId(callingSessionId);
 
