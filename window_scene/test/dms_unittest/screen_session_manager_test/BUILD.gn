@@ -96,6 +96,8 @@ test_source_common = [
   "${window_base_path}/window_scene/screen_session_manager/src/setting_observer.cpp",
   "${window_base_path}/window_scene/screen_session_manager/src/setting_provider.cpp",
   "${window_base_path}/window_scene/screen_session_manager/src/zidl/screen_session_manager_stub.cpp",
+  "${window_base_path}/window_scene/screen_session_manager/src/window_mirror_listener.cpp",
+  "${window_base_path}/window_scene/session_manager/src/zidl/session_surface_listener_stub.cpp",
   "${window_base_path}/window_scene/screen_session_manager/src/screen_session_manager_adapter.cpp",
   "${window_base_path}/window_scene/screen_session_manager/src/bundle_info_helper.cpp",
   "${window_base_path}/window_scene/screen_session_manager/src/fold_screen_controller/dual_display_fold_policy.cpp",
@@ -214,6 +216,7 @@ config("dms_unittest_base_config") {
     "${window_base_path}/window_scene/screen_session_manager/infra/include/ffrt",
     "${window_base_path}/window_scene/screen_session_manager/infra/include/screen_power",
     "${window_base_path}/window_scene/screen_session_manager/include/zidl",
+    "${window_base_path}/window_scene/session_manager/include",
     "${window_base_path}/window_scene/session_manager_service/include",
 
     # for screen_session_manager

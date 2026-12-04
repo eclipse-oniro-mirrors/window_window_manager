@@ -216,6 +216,9 @@ public:
         bool isNeedForceCheck = false) override;
     void OnSetSurfaceNodeIds(DisplayId displayId, const std::vector<uint64_t>& surfaceNodeIds) override;
     void OnVirtualScreenDisconnected(DisplayId displayId) override;
+    WSError OnRegisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener,
+        const std::vector<int32_t>& persistentIdList) override;
+    WSError OnUnregisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener) override;
 
     /*
      * Fold Screen Status Change Report

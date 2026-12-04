@@ -21,6 +21,7 @@
 #include <surface_capture_future.h>
 #include <transaction/rs_interfaces.h>
 #include <transaction/rs_transaction.h>
+#include <common/rs_common_def.h>
 #include "window_manager_hilog.h"
 #include "dm_common.h"
 #include "dms_xcollie.h"
@@ -2519,6 +2520,30 @@ ScreenSessionGroup::~ScreenSessionGroup()
     ReleaseDisplayNode();
     std::unique_lock<std::shared_mutex> lock(screenSessionMapMutex_);
     screenSessionMap_.clear();
+}
+
+void ScreenSession::SetWindowRecordConfig(const Rosen::RSWindowRecordConfig& config)
+{
+    std::lock_guard<std::mutex> lock(windowRecordConfigMutex_);
+    windowRecordConfig_ = config;
+}
+
+Rosen::RSWindowRecordConfig ScreenSession::GetWindowRecordConfig() const
+{
+    std::lock_guard<std::mutex> lock(windowRecordConfigMutex_);
+    return windowRecordConfig_.value_or(Rosen::RSWindowRecordConfig {});
+}
+
+void ScreenSession::ClearWindowRecordConfig()
+{
+    std::lock_guard<std::mutex> lock(windowRecordConfigMutex_);
+    windowRecordConfig_.reset();
+}
+
+bool ScreenSession::HasWindowRecordConfig() const
+{
+    std::lock_guard<std::mutex> lock(windowRecordConfigMutex_);
+    return windowRecordConfig_.has_value();
 }
 
 bool ScreenSessionGroup::GetRSDisplayNodeConfig(sptr<ScreenSession>& screenSession, struct RSDisplayNodeConfig& config,

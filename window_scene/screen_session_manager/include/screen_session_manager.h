@@ -27,6 +27,7 @@
 #include "event_tracker.h"
 #include "session/screen/include/screen_session.h"
 #include "zidl/screen_session_manager_stub.h"
+#include "zidl/session_surface_listener_interface.h"
 #include "client_agent_container.h"
 #include "screen_power_fsm/session_display_power_controller.h"
 #include "screen_power_fsm/screen_state_machine.h"
@@ -41,9 +42,11 @@
 #include "fold_screen_controller/fold_screen_controller.h"
 #include "fold_screen_controller/fold_screen_sensor_manager.h"
 #include "fold_screen_controller/super_fold_state_manager.h"
+#include "window_mirror_option.h"
 
 namespace OHOS::Rosen {
 class RSInterfaces;
+class ISessionSurfaceListener;
 
 enum class ScreenPowerOnReason : uint32_t {
     DEFAULT = 0,
@@ -349,6 +352,14 @@ public:
     sptr<ScreenSession> GetOrCreateFakeScreenSession(sptr<ScreenSession> screenSession,
         sptr<IRemoteObject> connectToRenderToken = nullptr);
     void InitFakeScreenSession(sptr<ScreenSession> screenSession, sptr<IRemoteObject> connectToRenderToken = nullptr);
+
+    DMError MakeWindowMirror(ScreenId mainId, const std::vector<ScreenId>& screenIds,
+        const WindowMirrorOption& option) override;
+    DMError StopWindowMirror(const std::vector<ScreenId>& mirrorScreenIds) override;
+    DMError UpdateWindowMirror(ScreenId mainId, const std::vector<ScreenId>& screenIds,
+        const WindowMirrorOption& option) override;
+    void OnWindowMirrorSurfaceChanged(int32_t targetPersistentId,
+        const std::vector<uint64_t>& surfaceNodeIds);
 
     // Fold Screen
     void SetFoldDisplayMode(const FoldDisplayMode displayMode) override;
@@ -1234,6 +1245,60 @@ private:
     sptr<DisplayChangeInfo> lastDisplayChangeInfo_;
     ScreenChangeEvent lastScreenChangeEvent_ = ScreenChangeEvent::UNKNOWN;
     std::mutex lastStatusUpdateMutex_;
+
+    // One window mirror session per MakeWindowMirror call: the target virtual screens plus the
+    // recorded main window persistent ids in argument order (layer order). Concurrent sessions
+    // are supported, so a surface event only rebuilds the session the changed window belongs to.
+    struct WindowMirrorSessionInfo {
+        std::vector<ScreenId> screenIds_;
+        std::vector<int32_t> orderedPersistentIds_;
+    };
+    std::map<int32_t, WindowMirrorSessionInfo> windowMirrorSessionMap_;
+    std::map<int32_t, int32_t> windowMirrorPersistentIdToSessionMap_;
+    int32_t nextWindowMirrorSessionId_ = 0;
+    std::mutex windowMirrorMutex_;
+    std::mutex windowMirrorRegisterMutex_;
+    sptr<ISessionSurfaceListener> windowMirrorListener_;
+    DMError CheckWindowMirrorParams(const std::vector<ScreenId>& screenIds,
+        const WindowMirrorOption& option) const;
+    void LogWindowMirrorStart(ScreenId mainId, const std::vector<ScreenId>& screenIds,
+        const WindowMirrorOption& option) const;
+    DMError GetWindowMirrorScreenSessions(const std::vector<ScreenId>& screenIds,
+        std::vector<sptr<ScreenSession>>& screenSessions);
+    DMError ConvertWindowIdsToSurfaceNodeIds(const std::vector<uint64_t>& windowIds,
+        std::vector<uint64_t>& surfaceNodeIds, std::vector<uint64_t>& mainSurfaceNodeIds);
+    std::vector<uint64_t> FilterSubWindowSurfaceNodeIds(const std::vector<uint64_t>& surfaceNodeIds,
+        const std::vector<uint64_t>& mainSurfaceNodeIds) const;
+    DMError ResolveWindowMirrorRecordScreenId(ScreenId mainId, size_t windowCount,
+        uint64_t& recordScreenId);
+    void ApplyWindowRecordConfigToScreens(const std::vector<sptr<ScreenSession>>& screenSessions,
+        const RSWindowRecordConfig& recordConfig);
+    void AddWindowMirrorSession(const std::vector<ScreenId>& screenIds,
+        const std::vector<uint64_t>& windowIds, std::vector<int32_t>& newPersistentIds);
+    void ReplaceWindowMirrorSessions(const std::vector<ScreenId>& screenIds,
+        const std::vector<uint64_t>& windowIds);
+    void RemoveWindowFromOldSessionLocked(int32_t persistentId);
+    DMError RegisterWindowMirrorListenerLocked();
+    DMError UnregisterWindowMirrorListener(const sptr<ISessionSurfaceListener>& listener);
+    void LogWindowMirrorState(const char* where);
+    void UpdateWindowMirrorConfig(const std::vector<ScreenId>& screenIds,
+        const std::vector<uint64_t>& recordWindowIds, int32_t logPersistentId);
+    void ClearWindowMirrorConfig(const std::vector<ScreenId>& screenIds);
+    void ClearWindowMirrorScreenConfig(const std::vector<ScreenId>& mirrorScreenIds);
+    void RemoveWindowMirrorSessions(const std::vector<ScreenId>& mirrorScreenIds,
+        sptr<ISessionSurfaceListener>& listener, bool& hasRemainingSession);
+    void RefreshWindowMirrorListener(const sptr<ISessionSurfaceListener>& listener, bool hasRemainingSession);
+    bool PrepareWindowMirrorUpdate(int32_t targetPersistentId, const std::vector<uint64_t>& surfaceNodeIds,
+        std::vector<ScreenId>& screenIds, std::vector<uint64_t>& recordWindowIds, bool& sessionEmpty);
+    void LogWindowMirrorSurfaceChanged(int32_t targetPersistentId, const std::vector<uint64_t>& surfaceNodeIds);
+    void HandleWindowMirrorConvertEmpty(const std::vector<ScreenId>& screenIds,
+        const std::vector<uint64_t>& recordWindowIds);
+    void LogWindowMirrorConfigUpdate(const std::vector<ScreenId>& screenIds,
+        const std::vector<uint64_t>& subSurfaceNodeIds, const std::vector<uint64_t>& mainSurfaceNodeIds,
+        int32_t logPersistentId);
+    void ApplyWindowMirrorSurfaceNodeIds(const std::vector<ScreenId>& screenIds,
+        const std::vector<uint64_t>& subSurfaceNodeIds, const std::vector<uint64_t>& mainSurfaceNodeIds,
+        int32_t logPersistentId);
 
     std::mutex screenAgentMapMutex_;
     mutable std::recursive_mutex physicalScreenSessionMapMutex_;

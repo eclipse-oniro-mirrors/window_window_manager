@@ -1002,4 +1002,21 @@ DMError ScreenManager::SetScreenPrivacyWindowTagSwitch(ScreenId screenId,
     return SingletonContainer::Get<ScreenManagerAdapter>().SetScreenPrivacyWindowTagSwitch(screenId,
         privacyWindowTag, enable);
 }
+
+DMError ScreenManager::MakeWindowMirror(ScreenId mainId, const std::vector<ScreenId>& screenIds,
+    const WindowMirrorOption& option)
+{
+    return SingletonContainer::Get<ScreenManagerAdapter>().MakeWindowMirror(mainId, screenIds, option);
+}
+
+DMError ScreenManager::StopWindowMirror(const std::vector<ScreenId>& mirrorScreenIds)
+{
+    return SingletonContainer::Get<ScreenManagerAdapter>().StopWindowMirror(mirrorScreenIds);
+}
+
+DMError ScreenManager::UpdateWindowMirror(ScreenId mainId, const std::vector<ScreenId>& screenIds,
+    const WindowMirrorOption& option)
+{
+    return SingletonContainer::Get<ScreenManagerAdapter>().UpdateWindowMirror(mainId, screenIds, option);
+}
 } // namespace OHOS::Rosen
