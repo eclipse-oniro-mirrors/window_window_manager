@@ -35,18 +35,14 @@
  * To verify the fallback and useCurWindow alignment logic of GetSessionSnapshotPixelMap, this file overrides
  * `Session::Snapshot(const SnapshotOptions&)` (declared virtual in session.h) to record calls and arguments.
  *
- * This file needs to access protected/private members of the class under test (scenePersistence_,
- * sceneSessionMap_, RSSurfaceNode::bufferAvailable_), so the access-control macros are enabled after the
- * system headers and before the project headers.
+ * This file accesses protected/private members of the classes under test (scenePersistence_,
+ * sceneSessionMap_, RSSurfaceNode::bufferAvailable_) directly, like the sibling window_pattern_snapshot_test.cpp,
+ * relying on the unittest build's relaxed access control instead of redefining the private/protected keywords.
  *
  * This file is registered in the window_pattern_snapshot_test unit test target.
  */
 
 #include <gtest/gtest.h>
-
-// Allow unit tests to access protected/private members of the class under test (effective only in this TU).
-#define private public  // NOLINT(readability-identifier-naming)
-#define protected public  // NOLINT(readability-identifier-naming)
 
 #include <ui/rs_surface_node.h>
 
