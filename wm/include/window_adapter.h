@@ -226,6 +226,8 @@ public:
      * Sub Window
      */
     virtual WMError SetParentWindow(int32_t subWindowId, int32_t newParentWindowId);
+    virtual WMError BindWindowCrossProcess(int32_t subWindowId, int32_t newParentWindowId,
+        int32_t& subWindowLevel, bool& isPcAppInPad, bool& isPcAppInpadCompatibleMode);
 
     virtual WMError GetDisplayIdByWindowId(const std::vector<uint64_t>& windowIds,
         std::unordered_map<uint64_t, DisplayId>& windowDisplayIdMap);

@@ -11608,8 +11608,80 @@ WMError WindowSessionImpl::UnregisterParentLifecycleEventListener(const sptr<IPa
     return UnregisterListenerInMap(parentLifecycleEventListeners_, GetPersistentId(), listener);
 }
 
+void WindowSessionImpl::HandleBoundParentDestroyed()
+{
+    if (state_ == WindowState::STATE_DESTROYED) {
+        return;
+    }
+    TLOGI(WmsLogTag::WMS_LIFE, "Parent destroyed, destroy bound sub window, id: %{public}d",
+        GetPersistentId());
+    Destroy(false, true, 0, false);
+}
+
+void WindowSessionImpl::HandleBoundParentForeground(const std::vector<sptr<IWindowLifeCycle>>& lifecycleListeners)
+{
+    if (state_ == WindowState::STATE_HIDDEN && !IsLoosenedWithPcOrFreeMultiMode() &&
+        GetRequestWindowState() == WindowState::STATE_SHOWN) {
+        state_ = WindowState::STATE_SHOWN;
+        CALL_LIFECYCLE_LISTENER(AfterForeground, lifecycleListeners, false);
+    }
+}
+
+void WindowSessionImpl::HandleBoundParentBackground(const std::vector<sptr<IWindowLifeCycle>>& lifecycleListeners)
+{
+    if (state_ == WindowState::STATE_SHOWN && !IsLoosenedWithPcOrFreeMultiMode()) {
+        state_ = WindowState::STATE_HIDDEN;
+        CALL_LIFECYCLE_LISTENER(AfterBackground, lifecycleListeners, false);
+    }
+}
+
+void WindowSessionImpl::PostHandleBoundParentLifecycleEvent(ParentLifeCycleEvent eventType)
+{
+    if (handler_ == nullptr) {
+        TLOGE(WmsLogTag::WMS_LIFE, "handler_ is null, event: %{public}u, id: %{public}d",
+            static_cast<uint32_t>(eventType), GetPersistentId());
+        return;
+    }
+    wptr<WindowSessionImpl> weak = this;
+    auto task = [weak, eventType, where = __func__]() {
+        auto window = weak.promote();
+        if (window == nullptr) {
+            TLOGE(WmsLogTag::WMS_LIFE, "%{public}s window is null", where);
+            return;
+        }
+        window->HandleBoundParentLifecycleEvent(eventType);
+    };
+    if (!handler_->PostTask(task, "WMS_WindowSessionImpl_HandleBoundParentLifecycleEvent")) {
+        TLOGE(WmsLogTag::WMS_LIFE, "PostTask failed, event: %{public}u, id: %{public}d",
+            static_cast<uint32_t>(eventType), GetPersistentId());
+    }
+}
+
+void WindowSessionImpl::HandleBoundParentLifecycleEvent(ParentLifeCycleEvent eventType)
+{
+    if (eventType == ParentLifeCycleEvent::DESTROYED) {
+        HandleBoundParentDestroyed();
+        return;
+    }
+    std::lock_guard<std::recursive_mutex> lockListener(lifeCycleListenerMutex_);
+    auto lifecycleListeners = GetListeners<IWindowLifeCycle>();
+    switch (eventType) {
+        case ParentLifeCycleEvent::FOREGROUND:
+            HandleBoundParentForeground(lifecycleListeners);
+            break;
+        case ParentLifeCycleEvent::BACKGROUND:
+            HandleBoundParentBackground(lifecycleListeners);
+            break;
+        default:
+            break;
+    }
+}
+
 WSError WindowSessionImpl::NotifyParentLifecycleEvent(ParentLifeCycleEvent eventType)
 {
+    if (property_ != nullptr && property_->GetIsBoundCrossProcessWindow()) {
+        PostHandleBoundParentLifecycleEvent(eventType);
+    }
     std::lock_guard<std::mutex> lockListener(parentLifecycleEventListenerMutex_);
     auto parentLifecycleEventListeners = GetListeners<IParentLifecycleEventListener>();
     for (auto& listener : parentLifecycleEventListeners) {

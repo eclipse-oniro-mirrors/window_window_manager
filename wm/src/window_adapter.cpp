@@ -165,6 +165,16 @@ WMError WindowAdapter::SetParentWindow(int32_t subWindowId, int32_t newParentWin
     return wmsProxy->SetParentWindow(subWindowId, newParentWindowId);
 }
 
+WMError WindowAdapter::BindWindowCrossProcess(int32_t subWindowId, int32_t newParentWindowId,
+    int32_t& subWindowLevel, bool& isPcAppInPad, bool& isPcAppInpadCompatibleMode)
+{
+    INIT_PROXY_CHECK_RETURN(WMError::WM_ERROR_SAMGR);
+    auto wmsProxy = GetWindowManagerServiceProxy();
+    CHECK_PROXY_RETURN_ERROR_IF_NULL(wmsProxy, WMError::WM_ERROR_SAMGR);
+    return wmsProxy->BindWindowCrossProcess(subWindowId, newParentWindowId, subWindowLevel,
+        isPcAppInPad, isPcAppInpadCompatibleMode);
+}
+
 WMError WindowAdapter::RequestFocus(uint32_t windowId)
 {
     INIT_PROXY_CHECK_RETURN(WMError::WM_ERROR_SAMGR);

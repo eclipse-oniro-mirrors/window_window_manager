@@ -450,6 +450,11 @@ public:
     WSError NotifyDialogStateChange(bool isForeground) override;
     bool IsMainHandlerAvailable() const override;
     WSError NotifyParentLifecycleEvent(ParentLifeCycleEvent eventType) override;
+    void PostHandleBoundParentLifecycleEvent(ParentLifeCycleEvent eventType);
+    void HandleBoundParentLifecycleEvent(ParentLifeCycleEvent eventType);
+    void HandleBoundParentDestroyed();
+    void HandleBoundParentForeground(const std::vector<sptr<IWindowLifeCycle>>& lifecycleListeners);
+    void HandleBoundParentBackground(const std::vector<sptr<IWindowLifeCycle>>& lifecycleListeners);
 
     /*
      * PiP Window

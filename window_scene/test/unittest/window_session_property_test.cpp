@@ -3169,6 +3169,29 @@ HWTEST_F(WindowSessionPropertyTest, MarshallingUnmarshallingBindDockFalse, TestS
     ASSERT_NE(targetProperty, nullptr);
     ASSERT_EQ(false, targetProperty->IsSubWindowBindDock());
 }
+
+/**
+ * @tc.name: MarshallingUnmarshallingIsBoundCrossProcessWindow
+ * @tc.desc: test Marshalling and Unmarshalling with IsBoundCrossProcessWindow
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionPropertyTest, MarshallingUnmarshallingIsBoundCrossProcessWindow, TestSize.Level1)
+{
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(property, nullptr);
+    property->SetIsCrossProcessWindow(true);
+    property->SetIsBoundCrossProcessWindow(true);
+    property->SetPersistentId(102);
+
+    Parcel parcel;
+    bool ret = property->Marshalling(parcel);
+    ASSERT_EQ(true, ret);
+
+    sptr<WindowSessionProperty> targetProperty = property->Unmarshalling(parcel);
+    ASSERT_NE(targetProperty, nullptr);
+    ASSERT_EQ(true, targetProperty->GetIsCrossProcessWindow());
+    ASSERT_EQ(true, targetProperty->GetIsBoundCrossProcessWindow());
+}
 } // namespace
 } // namespace Rosen
 } // namespace OHOS

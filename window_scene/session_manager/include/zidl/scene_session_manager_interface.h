@@ -192,6 +192,7 @@ public:
         TRANS_ID_UPDATE_EXTENSION_PARENT,
         TRANS_ID_MOVE_BY_ID,
         TRANS_ID_RESIZE_BY_ID,
+        TRANS_ID_BIND_WINDOW_CROSS_PROCESS,
     };
 
     virtual WSError SetSessionLabel(const sptr<IRemoteObject>& token, const std::string& label) = 0;

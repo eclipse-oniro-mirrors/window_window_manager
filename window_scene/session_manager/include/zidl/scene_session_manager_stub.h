@@ -73,6 +73,7 @@ private:
      * Sub Window
      */
     int HandleSetParentWindow(MessageParcel& data, MessageParcel& reply);
+    int HandleBindWindowCrossProcess(MessageParcel& data, MessageParcel& reply);
 
     int HandleDumpSessionAll(MessageParcel& data, MessageParcel& reply);
     int HandleDumpSessionWithId(MessageParcel& data, MessageParcel& reply);

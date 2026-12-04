@@ -500,6 +500,8 @@ public:
      * Sub Window
      */
     WMError SetParentWindow(int32_t subWindowId, int32_t newParentWindowId) override;
+    WMError BindWindowCrossProcess(int32_t subWindowId, int32_t newParentWindowId,
+        int32_t& subWindowLevel, bool& isPcAppInPad, bool& isPcAppInpadCompatibleMode) override;
 
     std::map<int32_t, sptr<SceneSession>>& GetSessionMapByScreenId(ScreenId id);
     void UpdatePrivateStateAndNotify(uint32_t persistentId);
@@ -1452,6 +1454,13 @@ private:
      */
     WMError SetParentWindowInner(const sptr<SceneSession>& subSession,
         const sptr<SceneSession>& oldParentSession, const sptr<SceneSession>& newParentSession);
+    WMError CheckBindCrossProcessWindowParam(const sptr<SceneSession>& subSession,
+        const sptr<SceneSession>& oldParentSession, const sptr<SceneSession>& newParentSession);
+    WMError BindWindowCrossProcessInner(int32_t subWindowId, int32_t newParentWindowId, int32_t callingPid,
+        int32_t& subWindowLevel, bool& isPcAppInPad, bool& isPcAppInpadCompatibleMode);
+    void SyncSubSessionToNewParent(const sptr<SceneSession>& subSession, int32_t oldParentWindowId,
+        const sptr<SceneSession>& newParentSession, int32_t& subWindowLevel,
+        bool& isPcAppInPad, bool& isPcAppInpadCompatibleMode);
 
     /*
      * Window Immersive
