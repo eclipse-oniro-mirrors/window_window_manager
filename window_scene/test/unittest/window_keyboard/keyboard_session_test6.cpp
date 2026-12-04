@@ -1698,6 +1698,9 @@ HWTEST_F(KeyboardSessionTest6, SetCallingSessionIdHotSwitchUsesNewHostFlag, Test
 
 /**
  * @tc.name: SyncCastVisibilityForCallingSessionNull
+ * @tc.desc: 直接调用新函数，宿主为空时直接返回，不设置可见性且不崩溃
+ * @tc.type: FUNC
+ */
 HWTEST_F(KeyboardSessionTest6, SyncCastVisibilityForCallingSessionNull, TestSize.Level1)
 {
     auto keyboardSession = GetKeyboardSession("SyncCastNull", "SyncCastNull");
