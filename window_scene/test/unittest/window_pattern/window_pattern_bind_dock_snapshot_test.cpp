@@ -310,7 +310,7 @@ HWTEST_F(WindowPatternBindDockSnapshotTest, GetSessionSnapshotPixelMapBindDockFa
 
 /**
  * @tc.name: GetSessionSnapshotPixelMapBindDockFallbackWhenNeedSnapshot
- * @tc.desc: When needSnapshot=true and the live capture fails with no cache, the bindDock fallback capture is still used
+ * @tc.desc: When needSnapshot=true and live capture fails with no cache, the bindDock fallback capture is still used
  * @tc.type: FUNC
  */
 HWTEST_F(WindowPatternBindDockSnapshotTest, GetSessionSnapshotPixelMapBindDockFallbackWhenNeedSnapshot, TestSize.Level1)
