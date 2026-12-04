@@ -1269,7 +1269,7 @@ protected:
     bool isTerminating_ = false;
     SceneAnimationConfig sceneAnimationConfig_;
     float floatingScale_ = 1.0f;
-    bool enableVisibleNotificationForPurgeable_ = false;
+    std::atomic<bool> enableVisibleNotificationForPurgeable_ { false };
     bool scbKeepKeyboardFlag_ = false;
     mutable std::shared_mutex dialogVecMutex_;
     std::vector<sptr<Session>> dialogVec_;
