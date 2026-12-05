@@ -281,6 +281,8 @@ int SceneSessionManagerStub::ProcessRemoteRequest(uint32_t code, MessageParcel& 
             return HandleSetStartWindowBackgroundColor(data, reply);
         case static_cast<uint32_t>(SceneSessionManagerMessage::TRANS_ID_SET_PARENT_WINDOW):
             return HandleSetParentWindow(data, reply);
+        case static_cast<uint32_t>(SceneSessionManagerMessage::TRANS_ID_BIND_WINDOW_CROSS_PROCESS):
+            return HandleBindWindowCrossProcess(data, reply);
         case static_cast<uint32_t>(SceneSessionManagerMessage::TRANS_ID_MINIMIZE_BY_WINDOW_ID):
             return HandleMinimizeByWindowId(data, reply);
         case static_cast<uint32_t>(SceneSessionManagerMessage::TRANS_ID_SET_FOREGROUND_WINDOW_NUM):
@@ -542,6 +544,39 @@ int SceneSessionManagerStub::HandleSetParentWindow(MessageParcel& data, MessageP
     if (!reply.WriteUint32(static_cast<uint32_t>(errCode))) {
         TLOGE(WmsLogTag::WMS_SUB, "Write errCode failed.");
         return ERR_INVALID_DATA;
+    }
+    return ERR_NONE;
+}
+
+int SceneSessionManagerStub::HandleBindWindowCrossProcess(MessageParcel& data, MessageParcel& reply)
+{
+    int32_t subWindowId = INVALID_WINDOW_ID;
+    if (!data.ReadInt32(subWindowId)) {
+        TLOGE(WmsLogTag::WMS_SUB, "read subWindowId failed");
+        return ERR_INVALID_DATA;
+    }
+    int32_t newParentWindowId = INVALID_WINDOW_ID;
+    if (!data.ReadInt32(newParentWindowId)) {
+        TLOGE(WmsLogTag::WMS_SUB, "read newParentWindowId failed");
+        return ERR_INVALID_DATA;
+    }
+    TLOGD(WmsLogTag::WMS_SUB, "subWindowId: %{public}d, newParentWindowId: %{public}d",
+        subWindowId, newParentWindowId);
+    int32_t subWindowLevel = 0;
+    bool isPcAppInPad = false;
+    bool isPcAppInpadCompatibleMode = false;
+    WMError errCode = BindWindowCrossProcess(subWindowId, newParentWindowId, subWindowLevel,
+        isPcAppInPad, isPcAppInpadCompatibleMode);
+    if (!reply.WriteUint32(static_cast<uint32_t>(errCode))) {
+        TLOGE(WmsLogTag::WMS_SUB, "Write errCode failed.");
+        return ERR_INVALID_DATA;
+    }
+    if (errCode == WMError::WM_OK) {
+        if (!reply.WriteInt32(subWindowLevel) || !reply.WriteBool(isPcAppInPad) ||
+            !reply.WriteBool(isPcAppInpadCompatibleMode)) {
+            TLOGE(WmsLogTag::WMS_SUB, "Write sub window info failed.");
+            return ERR_INVALID_DATA;
+        }
     }
     return ERR_NONE;
 }

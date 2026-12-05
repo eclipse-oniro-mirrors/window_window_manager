@@ -1061,6 +1061,83 @@ WMError WindowSceneSessionImpl::SetParentWindow(int32_t newParentWindowId, std::
     return SetParentWindowInner(oldParentWindowId, newParentWindow);
 }
 
+WMError WindowSceneSessionImpl::CheckBindCrossProcessParam(int32_t newParentWindowId, std::string& errMsg)
+{
+    auto subWindowId = GetPersistentId();
+    if (!WindowHelper::IsSubWindow(GetType())) {
+        TLOGE(WmsLogTag::WMS_SUB, "winId: %{public}d called by invalid window type %{public}d",
+            subWindowId, GetType());
+        errMsg = "Invalid window type. Only subwindows are supported";
+        return WMError::WM_ERROR_INVALID_CALLING;
+    }
+    if (IsLoosenedWithPcOrFreeMultiMode()) {
+        TLOGE(WmsLogTag::WMS_SUB, "winId: %{public}d independent sub window not supported", subWindowId);
+        errMsg = "Independent sub window is not supported";
+        return WMError::WM_ERROR_INVALID_CALLING;
+    }
+    if (property_->GetIsUIExtFirstSubWindow()) {
+        TLOGE(WmsLogTag::WMS_SUB, "winId: %{public}d UIExtension sub window not support set parent window",
+            subWindowId);
+        errMsg = "UIExtension sub window is not supported";
+        return WMError::WM_ERROR_INVALID_CALLING;
+    }
+    auto oldParentWindowId = property_->GetParentPersistentId();
+    if (oldParentWindowId == newParentWindowId || subWindowId == newParentWindowId) {
+        TLOGE(WmsLogTag::WMS_SUB, "winId: %{public}d newParentWindowId is the same as "
+            "oldParentWindowId or subWindowId", subWindowId);
+        errMsg = "The new parent window id is the same as the old parent window id or sub window id";
+        return WMError::WM_ERROR_INVALID_PARENT;
+    }
+    if (GetWindowWithId(newParentWindowId) != nullptr) {
+        TLOGE(WmsLogTag::WMS_SUB, "winId: %{public}d newParentWindowId: %{public}d is in current process",
+            subWindowId, newParentWindowId);
+        errMsg = "The parent window is in the same process, only cross process parent window is supported";
+        return WMError::WM_ERROR_INVALID_PARENT;
+    }
+    return WMError::WM_OK;
+}
+
+WMError WindowSceneSessionImpl::BindWindowCrossProcess(int32_t newParentWindowId, std::string& errMsg)
+{
+    auto subWindowId = GetPersistentId();
+    if (property_->GetPcAppInpadCompatibleMode()) {
+        TLOGE(WmsLogTag::WMS_SUB, "This is PcAppInPad, not Supported");
+        return WMError::WM_OK;
+    }
+    if (!IsPcOrPadFreeMultiWindowMode()) {
+        TLOGE(WmsLogTag::WMS_SUB, "winId: %{public}d device not support", subWindowId);
+        return WMError::WM_ERROR_DEVICE_NOT_SUPPORT;
+    }
+    if (IsWindowSessionInvalid()) {
+        return WMError::WM_ERROR_INVALID_WINDOW;
+    }
+    WMError ret = CheckBindCrossProcessParam(newParentWindowId, errMsg);
+    if (ret != WMError::WM_OK) {
+        return ret;
+    }
+    auto oldParentWindowId = property_->GetParentPersistentId();
+    int32_t newSubWindowLevel = 0;
+    bool isPcAppInPad = false;
+    bool isPcAppInpadCompatibleMode = false;
+    ret = SingletonContainer::Get<WindowAdapter>().BindWindowCrossProcess(subWindowId,
+        newParentWindowId, newSubWindowLevel, isPcAppInPad, isPcAppInpadCompatibleMode);
+    if (ret != WMError::WM_OK) {
+        TLOGE(WmsLogTag::WMS_SUB, "winId: %{public}d bind cross process parent window failed errCode: %{public}d",
+            subWindowId, static_cast<int32_t>(ret));
+        return ret;
+    }
+    RemoveSubWindow(oldParentWindowId);
+    property_->SetParentPersistentId(newParentWindowId);
+    property_->SetIsCrossProcessWindow(true);
+    property_->SetIsBoundCrossProcessWindow(true);
+    UpdateSubWindowInfo(static_cast<uint32_t>(newSubWindowLevel), GetContext());
+    property_->SetIsPcAppInPad(isPcAppInPad);
+    property_->SetPcAppInpadCompatibleMode(isPcAppInpadCompatibleMode);
+    TLOGI(WmsLogTag::WMS_SUB, "winId: %{public}d bind cross process parent window id: %{public}d end",
+        subWindowId, newParentWindowId);
+    return WMError::WM_OK;
+}
+
 WMError WindowSceneSessionImpl::GetParentWindow(sptr<Window>& parentWindow, std::string& errMsg)
 {
     if (property_->GetPcAppInpadCompatibleMode()) {

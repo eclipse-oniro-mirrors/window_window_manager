@@ -1406,6 +1406,13 @@ napi_value JsWindow::SetParentWindow(napi_env env, napi_callback_info info)
     return (me != nullptr) ? me->OnSetParentWindow(env, info) : nullptr;
 }
 
+napi_value JsWindow::BindWindowCrossProcess(napi_env env, napi_callback_info info)
+{
+    TLOGD(WmsLogTag::WMS_SUB, "[NAPI]");
+    JsWindow* me = CheckParamsAndGetThis<JsWindow>(env, info);
+    return (me != nullptr) ? me->OnBindWindowCrossProcess(env, info) : nullptr;
+}
+
 napi_value JsWindow::GetParentWindow(napi_env env, napi_callback_info info)
 {
     TLOGD(WmsLogTag::WMS_SUB, "[NAPI]");
@@ -11335,6 +11342,56 @@ napi_value JsWindow::OnSetParentWindow(napi_env env, napi_callback_info info)
     return result;
 }
 
+napi_value JsWindow::OnBindWindowCrossProcess(napi_env env, napi_callback_info info)
+{
+    size_t argc = FOUR_PARAMS_SIZE;
+    napi_value argv[FOUR_PARAMS_SIZE] = { nullptr };
+    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+    if (argc != ARG_COUNT_ONE) {
+        TLOGE(WmsLogTag::WMS_SUB, "Argc is invalid: %{public}zu", argc);
+        return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
+            "[window][bindWindowCrossProcess]msg: Incorrect number of parameters.");
+    }
+    int32_t newParentWindowId = INVALID_WINDOW_ID;
+    if (!ConvertFromJsValue(env, argv[INDEX_ZERO], newParentWindowId)) {
+        TLOGE(WmsLogTag::WMS_SUB, "Failed to convert parameter to newParentWindowId");
+        return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
+            "[window][bindWindowCrossProcess]msg: Failed to convert parameter to newParentWindowId.");
+    }
+    napi_value result = nullptr;
+    std::shared_ptr<NapiAsyncTask> napiAsyncTask = CreateEmptyAsyncTask(env, nullptr, &result);
+    auto asyncTask = [this, weakToken = wptr<Window>(windowToken_), newParentWindowId, env,
+                      task = napiAsyncTask, where = __func__] {
+        auto window = weakToken.promote();
+        if (window == nullptr) {
+            TLOGNE(WmsLogTag::WMS_SUB, "%{public}s: window is nullptr", where);
+            task->Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
+                "[window][bindWindowCrossProcess]msg: The window is not created or destroyed."));
+            return;
+        }
+        std::string errMsg;
+        WMError ret = window->BindWindowCrossProcess(newParentWindowId, errMsg);
+        if (ret != WMError::WM_OK) {
+            TLOGNE(WmsLogTag::WMS_SUB, "%{public}s bind cross process parent window failed, err: %{public}d",
+                where, static_cast<int32_t>(ret));
+            WmErrorCode wmErrorCode = WM_JS_TO_ERROR_CODE_MAP.at(ret);
+            std::string jsErrMsg = "[window][bindWindowCrossProcess]msg: " +
+                (errMsg.empty() ? "Bind parent window failed." : errMsg);
+            task->Reject(env, JsErrUtils::CreateJsError(env, wmErrorCode, jsErrMsg));
+            return;
+        }
+        task->Resolve(env, NapiGetUndefined(env));
+        TLOGNI(WmsLogTag::WMS_SUB, "%{public}s window id: %{public}u bind cross process parent window "
+            "id: %{public}u end", where, window->GetWindowId(), newParentWindowId);
+    };
+    if (napi_send_event(env, std::move(asyncTask), napi_eprio_high, "OnBindWindowCrossProcess") !=
+        napi_status::napi_ok) {
+        napiAsyncTask->Reject(env, CreateJsError(env, static_cast<int32_t>(WmErrorCode::WM_ERROR_STATE_ABNORMALLY),
+            "[window][bindWindowCrossProcess]msg: Send event failed."));
+    }
+    return result;
+}
+
 napi_value JsWindow::OnGetParentWindow(napi_env env, napi_callback_info info)
 {
     if (windowToken_ == nullptr) {
@@ -12675,6 +12732,8 @@ void BindFunctions(napi_env env, napi_value object, const char* moduleName)
     BindNativeFunction(env, object, "requestFocus", moduleName, JsWindow::RequestFocus);
     BindNativeFunction(env, object, "createSubWindowWithOptions", moduleName, JsWindow::CreateSubWindowWithOptions);
     BindNativeFunction(env, object, "setParentWindow", moduleName, JsWindow::SetParentWindow);
+    BindNativeFunction(env, object, "bindWindowCrossProcess", moduleName,
+        JsWindow::BindWindowCrossProcess);
     BindNativeFunction(env, object, "getParentWindow", moduleName, JsWindow::GetParentWindow);
     BindNativeFunction(env, object, "setGestureBackEnabled", moduleName, JsWindow::SetGestureBackEnabled);
     BindNativeFunction(env, object, "isGestureBackEnabled", moduleName, JsWindow::GetGestureBackEnabled);

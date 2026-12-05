@@ -5190,6 +5190,11 @@ void SceneSessionManager::DestroySubSession(const sptr<SceneSession>& sceneSessi
             DestroyAndDisconnectSpecificSessionInner(persistentId);
         } else {
             subSession->NotifyParentLifecycleEvent(ParentLifeCycleEvent::DESTROYED);
+            if (subSession->GetSessionProperty()->GetIsBoundCrossProcessWindow()) {
+                const auto persistentId = subSession->GetPersistentId();
+                TLOGI(WmsLogTag::WMS_SUB, "id: %{public}d", persistentId);
+                DestroyAndDisconnectSpecificSessionInner(persistentId);
+            }
         }
     }
 }
@@ -23309,6 +23314,136 @@ WMError SceneSessionManager::SetParentWindow(int32_t subWindowId, int32_t newPar
             return WMError::WM_ERROR_INVALID_PARENT;
         }
         return SetParentWindowInner(subSession, oldParentSession, newParentSession);
+    });
+}
+
+WMError SceneSessionManager::CheckBindCrossProcessWindowParam(const sptr<SceneSession>& subSession,
+    const sptr<SceneSession>& oldParentSession, const sptr<SceneSession>& newParentSession)
+{
+    const char* where = __func__;
+    if (subSession->IsLoosenedWithFreeMultiMode()) {
+        TLOGNE(WmsLogTag::WMS_SUB, "%{public}s independent sub window can not bind cross process", where);
+        return WMError::WM_ERROR_INVALID_WINDOW;
+    }
+    auto ancestor = subSession->GetParentSession();
+    while (ancestor != nullptr) {
+        if (WindowHelper::IsUIExtensionWindow(ancestor->GetWindowType())) {
+            TLOGNE(WmsLogTag::WMS_SUB, "%{public}s UEC sub window can not bind cross process", where);
+            return WMError::WM_ERROR_INVALID_WINDOW;
+        }
+        ancestor = ancestor->GetParentSession();
+    }
+    if (oldParentSession == nullptr) {
+        TLOGNE(WmsLogTag::WMS_SUB, "%{public}s oldParentSession is nullptr", where);
+        return WMError::WM_ERROR_INVALID_PARENT;
+    }
+    if (newParentSession == nullptr) {
+        TLOGNE(WmsLogTag::WMS_SUB, "%{public}s newParentSession is nullptr", where);
+        return WMError::WM_ERROR_INVALID_PARENT;
+    }
+    if (oldParentSession->GetPersistentId() == newParentSession->GetPersistentId() ||
+        subSession->GetPersistentId() == newParentSession->GetPersistentId()) {
+        TLOGNE(WmsLogTag::WMS_SUB, "%{public}s newParentWindowId is the same as "
+            "oldParentWindowId or subWindowId", where);
+        return WMError::WM_ERROR_INVALID_PARENT;
+    }
+    auto newWindowType = newParentSession->GetWindowType();
+    if (!WindowHelper::IsMainWindow(newWindowType)) {
+        TLOGNE(WmsLogTag::WMS_SUB, "%{public}s newParentSession is not a main window", where);
+        return WMError::WM_ERROR_INVALID_PARENT;
+    }
+    if (newParentSession->GetCallingPid() == subSession->GetCallingPid()) {
+        TLOGNE(WmsLogTag::WMS_SUB, "%{public}s newParentSession is in the same process", where);
+        return WMError::WM_ERROR_INVALID_PARENT;
+    }
+    const auto& subBundleName = subSession->GetSessionInfo().bundleName_;
+    const auto& newParentBundleName = newParentSession->GetSessionInfo().bundleName_;
+    if (subBundleName.empty() || subBundleName != newParentBundleName) {
+        TLOGNE(WmsLogTag::WMS_SUB, "%{public}s bundle name is not the same", where);
+        return WMError::WM_ERROR_INVALID_PARENT;
+    }
+    if (newParentSession->IsAncestorsSession(subSession->GetPersistentId())) {
+        TLOGNE(WmsLogTag::WMS_SUB, "%{public}s newParentSession is subsession ancestor", where);
+        return WMError::WM_ERROR_INVALID_PARENT;
+    }
+    return WMError::WM_OK;
+}
+
+void SceneSessionManager::SyncSubSessionToNewParent(const sptr<SceneSession>& subSession,
+    int32_t oldParentWindowId, const sptr<SceneSession>& newParentSession, int32_t& subWindowLevel,
+    bool& isPcAppInPad, bool& isPcAppInpadCompatibleMode)
+{
+    const char* where = __func__;
+    auto subProperty = subSession->GetSessionProperty();
+    auto newParentProperty = newParentSession->GetSessionProperty();
+    subWindowLevel = static_cast<int32_t>(subProperty->GetSubWindowLevel());
+    isPcAppInPad = newParentProperty->GetIsPcAppInPad();
+    isPcAppInpadCompatibleMode = newParentProperty->GetPcAppInpadCompatibleMode();
+    subProperty->SetIsPcAppInPad(isPcAppInPad);
+    subProperty->SetPcAppInpadCompatibleMode(isPcAppInpadCompatibleMode);
+    uint64_t newParentDisplayId = newParentProperty->GetDisplayId();
+    if (subProperty->GetDisplayId() != newParentDisplayId) {
+        WSError updateRet = UpdateSessionDisplayId(subSession->GetPersistentId(), newParentDisplayId);
+        if (updateRet != WSError::WS_OK) {
+            TLOGNW(WmsLogTag::WMS_SUB, "%{public}s update display id failed, err: %{public}d",
+                where, static_cast<int32_t>(updateRet));
+        }
+    }
+    TLOGNI(WmsLogTag::WMS_SUB, "%{public}s subWindowId: %{public}d oldParentWindowId: %{public}d "
+        "newParentWindowId: %{public}d displayId: %{public}" PRIu64, where, subSession->GetPersistentId(),
+        oldParentWindowId, newParentSession->GetPersistentId(), newParentDisplayId);
+}
+
+WMError SceneSessionManager::BindWindowCrossProcessInner(int32_t subWindowId, int32_t newParentWindowId,
+    int32_t callingPid, int32_t& subWindowLevel, bool& isPcAppInPad, bool& isPcAppInpadCompatibleMode)
+{
+    const char* where = __func__;
+    auto subSession = GetSceneSession(subWindowId);
+    if (!subSession || !WindowHelper::IsSubWindow(subSession->GetWindowType())) {
+        TLOGNE(WmsLogTag::WMS_SUB, "%{public}s subSession is nullptr or type invalid", where);
+        return WMError::WM_ERROR_INVALID_WINDOW;
+    }
+    if (callingPid != subSession->GetCallingPid()) {
+        TLOGNE(WmsLogTag::WMS_SUB, "%{public}s permission denied, sub window is not owned by the caller, "
+            "subWindowId: %{public}d callingPid: %{public}d ownerPid: %{public}d", where, subWindowId,
+            callingPid, subSession->GetCallingPid());
+        return WMError::WM_ERROR_INVALID_CALLING;
+    }
+    auto subProperty = subSession->GetSessionProperty();
+    if (subProperty == nullptr) {
+        TLOGNE(WmsLogTag::WMS_SUB, "%{public}s subSession property is nullptr", where);
+        return WMError::WM_ERROR_INVALID_WINDOW;
+    }
+    int32_t oldParentWindowId = subSession->GetParentPersistentId();
+    auto oldParentSession = GetSceneSession(oldParentWindowId);
+    auto newParentSession = GetSceneSession(newParentWindowId);
+    WMError ret = CheckBindCrossProcessWindowParam(subSession, oldParentSession, newParentSession);
+    if (ret != WMError::WM_OK) {
+        return ret;
+    }
+    bool wasCrossProcessWindow = subProperty->GetIsCrossProcessWindow();
+    bool wasBoundCrossProcessWindow = subProperty->GetIsBoundCrossProcessWindow();
+    subProperty->SetIsCrossProcessWindow(true);
+    subProperty->SetIsBoundCrossProcessWindow(true);
+    ret = SetParentWindowInner(subSession, oldParentSession, newParentSession);
+    if (ret != WMError::WM_OK) {
+        subProperty->SetIsCrossProcessWindow(wasCrossProcessWindow);
+        subProperty->SetIsBoundCrossProcessWindow(wasBoundCrossProcessWindow);
+        return ret;
+    }
+    SyncSubSessionToNewParent(subSession, oldParentWindowId, newParentSession, subWindowLevel,
+        isPcAppInPad, isPcAppInpadCompatibleMode);
+    return WMError::WM_OK;
+}
+
+WMError SceneSessionManager::BindWindowCrossProcess(int32_t subWindowId, int32_t newParentWindowId,
+    int32_t& subWindowLevel, bool& isPcAppInPad, bool& isPcAppInpadCompatibleMode)
+{
+    const int32_t callingPid = IPCSkeleton::GetCallingPid();
+    return taskScheduler_->PostSyncTask([this, subWindowId, newParentWindowId, callingPid, &subWindowLevel,
+        &isPcAppInPad, &isPcAppInpadCompatibleMode]() -> WMError {
+        return BindWindowCrossProcessInner(subWindowId, newParentWindowId, callingPid, subWindowLevel,
+            isPcAppInPad, isPcAppInpadCompatibleMode);
     });
 }
 

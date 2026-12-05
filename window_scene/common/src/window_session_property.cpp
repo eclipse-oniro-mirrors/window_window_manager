@@ -1768,7 +1768,8 @@ bool WindowSessionProperty::Marshalling(Parcel& parcel) const
         MarshallingFvTemplateInfo(parcel) &&
         parcel.WriteString(GetHookSceneMessage()) &&
         parcel.WriteBool(isDpiForceScale_) &&
-        parcel.WriteFloat(windowStartDensity_);
+        parcel.WriteFloat(windowStartDensity_) &&
+        parcel.WriteBool(isBoundCrossProcessWindow_);
 }
 
 WindowSessionProperty* WindowSessionProperty::Unmarshalling(Parcel& parcel)
@@ -1906,6 +1907,7 @@ WindowSessionProperty* WindowSessionProperty::Unmarshalling(Parcel& parcel)
     property->SetHookSceneMessage(parcel.ReadString());
     property->SetIsDpiForceScale(parcel.ReadBool());
     property->SetWindowStartDensity(parcel.ReadFloat());
+    property->SetIsBoundCrossProcessWindow(parcel.ReadBool());
     return property;
 }
 
@@ -2033,6 +2035,7 @@ void WindowSessionProperty::CopyFrom(const sptr<WindowSessionProperty>& property
     pageCompatibleMode_ = property->pageCompatibleMode_;
     SetHookSceneMessage(property->GetHookSceneMessage());
     isCrossProcessWindow_ = property->isCrossProcessWindow_;
+    isBoundCrossProcessWindow_ = property->isBoundCrossProcessWindow_;
     SetWidthHookRatio(property->GetHookWindowInfo().widthHookRatio);
     isDpiForceScale_ = property->isDpiForceScale_;
     windowStartDensity_ = property->windowStartDensity_;
@@ -3419,6 +3422,16 @@ void WindowSessionProperty::SetIsCrossProcessWindow(bool isCrossProcess)
 bool WindowSessionProperty::GetIsCrossProcessWindow() const
 {
     return isCrossProcessWindow_;
+}
+
+void WindowSessionProperty::SetIsBoundCrossProcessWindow(bool isBoundCrossProcess)
+{
+    isBoundCrossProcessWindow_ = isBoundCrossProcess;
+}
+
+bool WindowSessionProperty::GetIsBoundCrossProcessWindow() const
+{
+    return isBoundCrossProcessWindow_;
 }
 
 void WindowSessionProperty::SetTitleAndDockHoverEnabled(bool titleHoverEnabled, bool dockHoverEnabled)

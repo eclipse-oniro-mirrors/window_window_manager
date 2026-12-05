@@ -3248,6 +3248,7 @@ export class WindowInternal implements Window {
     private native showWithAnimationSync(nativeObj: long): void;
     private native getParentWindow(nativeObj: long): Window;
     private native setParentWindow(nativeObj: long, windowId: int): void;
+    private native bindWindowCrossProcess(nativeObj: long, windowId: int): void;
     private native setContentAspectRatio(
       nativeObj: long, ratio: double, isPersistent: boolean, needUpdateRect: boolean): void;
     private native attachLayoutToParentWindow(
@@ -5014,6 +5015,18 @@ export class WindowInternal implements Window {
       });
     }
 
+    public bindWindowCrossProcess(windowId: int): Promise<void> {
+      return new Promise<void>((resolve: (value: undefined) => void, reject: (error: BusinessError) => void): void => {
+        taskpool.execute((): void => {
+          this.bindWindowCrossProcess(this.nativeObj, windowId);
+        }).then((ret: Any) => {
+          resolve(undefined);
+        }).catch((err: Any) => {
+          reject(err as BusinessError);
+        });
+      });
+    }
+
     public bindDialogTarget(token: rpc.RemoteObject, deathCallback: Callback<void>): Promise<void> {
       return new Promise<void>((resolve: (value: undefined) => void, reject: (error: BusinessError) => void): void => {
         taskpool.execute((): void => {
@@ -5724,6 +5737,7 @@ export interface Window {
     showWithAnimation(): Promise<void>;
     getParentWindow(): Window;
     setParentWindow(windowId: int): Promise<void>;
+    bindWindowCrossProcess(windowId: int): Promise<void>;
     bindDialogTarget(token: rpc.RemoteObject, deathCallback: Callback<void>): Promise<void>;
     bindDialogTarget(token: rpc.RemoteObject, deathCallback: Callback<void>,
       callback: AsyncCallback<void>): void;

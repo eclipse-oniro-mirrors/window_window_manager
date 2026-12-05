@@ -467,6 +467,8 @@ public:
 
     void SetIsCrossProcessWindow(bool isCrossProcess);
     bool GetIsCrossProcessWindow() const;
+    void SetIsBoundCrossProcessWindow(bool isBoundCrossProcess);
+    bool GetIsBoundCrossProcessWindow() const;
     void SetTitleAndDockHoverEnabled(bool titleHoverEnabled, bool dockHoverEnabled);
     bool GetTitleHoverShowEnabled() const;
     bool GetDockHoverShowEnabled() const;
@@ -787,6 +789,7 @@ private:
     int32_t frameNum_ = 0;
     bool isAppBufferReady_ = false;
     bool isCrossProcessWindow_ = false;
+    bool isBoundCrossProcessWindow_ = false;
     bool titleHoverShowEnabled_ = true;
     bool dockHoverShowEnabled_ = true;
 };
