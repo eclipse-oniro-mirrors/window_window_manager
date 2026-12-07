@@ -2550,6 +2550,13 @@ void WindowSessionImpl::UpdateViewportConfig(const Rect& rect, WindowSizeChangeR
     std::map<AvoidAreaType, AvoidArea> avoidAreasForViewport =
         reason == WindowSizeChangeReason::OCCUPIED_AREA_CHANGE && !avoidAreas.empty() ?
         avoidAreas : GetLastAvoidAreaMapCopy();
+    for (auto it = avoidAreasForViewport.begin(); it != avoidAreasForViewport.end();) {
+        if (ShouldSkipAvoidAreaUpdate(it->first)) {
+            it = avoidAreasForViewport.erase(it);
+        } else {
+            ++it;
+        }
+    }
     HookAvoidAreasForHookedViewport(avoidAreasForViewport);
     uiContent->UpdateViewportConfig(config, reason, rsTransaction, avoidAreasForViewport,
         HookOccupiedAreaInfoForHookedViewport(occupiedAreaInfo_));
