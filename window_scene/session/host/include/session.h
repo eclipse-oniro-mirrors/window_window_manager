@@ -392,7 +392,7 @@ public:
      * @return PixelMap of this window.
      */
     std::shared_ptr<Media::PixelMap> Snapshot() const;
-    std::shared_ptr<Media::PixelMap> Snapshot(const SnapshotOptions& options) const;
+    virtual std::shared_ptr<Media::PixelMap> Snapshot(const SnapshotOptions& options) const;
     virtual bool CheckAndGetRogScale(float& scale) const { return false; }
     void ResetSnapshot();
     void RenameSnapshotFromOldPersistentId(int32_t oldPersistentId);
@@ -599,6 +599,7 @@ public:
     virtual WSError ProcessBackEvent(); // send back event to session_stage
 
     sptr<ScenePersistence> GetScenePersistence() const;
+    void InitScenePersistenceForBindDock();
     void SetParentSession(const sptr<Session>& session);
     sptr<Session> GetParentSession() const;
     void BindDialogToParentSession(const sptr<Session>& session);

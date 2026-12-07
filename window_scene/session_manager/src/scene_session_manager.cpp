@@ -18242,23 +18242,46 @@ std::shared_ptr<Media::PixelMap> SceneSessionManager::GetSessionSnapshotPixelMap
         return nullptr;
     }
 
+    const bool isSubWindow = WindowHelper::IsSubWindow(sceneSession->GetWindowType());
+    const bool isBindDockSubWindow = isSubWindow && sceneSession->IsSubWindowBindDock();
+    if (isSubWindow && !isBindDockSubWindow) {
+        TLOGW(WmsLogTag::WMS_PATTERN, "sub window %{public}d not bind dock, skip snapshot", persistentId);
+        return nullptr;
+    }
+
     HITRACE_METER_FMT(HITRACE_TAG_WINDOW_MANAGER, "ssm:GetSessionSnapshotPixelMap(%d )", persistentId);
 
     bool isPc = systemConfig_.IsPcWindow() || systemConfig_.IsFreeMultiWindowMode();
     bool useCurWindow = (snapshotNode == SnapshotNodeType::DEFAULT_NODE) ?
         isPc : (snapshotNode == SnapshotNodeType::LEASH_NODE) ? false : true;
+
+    if (isBindDockSubWindow) {
+        // Align with SaveSnapshot: bind dock sub window always captures the current window content,
+        // while the leash node is kept for gray apps to avoid bypassing the control mask.
+        useCurWindow = (snapshotNode != SnapshotNodeType::LEASH_NODE);
+    }
+    Session::SnapshotOptions options;
+    options.runInFfrt = true;
+    options.scaleParam = scaleParam;
+    options.useCurWindow = useCurWindow;
+    options.disableBlur = disableBlur;
+    // For the bind dock sub window the persistence may not be created yet, so skip the persistence
+    // check when capturing the live surface; for non-bind-dock windows it stays false.
+    options.ignorePersistence = isBindDockSubWindow;
+
     std::shared_ptr<Media::PixelMap> pixelMap = nullptr;
     if (needSnapshot && !sceneSession->IsPersistentImageFit()) {
-        Session::SnapshotOptions options;
-        options.runInFfrt = true;
-        options.scaleParam = scaleParam;
-        options.useCurWindow = useCurWindow;
-        options.disableBlur = disableBlur;
         pixelMap = sceneSession->Snapshot(options);
     }
     if (!pixelMap) {
         TLOGI(WmsLogTag::WMS_MAIN, "get local snapshot pixelmap start");
         pixelMap = sceneSession->GetSnapshotPixelMap(snapshotScale_, scaleParam);
+    }
+    if (!pixelMap && isBindDockSubWindow && !sceneSession->IsPersistentImageFit()) {
+        // Fall back to a live capture so the dock can still get a thumbnail when the bind dock
+        // sub window has no persisted snapshot yet. ignorePersistence/useCurWindow are set above.
+        TLOGI(WmsLogTag::WMS_PATTERN, "bind dock sub window %{public}d snapshot fallback", persistentId);
+        pixelMap = sceneSession->Snapshot(options);
     }
     return pixelMap;
 }

@@ -1939,6 +1939,7 @@ WSError Session::Reconnect(const sptr<ISessionStage>& sessionStage, const sptr<I
     abilityToken_ = token;
     SetSessionPropertyForReconnect(property);
     persistentId_ = property->GetPersistentId();
+    InitScenePersistenceForBindDock();
     SetCallingPid(pid);
     callingUid_ = uid;
     NotifyPendingAppHookDisplayInfo();
@@ -3642,7 +3643,9 @@ bool Session::CheckSurfaceNodeForSnapshot(std::shared_ptr<RSSurfaceNode> surface
     }
     if (!surfaceNode->IsBufferAvailable()) {
         TLOGD(WmsLogTag::WMS_ATTRIBUTE, "no buffer available: wid=%{public}d", persistentId_);
-        if (scenePersistence_ != nullptr) {
+        // keep the persisted for bindDock sub windows so that the dock hover thumbnail
+        // can still be restored after the sub window is minimized
+        if (scenePersistence_ != nullptr && !IsSubWindowBindDock()) {
             DeleteHasSnapshot();
             scenePersistence_->ClearSnapshot();
         }
@@ -3924,7 +3927,7 @@ void Session::SaveSnapshot(bool useFfrt, bool needPersist, std::shared_ptr<Media
         session->lastLayoutRect_ = session->layoutRect_;
         Session::SnapshotOptions options;
         options.runInFfrt = runInFfrt;
-        options.useCurWindow = updateSnapshot;
+        options.useCurWindow = updateSnapshot || session->IsSubWindowBindDock();
         options.windowSync = windowSync &&
             (session->GetDeviceType() == "phone" || session->GetDeviceType() == "tablet");
         auto pixelMap = persistentPixelMap ? persistentPixelMap : session->Snapshot(options);
@@ -4950,6 +4953,7 @@ bool Session::GetBlockingFocus() const
 WSError Session::SetSessionProperty(const sptr<WindowSessionProperty>& property)
 {
     property_->CopyFrom(property);
+    InitScenePersistenceForBindDock();
 
     NotifySessionInfoChange();
     return WSError::WS_OK;
@@ -5468,6 +5472,25 @@ void Session::GeneratePersistentId(bool isExtension, int32_t persistentId)
 sptr<ScenePersistence> Session::GetScenePersistence() const
 {
     return scenePersistence_;
+}
+
+void Session::InitScenePersistenceForBindDock()
+{
+    if (scenePersistence_ != nullptr) {
+        return;
+    }
+    if (!WindowHelper::IsSubWindow(GetWindowType()) || !IsSubWindowBindDock()) {
+        return;
+    }
+    scenePersistence_ = sptr<ScenePersistence>::MakeSptr(sessionInfo_.bundleName_, GetPersistentId());
+    if (scenePersistence_ == nullptr) {
+        TLOGE(WmsLogTag::WMS_PATTERN, "create ScenePersistence failed, id: %{public}d", GetPersistentId());
+        return;
+    }
+    scenePersistence_->SetSnapshotScale(snapshotScale_);
+    scenePersistence_->InitPersistentScaledSnapshotParam(enablePersistentScaledSnapshot_);
+    InitSnapshotCapacity();
+    TLOGI(WmsLogTag::WMS_PATTERN, "create ScenePersistence for bindDock sub window, id: %{public}d", GetPersistentId());
 }
 
 bool Session::CheckEmptyKeyboardAvoidAreaIfNeeded() const
