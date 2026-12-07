@@ -32,14 +32,17 @@ namespace OHOS {
 namespace Rosen {
 const std::string SYSTEM_AVOID_AREA_CHANGE_CB = "systemAvoidAreaChange";
 const std::string AVOID_AREA_CHANGE_CB = "avoidAreaChange";
+const std::string AVOID_AREA_INSETS_CHANGE_CB = "avoidAreaInsetsChange";
 const std::string WINDOW_FOCUS_STATE_CHANGE_CB = "windowFocusStateChange";
 
-class JsWindowListener : public IAvoidAreaChangedListener {
+class JsWindowListener : public IAvoidAreaChangedListener,
+    public IAvoidAreaInsetsChangedListener {
 public:
     JsWindowListener(napi_env env, std::shared_ptr<NativeReference> callback)
         : env_(env), jsCallBack_(callback), weakRef_(wptr<JsWindowListener>(this)) {}
     ~JsWindowListener();
     void OnAvoidAreaChanged(const AvoidArea avoidArea, AvoidAreaType type) override;
+    void OnAvoidAreaInsetsChanged() override;
     void CallJsMethod(const char* methodName, napi_value const* argv = nullptr, size_t argc = 0);
     void SetMainEventHandler();
 
