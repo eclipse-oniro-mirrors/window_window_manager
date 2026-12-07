@@ -255,6 +255,26 @@ WSError KeyboardSession::NotifyClientToUpdateRect(const std::string& updateReaso
     return WSError::WS_OK;
 }
 
+void KeyboardSession::SyncCastVisibilityForCallingSession(const sptr<SceneSession>& callingSession)
+{
+    if (callingSession == nullptr) {
+        return;
+    }
+    auto panelSession = GetKeyboardPanelSession();
+    if (panelSession == nullptr) {
+        TLOGE(WmsLogTag::WMS_KEYBOARD, "panelSession is null, skip sync cast visibility, callingId: %{public}d",
+            callingSession->GetPersistentId());
+        return;
+    }
+    bool isCallingSessionSkip = GetSkipFlagForCallingSession(callingSession);
+    TLOGI(WmsLogTag::WMS_KEYBOARD, "Sync cast visibility for calling session, callingId: %{public}d, "
+        "isCallingSessionSkip: %{public}d",
+        callingSession->GetPersistentId(), isCallingSessionSkip);
+    SetSessionBlackListWhenShow(isCallingSessionSkip, panelSession);
+    SetSkipEventOnCastPlus(isCallingSessionSkip);
+    panelSession->SetSkipEventOnCastPlus(isCallingSessionSkip);
+}
+
 void KeyboardSession::SetCallingSessionId(uint32_t callingSessionId)
 {
     PostTask([weakThis = wptr(this), callingSessionId]() mutable {
@@ -279,6 +299,7 @@ void KeyboardSession::SetCallingSessionId(uint32_t callingSessionId)
         if (curCallingId != INVALID_WINDOW_ID && callingSessionId != curCallingId && session->IsLifecycleForeground()) {
             session->RestoreCallingSession(curCallingId, nullptr);
             sptr<SceneSession> callingSession = session->GetSceneSession(curCallingId);
+            sptr<SceneSession> newCallingSession = session->GetSceneSession(callingSessionId);
             WSRect panelRect = session->GetPanelRect();
             if (callingSession != nullptr && session->GetKeyboardGravity() == SessionGravity::SESSION_GRAVITY_BOTTOM) {
                 session->RecalculatePanelRectForAvoidArea(panelRect);
@@ -288,6 +309,7 @@ void KeyboardSession::SetCallingSessionId(uint32_t callingSessionId)
                 callingSession->NotifyKeyboardAnimationWillBegin(false, panelRect, endRect, false, nullptr);
                 callingSession->NotifyKeyboardAnimationCompleted(false, panelRect, endRect);
             }
+            session->SyncCastVisibilityForCallingSession(newCallingSession);
         }
         session->GetSessionProperty()->SetCallingSessionId(callingSessionId);
 
