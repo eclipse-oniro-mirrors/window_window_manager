@@ -54,7 +54,9 @@ public:
         const CaptureOption& captureOption, DmErrorCode& errorCode));
     MOCK_METHOD1(GetAllDisplayIds, std::vector<DisplayId>(int32_t userId));
     MOCK_METHOD0(GetFoldStatus, FoldStatus());
+    MOCK_METHOD0(GetTentModeStatus, TentMode());
     MOCK_METHOD0(IsFoldable, bool());
+    MOCK_METHOD2(RSIOPluginRenderParamUpdate, DMError(DisplayId displayId, const std::vector<uint8_t>& params));
 };
 
 class MockScreenManagerAdapter : public ScreenManagerAdapter {
@@ -64,8 +66,8 @@ public:
         DisplayManagerAgentType type));
     MOCK_METHOD2(UnregisterDisplayManagerAgent, DMError(const sptr<IDisplayManagerAgent>& displayManagerAgent,
         DisplayManagerAgentType type));
-    MOCK_METHOD2(CreateVirtualScreen, ScreenId(VirtualScreenOption option,
-        const sptr<IDisplayManagerAgent>& displayManagerAgent));
+    MOCK_METHOD3(CreateVirtualScreen, ScreenId(VirtualScreenOption option,
+        const sptr<IDisplayManagerAgent>& displayManagerAgent, DMError* errorCode));
     MOCK_METHOD2(DestroyVirtualScreen, DMError(ScreenId screenId, bool isCallingByThirdParty));
     MOCK_METHOD2(SetVirtualScreenSurface, DMError(ScreenId screenId, sptr<Surface> surface));
     MOCK_METHOD3(AddVirtualScreenSurface, DMError(ScreenId screenId, sptr<Surface> surface,

@@ -127,6 +127,10 @@ class IWindowHoverStateChangeListener : virtual public RefBase {
 public:
     virtual void OnWindowHoverStateChange(bool hoverState) {}
 };
+class IWindowTentModeChangeListener : virtual public RefBase {
+public:
+    virtual void OnWindowTentModeChange(bool isInTentMode) {}
+};
 
 using WindowVisibilityListenerSptr = sptr<IWindowVisibilityChangedListener>;
 
@@ -517,6 +521,20 @@ public:
     }
     virtual WMError UnregisterWindowHoverStateChangeListener(
         const sptr<IWindowHoverStateChangeListener>& listener)
+    {
+        return WMError::WM_OK;
+    }
+    virtual bool GetWindowTentState()
+    {
+        return false;
+    }
+    virtual WMError RegisterWindowTentModeChangeListener(
+        const sptr<IWindowTentModeChangeListener>& listener)
+    {
+        return WMError::WM_OK;
+    }
+    virtual WMError UnregisterWindowTentModeChangeListener(
+        const sptr<IWindowTentModeChangeListener>& listener)
     {
         return WMError::WM_OK;
     }
@@ -1290,6 +1308,22 @@ public:
      * @return WM_OK means set parent window success, others means failed.
      */
     virtual WMError SetParentWindow(int32_t newParentWindowId, std::string& errMsg)
+    {
+        return WMError::WM_ERROR_DEVICE_NOT_SUPPORT;
+    }
+
+    /**
+     * @brief Bind a sub window to a cross process parent window.
+     *
+     * Only sub windows are supported, independent sub windows and UIExtension sub windows
+     * are not, the new parent window must be a main window created by the same bundle in
+     * another process.
+     *
+     * @param newParentWindowId new parent window id in another process.
+     * @param errMsg error message when bind parent window failed.
+     * @return WM_OK means bind parent window success, others means failed.
+     */
+    virtual WMError BindWindowCrossProcess(int32_t newParentWindowId, std::string& errMsg)
     {
         return WMError::WM_ERROR_DEVICE_NOT_SUPPORT;
     }

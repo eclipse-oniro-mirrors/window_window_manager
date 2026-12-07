@@ -173,6 +173,16 @@ public:
         virtual void OnScreenMagneticStateChanged([[maybe_unused]]bool isMagneticState) {}
     };
 
+    class ITentModeChangeListener : public virtual RefBase {
+    public:
+        /**
+         * @brief Notify listeners when device tent mode changed.
+         *
+         * @param tentMode TentMode.
+         */
+        virtual void OnTentModeChanged([[maybe_unused]]TentMode tentMode) {}
+    };
+
     class IBrightnessInfoListener : public virtual RefBase {
     public:
         /**
@@ -594,6 +604,22 @@ public:
     DMError UnregisterFoldStatusListener(sptr<IFoldStatusListener> listener);
 
     /**
+     * @brief Register a listener for the event of device tent mode changed.
+     *
+     * @param listener ITentModeChangeListener.
+     * @return DM_OK means register success, others means register failed.
+     */
+    DMError RegisterTentModeListener(sptr<ITentModeChangeListener> listener);
+
+    /**
+     * @brief Unregister an existed listener for the event of device tent mode changed.
+     *
+     * @param listener ITentModeChangeListener.
+     * @return DM_OK means unregister success, others means unregister failed.
+     */
+    DMError UnregisterTentModeListener(sptr<ITentModeChangeListener> listener);
+
+    /**
      * @brief Register a listener for the event of screen fold angle changed.
      *
      * @param listener IFoldAngleListener.
@@ -769,6 +795,13 @@ public:
     FoldStatus GetFoldStatus();
 
     /**
+     * @brief Get the current tent mode status of the device.
+     *
+     * @return current tent mode status of the device, UNKNOWN means not supported or tent mode undetected.
+     */
+    TentMode GetTentModeStatus();
+
+    /**
      * @brief Get the display mode of the foldable device.
      *
      * @return display mode of the foldable device.
@@ -919,6 +952,14 @@ public:
      * @param DM_OK means set exemption is success.
     */
     DMError SetVirtualScreenSecurityExemption(ScreenId screenId, uint32_t pid, std::vector<uint64_t>& windowIdList);
+    
+    /**
+     * @brief set virtual screen security exemption
+     *
+     * @param DM_OK means set exemption is success.
+    */
+    DMError SetVirtualScreenSecurityExemptionAll(ScreenId screenId, uint32_t pid, std::vector<uint64_t>& windowIdList,
+        bool exemptAll = false);
 
     constexpr static int32_t MAX_RESOLUTION_SIZE_SCREENSHOT = 3840; // max resolution, 4K
 
@@ -1085,6 +1126,24 @@ public:
      * @return DM_OK means the set operation succeeds.
      */
     DMError SetSupportsInput(DisplayId displayId, bool supportsInput);
+
+    /**
+     * @brief Update render params of rs io plugin, which will be transferred to render service.
+     *
+     * @param displayId DisplayId.
+     * @param params Render param byte stream.
+     * @return DM_OK means the update operation succeeds.
+     */
+    DMError RSIOPluginRenderParamUpdate(DisplayId displayId, const std::vector<uint8_t>& params);
+    
+    /**
+     * @brief Set skip color space conversion of display, only support scene board.
+     *
+     * @param displayId DisplayId.
+     * @param isSkipColorSpaceConversion True means skip color space conversion.
+     * @return DM_OK means the set operation succeeds, others means set failed.
+     */
+    DMError SetSkipColorSpaceConversion(DisplayId displayId, bool isSkipColorSpaceConversion);
 
     /**
      * @brief Get bundleName of display

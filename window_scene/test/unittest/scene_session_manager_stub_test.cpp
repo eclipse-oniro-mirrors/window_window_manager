@@ -3268,6 +3268,451 @@ HWTEST_F(SceneSessionManagerStubTest,
     int res = stub_->HandleGetAppWindowShowingInfosByBundleName(data, reply);
     EXPECT_EQ(res, ERR_INVALID_DATA);
 }
+
+/**
+ * @tc.name: TransIdMoveById
+ * @tc.desc: test TRANS_ID_MOVE_BY_ID with valid parcel params, verify errCode/errMsg round-trip
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerStubTest, TransIdMoveById, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(SceneSessionManagerStub::GetDescriptor());
+    int32_t windowId = 1;
+    int32_t posX = 100;
+    int32_t posY = 200;
+    data.WriteInt32(windowId);
+    data.WriteInt32(posX);
+    data.WriteInt32(posY);
+
+    uint32_t code = static_cast<uint32_t>(
+        ISceneSessionManager::SceneSessionManagerMessage::TRANS_ID_MOVE_BY_ID);
+
+    int res = stub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_NONE);
+    int32_t errCode = ERR_NONE;
+    std::string errMsg = "";
+    EXPECT_TRUE(reply.ReadInt32(errCode));
+    EXPECT_TRUE(reply.ReadString(errMsg));
+}
+
+/**
+ * @tc.name: HandleMoveById_ReadWindowIdFailed
+ * @tc.desc: Test HandleMoveById when ReadInt32 windowId failed, verify IPC error pass-through
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerStubTest, HandleMoveById_ReadWindowIdFailed, Function | SmallTest | Level2)
+{
+    MessageParcel data;
+    MessageParcel reply;
+
+    int res = stub_->HandleMoveById(data, reply);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+    int32_t errCode = ERR_NONE;
+    std::string errMsg = "";
+    EXPECT_TRUE(reply.ReadInt32(errCode));
+    EXPECT_TRUE(reply.ReadString(errMsg));
+    EXPECT_EQ(errCode, static_cast<int32_t>(WSError::WS_ERROR_IPC_FAILED));
+}
+
+/**
+ * @tc.name: HandleMoveById_ReadPosXFailed
+ * @tc.desc: Test HandleMoveById when ReadInt32 posX failed, verify IPC error pass-through
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerStubTest, HandleMoveById_ReadPosXFailed, Function | SmallTest | Level2)
+{
+    MessageParcel data;
+    MessageParcel reply;
+
+    data.WriteInt32(1);
+    int res = stub_->HandleMoveById(data, reply);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+    int32_t errCode = ERR_NONE;
+    std::string errMsg = "";
+    EXPECT_TRUE(reply.ReadInt32(errCode));
+    EXPECT_TRUE(reply.ReadString(errMsg));
+    EXPECT_EQ(errCode, static_cast<int32_t>(WSError::WS_ERROR_IPC_FAILED));
+}
+
+/**
+ * @tc.name: HandleMoveById_ReadPosYFailed
+ * @tc.desc: Test HandleMoveById when ReadInt32 posY failed, verify IPC error pass-through
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerStubTest, HandleMoveById_ReadPosYFailed, Function | SmallTest | Level2)
+{
+    MessageParcel data;
+    MessageParcel reply;
+
+    data.WriteInt32(1);
+    data.WriteInt32(100);
+    int res = stub_->HandleMoveById(data, reply);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+    int32_t errCode = ERR_NONE;
+    std::string errMsg = "";
+    EXPECT_TRUE(reply.ReadInt32(errCode));
+    EXPECT_TRUE(reply.ReadString(errMsg));
+    EXPECT_EQ(errCode, static_cast<int32_t>(WSError::WS_ERROR_IPC_FAILED));
+}
+
+/**
+ * @tc.name: HandleMoveById_ServerErrorPassThrough
+ * @tc.desc: Test HandleMoveById passes through server error code for invalid session
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerStubTest, HandleMoveById_ServerErrorPassThrough, Function | SmallTest | Level2)
+{
+    MessageParcel data;
+    MessageParcel reply;
+
+    data.WriteInterfaceToken(SceneSessionManagerStub::GetDescriptor());
+    data.WriteInt32(INVALID_SESSION_ID);
+    data.WriteInt32(100);
+    data.WriteInt32(200);
+    int res = stub_->HandleMoveById(data, reply);
+    EXPECT_EQ(res, ERR_NONE);
+    int32_t errCode = ERR_NONE;
+    std::string errMsg = "";
+    EXPECT_TRUE(reply.ReadInt32(errCode));
+    EXPECT_TRUE(reply.ReadString(errMsg));
+    EXPECT_NE(errCode, ERR_NONE);
+    EXPECT_FALSE(errMsg.empty());
+}
+
+/**
+ * @tc.name: TransIdResizeById
+ * @tc.desc: test TRANS_ID_RESIZE_BY_ID with valid parcel params, verify errCode/errMsg round-trip
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerStubTest, TransIdResizeById, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(SceneSessionManagerStub::GetDescriptor());
+    int32_t windowId = 1;
+    int32_t width = 300;
+    int32_t height = 400;
+    data.WriteInt32(windowId);
+    data.WriteInt32(width);
+    data.WriteInt32(height);
+
+    uint32_t code = static_cast<uint32_t>(
+        ISceneSessionManager::SceneSessionManagerMessage::TRANS_ID_RESIZE_BY_ID);
+
+    int res = stub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_NONE);
+    int32_t errCode = ERR_NONE;
+    std::string errMsg = "";
+    EXPECT_TRUE(reply.ReadInt32(errCode));
+    EXPECT_TRUE(reply.ReadString(errMsg));
+}
+
+/**
+ * @tc.name: HandleResizeById_ReadWindowIdFailed
+ * @tc.desc: Test HandleResizeById when ReadInt32 windowId failed, verify IPC error pass-through
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerStubTest, HandleResizeById_ReadWindowIdFailed, Function | SmallTest | Level2)
+{
+    MessageParcel data;
+    MessageParcel reply;
+
+    int res = stub_->HandleResizeById(data, reply);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+    int32_t errCode = ERR_NONE;
+    std::string errMsg = "";
+    EXPECT_TRUE(reply.ReadInt32(errCode));
+    EXPECT_TRUE(reply.ReadString(errMsg));
+    EXPECT_EQ(errCode, static_cast<int32_t>(WSError::WS_ERROR_IPC_FAILED));
+}
+
+/**
+ * @tc.name: HandleResizeById_ReadWidthFailed
+ * @tc.desc: Test HandleResizeById when ReadInt32 width failed, verify IPC error pass-through
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerStubTest, HandleResizeById_ReadWidthFailed, Function | SmallTest | Level2)
+{
+    MessageParcel data;
+    MessageParcel reply;
+
+    data.WriteInt32(1);
+    int res = stub_->HandleResizeById(data, reply);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+    int32_t errCode = ERR_NONE;
+    std::string errMsg = "";
+    EXPECT_TRUE(reply.ReadInt32(errCode));
+    EXPECT_TRUE(reply.ReadString(errMsg));
+    EXPECT_EQ(errCode, static_cast<int32_t>(WSError::WS_ERROR_IPC_FAILED));
+}
+
+/**
+ * @tc.name: HandleResizeById_ReadHeightFailed
+ * @tc.desc: Test HandleResizeById when ReadInt32 height failed, verify IPC error pass-through
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerStubTest, HandleResizeById_ReadHeightFailed, Function | SmallTest | Level2)
+{
+    MessageParcel data;
+    MessageParcel reply;
+
+    data.WriteInt32(1);
+    data.WriteInt32(300);
+    int res = stub_->HandleResizeById(data, reply);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+    int32_t errCode = ERR_NONE;
+    std::string errMsg = "";
+    EXPECT_TRUE(reply.ReadInt32(errCode));
+    EXPECT_TRUE(reply.ReadString(errMsg));
+    EXPECT_EQ(errCode, static_cast<int32_t>(WSError::WS_ERROR_IPC_FAILED));
+}
+
+/**
+ * @tc.name: HandleResizeById_ServerErrorPassThrough
+ * @tc.desc: Test HandleResizeById passes through server error code for invalid session
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerStubTest, HandleResizeById_ServerErrorPassThrough, Function | SmallTest | Level2)
+{
+    MessageParcel data;
+    MessageParcel reply;
+
+    data.WriteInterfaceToken(SceneSessionManagerStub::GetDescriptor());
+    data.WriteInt32(INVALID_SESSION_ID);
+    data.WriteInt32(300);
+    data.WriteInt32(400);
+    int res = stub_->HandleResizeById(data, reply);
+    EXPECT_EQ(res, ERR_NONE);
+    int32_t errCode = ERR_NONE;
+    std::string errMsg = "";
+    EXPECT_TRUE(reply.ReadInt32(errCode));
+    EXPECT_TRUE(reply.ReadString(errMsg));
+    EXPECT_NE(errCode, ERR_NONE);
+    EXPECT_FALSE(errMsg.empty());
+}
+
+/**
+ * @tc.name: HandleUpdateExtensionParent001
+ * @tc.desc: test HandleUpdateExtensionParent when read token failed
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerStubTest, HandleUpdateExtensionParent001, TestSize.Level1)
+{
+    ASSERT_NE(stub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    int res = stub_->HandleUpdateExtensionParent(data, reply);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: HandleUpdateExtensionParent002
+ * @tc.desc: test HandleUpdateExtensionParent when read newHostWindowId failed
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerStubTest, HandleUpdateExtensionParent002, TestSize.Level1)
+{
+    ASSERT_NE(stub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    sptr<ISessionStage> sessionStage = sptr<SessionStageMocker>::MakeSptr();
+    ASSERT_NE(sessionStage, nullptr);
+    data.WriteRemoteObject(sessionStage->AsObject());
+    int res = stub_->HandleUpdateExtensionParent(data, reply);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: HandleUpdateExtensionParent003
+ * @tc.desc: test HandleUpdateExtensionParent when read startModalExtensionTimeStamp failed
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerStubTest, HandleUpdateExtensionParent003, TestSize.Level1)
+{
+    ASSERT_NE(stub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    sptr<ISessionStage> sessionStage = sptr<SessionStageMocker>::MakeSptr();
+    ASSERT_NE(sessionStage, nullptr);
+    data.WriteRemoteObject(sessionStage->AsObject());
+    data.WriteInt32(100); // newHostWindowId
+    int res = stub_->HandleUpdateExtensionParent(data, reply);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: HandleUpdateExtensionParent004
+ * @tc.desc: test HandleUpdateExtensionParent when read isConstrainedModal failed
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerStubTest, HandleUpdateExtensionParent004, TestSize.Level1)
+{
+    ASSERT_NE(stub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    sptr<ISessionStage> sessionStage = sptr<SessionStageMocker>::MakeSptr();
+    ASSERT_NE(sessionStage, nullptr);
+    data.WriteRemoteObject(sessionStage->AsObject());
+    data.WriteInt32(100); // newHostWindowId
+    data.WriteInt64(12345); // startModalExtensionTimeStamp
+    int res = stub_->HandleUpdateExtensionParent(data, reply);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: HandleUpdateExtensionParent005
+ * @tc.desc: test HandleUpdateExtensionParent when read extensionWindowFlags failed
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerStubTest, HandleUpdateExtensionParent005, TestSize.Level1)
+{
+    ASSERT_NE(stub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    sptr<ISessionStage> sessionStage = sptr<SessionStageMocker>::MakeSptr();
+    ASSERT_NE(sessionStage, nullptr);
+    data.WriteRemoteObject(sessionStage->AsObject());
+    data.WriteInt32(100); // newHostWindowId
+    data.WriteInt64(12345); // startModalExtensionTimeStamp
+    data.WriteBool(false); // isConstrainedModal
+    int res = stub_->HandleUpdateExtensionParent(data, reply);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: HandleUpdateExtensionParent006
+ * @tc.desc: test HandleUpdateExtensionParent when read subWindowIds failed
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerStubTest, HandleUpdateExtensionParent006, TestSize.Level1)
+{
+    ASSERT_NE(stub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    sptr<ISessionStage> sessionStage = sptr<SessionStageMocker>::MakeSptr();
+    ASSERT_NE(sessionStage, nullptr);
+    data.WriteRemoteObject(sessionStage->AsObject());
+    data.WriteInt32(100); // newHostWindowId
+    data.WriteInt64(12345); // startModalExtensionTimeStamp
+    data.WriteBool(false); // isConstrainedModal
+    data.WriteUint32(6); // extensionWindowFlags
+    data.WriteInt32(5); // subWindowIds size without elements
+    int res = stub_->HandleUpdateExtensionParent(data, reply);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: HandleUpdateExtensionParent007
+ * @tc.desc: test HandleUpdateExtensionParent with full params and unregistered token
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerStubTest, HandleUpdateExtensionParent007, TestSize.Level1)
+{
+    ASSERT_NE(stub_, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    sptr<ISessionStage> sessionStage = sptr<SessionStageMocker>::MakeSptr();
+    ASSERT_NE(sessionStage, nullptr);
+    data.WriteRemoteObject(sessionStage->AsObject());
+    data.WriteInt32(100); // newHostWindowId
+    data.WriteInt64(12345); // startModalExtensionTimeStamp
+    data.WriteBool(false); // isConstrainedModal
+    data.WriteUint32(6); // extensionWindowFlags
+    std::vector<int32_t> subWindowIds = { 1, 2, 3 };
+    data.WriteInt32Vector(subWindowIds);
+
+    int res = stub_->HandleUpdateExtensionParent(data, reply);
+    EXPECT_EQ(res, ERR_NONE);
+    // Token is not registered in extSessionInfoMap_, manager returns invalid session
+    uint32_t replySubWindowLevel = 111;
+    ASSERT_TRUE(reply.ReadUint32(replySubWindowLevel));
+    int32_t replyRet = -1;
+    ASSERT_TRUE(reply.ReadInt32(replyRet));
+    EXPECT_EQ(0u, replySubWindowLevel);
+    EXPECT_EQ(WSError::WS_ERROR_INVALID_SESSION, static_cast<WSError>(replyRet));
+}
+
+/**
+ * @tc.name: HandleUpdateExtensionParent008
+ * @tc.desc: test HandleUpdateExtensionParent with registered token and same parent id
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerStubTest, HandleUpdateExtensionParent008, TestSize.Level1)
+{
+    sptr<SceneSessionManager> stub = sptr<SceneSessionManager>::MakeSptr();
+    ASSERT_NE(stub, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    sptr<ISessionStage> sessionStage = sptr<SessionStageMocker>::MakeSptr();
+    ASSERT_NE(sessionStage, nullptr);
+    data.WriteRemoteObject(sessionStage->AsObject());
+    int32_t newHostWindowId = 100;
+    data.WriteInt32(newHostWindowId); // newHostWindowId
+    data.WriteInt64(12345); // startModalExtensionTimeStamp
+    data.WriteBool(false); // isConstrainedModal
+    data.WriteUint32(6); // extensionWindowFlags
+    std::vector<int32_t> subWindowIds = { 1, 2, 3 };
+    data.WriteInt32Vector(subWindowIds);
+
+    ExtensionWindowAbilityInfo abilityInfo;
+    abilityInfo.persistentId = 200;
+    abilityInfo.parentId = newHostWindowId; // same as new host window id
+    abilityInfo.usage = UIExtensionUsage::EMBEDDED;
+    stub->extSessionInfoMap_[sessionStage->AsObject()] = abilityInfo;
+
+    int res = stub->HandleUpdateExtensionParent(data, reply);
+    EXPECT_EQ(res, ERR_NONE);
+    uint32_t replySubWindowLevel = 111;
+    ASSERT_TRUE(reply.ReadUint32(replySubWindowLevel));
+    int32_t replyRet = -1;
+    ASSERT_TRUE(reply.ReadInt32(replyRet));
+    EXPECT_EQ(0u, replySubWindowLevel);
+    EXPECT_EQ(WSError::WS_OK, static_cast<WSError>(replyRet));
+}
+
+/**
+ * @tc.name: HandleUpdateExtensionParent009
+ * @tc.desc: test OnRemoteRequest dispatch of TRANS_ID_UPDATE_EXTENSION_PARENT
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerStubTest, HandleUpdateExtensionParent009, TestSize.Level1)
+{
+    ASSERT_NE(stub_, nullptr);
+    uint32_t code = static_cast<uint32_t>(
+        ISceneSessionManager::SceneSessionManagerMessage::TRANS_ID_UPDATE_EXTENSION_PARENT);
+
+    MessageOption option;
+    MessageParcel badTokenData;
+    MessageParcel reply;
+    badTokenData.WriteInterfaceToken(u"invalid.descriptor");
+    EXPECT_EQ(ERR_TRANSACTION_FAILED, stub_->OnRemoteRequest(code, badTokenData, reply, option));
+
+    MessageParcel data;
+    data.WriteInterfaceToken(SceneSessionManagerStub::GetDescriptor());
+    sptr<ISessionStage> sessionStage = sptr<SessionStageMocker>::MakeSptr();
+    ASSERT_NE(sessionStage, nullptr);
+    data.WriteRemoteObject(sessionStage->AsObject());
+    data.WriteInt32(100); // newHostWindowId
+    data.WriteInt64(12345); // startModalExtensionTimeStamp
+    data.WriteBool(false); // isConstrainedModal
+    data.WriteUint32(6); // extensionWindowFlags
+    std::vector<int32_t> subWindowIds = { 1, 2, 3 };
+    data.WriteInt32Vector(subWindowIds);
+
+    EXPECT_EQ(ERR_NONE, stub_->OnRemoteRequest(code, data, reply, option));
+    uint32_t replySubWindowLevel = 111;
+    ASSERT_TRUE(reply.ReadUint32(replySubWindowLevel));
+    int32_t replyRet = -1;
+    ASSERT_TRUE(reply.ReadInt32(replyRet));
+    EXPECT_EQ(0u, replySubWindowLevel);
+    EXPECT_EQ(WSError::WS_ERROR_INVALID_SESSION, static_cast<WSError>(replyRet));
+}
 } // namespace
 } // namespace Rosen
 } // namespace OHOS

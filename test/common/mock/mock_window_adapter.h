@@ -66,6 +66,8 @@ public:
         const sptr<IWindowEventChannel>& eventChannel, const std::shared_ptr<RSSurfaceNode>& surfaceNode,
         sptr<WindowSessionProperty> property, sptr<ISession>& session, sptr<IRemoteObject> token));
     MOCK_METHOD2(SetParentWindow, WMError(int32_t subWindowId, int32_t newParentWindowId));
+    MOCK_METHOD5(BindWindowCrossProcess, WMError(int32_t subWindowId, int32_t newParentWindowId,
+        int32_t& subWindowLevel, bool& isPcAppInPad, bool& isPcAppInpadCompatibleMode));
     MOCK_METHOD3(IsWindowRectAutoSave, WMError(const std::string& key, bool& enabled, int persistentId));
     MOCK_METHOD2(GetHostWindowCompatiblityInfo, WMError(const sptr<IRemoteObject>& token,
         const sptr<CompatibleModeProperty>& property));
@@ -76,6 +78,8 @@ public:
     MOCK_METHOD2(UpdateOutline, WMError(const sptr<IRemoteObject>& remoteObject, const OutlineParams& outlineParams));
     MOCK_METHOD2(GetWindowStateSnapshot, WMError(int32_t persistentId, std::string& winStateSnapshotJsonStr));
     MOCK_METHOD2(IsHookExtensionWindow, WMError(const std::string& bundleName, bool& isHook));
+    MOCK_METHOD3(UpdateExtensionParent, WMError(const sptr<IRemoteObject>& token,
+        const UpdateExtensionParentParams& params, uint32_t& newSubWindowLevel));
     MOCK_METHOD3(UpdateSessionAvoidAreaListener, WMError(int32_t persistentId, bool haveListener,
         AvoidAreaListenerType listenerType));
 };

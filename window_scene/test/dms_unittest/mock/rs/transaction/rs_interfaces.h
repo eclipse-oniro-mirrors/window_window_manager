@@ -27,6 +27,7 @@
 #include "screen_manager/rs_screen_mode_info.h"
 #include "common/rs_event_def.h"
 #include "screen_manager/rs_surface_region_config.h"
+#include "dm_common.h"
 
 
 namespace OHOS {
@@ -79,6 +80,17 @@ using FirstFrameCommitCallback = std::function<void(uint64_t, int64_t)>;
 using ScreenSupportedHDRFormatsCallback = std::function<void(ScreenId,
     std::vector<ScreenHDRFormat>& specialHdrFormats)>;
 
+struct RSVirtualScreenOption {
+    std::string name;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    sptr<Surface> surface = nullptr;
+    ScreenId associatedScreenId = 0;
+    int32_t flags = 0;
+    std::vector<NodeId> whiteList = {};
+    HDRMode hdrMode = HDRMode::NONE;
+};
+
 class RSInterfaces {
 public:
     static RSInterfaces& GetInstance()
@@ -90,8 +102,10 @@ public:
     ScreenId GetDefaultScreenId();
     ScreenId CreateVirtualScreen(const std::string& name, uint32_t width, uint32_t height, sptr<Surface> surface,
                                  ScreenId associatedScreenId = 0, int flags = 0, std::vector<NodeId> whiteList = {});
+    ScreenId CreateVirtualScreen(const RSVirtualScreenOption &option, int32_t *errorCode = nullptr);
     int32_t SetVirtualScreenTypeBlackList(ScreenId id, std::vector<NodeType>& typeBlackListVector);
-    int32_t SetVirtualScreenSecurityExemptionList(ScreenId id, const std::vector<NodeId>& securityExemptionList);
+    int32_t SetVirtualScreenSecurityExemptionList(ScreenId id, const std::vector<NodeId>& securityExemptionList,
+                                                  bool exemptAll = false);
     int32_t SetScreenSecurityMask(ScreenId id, std::shared_ptr<Media::PixelMap> securityMask);
     int32_t SetMirrorScreenVisibleRect(ScreenId id, const Rect& mainScreenRect, bool supportRotation = false);
     int32_t SetCastScreenEnableSkipWindow(ScreenId id, bool enable);
@@ -111,6 +125,7 @@ public:
     int32_t SetPhysicalScreenResolution(ScreenId id, uint32_t width, uint32_t height);
     bool SetVirtualMirrorScreenCanvasRotation(ScreenId id, bool canvasRotation);
     int32_t SetVirtualScreenAutoRotation(ScreenId id, bool isAutoRotation);
+    int32_t SetVirtualScreenCursorMode(ScreenId id, RSVirtualScreenCursorMode mode);
     bool SetVirtualMirrorScreenScaleMode(ScreenId id, ScreenScaleMode scaleMode);
     void MarkPowerOffNeedProcessOneFrame();
     void DisablePowerOffRenderControl(ScreenId id);
@@ -127,6 +142,7 @@ public:
     int32_t GetScreenColorGamut(ScreenId id, ScreenColorGamut& mode);
     int32_t SetScreenColorGamut(ScreenId id, int32_t modeIdx);
     int32_t SetScreenGamutMap(ScreenId id, ScreenGamutMap mode);
+    int32_t SetPostProcessingShader(ScreenId id, const std::vector<uint8_t>& params);
     int32_t SetScreenCorrection(ScreenId id, ScreenRotation screenRotation);
     int32_t GetScreenGamutMap(ScreenId id, ScreenGamutMap& mode);
     int32_t GetPixelFormat(ScreenId id, GraphicPixelFormat& pixelFormat);
@@ -169,6 +185,7 @@ public:
     int32_t SetAsMainScreen(ScreenId id, bool isMainScreen);
     int32_t UnRegisterExposedEventCallback(const RSExposedEventType type);
     int32_t SetVirtualScreenHDRMode(ScreenId id, HDRMode mode);
+    void SetSkipColorSpaceConversion(ScreenId id, bool isSkipColorSpaceConversion);
 };
 }  // namespace Rosen
 }  // namespace OHOS

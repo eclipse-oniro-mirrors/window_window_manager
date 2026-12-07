@@ -54,6 +54,8 @@ public:
      * Sub Window
      */
     WMError SetParentWindow(int32_t subWindowId, int32_t newParentWindowId) override;
+    WMError BindWindowCrossProcess(int32_t subWindowId, int32_t newParentWindowId,
+        int32_t& subWindowLevel, bool& isPcAppInPad, bool& isPcAppInpadCompatibleMode) override;
 
     WMError RegisterWindowManagerAgent(WindowManagerAgentType type,
         const sptr<IWindowManagerAgent>& windowManagerAgent, int32_t instanceUserId = INVALID_USER_ID) override;
@@ -76,7 +78,7 @@ public:
         int32_t windowMode = DEFAULT_INVALID_WINDOW_MODE) override;
     WSError PendingSessionToBackgroundForDelegator(const sptr<IRemoteObject>& token,
         bool shouldBackToCaller = true, int32_t reason = 0) override;
-    WMError GetSessionSnapshotById(int32_t persistentId, SessionSnapshot& snapshot) override;
+    WMError GetSessionSnapshotById(int32_t persistentId, SessionSnapshot& snapshot, std::string& extraInfo) override;
     WMError GetSnapshotByWindowId(int32_t persistentId, std::shared_ptr<Media::PixelMap>& pixelMap) override;
     WSError GetFocusSessionToken(sptr<IRemoteObject>& token, DisplayId displayId = DISPLAY_ID_INVALID) override;
     WSError GetFocusSessionElement(AppExecFwk::ElementName& element, DisplayId displayId = DISPLAY_ID_INVALID) override;
@@ -163,6 +165,8 @@ public:
     WSError GetHostWindowRect(int32_t hostWindowId, Rect& rect, bool useHookedSize = false) override;
     WSError GetHostGlobalScaledRect(int32_t hostWindowId, Rect& globalScaledRect,
         bool useHookedSize = false) override;
+    WSError UpdateExtensionParent(const sptr<IRemoteObject>& token,
+        const UpdateExtensionParentParams& params, uint32_t& newSubWindowLevel) override;
     WSError GetFreeMultiWindowEnableState(bool& enable) override;
     WMError GetCallingWindowWindowStatus(uint32_t callingWindowId, WindowStatus& windowStatus) override;
     WMError GetCallingWindowRect(uint32_t callingWindowId, Rect& rect) override;
@@ -236,6 +240,8 @@ public:
     WMError GetFloatViewLimits(uint32_t templateType, FloatViewLimits& limits) override;
     WMError GetAppWindowShowingInfosByBundleName(const ApplicationInfo& appInfo,
         std::vector<AppWindowShowingInfo>& windowInfos) override;
+    WSErrorResult MoveById(int32_t windowId, int32_t posX, int32_t posY) override;
+    WSErrorResult ResizeById(int32_t windowId, int32_t width, int32_t height) override;
 
 private:
     template<typename T>

@@ -31,6 +31,10 @@ config("session_manager_public_config") {
     "${window_base_path}/window_scene/screen_session_manager/include/zidl",
     "${window_base_path}/window_scene/session_manager_service/include",
 
+    # for window mirror listener and its stub
+    "${window_base_path}/window_scene/session_manager/include",
+    "${window_base_path}/window_scene/session_manager/include/zidl",
+
     # for session_manager
     "${window_base_path}/wmserver/include",
     "${window_base_path}/wmserver/include/zidl",
@@ -96,6 +100,8 @@ ohos_shared_library("screen_session_manager") {
     "src/screen_session_manager_adapter.cpp",
     "src/rs_event_data_manager.cpp",
     "infra/src/screen_power/screen_power_mgr.cpp",
+    "src/window_mirror_listener.cpp",
+    "../session_manager/src/zidl/session_surface_listener_stub.cpp",
   ]
 
   cflags_cc = [ "-std=c++17" ]

@@ -113,6 +113,7 @@
             OHOS::Rosen::JsTransitionController::SetJsController*;
             OHOS::Rosen::JsWindow::*JsWindow*;
             OHOS::Rosen::JsWindow::BindDialogTarget*;
+            OHOS::Rosen::JsWindow::BindWindowCrossProcess*;
             OHOS::Rosen::JsWindow::ChangeCallingWindowId*;
             OHOS::Rosen::JsWindow::ClearWindowMask*;
             OHOS::Rosen::JsWindow::ClientToGlobalDisplay*;

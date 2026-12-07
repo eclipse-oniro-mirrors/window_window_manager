@@ -40,6 +40,9 @@
 #include "window_manager_hilog.h"
 #include "parameters.h"
 #include <hisysevent.h>
+#include "xcollie/xcollie.h"
+#include "xcollie/xcollie_define.h"
+#include "ffrt_queue_helper.h"
 #include "hitrace_meter.h"
 #include "screen_session_manager_client/include/screen_session_manager_client.h"
 #include "session/host/include/pc_fold_screen_manager.h"
@@ -66,6 +69,7 @@ constexpr int32_t SNAPSHOT_ERROR_EMPTY_PIXELMAP = -4;
 constexpr int32_t TIMES_TO_WAIT_FOR_VSYNC_ONECE = 1;
 constexpr int32_t TIMES_TO_WAIT_FOR_VSYNC_TWICE = 2;
 constexpr double KILOBYTE = 1024.0;
+constexpr uint64_t TRANSFER_BACKPRESSED_EVENT_TIMEOUT = 4000;
 
 constexpr int32_t SNAP_SHOT_RECOVER_KEY = 10;
 
@@ -91,6 +95,12 @@ const uint32_t ROTATION_360 = 360;
 const uint32_t ROTATION_LANDSCAPE_INVERTED = 3;
 const std::string APP_CAST_SCREEN_NAME = "HwCast_AppModeDisplay";
 constexpr float BLUR_SNAPSHOT_SCALE = 0.5f;
+
+std::shared_ptr<FfrtQueueHelper> GetBackPressedFfrtQueueHelper()
+{
+    static std::shared_ptr<FfrtQueueHelper> helper = std::make_shared<FfrtQueueHelper>();
+    return helper;
+}
 } // namespace
 
 const std::string ATTACH_EVENT_NAME { "wms::ReportWindowTimeout_Attach" };
@@ -449,6 +459,23 @@ void Session::SetSessionInfo(const SessionInfo& info)
     sessionInfo_.reuseDelegatorWindow = info.reuseDelegatorWindow;
     sessionInfo_.isGamePrelaunch_ = info.isGamePrelaunch_;
     sessionInfo_.reuseSessionInGamePreLaunch_ = info.reuseSessionInGamePreLaunch_;
+}
+
+void Session::SetSessionInfoPositionZ(const std::shared_ptr<int32_t>& positionZ)
+{
+    std::lock_guard<std::recursive_mutex> lock(sessionInfoMutex_);
+    sessionInfo_.positionZ = positionZ;
+}
+ 
+bool Session::ConsumeStartToBottomPositionZ()
+{
+    std::lock_guard<std::recursive_mutex> lock(sessionInfoMutex_);
+    if (sessionInfo_.positionZ == nullptr ||
+        *sessionInfo_.positionZ != static_cast<int32_t>(WindowPosition::BOTTOM)) {
+        return false;
+    }
+    sessionInfo_.positionZ = nullptr;
+    return true;
 }
 
 void Session::SetSessionInfoWindowInputType(uint32_t windowInputType)
@@ -3110,7 +3137,23 @@ bool Session::IsSubWindowZLevelAboveParentLoosened() const
     }
     return false;
 }
- 
+
+bool Session::IsSubWindowBindDock() const
+{
+    if (auto sessionProperty = GetSessionProperty()) {
+        return sessionProperty->IsSubWindowBindDock();
+    }
+    return false;
+}
+
+std::string Session::GetSubWindowTitle() const
+{
+    if (auto sessionProperty = GetSessionProperty()) {
+        return sessionProperty->GetSubWindowTitle();
+    }
+    return "";
+}
+
 bool Session::IsLoosenedWithFreeMultiMode() const
 {
     TLOGD(WmsLogTag::WMS_SUB,
@@ -3304,11 +3347,59 @@ WSError Session::TransferKeyEvent(const std::shared_ptr<MMI::KeyEvent>& keyEvent
 
 WSError Session::TransferBackPressedEventForConsumed(bool& isConsumed)
 {
-    if (!windowEventChannel_) {
-        WLOGFE("windowEventChannel_ is null");
+    sptr<IWindowEventChannel> eventChannel = windowEventChannel_;
+    if (!eventChannel) {
+        TLOGE(WmsLogTag::WMS_EVENT, "windowEventChannel_ is null");
         return WSError::WS_ERROR_NULLPTR;
     }
-    return windowEventChannel_->TransferBackpressedEventForConsumed(isConsumed);
+
+    bool expected = false;
+    if (!isTransferringBackPressed_.compare_exchange_strong(expected, true)) {
+        TLOGE(WmsLogTag::WMS_EVENT, "previous backpressed event is still pending, persistentId:%{public}d",
+            GetPersistentId());
+        isConsumed = false;
+        return WSError::WS_ERROR_IPC_FAILED;
+    }
+
+    auto queueHelper = GetBackPressedFfrtQueueHelper();
+    if (!queueHelper) {
+        isTransferringBackPressed_.store(false);
+        TLOGE(WmsLogTag::WMS_EVENT, "backPressedFfrtQueueHelper is null");
+        isConsumed = false;
+        return WSError::WS_ERROR_NULLPTR;
+    }
+
+    auto consumedFlag = std::make_shared<bool>(false);
+    auto retCode = std::make_shared<WSError>(WSError::WS_OK);
+    int32_t persistentId = GetPersistentId();
+    bool isTimeout = queueHelper->SubmitTaskAndWait(
+        [eventChannel, consumedFlag, retCode, persistentId, weakThis = wptr(this)] {
+            std::string timerName =
+                "WMS:Session:TransferBackPressed:" + std::to_string(persistentId);
+            int timerId = HiviewDFX::XCollie::GetInstance().SetTimer(timerName,
+                static_cast<unsigned int>(TRANSFER_BACKPRESSED_EVENT_TIMEOUT / 1000),
+                nullptr, nullptr, HiviewDFX::XCOLLIE_FLAG_LOG);
+
+            bool consumed = false;
+            auto ret = eventChannel->TransferBackpressedEventForConsumed(consumed);
+
+            HiviewDFX::XCollie::GetInstance().CancelTimer(timerId);
+            *consumedFlag = consumed;
+            *retCode = ret;
+            if (auto session = weakThis.promote()) {
+                session->isTransferringBackPressed_.store(false);
+            }
+        },
+        TRANSFER_BACKPRESSED_EVENT_TIMEOUT, __func__);
+    if (isTimeout) {
+        TLOGE(WmsLogTag::WMS_EVENT,
+            "transfer backpressed event timeout, persistentId:%{public}d", persistentId);
+        isConsumed = false;
+        return WSError::WS_ERROR_IPC_FAILED;
+    }
+
+    isConsumed = *consumedFlag;
+    return *retCode;
 }
 
 WSError Session::TransferKeyEventForConsumed(const std::shared_ptr<MMI::KeyEvent>& keyEvent, bool& isConsumed,
@@ -3354,7 +3445,7 @@ std::shared_ptr<Media::PixelMap> Session::Snapshot(const SnapshotOptions& option
 {
     HITRACE_METER_FMT(HITRACE_TAG_WINDOW_MANAGER, "Snapshot[%d][%s]", persistentId_, sessionInfo_.bundleName_.c_str());
     auto surfaceNode = GetSurfaceNode();
-    if (!CheckSurfaceNodeForSnapshot(surfaceNode)) {
+    if (!CheckSurfaceNodeForSnapshot(surfaceNode, options.ignorePersistence)) {
         TLOGE(WmsLogTag::WMS_PATTERN, "SurfaceNode invalid %{public}d", persistentId_);
         ReportPrivacyWindowSnapshotFail(SNAPSHOT_ERROR_INVALID_SURFACE_NODE, "surface node is invalid");
         return nullptr;
@@ -3532,12 +3623,17 @@ bool Session::GetNeedUseBlurSnapshot() const
     return needUseBlurSnapshot;
 }
 
-bool Session::CheckSurfaceNodeForSnapshot(std::shared_ptr<RSSurfaceNode> surfaceNode) const
+bool Session::CheckSurfaceNodeForSnapshot(std::shared_ptr<RSSurfaceNode> surfaceNode, bool ignorePersistence) const
 {
     if (scenePersistence_ == nullptr) {
-        return false;
+        TLOGD(WmsLogTag::WMS_ATTRIBUTE, "scenePersistence is null: wid=%{public}d, ignorePersistence=%{public}d",
+            persistentId_, ignorePersistence);
+        if (!ignorePersistence) {
+            return false;
+        }
     }
     if (IsPersistentImageFit()) {
+        TLOGD(WmsLogTag::WMS_ATTRIBUTE, "IsPersistentImageFit: wid=%{public}d", persistentId_);
         return false;
     }
     if (!surfaceNode) {
@@ -3545,8 +3641,11 @@ bool Session::CheckSurfaceNodeForSnapshot(std::shared_ptr<RSSurfaceNode> surface
         return false;
     }
     if (!surfaceNode->IsBufferAvailable()) {
-        DeleteHasSnapshot();
-        scenePersistence_->ClearSnapshot();
+        TLOGD(WmsLogTag::WMS_ATTRIBUTE, "no buffer available: wid=%{public}d", persistentId_);
+        if (scenePersistence_ != nullptr) {
+            DeleteHasSnapshot();
+            scenePersistence_->ClearSnapshot();
+        }
         return false;
     }
     return true;
@@ -5557,15 +5656,17 @@ void Session::SetShowRecent(bool showRecent)
 {
     TLOGI(WmsLogTag::WMS_MAIN, "in recents: %{public}d, id: %{public}d", showRecent, persistentId_);
     bool isAttach = GetAttachState();
-    if (!IsSupportDetectWindow(isAttach) ||
-        !ShouldCreateDetectTaskInRecent(showRecent, showRecent_, isAttach)) {
-        showRecent_ = showRecent;
-        return;
-    }
+    bool wasShowRecent = showRecent_;
     showRecent_ = showRecent;
-    WindowMode windowMode = GetWindowMode();
-    if (!showRecent_ && ShouldCreateDetectTask(isAttach, windowMode)) {
-        CreateWindowStateDetectTask(isAttach, windowMode);
+    if (IsSupportDetectWindow(isAttach) &&
+        ShouldCreateDetectTaskInRecent(showRecent, wasShowRecent, isAttach)) {
+        WindowMode windowMode = GetWindowMode();
+        if (!showRecent_ && ShouldCreateDetectTask(isAttach, windowMode)) {
+            CreateWindowStateDetectTask(isAttach, windowMode);
+        }
+    }
+    if (wasShowRecent && !showRecent_ && isAttach != isClientAttach_) {
+        SetAttachState(isAttach, GetWindowMode());
     }
 }
 
@@ -5729,6 +5830,16 @@ bool Session::GetBufferAvailable() const
 void Session::SetNeedSnapshot(bool needSnapshot)
 {
     needSnapshot_ = needSnapshot;
+}
+
+void Session::SetTryUseSnapshot(bool tryUseSnapshot)
+{
+    tryUseSnapshot_ = tryUseSnapshot;
+}
+
+bool Session::GetTryUseSnapshot() const
+{
+    return tryUseSnapshot_;
 }
 
 void Session::SetExitSplitOnBackground(bool isExitSplitOnBackground)

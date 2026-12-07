@@ -1657,6 +1657,26 @@ bool WindowSessionProperty::IsSubWindowZLevelAboveParentLoosened() const
     return zLevelAboveParentLoosened_;
 }
 
+void WindowSessionProperty::SetBindDock(bool bindDock)
+{
+    bindDock_ = bindDock;
+}
+ 
+bool WindowSessionProperty::IsSubWindowBindDock() const
+{
+    return bindDock_;
+}
+
+void WindowSessionProperty::SetSubWindowTitle(const std::string& subWindowTitle)
+{
+    subWindowTitle_ = subWindowTitle;
+}
+
+std::string WindowSessionProperty::GetSubWindowTitle() const
+{
+    return subWindowTitle_;
+}
+
 bool WindowSessionProperty::Marshalling(Parcel& parcel) const
 {
     auto globalDisplayRect = GetGlobalDisplayRect();
@@ -1718,6 +1738,8 @@ bool WindowSessionProperty::Marshalling(Parcel& parcel) const
         parcel.WriteParcelable(GetCompatibleModeProperty()) && parcel.WriteBool(isFollowScreenChange_) &&
         parcel.WriteBool(subWindowOutlineEnabled_) &&
         parcel.WriteBool(zLevelAboveParentLoosened_) &&
+        parcel.WriteBool(bindDock_) &&
+        parcel.WriteString(subWindowTitle_) &&
         parcel.WriteUint32(windowModeSupportType_) &&
         MarshallingShadowsInfo(parcel) &&
         MarshallingWindowAnchorInfo(parcel) &&
@@ -1744,7 +1766,10 @@ bool WindowSessionProperty::Marshalling(Parcel& parcel) const
         parcel.WriteBool(dockHoverShowEnabled_) &&
         MarshallingSupportWindowModes(parcel) &&
         MarshallingFvTemplateInfo(parcel) &&
-        parcel.WriteString(GetHookSceneMessage());
+        parcel.WriteString(GetHookSceneMessage()) &&
+        parcel.WriteBool(isDpiForceScale_) &&
+        parcel.WriteFloat(windowStartDensity_) &&
+        parcel.WriteBool(isBoundCrossProcessWindow_);
 }
 
 WindowSessionProperty* WindowSessionProperty::Unmarshalling(Parcel& parcel)
@@ -1852,6 +1877,8 @@ WindowSessionProperty* WindowSessionProperty::Unmarshalling(Parcel& parcel)
     property->SetFollowScreenChange(parcel.ReadBool());
     property->SetSubWindowOutlineEnabled(parcel.ReadBool());
     property->SetZLevelAboveParentLoosened(parcel.ReadBool());
+    property->SetBindDock(parcel.ReadBool());
+    property->SetSubWindowTitle(parcel.ReadString());
     property->SetWindowModeSupportType(parcel.ReadUint32());
     UnmarshallingShadowsInfo(parcel, property);
     UnmarshallingWindowAnchorInfo(parcel, property);
@@ -1878,6 +1905,9 @@ WindowSessionProperty* WindowSessionProperty::Unmarshalling(Parcel& parcel)
     UnmarshallingSupportWindowModes(parcel, property);
     UnmarshallingFvTemplateInfo(parcel, property);
     property->SetHookSceneMessage(parcel.ReadString());
+    property->SetIsDpiForceScale(parcel.ReadBool());
+    property->SetWindowStartDensity(parcel.ReadFloat());
+    property->SetIsBoundCrossProcessWindow(parcel.ReadBool());
     return property;
 }
 
@@ -1986,6 +2016,8 @@ void WindowSessionProperty::CopyFrom(const sptr<WindowSessionProperty>& property
     limitsForAttachedWindows_ = property->GetLimitsForAttachedWindows();
     subWindowOutlineEnabled_ = property->subWindowOutlineEnabled_;
     zLevelAboveParentLoosened_ = property->zLevelAboveParentLoosened_;
+    bindDock_ = property->bindDock_;
+    subWindowTitle_ = property->subWindowTitle_;
     isPcAppInpadSpecificSystemBarInvisible_ = property->isPcAppInpadSpecificSystemBarInvisible_;
     isPcAppInpadOrientationLandscape_ = property->isPcAppInpadOrientationLandscape_;
     isPcAppInpadCompatibleMode_ = property->isPcAppInpadCompatibleMode_;
@@ -2003,7 +2035,10 @@ void WindowSessionProperty::CopyFrom(const sptr<WindowSessionProperty>& property
     pageCompatibleMode_ = property->pageCompatibleMode_;
     SetHookSceneMessage(property->GetHookSceneMessage());
     isCrossProcessWindow_ = property->isCrossProcessWindow_;
+    isBoundCrossProcessWindow_ = property->isBoundCrossProcessWindow_;
     SetWidthHookRatio(property->GetHookWindowInfo().widthHookRatio);
+    isDpiForceScale_ = property->isDpiForceScale_;
+    windowStartDensity_ = property->windowStartDensity_;
     titleHoverShowEnabled_ = property->titleHoverShowEnabled_;
     dockHoverShowEnabled_ = property->dockHoverShowEnabled_;
     {
@@ -2842,6 +2877,26 @@ std::string WindowSessionProperty::GetHookSceneMessage() const
     return hookSceneMessage_;
 }
 
+void WindowSessionProperty::SetIsDpiForceScale(bool isDpiForceScale)
+{
+    isDpiForceScale_ = isDpiForceScale;
+}
+ 
+bool WindowSessionProperty::GetIsDpiForceScale() const
+{
+    return isDpiForceScale_;
+}
+ 
+void WindowSessionProperty::SetWindowStartDensity(float windowStartDensity)
+{
+    windowStartDensity_ = windowStartDensity;
+}
+ 
+float WindowSessionProperty::GetWindowStartDensity() const
+{
+    return windowStartDensity_;
+}
+
 void WindowSessionProperty::SetCombinedCompatibleConfig(const std::vector<std::string>& combinedCompatibleConfig)
 {
     std::lock_guard<std::mutex> lock(combinedCompatibleConfigMutex_);
@@ -3367,6 +3422,16 @@ void WindowSessionProperty::SetIsCrossProcessWindow(bool isCrossProcess)
 bool WindowSessionProperty::GetIsCrossProcessWindow() const
 {
     return isCrossProcessWindow_;
+}
+
+void WindowSessionProperty::SetIsBoundCrossProcessWindow(bool isBoundCrossProcess)
+{
+    isBoundCrossProcessWindow_ = isBoundCrossProcess;
+}
+
+bool WindowSessionProperty::GetIsBoundCrossProcessWindow() const
+{
+    return isBoundCrossProcessWindow_;
 }
 
 void WindowSessionProperty::SetTitleAndDockHoverEnabled(bool titleHoverEnabled, bool dockHoverEnabled)

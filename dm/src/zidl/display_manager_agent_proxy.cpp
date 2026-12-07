@@ -739,6 +739,30 @@ void DisplayManagerAgentProxy::NotifyRecordingDisplayChanged(const std::vector<D
     }
 }
 
+void DisplayManagerAgentProxy::NotifyTentModeChanged(TentMode tentMode)
+{
+    sptr<IRemoteObject> remote = Remote();
+    if (remote == nullptr) {
+        TLOGW(WmsLogTag::DMS, "remote is nullptr");
+        return;
+    }
+
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option(MessageOption::TF_ASYNC);
+    if (!data.WriteInterfaceToken(GetDescriptor())) {
+        TLOGE(WmsLogTag::DMS, "WriteInterfaceToken failed");
+        return;
+    }
+    if (!data.WriteUint32(static_cast<uint32_t>(tentMode))) {
+        TLOGE(WmsLogTag::DMS, "Write tentMode failed");
+        return;
+    }
+    if (remote->SendRequest(TRANS_ID_ON_TENT_MODE_CHANGED, data, reply, option) != ERR_NONE) {
+        TLOGE(WmsLogTag::DMS, "SendRequest failed");
+    }
+}
+
 } // namespace Rosen
 } // namespace OHOS
 

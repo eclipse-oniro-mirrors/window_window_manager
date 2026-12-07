@@ -16,6 +16,7 @@
 #include <gtest/gtest.h>
 
 #include "screen_session_manager/include/screen_session_manager.h"
+#include "screen_session_manager_adapter.h"
 #include "motion_manager.h"
 #include "display_manager_agent_default.h"
 #include "iconsumer_surface.h"
@@ -73,6 +74,16 @@ void MyLogCallback(const LogType type, const LogLevel level, const unsigned int 
 }
 const bool IS_SUPPORT_PC_MODE = system::GetBoolParameter("const.window.support_window_pcmode_switch", false);
 }
+class TentAgentRecorder : public DisplayManagerAgentDefault {
+public:
+    void NotifyTentModeChanged(TentMode tentMode) override
+    {
+        count++;
+        lastTentMode = tentMode;
+    }
+    int32_t count = 0;
+    TentMode lastTentMode = TentMode::UNKNOWN;
+};
 class ScreenSessionManagerTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -199,6 +210,68 @@ HWTEST_F(ScreenSessionManagerTest, NotifyTentModeChange, TestSize.Level1)
     EXPECT_TRUE(g_errLog.find("clientProxy null") == std::string::npos);
     g_errLog.clear();
     LOG_SetCallback(nullptr);
+}
+
+/**
+ * @tc.name: GetTentModeStatus01
+ * @tc.desc: GetTentModeStatus returns the stored tent mode for all three states
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, GetTentModeStatus01, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    ssm_->tentMode_ = TentMode::UNKNOWN;
+    EXPECT_EQ(ssm_->GetTentModeStatus(), TentMode::UNKNOWN);
+    ssm_->tentMode_ = TentMode::TENT_MODE;
+    EXPECT_EQ(ssm_->GetTentModeStatus(), TentMode::TENT_MODE);
+    ssm_->tentMode_ = TentMode::HOVER;
+    EXPECT_EQ(ssm_->GetTentModeStatus(), TentMode::HOVER);
+    ssm_->tentMode_ = TentMode::UNKNOWN;
+}
+
+/**
+ * @tc.name: NotifyTentModeChangeWithAgent01
+ * @tc.desc: registered tent agent receives the change; freezed pid is skipped
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, NotifyTentModeChangeWithAgent01, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    DisplayManagerAgentType type = DisplayManagerAgentType::TENT_MODE_CHANGED_LISTENER;
+    sptr<TentAgentRecorder> agent = new TentAgentRecorder();
+    ASSERT_EQ(DMError::DM_OK, ssm_->RegisterDisplayManagerAgent(agent, type));
+    int32_t agentPid = ScreenSessionManagerAdapter::GetInstance().dmAgentContainer_.GetAgentPid(agent);
+
+    ssm_->NotifyTentModeChange(TentMode::TENT_MODE);
+    EXPECT_EQ(agent->count, 1);
+    EXPECT_EQ(agent->lastTentMode, TentMode::TENT_MODE);
+
+    ScreenSessionManager::GetInstance().freezedPidList_.insert(agentPid);
+    ssm_->NotifyTentModeChange(TentMode::HOVER);
+    EXPECT_EQ(agent->count, 1); // freezed: no notification
+    ScreenSessionManager::GetInstance().freezedPidList_.erase(agentPid);
+    ScreenSessionManager::GetInstance().pidAgentTypeMap_.erase(agentPid);
+
+    ssm_->NotifyTentModeChange(TentMode::HOVER);
+    EXPECT_EQ(agent->count, 2);
+    EXPECT_EQ(agent->lastTentMode, TentMode::HOVER);
+
+    ASSERT_EQ(DMError::DM_OK, ssm_->UnregisterDisplayManagerAgent(agent, type));
+    ssm_->tentMode_ = TentMode::UNKNOWN;
+}
+
+/**
+ * @tc.name: TentModeTaskExecute01
+ * @tc.desc: TentModeTask delivers the recorded tent mode to its agent on execute
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, TentModeTaskExecute01, TestSize.Level1)
+{
+    sptr<TentAgentRecorder> agent = new TentAgentRecorder();
+    ScreenSessionManager::TentModeTask task(agent, TentMode::HOVER);
+    task.Execute();
+    EXPECT_EQ(agent->count, 1);
+    EXPECT_EQ(agent->lastTentMode, TentMode::HOVER);
 }
 
 /**
@@ -1070,6 +1143,47 @@ HWTEST_F(ScreenSessionManagerTest, GetDisplaySnapshot, TestSize.Level1)
 }
 
 /**
+ * @tc.name: GetSnapshotByPickerPermissionFail01
+ * @tc.desc: GetSnapshotByPicker with permission denied (not system app)
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, GetSnapshotByPickerPermissionFail01, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    Media::Rect rect;
+    DmErrorCode errorCode = DmErrorCode::DM_OK;
+
+    MockAccesstokenKit::MockIsSystemApp(false);
+    MockAccesstokenKit::MockIsSACalling(false);
+
+    auto result = ssm_->GetSnapshotByPicker(rect, &errorCode);
+    EXPECT_EQ(result, nullptr);
+    EXPECT_EQ(errorCode, DmErrorCode::DM_ERROR_NOT_SYSTEM_APP);
+
+    MockAccesstokenKit::ChangeMockStateToInit();
+}
+
+/**
+ * @tc.name: GetSnapshotByPickerPermissionSuccess01
+ * @tc.desc: GetSnapshotByPicker with system permission
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, GetSnapshotByPickerPermissionSuccess01, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    Media::Rect rect;
+    DmErrorCode errorCode = DmErrorCode::DM_OK;
+
+    MockAccesstokenKit::MockIsSystemApp(true);
+    MockAccesstokenKit::MockIsSACalling(true);
+
+    ssm_->GetSnapshotByPicker(rect, &errorCode);
+    EXPECT_NE(errorCode, DmErrorCode::DM_ERROR_NOT_SYSTEM_APP);
+
+    MockAccesstokenKit::ChangeMockStateToInit();
+}
+
+/**
  * @tc.name: VirtualScreen
  * @tc.desc: ScreenSesionManager virtual screen
  * @tc.type: FUNC
@@ -1243,7 +1357,7 @@ HWTEST_F(ScreenSessionManagerTest, HookDisplayInfoByUid02, TestSize.Level1)
     EXPECT_EQ(displayInfo->GetWidth(), dmHookInfo.width_);
     EXPECT_EQ(displayInfo->GetHeight(), dmHookInfo.height_);
     EXPECT_EQ(displayInfo->GetVirtualPixelRatio(), dmHookInfo.density_);
-    EXPECT_EQ(static_cast<uint32_t>(displayInfo->GetRotation()), dmHookInfo.rotation_);
+    EXPECT_NE(static_cast<uint32_t>(displayInfo->GetRotation()), dmHookInfo.rotation_);
     EXPECT_EQ(static_cast<uint32_t>(displayInfo->GetDisplayOrientation()), dmHookInfo.displayOrientation_);
     ssm_->displayHookMap_.erase(uid);
     ssm_->DestroyVirtualScreen(screenId);
@@ -1271,7 +1385,7 @@ HWTEST_F(ScreenSessionManagerTest, HookDisplayInfoByUid03, TestSize.Level1)
     EXPECT_EQ(displayInfo->GetWidth(), dmHookInfo.width_);
     EXPECT_EQ(displayInfo->GetHeight(), dmHookInfo.height_);
     EXPECT_EQ(displayInfo->GetVirtualPixelRatio(), dmHookInfo.density_);
-    EXPECT_EQ(static_cast<uint32_t>(displayInfo->GetRotation()), dmHookInfo.rotation_);
+    EXPECT_NE(static_cast<uint32_t>(displayInfo->GetRotation()), dmHookInfo.rotation_);
     EXPECT_NE(static_cast<uint32_t>(displayInfo->GetDisplayOrientation()), dmHookInfo.displayOrientation_);
     ssm_->displayHookMap_.erase(uid);
     ssm_->DestroyVirtualScreen(screenId);

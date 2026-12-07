@@ -106,6 +106,9 @@ WMErrorResult PictureInPictureController::PreparePiPWindowCreation(StartPipType 
         TLOGW(WmsLogTag::WMS_PIP, "Window create failed, reason: %{public}d", errCode);
         SingletonContainer::Get<PiPReporter>().ReportPiPStartWindow(static_cast<int32_t>(startType),
             pipOption_->GetPipTemplate(), PipConst::FAILED, "Window create failed");
+        if (errCode == WMError::WM_ERROR_FEATURE_DISABLED) {
+            return WMErrorResult{errCode, FLOATING_WINDOW_CONTROL_MSG};
+        }
         if (errCode == WMError::WM_ERROR_FLOAT_CONFLICT_WITH_OTHERS) {
             return WMErrorResult{errCode, "App has already started float view."};
         }
@@ -530,7 +533,21 @@ std::shared_ptr<NativeReference> PictureInPictureController::GetPipContentCallba
 
 void PictureInPictureController::NotifyStateChangeInner(PiPState state)
 {
-    NotifyStateChangeInner(env_, state);
+    if (env_ == nullptr) {
+        TLOGE(WmsLogTag::WMS_PIP, "env is nullptr");
+        return;
+    }
+    auto task = [weak = weakRef_, state, env = env_]() {
+        auto controller = weak.promote();
+        if (controller == nullptr) {
+            TLOGE(WmsLogTag::WMS_PIP, "controller is nullptr");
+            return;
+        }
+        controller->NotifyStateChangeInner(env, state);
+    };
+    if (napi_send_event(env_, task, napi_eprio_immediate, "NotifyStateChangeInner") != napi_status::napi_ok) {
+        TLOGE(WmsLogTag::WMS_PIP, "Failed to SendEvent");
+    }
 }
 
 void PictureInPictureController::NotifyStateChangeInner(napi_env env, PiPState state)

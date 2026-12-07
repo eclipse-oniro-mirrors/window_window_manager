@@ -203,6 +203,7 @@ public:
     void SetWindowTitleButtonVisible(ani_env* env, ani_object visibleParam);
     ani_ref GetParentWindow(ani_env* env);
     void SetParentWindow(ani_env* env, ani_int windowId);
+    void BindWindowCrossProcess(ani_env* env, ani_int windowId);
     void SetWindowTopmost(ani_env* env, ani_boolean isWindowTopmost);
     void Restore(ani_env* env);
 

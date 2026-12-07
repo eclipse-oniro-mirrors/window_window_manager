@@ -101,6 +101,7 @@ public:
     static sptr<Window> Find(const std::string& name);
     static std::vector<sptr<Window>> GetSubWindow(int parentId);
     static sptr<WindowSessionImpl> GetWindowWithId(uint32_t windowId);
+    static sptr<WindowSessionImpl> GetExtensionWindowWithId(uint32_t windowId);
     static int32_t GetMainWindowHeight();
 
     virtual WMError Create(const std::shared_ptr<AbilityRuntime::Context>& context,
@@ -396,6 +397,11 @@ public:
         const AAFwk::Want& data);
     virtual WMError HandleUIExtUnregisterTouchOutsideListener(uint32_t code, int32_t persistentId,
         const AAFwk::Want& data);
+    virtual WMError HandleUIExtRegisterScreenshotListener(uint32_t code, int32_t persistentId,
+        const AAFwk::Want& data);
+    virtual WMError HandleUIExtUnregisterScreenshotListener(uint32_t code, int32_t persistentId,
+        const AAFwk::Want& data);
+    virtual WMError HandleNotifyHostOnParentChanged(uint32_t code, int32_t persistentId, const AAFwk::Want& data);
 
     WMError SetBackgroundColor(const std::string& color) override;
     virtual Orientation GetRequestedOrientation() override;
@@ -444,6 +450,11 @@ public:
     WSError NotifyDialogStateChange(bool isForeground) override;
     bool IsMainHandlerAvailable() const override;
     WSError NotifyParentLifecycleEvent(ParentLifeCycleEvent eventType) override;
+    void PostHandleBoundParentLifecycleEvent(ParentLifeCycleEvent eventType);
+    void HandleBoundParentLifecycleEvent(ParentLifeCycleEvent eventType);
+    void HandleBoundParentDestroyed();
+    void HandleBoundParentForeground(const std::vector<sptr<IWindowLifeCycle>>& lifecycleListeners);
+    void HandleBoundParentBackground(const std::vector<sptr<IWindowLifeCycle>>& lifecycleListeners);
 
     /*
      * PiP Window
@@ -772,8 +783,16 @@ public:
     bool GetWindowHoverState() override;
     WMError RegisterWindowHoverStateChangeListener(const sptr<IWindowHoverStateChangeListener>& listener) override;
     WMError UnregisterWindowHoverStateChangeListener(const sptr<IWindowHoverStateChangeListener>& listener) override;
+
+    /*
+     * window tent mode
+     */
+    bool GetWindowTentState() override;
+    WMError RegisterWindowTentModeChangeListener(const sptr<IWindowTentModeChangeListener>& listener) override;
+    WMError UnregisterWindowTentModeChangeListener(const sptr<IWindowTentModeChangeListener>& listener) override;
     WSError UpdateLSState(bool isLSState) override;
     bool GetLSState() const;
+    SingleHandTransform GetSingleHandTransform() const;
 
     /**
      * Background reason
@@ -990,6 +1009,8 @@ protected:
     void DestroySubWindow();
     bool IsSubWindowMaximizeSupported() const override;
     void UpdateSubWindowInfo(uint32_t subWindowLevel, const std::shared_ptr<AbilityRuntime::Context>& context);
+    void UpdateSubWindowInfoForExtension(
+        const std::vector<sptr<WindowSessionImpl>>& subWindows, uint32_t newSubWindowLevel);
     void GetSubWindows(int32_t parentPersistentId, std::vector<sptr<WindowSessionImpl>>& subWindows);
     void RemoveSubWindow(int32_t parentPersistentId);
     bool IsZLevelAboveParentLoosened() const override;
@@ -1213,6 +1234,9 @@ protected:
     /*
      * Window Property
      */
+    static std::recursive_mutex screenshotListenerMutex_;
+    static std::map<int32_t, std::vector<sptr<IScreenshotListener>>> screenshotListeners_;
+    std::unordered_map<int32_t, sptr<IScreenshotListener>> screenshotUIExtListeners_;
     std::string colorMode_;
     bool hasDarkRes_;
     std::string specifiedColorMode_;
@@ -1231,6 +1255,7 @@ protected:
     uint32_t GetTargetAPIVersionByApplicationInfo() const;
     void SetSurfaceNodeAlphaChangedCallback(const std::shared_ptr<RSSurfaceNode>& surfaceNode);
     void NotifySurfaceNodeAlphaUpdate(float alpha);
+    void InitPropertyFromOption(const sptr<WindowOption>& option);
 
     /*
      * Window Input Event
@@ -1275,7 +1300,6 @@ protected:
      */
     bool isGamePreLaunch_ = false;
 private:
-    void InitPropertyFromOption(const sptr<WindowOption>& option);
     void ReportPrivacyWindowSnapshotFail(int32_t errorCode, const std::string& errorMsg) const;
     //Trans between colorGamut and colorSpace
     static ColorSpace GetColorSpaceFromSurfaceGamut(GraphicColorGamut colorGamut);
@@ -1466,7 +1490,6 @@ private:
     static std::recursive_mutex keyboardWillHideListenerMutex_;
     static std::recursive_mutex keyboardDidShowListenerMutex_;
     static std::recursive_mutex keyboardDidHideListenerMutex_;
-    static std::recursive_mutex screenshotListenerMutex_;
     static std::recursive_mutex touchOutsideListenerMutex_;
     static std::recursive_mutex windowVisibilityChangeListenerMutex_;
     static std::recursive_mutex windowNoInteractionListenerMutex_;
@@ -1475,6 +1498,7 @@ private:
     static std::recursive_mutex parentWindowSizeChangeListenerMutex_;
     static std::recursive_mutex parentWindowStatusChangeListenerMutex_;
     static std::recursive_mutex windowHoverStateChangeListenerMutex_;
+    static std::recursive_mutex windowTentModeChangeListenerMutex_;
     static std::mutex displayMoveListenerMutex_;
     static std::mutex windowRectChangeListenerMutex_;
     static std::mutex windowTitleChangeListenerMutex_;
@@ -1508,7 +1532,6 @@ private:
     static std::map<int32_t, std::vector<sptr<IKBWillHideListener>>> keyboardWillHideListeners_;
     static std::map<int32_t, std::vector<sptr<IKeyboardDidShowListener>>> keyboardDidShowListeners_;
     static std::map<int32_t, std::vector<sptr<IKeyboardDidHideListener>>> keyboardDidHideListeners_;
-    static std::map<int32_t, std::vector<sptr<IScreenshotListener>>> screenshotListeners_;
     static std::recursive_mutex screenshotAppEventListenerMutex_;
     static std::unordered_map<int32_t, std::vector<IScreenshotAppEventListenerSptr>> screenshotAppEventListeners_;
     static std::map<int32_t, std::vector<IWindowVisibilityListenerSptr>> windowVisibilityChangeListeners_;
@@ -1540,6 +1563,7 @@ private:
     static std::map<int32_t, std::vector<sptr<IFreeWindowModeChangeListener>>> freeWindowModeChangeListeners_;
     static std::map<int32_t, std::vector<sptr<IParentLifecycleEventListener>>> parentLifecycleEventListeners_;
     static std::map<int32_t, std::vector<sptr<IWindowHoverStateChangeListener>>> windowHoverStateChangeListeners_;
+    static std::map<int32_t, std::vector<sptr<IWindowTentModeChangeListener>>> windowTentModeChangeListeners_;
 
     // FA only
     sptr<IAceAbilityHandler> aceAbilityHandler_;
@@ -1671,6 +1695,28 @@ private:
     bool hoverState_ = false;
     sptr<DisplayManager::IFoldStatusListener> foldStatusListener_ = nullptr;
     bool isLSState_ = false;
+
+    /*
+     * window tent mode
+     */
+    virtual bool CheckWindowCanInTentMode();
+    class TentModeListener : public DisplayManager::ITentModeChangeListener {
+    public:
+        explicit TentModeListener(const sptr<WindowSessionImpl> windowSessionimpl)
+            : windowSessionimpl_(windowSessionimpl) {}
+        ~TentModeListener() { windowSessionimpl_ = nullptr; }
+
+        void OnTentModeChanged(TentMode tentMode) override;
+    private:
+        sptr<WindowSessionImpl> windowSessionimpl_ = nullptr;
+    };
+    void UpdateTentState(TentMode tentMode);
+    void NotifyWindowTentModeChange(bool isInTentMode);
+    void RegisterTentModeListener();
+    void UnregisterTentModeListener();
+    mutable std::mutex tentStateMutex_;
+    bool tentState_ = false;
+    sptr<DisplayManager::ITentModeChangeListener> tentModeListener_ = nullptr;
 };
 } // namespace Rosen
 } // namespace OHOS

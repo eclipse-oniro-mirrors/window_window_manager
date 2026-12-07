@@ -1016,6 +1016,147 @@ HWTEST_F(SceneSessionTest, ModalUIExtension, TestSize.Level1)
 }
 
 /**
+ * @tc.name: GetNormalModalUIExtensionEventInfo01
+ * @tc.desc: Get modal extension event info by persistentId with hit, miss and removed cases
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest, GetNormalModalUIExtensionEventInfo01, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "GetNormalModalUIExtensionEventInfo01";
+    info.bundleName_ = "GetNormalModalUIExtensionEventInfo01";
+    sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    ASSERT_NE(sceneSession, nullptr);
+
+    // Not found in empty list
+    EXPECT_FALSE(sceneSession->GetNormalModalUIExtensionEventInfo(2001));
+
+    ExtensionWindowEventInfo extensionInfo;
+    extensionInfo.persistentId = 2001;
+    extensionInfo.pid = 201;
+    extensionInfo.startModalExtensionTimeStamp = 12345;
+    extensionInfo.windowRect = { 1, 2, 3, 4 };
+    extensionInfo.uiExtRect = { 5, 6, 7, 8 };
+    extensionInfo.hasUpdatedRect = true;
+    extensionInfo.isConstrainedModal = false;
+    sceneSession->AddNormalModalUIExtension(extensionInfo);
+
+    // Found by exact persistentId with all fields copied
+    auto getInfo = sceneSession->GetNormalModalUIExtensionEventInfo(2001);
+    EXPECT_TRUE(getInfo);
+    EXPECT_EQ(getInfo.value().persistentId, extensionInfo.persistentId);
+    EXPECT_EQ(getInfo.value().pid, extensionInfo.pid);
+    EXPECT_EQ(getInfo.value().startModalExtensionTimeStamp, extensionInfo.startModalExtensionTimeStamp);
+    EXPECT_EQ(getInfo.value().windowRect, extensionInfo.windowRect);
+    EXPECT_EQ(getInfo.value().uiExtRect, extensionInfo.uiExtRect);
+    EXPECT_TRUE(getInfo.value().hasUpdatedRect);
+    EXPECT_FALSE(getInfo.value().isConstrainedModal);
+
+    // Other persistentId not found
+    EXPECT_FALSE(sceneSession->GetNormalModalUIExtensionEventInfo(2002));
+
+    // Removed from list
+    sceneSession->RemoveNormalModalUIExtension(2001);
+    EXPECT_FALSE(sceneSession->GetNormalModalUIExtensionEventInfo(2001));
+}
+
+/**
+ * @tc.name: GetNormalModalUIExtensionEventInfo02
+ * @tc.desc: Get modal extension event info among multiple entries by exact persistentId
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest, GetNormalModalUIExtensionEventInfo02, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "GetNormalModalUIExtensionEventInfo02";
+    info.bundleName_ = "GetNormalModalUIExtensionEventInfo02";
+    sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    ASSERT_NE(sceneSession, nullptr);
+
+    ExtensionWindowEventInfo firstInfo;
+    firstInfo.persistentId = 3001;
+    firstInfo.pid = 301;
+    firstInfo.startModalExtensionTimeStamp = 100;
+    firstInfo.windowRect = { 1, 1, 1, 1 };
+    sceneSession->AddNormalModalUIExtension(firstInfo);
+
+    ExtensionWindowEventInfo secondInfo;
+    secondInfo.persistentId = 3002;
+    secondInfo.pid = 302;
+    secondInfo.startModalExtensionTimeStamp = 200;
+    secondInfo.windowRect = { 2, 2, 2, 2 };
+    secondInfo.uiExtRect = { 3, 3, 3, 3 };
+    sceneSession->AddNormalModalUIExtension(secondInfo);
+
+    // Each persistentId hits its own entry without cross interference
+    auto getFirst = sceneSession->GetNormalModalUIExtensionEventInfo(3001);
+    EXPECT_TRUE(getFirst);
+    EXPECT_EQ(getFirst.value().pid, firstInfo.pid);
+    EXPECT_EQ(getFirst.value().windowRect, firstInfo.windowRect);
+    EXPECT_EQ(getFirst.value().uiExtRect, firstInfo.uiExtRect);
+
+    auto getSecond = sceneSession->GetNormalModalUIExtensionEventInfo(3002);
+    EXPECT_TRUE(getSecond);
+    EXPECT_EQ(getSecond.value().pid, secondInfo.pid);
+    EXPECT_EQ(getSecond.value().windowRect, secondInfo.windowRect);
+    EXPECT_EQ(getSecond.value().uiExtRect, secondInfo.uiExtRect);
+
+    // Unknown persistentId not found
+    EXPECT_FALSE(sceneSession->GetNormalModalUIExtensionEventInfo(3999));
+
+    // Remove one entry, the other is unaffected
+    sceneSession->RemoveNormalModalUIExtension(3001);
+    EXPECT_FALSE(sceneSession->GetNormalModalUIExtensionEventInfo(3001));
+    auto getRemain = sceneSession->GetNormalModalUIExtensionEventInfo(3002);
+    EXPECT_TRUE(getRemain);
+    EXPECT_EQ(getRemain.value().pid, secondInfo.pid);
+}
+
+/**
+ * @tc.name: GetNormalModalUIExtensionEventInfo03
+ * @tc.desc: Get modal extension event info reflects the latest updated state
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest, GetNormalModalUIExtensionEventInfo03, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "GetNormalModalUIExtensionEventInfo03";
+    info.bundleName_ = "GetNormalModalUIExtensionEventInfo03";
+    sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    ASSERT_NE(sceneSession, nullptr);
+
+    ExtensionWindowEventInfo extensionInfo;
+    extensionInfo.persistentId = 4001;
+    extensionInfo.pid = 401;
+    extensionInfo.startModalExtensionTimeStamp = 300;
+    extensionInfo.windowRect = { 1, 2, 3, 4 };
+    extensionInfo.uiExtRect = { 5, 6, 7, 8 };
+    sceneSession->AddNormalModalUIExtension(extensionInfo);
+
+    auto getInfo = sceneSession->GetNormalModalUIExtensionEventInfo(4001);
+    EXPECT_TRUE(getInfo);
+    EXPECT_FALSE(getInfo.value().hasUpdatedRect);
+
+    // Update matches by persistentId and pid, then get returns the latest fields
+    ExtensionWindowEventInfo updateInfo;
+    updateInfo.persistentId = 4001;
+    updateInfo.pid = 401;
+    updateInfo.windowRect = { 9, 10, 11, 12 };
+    updateInfo.uiExtRect = { 13, 14, 15, 16 };
+    updateInfo.hasUpdatedRect = true;
+    sceneSession->UpdateNormalModalUIExtension(updateInfo);
+
+    getInfo = sceneSession->GetNormalModalUIExtensionEventInfo(4001);
+    EXPECT_TRUE(getInfo);
+    EXPECT_EQ(getInfo.value().windowRect, updateInfo.windowRect);
+    EXPECT_EQ(getInfo.value().uiExtRect, updateInfo.uiExtRect);
+    EXPECT_TRUE(getInfo.value().hasUpdatedRect);
+
+    sceneSession->RemoveNormalModalUIExtension(4001);
+    EXPECT_FALSE(sceneSession->GetNormalModalUIExtensionEventInfo(4001));
+}
+
+/**
  * @tc.name: NotifySessionRectChange
  * @tc.desc: NotifySessionRectChange
  * @tc.type: FUNC
@@ -2724,6 +2865,82 @@ HWTEST_F(SceneSessionTest, GetSessionGlobalPosition02, TestSize.Level1)
     int32_t expectedY = 120;
     EXPECT_EQ(position.x_, expectedX);
     EXPECT_EQ(position.y_, expectedY);
+}
+
+/**
+ * @tc.name: SetStackRecoveryFlagChangeListener01
+ * @tc.desc: test SetStackRecoveryFlagChangeListener and NotifyStackRecoveryFlagChange
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest, SetStackRecoveryFlagChangeListener01, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "SetStackRecoveryFlagChangeListener01";
+    info.bundleName_ = "SetStackRecoveryFlagChangeListener01";
+    sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    EXPECT_NE(sceneSession, nullptr);
+
+    bool callbackInvoked = false;
+    bool callbackFlag = false;
+    sceneSession->SetStackRecoveryFlagChangeListener([&callbackInvoked, &callbackFlag](bool stackRecoveryFlag) {
+        callbackInvoked = true;
+        callbackFlag = stackRecoveryFlag;
+    });
+
+    sceneSession->NotifyStackRecoveryFlagChange(true);
+    EXPECT_TRUE(callbackInvoked);
+    EXPECT_TRUE(callbackFlag);
+
+    callbackInvoked = false;
+    sceneSession->NotifyStackRecoveryFlagChange(false);
+    EXPECT_TRUE(callbackInvoked);
+    EXPECT_FALSE(callbackFlag);
+}
+
+/**
+ * @tc.name: NotifyStackRecoveryFlagChangeNoCallback
+ * @tc.desc: test NotifyStackRecoveryFlagChange when no callback is registered
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest, NotifyStackRecoveryFlagChangeNoCallback, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "NotifyStackRecoveryFlagChangeNoCallback";
+    info.bundleName_ = "NotifyStackRecoveryFlagChangeNoCallback";
+    sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    EXPECT_NE(sceneSession, nullptr);
+
+    // No callback registered, should not crash
+    sceneSession->NotifyStackRecoveryFlagChange(true);
+    sceneSession->NotifyStackRecoveryFlagChange(false);
+}
+
+/**
+ * @tc.name: SetStackRecoveryFlagChangeListener02
+ * @tc.desc: test SetStackRecoveryFlagChangeListener with multiple callbacks
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest, SetStackRecoveryFlagChangeListener02, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "SetStackRecoveryFlagChangeListener02";
+    info.bundleName_ = "SetStackRecoveryFlagChangeListener02";
+    sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    EXPECT_NE(sceneSession, nullptr);
+
+    int callCount = 0;
+    sceneSession->SetStackRecoveryFlagChangeListener([&callCount](bool) {
+        callCount++;
+    });
+
+    sceneSession->NotifyStackRecoveryFlagChange(true);
+    EXPECT_EQ(callCount, 1);
+
+    sceneSession->NotifyStackRecoveryFlagChange(false);
+    EXPECT_EQ(callCount, 2);
+
+    sceneSession->NotifyStackRecoveryFlagChange(true);
+    EXPECT_EQ(callCount, 3);
 }
 } // namespace
 } // namespace Rosen

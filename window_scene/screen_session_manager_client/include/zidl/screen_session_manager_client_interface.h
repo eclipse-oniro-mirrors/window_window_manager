@@ -22,8 +22,10 @@
 #include "display_info.h"
 #include "session/screen/include/screen_property.h"
 #include "rs_event_data_manager.h"
+#include "interfaces/include/ws_common.h"
 
 namespace OHOS::Rosen {
+class ISessionSurfaceListener;
 class IScreenSessionManagerClient : public IRemoteBroker {
 public:
     DECLARE_INTERFACE_DESCRIPTOR(u"OHOS.IScreenSessionManagerClient");
@@ -68,6 +70,8 @@ public:
         TRANS_ID_ON_TRANS_RS_EVENT_TO_DESKTOP,
         TRANS_ID_SET_DISPLAY_NODE_RS_SCREEN_ID,
         TRANS_ID_ON_SCREEN_CLOSED_STATE_CHANGE,
+        TRANS_ID_REGISTER_SESSION_SURFACE_LISTENER,
+        TRANS_ID_UNREGISTER_SESSION_SURFACE_LISTENER,
     };
 
     virtual void SwitchUserCallback(std::vector<int32_t> oldScbPids, int32_t currentScbPid) = 0;
@@ -121,6 +125,9 @@ public:
     virtual void OnTransRSEvent(const sptr<RSEventDataBase>& param) = 0;
     virtual void SetDisplayNodeRSScreenId(ScreenId screenId, ScreenId rsScreenId) = 0;
     virtual void OnScreenClosedStateChange(ScreenClosedState screenClosedState) = 0;
+    virtual WSError OnRegisterSessionSurfaceListenerChanged(const sptr<ISessionSurfaceListener>& listener,
+        const std::vector<int32_t>& persistentIdList) = 0;
+    virtual WSError OnUnregisterSessionSurfaceListenerChanged(const sptr<ISessionSurfaceListener>& listener) = 0;
 };
 } // namespace OHOS::Rosen
 

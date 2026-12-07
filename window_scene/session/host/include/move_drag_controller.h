@@ -164,6 +164,11 @@ struct MoveResampleConfig {
     }
 };
 
+struct MoveDragConfig {
+    MoveResampleConfig moveResampleConfig;
+    uint32_t movingEventThrottleIntervalUs = 0;
+};
+
 class MoveDragController : public RefBase {
 public:
     MoveDragController(wptr<SceneSession> sceneSession);
@@ -412,61 +417,16 @@ public:
     void SetMovingAvoidRect(const WSRect& avoidRect);
 
     /**
-     * @brief Save the move resampling configuration.
+     * @brief Set the move-drag configuration.
      *
-     * The configuration is persisted in system parameters to allow easy inspection
-     * and quick adjustment at runtime (e.g. for debugging or performance tuning),
-     * without requiring a rebuild or restart.
-     *
-     * Note that this function only updates the persisted configuration values;
-     * the actual resampling behavior is determined by ShouldOpenMoveResample
-     * and UpdateResampleActivationByFps at runtime based on these parameters.
-     *
-     * @param config Move resampling configuration.
+     * @param config Move-drag configuration.
      */
-    static void SaveMoveResampleSystemConfig(const MoveResampleConfig& config);
-
-    /**
-     * @brief Load the current move resampling configuration.
-     *
-     * Loads the persisted parameters to obtain the configuration setting; actual
-     * behavior during move operations is determined by ShouldOpenMoveResample
-     * and UpdateResampleActivationByFps.
-     *
-     * @return Move resampling configuration.
-     */
-    static MoveResampleConfig LoadMoveResampleSystemConfig();
-
-    /**
-     * @brief Save the moving event throttle configuration.
-     *
-     * The throttle interval is persisted in system parameters to allow convenient
-     * inspection and dynamic adjustment at runtime (e.g. for debugging or
-     * performance tuning), without requiring a rebuild or restart.
-     *
-     * Note that this function only updates the persisted configuration value;
-     * the actual throttling behavior is applied during the moving phase when
-     * processing pointer events based on this parameter.
-     *
-     * @param throttleIntervalUs Throttle interval for pointer events in the moving
-     *                           phase, in microseconds.
-     */
-    static void SaveMovingEventThrottleSystemConfig(uint32_t throttleIntervalUs);
-
-    /**
-     * @brief Load the current moving event throttle configuration.
-     *
-     * Loads the persisted system parameter to obtain the throttle interval used
-     * for limiting the processing frequency of pointer events during the moving
-     * phase.
-     *
-     * @return Throttle interval for pointer events in the moving phase, in
-     *         microseconds. Returns a default value (0) if the system parameter
-     *         is missing or invalid.
-     */
-    static uint32_t LoadMovingEventThrottleSystemConfig();
+    static void SetMoveDragConfig(const MoveDragConfig& config);
 
 private:
+    static std::mutex moveDragConfigMutex_;
+    static MoveDragConfig moveDragConfig_;
+
     /**
      * @brief Listener for screen change events.
      *
@@ -669,12 +629,12 @@ private:
         const std::shared_ptr<MMI::PointerEvent>& pointerEvent, SizeChangeReason reason);
 
     /**
-     * @brief Handle the final targetRect update when move ends.
+     * @brief Updates the final target rectangle when window moving ends.
      *
-     * If a resampled event is available, its offset is used to avoid a visible
-     * jump at the end of moving. Otherwise, the raw pointer event is used.
+     * Uses either the raw pointer position or the last resampled position
+     * to balance final position accuracy and visual smoothness.
      *
-     * @param pointerEvent The current pointer event.
+     * @param pointerEvent The pointer event that ends the move.
      * @return TargetRectUpdateMode Always returns UPDATED_IMMEDIATELY.
      */
     TargetRectUpdateMode UpdateTargetRectOnMoveEnd(const std::shared_ptr<MMI::PointerEvent>& pointerEvent);

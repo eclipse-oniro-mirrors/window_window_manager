@@ -266,6 +266,8 @@ public:
     virtual void NotifyCrossProcessChildrenLifecycle(ParentLifeCycleEvent event) {}
     virtual PreWindowProperty PreCalcWindowProperty() { return PreWindowProperty(); }
     bool IsSubWindowZLevelAboveParentLoosened() const;
+    bool IsSubWindowBindDock() const;
+    std::string GetSubWindowTitle() const;
     bool IsLoosenedWithFreeMultiMode() const;
 
     /*
@@ -331,6 +333,7 @@ public:
                                              std::optional<WSRect> updateRect,
                                              std::shared_ptr<RSTransaction> rsTransaction) { return WSError::WS_OK; }
 
+    std::atomic<bool> isTransferringBackPressed_ { false };
     WSError TransferBackPressedEventForConsumed(bool& isConsumed);
     WSError TransferKeyEventForConsumed(const std::shared_ptr<MMI::KeyEvent>& keyEvent, bool& isConsumed,
         bool isPreImeEvent = false);
@@ -376,6 +379,7 @@ public:
         // Skip blur processing for SceneBoard UI animation snapshots.
         // Only for SceneBoard UI animation, cannot use with privacy window.
         bool disableBlur = false;
+        bool ignorePersistence = false;
     };
 
     std::shared_ptr<Media::PixelMap> GetSnapshot() const;
@@ -398,7 +402,7 @@ public:
     void SaveStartWindow(const std::shared_ptr<Media::PixelMap>& pixelMap, const std::string& saveStartWindowKey);
     bool CropSnapshotPixelMap(const std::shared_ptr<Media::PixelMap>& pixelMap, const WSRect& rect,
         float scaleValue) const;
-    bool CheckSurfaceNodeForSnapshot(std::shared_ptr<RSSurfaceNode> surfaceNode) const;
+    bool CheckSurfaceNodeForSnapshot(std::shared_ptr<RSSurfaceNode> surfaceNode, bool ignorePersistence = false) const;
     bool GetNeedUseBlurSnapshot() const;
     void UpdateAppLockSnapshot(ControlAppType type, ControlInfo controlInfo);
     virtual bool GetIsPrivacyMode() const { return false; };
@@ -465,6 +469,8 @@ public:
     void SetSessionInfoAffinity(std::string affinity);
     void GetCloseAbilityWantAndClean(AAFwk::Want& outWant);
     void SetSessionInfo(const SessionInfo& info);
+    void SetSessionInfoPositionZ(const std::shared_ptr<int32_t>& positionZ);
+    bool ConsumeStartToBottomPositionZ();
     void SetSessionInfoWindowInputType(uint32_t windowInputType);
     void SetSessionInfoExpandInputFlag(uint32_t expandInputFlag);
     uint32_t GetSessionInfoExpandInputFlag() const;
@@ -557,6 +563,8 @@ public:
     void SetBufferAvailable(bool bufferAvailable, bool startWindowInvisible = false);
     bool GetBufferAvailable() const;
     void SetNeedSnapshot(bool needSnapshot);
+    void SetTryUseSnapshot(bool tryUseSnapshot);
+    bool GetTryUseSnapshot() const;
     virtual void SetExitSplitOnBackground(bool isExitSplitOnBackground);
     virtual bool IsExitSplitOnBackground() const;
     virtual bool NeedStartingWindowExitAnimation() const { return true; }
@@ -967,6 +975,8 @@ public:
     float GetSurfaceNodeAlpha() const { return property_->GetSurfaceNodeAlpha(); }
 
     std::atomic<bool> isSkipSelfWhenShowOnVirtualScreen_ { false };
+    std::unordered_set<std::string> privacyWindowTags = {};
+    std::mutex privacyWindowTagsMutex;
 
     /*
      * Window Pattern
@@ -1192,6 +1202,7 @@ protected:
 
     SystemSessionConfig systemConfig_;
     bool needSnapshot_ = false;
+    bool tryUseSnapshot_ = false;
     float snapshotScale_ = 0.5;
     bool enablePersistentScaledSnapshot_ = false;
     sptr<ScenePersistence> scenePersistence_ = nullptr;

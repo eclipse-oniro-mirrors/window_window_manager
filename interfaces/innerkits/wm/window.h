@@ -1087,6 +1087,21 @@ public:
     virtual void OnWindowHoverStateChange(bool hoverState) {}
 };
 
+/**
+ * @class IWindowTentModeChangeListener
+ *
+ * @brief IWindowTentModeChangeListener is used to observe the device tent mode.
+ */
+class IWindowTentModeChangeListener : virtual public RefBase {
+public:
+    /**
+     * @brief Notify caller when device tent mode change.
+     *
+     * @param isInTentMode True means the device is in tent mode, false means not.
+     */
+    virtual void OnWindowTentModeChange(bool isInTentMode) {}
+};
+
 static WMError DefaultCreateErrCode = WMError::WM_OK;
 class Window : virtual public RefBase {
 public:
@@ -4589,6 +4604,17 @@ public:
     }
 
     /**
+     * @brief Update the parent (host) window ID of the extension window.
+     *
+     * @param option The option withnew host window info.
+     * @return WMError
+     */
+    virtual WMError UpdateExtensionParent(const sptr<WindowOption>& option)
+    {
+        return WMError::WM_ERROR_DEVICE_NOT_SUPPORT;
+    }
+
+    /**
      * @brief Set the application modality of main window.
      *
      * @param isModal bool.
@@ -5669,6 +5695,22 @@ public:
     }
 
     /**
+     * @brief Bind a sub window to a cross process parent window.
+     *
+     * Only sub windows are supported, independent sub windows and UIExtension sub windows
+     * are not, the new parent window must be a main window created by the same bundle in
+     * another process.
+     *
+     * @param newParentWindowId new parent window id in another process.
+     * @param errMsg error message when bind parent window failed.
+     * @return WM_OK means bind parent window success, others means failed.
+     */
+    virtual WMError BindWindowCrossProcess(int32_t newParentWindowId, std::string& errMsg)
+    {
+        return WMError::WM_ERROR_DEVICE_NOT_SUPPORT;
+    }
+
+    /**
      * @brief Get the parent window of a sub window.
      *
      * @param parentWindow parent window.
@@ -6461,6 +6503,40 @@ public:
      */
     virtual WMError UnregisterWindowHoverStateChangeListener(
         const sptr<IWindowHoverStateChangeListener>& listener)
+    {
+        return WMError::WM_OK;
+    }
+
+    /**
+     * @brief Get device tent mode state
+     *
+     * @return True means device is in tent mode, false means not.
+     */
+    virtual bool GetWindowTentState()
+    {
+        return false;
+    }
+
+    /**
+     * @brief Register window tent mode change listener
+     *
+     * @param listener IWindowTentModeChangeListener.
+     * @return WM_OK means register success, others means register failed
+     */
+    virtual WMError RegisterWindowTentModeChangeListener(
+        const sptr<IWindowTentModeChangeListener>& listener)
+    {
+        return WMError::WM_OK;
+    }
+
+    /**
+     * @brief Unregister window tent mode change listener
+     *
+     * @param listener IWindowTentModeChangeListener.
+     * @return WM_OK means unregister success, others means unregister failed
+     */
+    virtual WMError UnregisterWindowTentModeChangeListener(
+        const sptr<IWindowTentModeChangeListener>& listener)
     {
         return WMError::WM_OK;
     }

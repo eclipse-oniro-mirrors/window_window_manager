@@ -29,6 +29,7 @@
 #include "session_lifecycle_listener_interface.h"
 #include "session_router_stack_listener.h"
 #include "pip_change_listener.h"
+#include "session_surface_listener_interface.h"
 
 namespace OHOS::Media {
 class PixelMap;
@@ -77,6 +78,7 @@ public:
         TRANS_ID_SET_APP_DRAG_RESIZE_TYPE,
         TRANS_ID_GET_APP_DRAG_RESIZE_TYPE,
         TRANS_ID_SET_APP_KEY_FRAME_POLICY,
+        TRANS_ID_GET_SESSION_SNAPSHOT_BY_ID,
         TRANS_ID_LIST_WINDOW_INFO,
         TRANS_ID_REGISTER_WINDOW_PROPERTY_CHANGE_AGENT,
         TRANS_ID_UNREGISTER_WINDOW_PROPERTY_CHANGE_AGENT,
@@ -138,7 +140,13 @@ public:
         TRANS_ID_GET_APP_WINDOW_SHOWING_INFOS_BY_BUNDLE_NAME,
         TRANS_ID_UPDATE_ROG_WINDOW_CONFIG,
         TRANS_ID_RESTORE_SESSION_TO_FOREGROUND,
-        TRANS_ID_SET_GAME_ADAPTIVE_RESOLUTION_FOR_WINDOW,
+        TRANS_ID_REGISTER_SESSION_SURFACE_LISTENER,
+        TRANS_ID_UNREGISTER_SESSION_SURFACE_LISTENER,
+                TRANS_ID_SET_GAME_ADAPTIVE_RESOLUTION_FOR_WINDOW,
+        TRANS_ID_NOTIFY_STACK_RECOVER,
+        TRANS_ID_UPDATE_SESSIONS_EXCLUDE_PARAM,
+        TRANS_ID_MOVE_BY_ID,
+        TRANS_ID_RESIZE_BY_ID,
     };
 
     /*
@@ -198,6 +206,10 @@ public:
         DragResizeType& dragResizeType) { return WMError::WM_OK; }
     virtual WMError SetAppKeyFramePolicy(const std::string& bundleName,
         const KeyFramePolicy& keyFramePolicy) { return WMError::WM_OK; }
+    virtual WMError GetSessionSnapshotById(int32_t persistentId, SessionSnapshot& snapshot, std::string& extraInfo)
+    {
+        return WMError::WM_ERROR_DEVICE_NOT_SUPPORT;
+    }
     virtual WMError ListWindowInfo(const WindowInfoOption& windowInfoOption,
         std::vector<sptr<WindowInfo>>& infos) = 0;
 
@@ -285,6 +297,10 @@ public:
     virtual WMError RegisterSessionLifecycleListenerByIds(const sptr<ISessionLifecycleListener>& listener,
         const std::vector<int32_t>& persistentIdList) = 0;
 
+    virtual WMError RegisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener,
+        const std::vector<int32_t>& persistentIdList) = 0;
+
+    virtual WMError UnregisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener) = 0;
     /**
      * @brief Register a session lifecycle listener for specific bundles
      *
@@ -381,6 +397,15 @@ public:
     {
         return WSErrorResult{WSError::WS_OK, ""};
     }
+
+    /**
+     * @brief Notify session to set stack recovery flag
+     *
+     * @param persistentId the id of session
+     * @param isStackRecover whether stack recovery is enabled
+     * @return Successful call returns WSError: WS_OK, otherwise it indicates failure
+     */
+    virtual WSError NotifyStackRecoverFromAMS(int32_t persistentId, bool isStackRecover) { return WSError::WS_OK; }
 
     /**
      * @brief Create a new instanceKey of a specific bundle
@@ -516,6 +541,20 @@ public:
      * @return Successful call returns WMError: WM-OK, otherwise it indicates failure
      */
     virtual WMError UpdateRogWindowConfig(const RogWindowConfig& windowConfig) = 0;
+
+    virtual WMError UpdateSessionsExcludeParam(const std::vector<SessionsExcludeParam>& sessionsExcludeParam)
+    {
+        return WMError::WM_OK;
+    }
+
+    virtual WSErrorResult MoveById(int32_t windowId, int32_t posX, int32_t posY)
+    {
+        return WSErrorResult{WSError::WS_ERROR_INVALID_CALLING, "Not implemented"};
+    }
+    virtual WSErrorResult ResizeById(int32_t windowId, int32_t width, int32_t height)
+    {
+        return WSErrorResult{WSError::WS_ERROR_INVALID_CALLING, "Not implemented"};
+    }
 };
 } // namespace OHOS::Rosen
 #endif // OHOS_ROSEN_WINDOW_SCENE_SESSION_MANAGER_LITE_INTERFACE_H

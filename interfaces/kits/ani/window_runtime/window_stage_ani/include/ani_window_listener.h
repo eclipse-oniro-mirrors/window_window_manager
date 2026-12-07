@@ -71,6 +71,7 @@ class AniWindowListener : public IWindowChangeListener,
                         public IScreenshotAppEventListener,
                         public IApplicationFocusChangedListener,
                         public IWindowHoverStateChangeListener,
+                        public IWindowTentModeChangeListener,
                         public IWindowStageLifeCycle,
                         public IAvoidAreaInsetsChangedListener {
 public:
@@ -111,6 +112,7 @@ public:
     void OnWaterMarkFlagUpdate(bool showWaterMark) override;
     void OnApplicationFocusUpdate(bool isFocused) override;
     void OnWindowHoverStateChange(bool hoverState) override;
+    void OnWindowTentModeChange(bool isInTentMode) override;
     void SetMainEventHandler();
     void SetTimeout(int64_t timeout) override;
     int64_t GetTimeout() const override;

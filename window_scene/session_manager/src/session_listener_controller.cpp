@@ -16,6 +16,7 @@
 #include "session_helper.h"
 #include "session_listener_controller.h"
 #include "scene_session_manager.h"
+#include "window_helper.h"
 #include "window_manager_hilog.h"
 
 namespace OHOS {
@@ -662,6 +663,217 @@ bool SessionListenerController::IsListenerMapByAppInstanceSizeReachLimit() const
 {
     return taskScheduler_->PostSyncTask([this] {
         return listenerMapByAppInstance_.size() >= MAX_LISTEN_TARGET_LIMIT;
+        }, __func__);
+}
+
+WMError SessionListenerController::RegisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener,
+    const std::vector<int32_t>& persistentIdList)
+{
+    auto prepareRet = PrepareListenerRegistration(listener);
+    if (prepareRet != WMError::WM_OK) {
+        return prepareRet;
+    }
+    bool hasValidId = false;
+    for (const int32_t id : persistentIdList) {
+        if (!SceneSessionManager::GetInstance().IsMainWindowByPersistentId(id)) {
+            TLOGW(WmsLogTag::WMS_LIFE, "invalid persistentId %{public}d", id);
+            continue;
+        }
+        hasValidId = true;
+        auto it = surfaceListenerMapById_.find(id);
+        if (it != surfaceListenerMapById_.end()) {
+            if (it->second.size() >= MAX_LIFECYCLE_LISTENER_LIMIT) {
+                TLOGE(WmsLogTag::WMS_LIFE, "The number of listen target has reached the upper limit.");
+                return WMError::WM_ERROR_INVALID_OPERATION;
+            }
+            it->second.emplace_back(listener);
+        } else {
+            std::vector<sptr<ISessionSurfaceListener>> newListenerList;
+            newListenerList.emplace_back(listener);
+            surfaceListenerMapById_.emplace(id, newListenerList);
+        }
+        TLOGI(WmsLogTag::WMS_LIFE, "id:%{public}d", id);
+    }
+    return hasValidId ? WMError::WM_OK : WMError::WM_ERROR_INVALID_PARAM;
+}
+
+WMError SessionListenerController::UnregisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener)
+{
+    if (!listener) {
+        TLOGE(WmsLogTag::WMS_LIFE, "listener is invalid.");
+        return WMError::WM_ERROR_INVALID_PARAM;
+    }
+    const sptr<IRemoteObject> target = listener->AsObject();
+    if (!target) {
+        TLOGE(WmsLogTag::WMS_LIFE, "remote listener is invalid.");
+        return WMError::WM_ERROR_INVALID_PARAM;
+    }
+    auto compareByAsObject = [&target](const sptr<ISessionSurfaceListener>& item) {
+        return (item != nullptr) && (item->AsObject() == target);
+    };
+
+    for (auto it = surfaceListenerMapById_.begin(); it != surfaceListenerMapById_.end();) {
+        auto& listeners = it->second;
+        listeners.erase(std::remove_if(listeners.begin(), listeners.end(), compareByAsObject), listeners.end());
+        if (listeners.empty()) {
+            it = surfaceListenerMapById_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    TLOGI(WmsLogTag::WMS_LIFE, "session lifecycle listener unregister finished.");
+    return WMError::WM_OK;
+}
+
+WMError SessionListenerController::PrepareListenerRegistration(const sptr<ISessionSurfaceListener>& listener)
+{
+    if (!listener) {
+        TLOGE(WmsLogTag::WMS_LIFE, "listener is invalid.");
+        return WMError::WM_ERROR_INVALID_PARAM;
+    }
+    if (UnregisterSessionSurfaceListener(listener) != WMError::WM_OK) {
+        TLOGE(WmsLogTag::WMS_LIFE, "failed to unregister listener");
+        return WMError::WM_ERROR_INVALID_PARAM;
+    }
+    if (!surfaceListenerDeathRecipient_) {
+        auto task = [weakThis = weak_from_this()](const wptr<IRemoteObject>& remote) {
+            if (auto controller = weakThis.lock()) {
+                controller->OnSessionSurfaceListenerDied(remote);
+            }
+        };
+        surfaceListenerDeathRecipient_ = sptr<ListenerDeathRecipient>::MakeSptr(task);
+    }
+    auto listenerObject = listener->AsObject();
+    if (listenerObject) {
+        listenerObject->AddDeathRecipient(surfaceListenerDeathRecipient_);
+    }
+    return WMError::WM_OK;
+}
+
+void SessionListenerController::OnSessionSurfaceListenerDied(const wptr<IRemoteObject>& remote)
+{
+    TLOGD(WmsLogTag::WMS_LIFE, "OnSessionSurfaceListenerDied start.");
+    taskScheduler_->PostAsyncTask(
+        [weakThis = weak_from_this(), remote, where = __func__] {
+            auto controller = weakThis.lock();
+            if (controller == nullptr) {
+                TLOGNE(WmsLogTag::WMS_LIFE, "controller is null");
+                return;
+            }
+            auto remoteObj = remote.promote();
+            if (!remoteObj) {
+                TLOGND(WmsLogTag::WMS_LIFE, "invalid remote object");
+                return;
+            }
+            remoteObj->RemoveDeathRecipient(controller->surfaceListenerDeathRecipient_);
+            TLOGNI(WmsLogTag::WMS_LIFE, "SessionSurfaceListener removed on died.");
+            auto compareByAsObject = [&remoteObj](const sptr<ISessionSurfaceListener>& item) {
+                return (item != nullptr) && (item->AsObject() == remoteObj);
+            };
+
+            for (auto it = controller->surfaceListenerMapById_.begin();
+                it != controller->surfaceListenerMapById_.end();) {
+                auto& listeners = it->second;
+                listeners.erase(std::remove_if(listeners.begin(), listeners.end(), compareByAsObject), listeners.end());
+                if (listeners.empty()) {
+                    it = controller->surfaceListenerMapById_.erase(it);
+                } else {
+                    ++it;
+                }
+            }
+        }, __func__);
+}
+
+void GetSurfaceNodeIds(const sptr<SceneSession>& sceneSession,
+    std::vector<uint64_t>& surfaceNodeIds)
+{
+    if (sceneSession == nullptr) {
+        return;
+    }
+    auto parentSurfaceNode = sceneSession->GetSurfaceNode();
+    if (parentSurfaceNode != nullptr) {
+        surfaceNodeIds.push_back(parentSurfaceNode->GetId());
+    }
+    
+    for (const auto& subSession : sceneSession->GetSubSession()) {
+        if (subSession == nullptr) {
+            continue;
+        }
+        auto surfaceNode = subSession->GetSurfaceNode();
+        if (surfaceNode != nullptr) {
+            surfaceNodeIds.push_back(surfaceNode->GetId());
+        }
+    }
+}
+
+bool ConstructSurfacePayload (SessionSurfaceEvent event, const sptr<SceneSession>& sceneSession,
+    ISessionSurfaceListener::SurfaceEventPayload& payload)
+{
+    auto sessionInfo = sceneSession->GetSessionInfo();
+    std::vector<uint64_t> surfaceNodeIds;
+    int32_t targetPersistentId = 0;
+    if ((event == SessionSurfaceEvent::CONTROL_CREATE || event == SessionSurfaceEvent::CONTROL_DESTROY)) {
+        targetPersistentId = sessionInfo.mainWindowPersistentId_;
+        auto mainWindowSession = SceneSessionManager::GetInstance().GetSceneSession(targetPersistentId);
+        GetSurfaceNodeIds(mainWindowSession, surfaceNodeIds);
+        if (event == SessionSurfaceEvent::CONTROL_CREATE) {
+            auto surfaceNode = sceneSession->GetSurfaceNode();
+            if (surfaceNode != nullptr) {
+                surfaceNodeIds.push_back(surfaceNode->GetId());
+            }
+        }
+    } else if ((event == SessionSurfaceEvent::SUB_CREATE || event == SessionSurfaceEvent::SUB_DESTROY)) {
+        targetPersistentId = sceneSession->GetParentPersistentId();
+        auto parentSession = SceneSessionManager::GetInstance().GetSceneSession(targetPersistentId);
+        GetSurfaceNodeIds(parentSession, surfaceNodeIds);
+    } else {
+        TLOGE(WmsLogTag::WMS_LIFE, "invalid event type!");
+        return false;
+    }
+    payload.targetPersistentId_ = targetPersistentId;
+    payload.surfaceNodeIds_ = surfaceNodeIds;
+    return true;
+}
+
+void SessionListenerController::NotifySessionSurfaceEvent(SessionSurfaceEvent event,
+    const sptr<SceneSession>& sceneSession, const std::vector<uint64_t>& newSurfaceNodeIdsList)
+{
+    if (surfaceListenerMapById_.empty()) {
+        return;
+    }
+    if (sceneSession == nullptr) {
+        TLOGE(WmsLogTag::WMS_LIFE, "sceneSession is nullptr");
+        return;
+    }
+    ISessionSurfaceListener::SurfaceEventPayload payload;
+    if (event == SessionSurfaceEvent::LAYER_CHANGE) {
+        payload.targetPersistentId_ = sceneSession->GetPersistentId();
+        payload.surfaceNodeIds_ = newSurfaceNodeIdsList;
+    } else if (!ConstructSurfacePayload(event, sceneSession, payload)) {
+        TLOGE(WmsLogTag::WMS_LIFE, "Construct surfacePayload fail!");
+        return;
+    }
+    TLOGD(WmsLogTag::WMS_LIFE, "event:%{public}d, mainWindowId: %{public}d, currentWindowId: %{public}d.",
+        event, payload.targetPersistentId_, sceneSession->GetWindowId());
+    taskScheduler_->PostAsyncTask(
+        [weakThis = weak_from_this(), event, payload, where = __func__] {
+            auto controller = weakThis.lock();
+            if (controller == nullptr) {
+                TLOGNE(WmsLogTag::WMS_LIFE, "controller is null.");
+                return;
+            }
+            auto& listenerMap = controller->surfaceListenerMapById_;
+            auto it = listenerMap.find(payload.targetPersistentId_);
+            if (it == listenerMap.end()) {
+                TLOGNE(WmsLogTag::WMS_LIFE, "listener is empty.");
+                return;
+            }
+            const auto& listeners = it->second;
+            for (const auto& listener : listeners) {
+                if (listener != nullptr) {
+                    listener->OnSessionSurfaceEvent(event, payload);
+                }
+            }
         }, __func__);
 }
 } // namespace Rosen

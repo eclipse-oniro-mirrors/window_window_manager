@@ -62,6 +62,7 @@
 #include "zidl/session_lifecycle_listener_interface.h"
 #include "zidl/session_router_stack_listener.h"
 #include "zidl/pip_change_listener.h"
+#include "zidl/session_surface_listener_interface.h"
 #include "pip_controller.h"
 #include "nlohmann/json.hpp"
 
@@ -83,6 +84,7 @@ enum ColorMode;
 } // namespace OHOS::Global::Resource
 
 namespace OHOS::Rosen {
+struct MoveDragConfig;
 class RSNode;
 namespace AncoConsts {
     constexpr const char* ANCO_MISSION_ID = "ohos.anco.param.missionId";
@@ -172,7 +174,7 @@ using GetRSNodeByStringIDFunc = std::function<std::shared_ptr<Rosen::RSNode>(con
 using SetTopWindowBoundaryByIDFunc = std::function<void(const std::string& id)>;
 using SetForegroundWindowNumFunc = std::function<void(uint32_t windowNum)>;
 using MinimizeByWindowIdFunc = std::function<void(const std::vector<int32_t>& windowIds)>;
-using NotifySceneSessionDestructFunc = std::function<void(int32_t persistentId)>;
+using NotifySceneSessionDestructFunc = std::function<void(int32_t persistentId, bool isUserRequestedExit)>;
 using NotifyTransferSessionToTargetScreenFunc = std::function<void(const TransferSessionInfo& info)>;
 using HasRootSceneRequestedVsyncFunc = std::function<bool()>;
 using RequestVsyncByRootSceneWhenModeChangeFunc =
@@ -214,6 +216,9 @@ public:
         bool isNeedForceCheck = false) override;
     void OnSetSurfaceNodeIds(DisplayId displayId, const std::vector<uint64_t>& surfaceNodeIds) override;
     void OnVirtualScreenDisconnected(DisplayId displayId) override;
+    WSError OnRegisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener,
+        const std::vector<int32_t>& persistentIdList) override;
+    WSError OnUnregisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener) override;
 
     /*
      * Fold Screen Status Change Report
@@ -287,6 +292,9 @@ public:
     void SetFindScenePanelRsNodeByZOrderFunc(FindScenePanelRsNodeByZOrderFunc&& func);
     const AppWindowSceneConfig& GetWindowSceneConfig() const;
     void ApplyFeatureConfig(const std::unordered_map<std::string, std::string>& configMap);
+    void UpdateFloatingWindowControlPolicy(const std::string& policyName, const std::string& policyValue);
+    bool IsFloatingWindowCreationBlocked(WindowType windowType, const std::string& bundleName) const;
+    bool IsFloatingBallAutoLaunchBlocked(const std::string& bundleName) const;
     WMError GetAllJsonProfile(AppExecFwk::ProfileType profileType, int32_t userId,
         std::vector<AppExecFwk::JsonProfileInfo>& jsonProfileInfos);
     WMError GetJsonProfile(AppExecFwk::ProfileType profileType, const std::string& bundleName,
@@ -448,7 +456,7 @@ public:
     WSError UpdateSessionTouchOutsideListener(int32_t& persistentId, bool haveListener) override;
     WSError GetSessionSnapshot(const std::string& deviceId, int32_t persistentId,
         SessionSnapshot& snapshot, bool isLowResolution) override;
-    WMError GetSessionSnapshotById(int32_t persistentId, SessionSnapshot& snapshot) override;
+    WMError GetSessionSnapshotById(int32_t persistentId, SessionSnapshot& snapshot, std::string& extraInfo) override;
     WSError SetVmaCacheStatus(bool flag);
     WSError GetUIContentRemoteObj(int32_t persistentId, sptr<IRemoteObject>& uiContentRemoteObj) override;
     WMError GetRootUIContentRemoteObj(DisplayId displayId, sptr<IRemoteObject>& uiContentRemoteObj) override;
@@ -492,6 +500,8 @@ public:
      * Sub Window
      */
     WMError SetParentWindow(int32_t subWindowId, int32_t newParentWindowId) override;
+    WMError BindWindowCrossProcess(int32_t subWindowId, int32_t newParentWindowId,
+        int32_t& subWindowLevel, bool& isPcAppInPad, bool& isPcAppInpadCompatibleMode) override;
 
     std::map<int32_t, sptr<SceneSession>>& GetSessionMapByScreenId(ScreenId id);
     void UpdatePrivateStateAndNotify(uint32_t persistentId);
@@ -631,6 +641,7 @@ public:
     void RemoveExtensionWindowStageFromSCB(const sptr<ISessionStage>& sessionStage,
         const sptr<IRemoteObject>& token, bool isConstrainedModal = false) override;
     void UpdateModalExtensionRect(const sptr<IRemoteObject>& token, Rect rect) override;
+    void UpdateModalExtensionRectInner(const sptr<IRemoteObject>& token, Rect rect, int32_t pid);
     void ProcessModalExtensionPointDown(const sptr<IRemoteObject>& token, int32_t posX, int32_t posY) override;
     WSError AddOrRemoveSecureSession(int32_t persistentId, bool shouldHide) override;
     WSError CheckExtWindowFlagsPermission(ExtensionWindowFlags& actions) const;
@@ -640,6 +651,15 @@ public:
     WSError GetHostWindowRect(int32_t hostWindowId, Rect& rect, bool useHookedSize = false) override;
     WSError GetHostGlobalScaledRect(int32_t hostWindowId, Rect& globalScaledRect,
         bool useHookedSize = false) override;
+    WSError UpdateExtensionParent(const sptr<IRemoteObject>& token,
+        const UpdateExtensionParentParams& params, uint32_t& newSubWindowLevel) override;
+    void TransferExtensionFlags(int32_t persistentId, uint32_t extensionWindowFlags,
+        sptr<SceneSession> oldParentSession, sptr<SceneSession> newParentSession);
+    void TransferExtensionParentSession(int32_t persistentId, UIExtensionUsage usage,
+        const UpdateExtensionParentParams& params, sptr<SceneSession>& oldParentSession,
+        sptr<SceneSession>& newParentSession);
+    void TransferExtensionSubSession(const std::vector<int32_t>& subWindowIds, uint32_t& newSubWindowLevel,
+            sptr<SceneSession>& oldParentSession, sptr<SceneSession>& newParentSession);
     WMError GetCallingWindowWindowStatus(uint32_t callingWindowId, WindowStatus& windowStatus) override;
     WMError GetCallingWindowRect(uint32_t callingWindowId, Rect& rect) override;
     WMError GetWindowModeType(WindowModeType& windowModeType) override;
@@ -660,7 +680,7 @@ public:
      * Free Multi Window
      */
     WSError SwitchFreeMultiWindow(bool enable);
-    WSError SwitchFreeMultiWindow(bool enable, int32_t windowId);
+    WSError SwitchFreeMultiWindow(bool enable, int32_t windowId, bool isForce = true);
     WSError GetFreeMultiWindowEnableState(bool& enable) override;
     WMError SetForegroundWindowNum(uint32_t windowNum) override;
     void RegisterSetForegroundWindowNumCallback(SetForegroundWindowNumFunc&& func);
@@ -707,7 +727,7 @@ public:
     void SetHasRootSceneRequestedVsyncFunc(HasRootSceneRequestedVsyncFunc&& func);
     void SetRequestVsyncByRootSceneWhenModeChangeFunc(RequestVsyncByRootSceneWhenModeChangeFunc&& func);
     WMError UpdateWindowModeByIdForUITest(int32_t windowId, int32_t updateMode) override;
-    void UpdateAppHookWindowInfoWhenSwitchFreeMultiWindow(bool isOpenFreeMultiWindow);
+    void UpdateAppHookWindowInfoWhenSwitchFreeMultiWindow(bool isOpenFreeMultiWindow, bool isForce = true);
     void UpdateRsCmdBlockingCount(bool enable);
     int32_t GetOrResetRsCmdBlockingCount();
     void RegisterGetRsCmdBlockingCountFunc(const sptr<SceneSession>& sceneSession);
@@ -878,6 +898,7 @@ public:
         std::vector<AppWindowShowingInfo>& windowInfos) override;
     WMError UpdateRogWindowConfig(const RogWindowConfig& windowConfig);
     void RegisterUpdateRogWindowConfigCallback(UpdateRogWindowConfigCallbackFunc&& func);
+    WSError NotifyStackRecoverFromAMS(int32_t persistentId, bool isStackRecover);
     WMError HandleAdaptiveResolutionConfig(const sptr<SceneSession>& sceneSession, int32_t callingUid,
         const GameAdaptiveResolutionConfig& config);
     WMError CheckAdaptiveResolutionEnable(const sptr<SceneSession>& sceneSession, int32_t callingUid,
@@ -914,6 +935,8 @@ public:
         const GameAdaptiveResolutionConfig& config);
     sptr<SceneSession> RequestSceneSession(const SessionInfo& sessionInfo,
         sptr<WindowSessionProperty> property = nullptr);
+    sptr<SceneSession> RequestSceneSession(const SessionInfo& sessionInfo,
+        sptr<WindowSessionProperty> property, bool& isNewSession);
     void UpdateSceneSessionWant(const SessionInfo& sessionInfo);
     WSError RequestSceneSessionActivation(const sptr<SceneSession>& sceneSession, bool isNewActive,
         bool isShowAbility = false, int32_t requestId = DEFAULT_REQUEST_FROM_SCB_ID);
@@ -935,6 +958,8 @@ public:
     WSError PendingSessionToForeground(const sptr<IRemoteObject>& token,
         int32_t windowMode = DEFAULT_INVALID_WINDOW_MODE) override;
     WSErrorResult RestoreSessionToForeground(int32_t persistentId);
+    WSErrorResult MoveById(int32_t windowId, int32_t posX, int32_t posY) override;
+    WSErrorResult ResizeById(int32_t windowId, int32_t width, int32_t height) override;
     WSError PendingSessionToBackground(const sptr<IRemoteObject>& token, const BackgroundParams& params);
     WSError PendingSessionToBackgroundForDelegator(const sptr<IRemoteObject>& token,
         bool shouldBackToCaller = true, int32_t reason = 0) override;
@@ -971,6 +996,9 @@ public:
     WMError RegisterSessionLifecycleListener(const sptr<ISessionLifecycleListener>& listener,
         const std::string& bundleName, int32_t appIndex, const std::string& appInstanceKey = "");
     WMError UnregisterSessionLifecycleListener(const sptr<ISessionLifecycleListener>& listener);
+    WMError RegisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener,
+        const std::vector<int32_t>& persistentIdList);
+    WMError UnregisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener);
     bool IsMainWindowByPersistentId(int32_t persistentId);
     WMError MinimizeByWindowId(const std::vector<int32_t>& windowIds) override;
     void RegisterMinimizeByWindowIdCallback(MinimizeByWindowIdFunc&& func);
@@ -1011,6 +1039,7 @@ public:
     void RegisterIsSessionBoundedSystemTrayFunc(const sptr<SceneSession>& sceneSession);
     void RegisterMinimizeAllCallback(MinimizeAllFunc&& func);
     void UpdateShowOnDockByPersistentIds(const std::vector<int32_t>& persistentIds);
+    WMError UpdateSessionsExcludeParam(const std::vector<SessionsExcludeParam>& sessionsExcludeParam);
 
     /*
      * Window Pattern
@@ -1077,6 +1106,11 @@ public:
 
     void SetSelectMode(SelectMode selectMode);
     SelectMode GetSelectMode() const;
+
+    /**
+     * Reset Want info
+     */
+    void ResetWantInfo(const sptr<SceneSession>& sceneSession);
 
 protected:
     SceneSessionManager();
@@ -1168,9 +1202,10 @@ private:
      *   </windowLayout>
      *
      * @param moveResampleConfig The move-resample configuration item.
+     * @param moveDragConfig Output configuration; updated only when parsing succeeds.
      * @return Returns true if the config is valid and processed; returns false otherwise.
      */
-    bool ConfigMoveResample(const WindowSceneConfig::ConfigItem& moveResampleConfig);
+    bool ConfigMoveResample(const WindowSceneConfig::ConfigItem& moveResampleConfig, MoveDragConfig& moveDragConfig);
 
     /**
      * @brief Configure moving event throttling behavior.
@@ -1185,9 +1220,10 @@ private:
      *   </windowLayout>
      *
      * @param movingEventConfig The moving-event configuration item.
+     * @param moveDragConfig Output configuration; updated only when parsing succeeds.
      * @return Returns true if the config is valid and applied; returns false otherwise.
      */
-    bool ConfigMovingEvent(const WindowSceneConfig::ConfigItem& movingEventConfig);
+    bool ConfigMovingEvent(const WindowSceneConfig::ConfigItem& movingEventConfig, MoveDragConfig& moveDragConfig);
 
     /**
      * @brief Configure isolated displays for window operations.
@@ -1216,6 +1252,11 @@ private:
     void ConfigDialogWindowSizeLimits(const WindowSceneConfig::ConfigItem& dialogWindowSizeConifg);
     void ConfigSnapshotScale();
     void ConfigFreeMultiWindow();
+    void ConfigAppDpiScale();
+    void SetMinDpiScale(float scale) { minDpiScale_ = scale; }
+    void SetMaxDpiScale(float scale) { maxDpiScale_ = scale; }
+    float GetMinDpiScale() const { return minDpiScale_; }
+    float GetMaxDpiScale() const { return maxDpiScale_; }
     void LoadFreeMultiWindowConfig(bool enable);
     void DoUpdateSceneSessionWant(const SessionInfo& sessionInfo);
     void AddOptionWindowMetaInfo(sptr<WindowInfo> &windowInfo, const sptr<SceneSession> &session);
@@ -1262,7 +1303,7 @@ private:
     std::mutex requestTaskInfoMapMutex_;
     int32_t currentScbRequestId_ = SCB_REQUEST_ID_START;
     std::mutex scbRequestIdMutex_;
-    sptr<SceneSession> GetSceneSessionBySessionInfo(const SessionInfo& sessionInfo);
+    sptr<SceneSession> GetSceneSessionBySessionInfo(const SessionInfo& sessionInfo, bool allowAncoReuse = false);
     void CreateRootSceneSession();
     void RegisterRootSceneSession();
     void InitSceneSession(sptr<SceneSession>& sceneSession, const SessionInfo& sessionInfo,
@@ -1282,7 +1323,6 @@ private:
     void GetAllClearableSessions(std::vector<sptr<SceneSession>>& sessionVector);
     sptr<AAFwk::SessionInfo> SetAbilitySessionInfo(const sptr<SceneSession>& sceneSession,
         int32_t requestId = DEFAULT_REQUEST_FROM_SCB_ID, bool useRequestTaskInfo = false);
-    void ResetWantInfo(const sptr<SceneSession>& sceneSession);
     void ResetSceneSessionInfoWant(const sptr<AAFwk::SessionInfo>& sceneSessionInfo);
     int32_t StartUIAbilityBySCBTimeoutCheck(const sptr<SceneSession>& sceneSession,
         const sptr<AAFwk::SessionInfo>& abilitySessionInfo,
@@ -1415,6 +1455,13 @@ private:
      */
     WMError SetParentWindowInner(const sptr<SceneSession>& subSession,
         const sptr<SceneSession>& oldParentSession, const sptr<SceneSession>& newParentSession);
+    WMError CheckBindCrossProcessWindowParam(const sptr<SceneSession>& subSession,
+        const sptr<SceneSession>& oldParentSession, const sptr<SceneSession>& newParentSession);
+    WMError BindWindowCrossProcessInner(int32_t subWindowId, int32_t newParentWindowId, int32_t callingPid,
+        int32_t& subWindowLevel, bool& isPcAppInPad, bool& isPcAppInpadCompatibleMode);
+    void SyncSubSessionToNewParent(const sptr<SceneSession>& subSession, int32_t oldParentWindowId,
+        const sptr<SceneSession>& newParentSession, int32_t& subWindowLevel,
+        bool& isPcAppInPad, bool& isPcAppInpadCompatibleMode);
 
     /*
      * Window Immersive
@@ -1482,6 +1529,7 @@ private:
     void UpdateWindowDrawingData(uint64_t surfaceId, int32_t pid, int32_t uid);
     bool GetSpecifiedDrawingData(uint64_t surfaceId, int32_t& pid, int32_t& uid);
     void RemoveSpecifiedDrawingData(uint64_t surfaceId);
+    void ClearSessionCachedRecords(const sptr<SceneSession>& session);
     WMError ReleaseScreenLockForApp(const std::string& bundleName);
     WMError RelockScreenLockForApp(const std::string& bundleName);
     void GetAllSessionsToReleaseScreenLock(
@@ -1561,7 +1609,8 @@ private:
         const sptr<ISessionStage>& sessionStage);
     void ReportSubWindowCreationFailure(int32_t pid, const std::string& abilityName,
         const std::string& parentBundleName, const std::string& hostBundleName);
-    void ReportScbSystemSceneSubWindowCreate(const std::string& bundleName, const std::string& abilityName);
+    void ReportScbSystemSceneSubWindowCreate(const std::string& bundleName, const std::string& abilityName,
+        const std::string& parentWindowName, WindowType parentWindowType, bool isModal);
 
     /*
      * Multi User
@@ -1685,7 +1734,18 @@ private:
     std::shared_ptr<PipController> pipController_ = nullptr;
 
     SystemSessionConfig systemConfig_;
+    std::unordered_map<std::string, int64_t> floatWindowControlPolicy_;
+    std::unordered_map<std::string, int64_t> pipControlPolicy_;
+    std::unordered_map<std::string, int64_t> floatBallControlPolicy_;
+    std::unordered_map<std::string, int64_t> floatViewControlPolicy_;
+    mutable std::shared_mutex floatingWindowControlPolicyMutex_;
     float snapshotScale_ = 0.5;
+    /*
+     * app dpi scale clamp range, parsed from window_manager_config.xml appDpiScaleConfig
+     */
+    static constexpr float DPI_SCALE_STEP = 0.05f;
+    float minDpiScale_ {1.0f};
+    float maxDpiScale_ {1.0f};
     int32_t brightnessSessionId_ = INVALID_SESSION_ID;
     float displayBrightness_ = UNDEFINED_BRIGHTNESS;
     bool isScreenLocked_ { false };
@@ -1875,7 +1935,7 @@ private:
     sptr<SceneSession> GetKeyboardSession(DisplayId displayId, bool isSystemKeyboard);
     void HandleKeyboardAvoidChange(const sptr<SceneSession>& sceneSession, DisplayId displayId,
         SystemKeyboardAvoidChangeReason reason);
-    void UpdateKeyboardAvoidAreaActive(bool systemKeyboardAvoidAreaActive);
+    void UpdateKeyboardAvoidAreaActive(bool systemKeyboardAvoidAreaActive, DisplayId displayId);
 
     /*
      * Specific Window
@@ -1893,6 +1953,8 @@ private:
     bool CheckModalSubWindowPermission(const sptr<WindowSessionProperty>& property);
     WSError CheckSubWindowCallingProcess(const sptr<WindowSessionProperty>& property,
         const sptr<SceneSession>& parentSession);
+    WSError CheckCrossWindowControlCalling();
+    WSError CheckWindowControlTarget(int32_t windowId, sptr<SceneSession>& sceneSession);
 
     /*
      * Window Snapshot
@@ -2303,6 +2365,7 @@ private:
     RogWindowConfig rogWindowConfig_;
     std::mutex updateRogWindowConfigCallbackMutex_;
     UpdateRogWindowConfigCallbackFunc updateRogWindowConfigCallback_;
+    void AddFloatViewMissionIds(std::vector<uint64_t>& missionIds, const std::vector<uint32_t>& needWindowTypeList);
 
     std::mutex adaptiveResolutionMutex_;
     // windowId -> game uid

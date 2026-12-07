@@ -61,6 +61,11 @@ void WindowOption::SetParentId(uint32_t parentId)
     parentId_ = parentId;
 }
 
+void WindowOption::SetWindowSceneId(int32_t windowSceneId)
+{
+    windowSceneId_ = windowSceneId;
+}
+
 void WindowOption::SetWindowName(const std::string& windowName)
 {
     windowName_ = windowName;
@@ -121,6 +126,11 @@ DisplayId WindowOption::GetDisplayId() const
 uint32_t WindowOption::GetParentId() const
 {
     return parentId_;
+}
+
+int32_t WindowOption::GetWindowSceneId() const
+{
+    return windowSceneId_;
 }
 
 const std::string& WindowOption::GetWindowName() const
@@ -299,6 +309,16 @@ int32_t WindowOption::GetRealParentId() const
     return realParentId_;
 }
 
+void WindowOption::SetCallerPersistentId(int32_t callerPersistentId)
+{
+    callerPersistentId_ = callerPersistentId;
+}
+
+int32_t WindowOption::GetCallerPersistentId() const
+{
+    return callerPersistentId_;
+}
+
 void WindowOption::SetParentWindowType(WindowType parentWindowType)
 {
     parentWindowType_ = parentWindowType;
@@ -451,6 +471,16 @@ void WindowOption::SetZLevelAboveParentLoosened(bool zLevelAboveParentLoosened)
 bool WindowOption::IsSubWindowZLevelAboveParentLoosened() const
 {
     return zLevelAboveParentLoosened_;
+}
+
+void WindowOption::SetBindDock(bool bindDock)
+{
+    bindDock_ = bindDock;
+}
+ 
+bool WindowOption::IsSubWindowBindDock() const
+{
+    return bindDock_;
 }
 
 int64_t WindowOption::GetStartModalExtensionTimeStamp() const

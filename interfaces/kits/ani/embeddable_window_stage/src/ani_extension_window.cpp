@@ -73,8 +73,7 @@ ani_ref FindAniExtensionWindow(ani_env* env, const sptr<Rosen::Window>& window)
         }
     }
 
-    ani_object obj = AniExtensionWindow::CreateAniExtensionWindow(
-        env, window, window->GetHostWindowId(), false);
+    ani_object obj = AniExtensionWindow::CreateAniExtensionWindow(env, window, false);
     if (obj == nullptr) {
         TLOGE(WmsLogTag::WMS_UIEXT, "[ANI] Create extensionWindow failed");
         return AniWindowUtils::AniThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
@@ -92,18 +91,15 @@ ani_ref FindAniExtensionWindow(ani_env* env, const sptr<Rosen::Window>& window)
 }
 
 AniExtensionWindow::AniExtensionWindow(
-    const std::shared_ptr<Rosen::ExtensionWindow> extensionWindow, int32_t hostWindowId)
+    const std::shared_ptr<Rosen::ExtensionWindow> extensionWindow)
     :extensionWindow_(extensionWindow),
-    hostWindowId_(hostWindowId),
     extensionRegisterManager_(std::make_unique<AniExtensionWindowRegisterManager>())
 {
-    TLOGI(WmsLogTag::WMS_UIEXT, "hostWindowId: %{public}d", hostWindowId_);
 }
 
 AniExtensionWindow::AniExtensionWindow(
     const std::shared_ptr<Rosen::ExtensionWindow> extensionWindow, sptr<AAFwk::SessionInfo> sessionInfo)
     :extensionWindow_(extensionWindow),
-    hostWindowId_(-1),
     sessionInfo_(sessionInfo),
     extensionRegisterManager_(std::make_unique<AniExtensionWindowRegisterManager>())
 {
@@ -137,8 +133,7 @@ void AniExtensionWindow::Finalizer(ani_env* env, ani_long nativeObj)
     }
 }
 
-ani_object AniExtensionWindow::CreateAniExtensionWindow(ani_env* env, sptr<Rosen::Window> window, int32_t hostWindowId,
-    bool isHost)
+ani_object AniExtensionWindow::CreateAniExtensionWindow(ani_env* env, sptr<Rosen::Window> window, bool isHost)
 {
     if (env == nullptr || window == nullptr) {
         TLOGE(WmsLogTag::WMS_UIEXT, "env or window is nullptr");
@@ -155,7 +150,7 @@ ani_object AniExtensionWindow::CreateAniExtensionWindow(ani_env* env, sptr<Rosen
 
     std::shared_ptr<ExtensionWindow> extensionWindow = std::make_shared<ExtensionWindowImpl>(window);
     std::unique_ptr<AniExtensionWindow> aniExtensionWindow =
-        std::make_unique<AniExtensionWindow>(extensionWindow, hostWindowId);
+        std::make_unique<AniExtensionWindow>(extensionWindow);
 
     ani_field contextField;
     if ((ret = env->Class_FindField(cls, "nativeObj", &contextField)) != ANI_OK) {
@@ -337,7 +332,7 @@ ani_object AniExtensionWindow::SnapshotSync(ani_env* env)
     }
     auto window = extensionWindow_->GetWindow();
     std::shared_ptr<Media::PixelMap> pixelMap = nullptr;
-    WmErrorCode ret = WM_JS_TO_ERROR_CODE_MAP.at(window->Snapshot(pixelMap));
+    WmErrorCode ret = ConvertErrorToCode(window->Snapshot(pixelMap));
     if (ret != WmErrorCode::WM_OK) {
         TLOGE(WmsLogTag::WMS_UIEXT, "[ANI]windowId:%{public}u snapshotSync failed, code:%{public}d",
             window->GetWindowId(), ret);
@@ -361,7 +356,7 @@ ani_object AniExtensionWindow::SnapshotIgnorePrivacy(ani_env* env)
     }
     auto window = extensionWindow_->GetWindow();
     std::shared_ptr<Media::PixelMap> pixelMap = nullptr;
-    WmErrorCode ret = WM_JS_TO_ERROR_CODE_MAP.at(window->SnapshotIgnorePrivacy(pixelMap));
+    WmErrorCode ret = ConvertErrorToCode(window->SnapshotIgnorePrivacy(pixelMap));
     if (ret != WmErrorCode::WM_OK) {
         TLOGE(WmsLogTag::WMS_UIEXT, "[ANI]windowId:%{public}u snapshotIgnorePrivacy failed, code:%{public}d",
             window->GetWindowId(), ret);
@@ -409,11 +404,15 @@ ani_object AniExtensionWindow::OnCreateSubWindowWithOptions(ani_env* env, ani_st
         return AniWindowUtils::AniThrowError(env, WmErrorCode::WM_ERROR_NOT_SYSTEM_APP);
     }
     auto extWindow = extensionWindow_->GetWindow();
-    if (extWindow != nullptr && extWindow->IsBlockSubwindow()) {
+    if (extWindow == nullptr) {
+        TLOGE(WmsLogTag::WMS_SUB, "[ANI]extWindow is nullptr");
+        return AniWindowUtils::AniThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
+    }
+    if (extWindow->IsBlockSubwindow()) {
         TLOGE(WmsLogTag::WMS_SUB, "[ANI]The session is blocking sub window");
         return AniWindowUtils::AniThrowError(env, WmErrorCode::WM_ERROR_FORBID_SUBWINDOW);
     }
-    option->SetParentId(hostWindowId_);
+    option->SetParentId(extWindow->GetHostWindowId());
     option->SetWindowType(Rosen::WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
     option->SetWindowMode(Rosen::WindowMode::WINDOW_MODE_FLOATING);
     option->SetOnlySupportSceneBoard(true);
@@ -842,7 +841,7 @@ ani_object createExtensionWindow(ani_env* env, ani_long win, ani_int hostId)
         return nullptr;
     }
     sptr<Rosen::Window> window = *winPtr;
-    return AniExtensionWindow::CreateAniExtensionWindow(env, window, hostId);
+    return AniExtensionWindow::CreateAniExtensionWindow(env, window);
 }
 }
 } // namespace

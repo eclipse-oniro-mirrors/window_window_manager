@@ -73,6 +73,7 @@ private:
      * Sub Window
      */
     int HandleSetParentWindow(MessageParcel& data, MessageParcel& reply);
+    int HandleBindWindowCrossProcess(MessageParcel& data, MessageParcel& reply);
 
     int HandleDumpSessionAll(MessageParcel& data, MessageParcel& reply);
     int HandleDumpSessionWithId(MessageParcel& data, MessageParcel& reply);
@@ -128,6 +129,7 @@ private:
     int HandleAddOrRemoveSecureSession(MessageParcel& data, MessageParcel& reply);
     int HandleUpdateExtWindowFlags(MessageParcel& data, MessageParcel& reply);
     int HandleGetHostWindowRect(MessageParcel& data, MessageParcel& reply);
+    int HandleUpdateExtensionParent(MessageParcel& data, MessageParcel& reply);
     int HandleGetHostGlobalScaledRect(MessageParcel& data, MessageParcel& reply);
     int HandleGetFreeMultiWindowEnableState(MessageParcel& data, MessageParcel& reply);
     int HandleGetCallingWindowWindowStatus(MessageParcel& data, MessageParcel& reply);
@@ -182,6 +184,8 @@ private:
     int HandleGetFloatViewLimits(MessageParcel& data, MessageParcel& reply);
     int HandleGetAppWindowShowingInfosByBundleName(MessageParcel& data, MessageParcel& reply);
     int HandleSetWindowPosition(MessageParcel& data, MessageParcel& reply);
+    int HandleMoveById(MessageParcel& data, MessageParcel& reply);
+    int HandleResizeById(MessageParcel& data, MessageParcel& reply);
 };
 } // namespace OHOS::Rosen
 #endif // OHOS_ROSEN_WINDOW_SCENE_SESSION_MANAGER_STUB_H

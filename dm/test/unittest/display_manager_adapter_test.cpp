@@ -942,6 +942,38 @@ HWTEST_F(DisplayManagerAdapterTest, SetVirtualScreenAutoRotation02, TestSize.Lev
 }
 
 /**
+ * @tc.name: SetVirtualScreenCursorMode
+ * @tc.desc: SetVirtualScreenCursorMode test invalid ID
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerAdapterTest, SetVirtualScreenCursorMode, TestSize.Level1)
+{
+    if (!SceneBoardJudgement::IsSceneBoardEnabled()) {
+        return;
+    }
+    ScreenId screenId = 1111;
+    DMError err = SingletonContainer::Get<ScreenManagerAdapter>().SetVirtualScreenCursorMode(screenId,
+        RSVirtualScreenCursorMode::HIDE);
+    EXPECT_EQ(err, DMError::DM_ERROR_NULLPTR);
+}
+
+/**
+ * @tc.name: SetVirtualScreenCursorMode02
+ * @tc.desc: SetVirtualScreenCursorMode test main screen ID
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerAdapterTest, SetVirtualScreenCursorMode02, TestSize.Level1)
+{
+    if (!SceneBoardJudgement::IsSceneBoardEnabled()) {
+        return;
+    }
+    ScreenId screenId = 0;
+    DMError err = SingletonContainer::Get<ScreenManagerAdapter>().SetVirtualScreenCursorMode(screenId,
+        RSVirtualScreenCursorMode::FORCE_RENDER);
+    EXPECT_EQ(err, DMError::DM_ERROR_NULLPTR);
+}
+
+/**
  * @tc.name: GetDisplayHDRSnapshotWithOption001
  * @tc.desc: GetDisplayHDRSnapshotWithOption test
  * @tc.type: FUNC
@@ -1188,6 +1220,54 @@ HWTEST_F(DisplayManagerAdapterTest, SetSupportsInput02, TestSize.Level1)
 }
 
 /**
+ * @tc.name: RSIOPluginRenderParamUpdate
+ * @tc.desc: test RSIOPluginRenderParamUpdate
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerAdapterTest, RSIOPluginRenderParamUpdate, TestSize.Level1)
+{
+    std::vector<uint8_t> params = { 0x01, 0x02, 0x03 };
+    auto screenSessionManagerServiceProxy =
+        SingletonContainer::Get<DisplayManagerAdapter>().screenSessionManagerServiceProxy_;
+    SingletonContainer::Get<DisplayManagerAdapter>().screenSessionManagerServiceProxy_ = nullptr;
+    DMError err = SingletonContainer::Get<DisplayManagerAdapter>().RSIOPluginRenderParamUpdate(0, params);
+    EXPECT_EQ(err, DMError::DM_ERROR_DEVICE_NOT_SUPPORT);
+    SingletonContainer::Get<DisplayManagerAdapter>().screenSessionManagerServiceProxy_ =
+        screenSessionManagerServiceProxy;
+}
+
+/**
+ * @tc.name: SetSkipColorSpaceConversion
+ * @tc.desc: test success
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerAdapterTest, SetSkipColorSpaceConversion, TestSize.Level1)
+{
+    bool isSkipColorSpaceConversion = true;
+    DMError err = SingletonContainer::Get<DisplayManagerAdapter>().SetSkipColorSpaceConversion(0,
+        isSkipColorSpaceConversion);
+    EXPECT_EQ(err, DMError::DM_OK);
+}
+
+/**
+ * @tc.name: SetSkipColorSpaceConversion02
+ * @tc.desc: test screenSessionManagerServiceProxy_ is nullptr
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerAdapterTest, SetSkipColorSpaceConversion02, TestSize.Level1)
+{
+    bool isSkipColorSpaceConversion = true;
+    auto screenSessionManagerServiceProxy =
+        SingletonContainer::Get<DisplayManagerAdapter>().screenSessionManagerServiceProxy_;
+    SingletonContainer::Get<DisplayManagerAdapter>().screenSessionManagerServiceProxy_ = nullptr;
+    DMError err = SingletonContainer::Get<DisplayManagerAdapter>().SetSkipColorSpaceConversion(0,
+        isSkipColorSpaceConversion);
+    EXPECT_EQ(err, DMError::DM_ERROR_DEVICE_NOT_SUPPORT);
+    SingletonContainer::Get<DisplayManagerAdapter>().screenSessionManagerServiceProxy_ =
+        screenSessionManagerServiceProxy;
+}
+
+/**
  * @tc.name: GetBundleName
  * @tc.desc: test success
  * @tc.type: FUNC
@@ -1413,6 +1493,22 @@ HWTEST_F(DisplayManagerAdapterTest, GetScreenCapability02, TestSize.Level1)
 
     DMError err = SingletonContainer::Get<ScreenManagerAdapter>().GetScreenCapability(screenId, capability);
     EXPECT_EQ(err, DMError::DM_OK);
+}
+
+/**
+ * @tc.name: GetTentModeStatus01
+ * @tc.desc: test screenSessionManagerServiceProxy_ is nullptr
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerAdapterTest, GetTentModeStatus01, TestSize.Level1)
+{
+    auto screenSessionManagerServiceProxy =
+        SingletonContainer::Get<DisplayManagerAdapter>().screenSessionManagerServiceProxy_;
+    SingletonContainer::Get<DisplayManagerAdapter>().screenSessionManagerServiceProxy_ = nullptr;
+    TentMode tentMode = SingletonContainer::Get<DisplayManagerAdapter>().GetTentModeStatus();
+    EXPECT_EQ(tentMode, TentMode::UNKNOWN);
+    SingletonContainer::Get<DisplayManagerAdapter>().screenSessionManagerServiceProxy_ =
+        screenSessionManagerServiceProxy;
 }
 } // namespace
 } // namespace OHOS::Rosen

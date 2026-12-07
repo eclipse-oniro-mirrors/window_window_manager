@@ -90,6 +90,13 @@ public:
     void SetParentId(uint32_t parentId);
 
     /**
+     * @brief Set window scene id.
+     *
+     * @param windowSceneId The window scene id.
+     */
+    void SetWindowSceneId(int32_t windowSceneId);
+
+    /**
      * @brief Set window name.
      *
      * @param windowName The window name.
@@ -320,7 +327,7 @@ public:
      * @param zLevelAboveParentLoosened whether loose the restriction of sub window z-level above parent
      */
     void SetZLevelAboveParentLoosened(bool zLevelAboveParentLoosened);
- 
+
     /**
      * @brief Get sub window zLevelAboveParentLoosened
      *
@@ -329,11 +336,32 @@ public:
     bool IsSubWindowZLevelAboveParentLoosened() const;
 
     /**
+     * @brief Set sub window bind dock
+     *
+     * @param bindDock whether bind the dock icon and hover thumbnail preview
+     */
+    void SetBindDock(bool bindDock);
+ 
+    /**
+     * @brief Get sub window bind dock
+     *
+     * @return whether bind the dock icon and hover thumbnail preview
+     */
+    bool IsSubWindowBindDock() const;
+
+    /**
      * @brief Set real parent id of UIExtension
      *
      * @param realParentId real parent id of UIExtension
      */
     void SetRealParentId(int32_t realParentId);
+
+    /**
+     * @brief Set caller persistentId of UIExtension
+     *
+     * @param callerPersistentId caller persistentId of UIExtension
+     */
+    void SetCallerPersistentId(int32_t callerPersistentId);
 
     /**
      * @brief Set parent window type of UIExtension
@@ -390,6 +418,13 @@ public:
      * @return Return parent window id.
      */
     uint32_t GetParentId() const;
+
+    /**
+     * @brief Get window scene id.
+     *
+     * @return Return the window scene id.
+     */
+    int32_t GetWindowSceneId() const;
 
     /**
      * @brief Get window name.
@@ -551,6 +586,13 @@ public:
      * @return Return the real parent id of UIExtension
      */
     int32_t GetRealParentId() const;
+
+    /**
+     * @brief Get the caller pPersistentId of UIExtension
+     *
+     * @return Return the caller pPersistentId of UIExtension
+     */
+    int32_t GetCallerPersistentId() const;
 
     /*
      * @brief Get the parent window type of UIExtension
@@ -753,6 +795,7 @@ private:
     bool subWindowMaximizeSupported_ = false;
     bool subWindowOutlineEnabled_ = false;
     bool zLevelAboveParentLoosened_ = false;
+    bool bindDock_ = false;
     bool onlySupportSceneBoard_ = false;
     bool dialogDecorEnable_ = false;
     std::string dialogTitle_ = { "" };
@@ -767,6 +810,8 @@ private:
      * UIExtension
      */
     int32_t realParentId_ = INVALID_WINDOW_ID;
+    int32_t callerPersistentId_ = INVALID_WINDOW_ID;
+    int32_t windowSceneId_ = INVALID_WINDOW_ID;
     uint32_t uiExtensionUsage_ = static_cast<uint32_t>(UIExtensionUsage::EMBEDDED);
     bool isUIExtFirstSubWindow_ = false;
     bool isUIExtAnySubWindow_ = false;

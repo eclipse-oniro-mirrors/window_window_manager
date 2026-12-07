@@ -18,9 +18,11 @@
 #include <iservice_registry.h>
 #include <system_ability_definition.h>
 #include "iremote_object_mocker.h"
+#include "iremote_session_manager_mocker.h"
 #include "parameters.h"
 #include "scene_board_judgement.h"
 #include "session_manager.h"
+#include "session_manager/include/zidl/scene_session_manager_proxy.h"
 #include "session_manager_lite.h"
 #include "session_manager_service_recover_interface.h"
 #include "singleton_delegator.h"
@@ -70,15 +72,17 @@ namespace {
  */
 HWTEST_F(SessionManagerTest, GetSceneSessionManagerProxy, TestSize.Level1)
 {
+    // This test runs in an environment where the real WMS/SceneBoard services are up, so
+    // GetSceneSessionManagerProxy() connects to them and returns a real proxy.
     sm_->RemoveSSMDeathRecipient();
     sm_->ClearSessionManagerProxy();
     auto sceneSessionManagerProxy = sm_->GetSceneSessionManagerProxy();
-    EXPECT_EQ(nullptr, sceneSessionManagerProxy);
+    ASSERT_NE(nullptr, sceneSessionManagerProxy);
 
     sm_->ClearSessionManagerProxy();
     sm_->sessionManagerServiceProxy_ = SessionManagerLite::GetInstance().GetSessionManagerServiceProxy();
     sceneSessionManagerProxy = sm_->GetSceneSessionManagerProxy();
-    EXPECT_EQ(nullptr, sceneSessionManagerProxy);
+    ASSERT_NE(nullptr, sceneSessionManagerProxy);
 }
 
 /**
@@ -188,13 +192,16 @@ HWTEST_F(SessionManagerTest, GetInstanceMulti, TestSize.Level1)
 HWTEST_F(SessionManagerTest, RemoveSSMDeathRecipient, TestSize.Level1)
 {
     ASSERT_NE(nullptr, sm_);
-    // branch 1
+    // branch 1: sceneSessionManagerProxy_ is null, no-op
     sm_->sceneSessionManagerProxy_ = nullptr;
     sm_->RemoveSSMDeathRecipient();
 
-    // branch 2
-    auto sceneProxy = sm_->GetSceneSessionManagerProxy();
-    EXPECT_EQ(nullptr, sceneProxy);
+    // branch 2: sceneSessionManagerProxy_ is not null, remove death recipient
+    // Construct the concrete proxy directly instead of going through iface_cast, which is the
+    // established pattern in this module.
+    auto sceneProxy = sptr<SceneSessionManagerProxy>::MakeSptr(sptr<IRemoteObjectMocker>::MakeSptr());
+    ASSERT_NE(nullptr, sceneProxy);
+    sm_->sceneSessionManagerProxy_ = sceneProxy;
     sm_->RemoveSSMDeathRecipient();
 }
 
@@ -232,28 +239,43 @@ HWTEST_F(SessionManagerTest, InitSessionManagerServiceProxy, TestSize.Level1)
 HWTEST_F(SessionManagerTest, InitSceneSessionManagerProxy, TestSize.Level1)
 {
     ASSERT_NE(nullptr, sm_);
-    // branch 1
-    sptr<IRemoteObject> object = new IRemoteObjectMocker();
-    sptr<ISceneSessionManager> sceneProxy = iface_cast<ISceneSessionManager>(object);
+    // branch 1: sceneSessionManagerProxy_ already set, no-op
+    sptr<ISceneSessionManager> sceneProxy =
+        sptr<SceneSessionManagerProxy>::MakeSptr(sptr<IRemoteObjectMocker>::MakeSptr());
+    ASSERT_NE(nullptr, sceneProxy);
     sm_->sceneSessionManagerProxy_ = sceneProxy;
     sm_->InitSceneSessionManagerProxy();
+    ASSERT_EQ(sceneProxy, sm_->sceneSessionManagerProxy_);
 
-    // branch 2
+    // branch 2: sessionManagerServiceProxy_ is null, proxy stays null
     sm_->ClearSessionManagerProxy();
-    sm_->InitSceneSessionManagerProxy();
-
-    // branch 3, fake sessionManagerServiceProxy_
-    sm_->ClearSessionManagerProxy();
-    sptr<ISessionManagerService> sessionProxy = iface_cast<ISessionManagerService>(object);
-    sm_->sessionManagerServiceProxy_ = sessionProxy;
-    sm_->InitSceneSessionManagerProxy();
-
-    // branch 4
-    sm_->ClearSessionManagerProxy();
-    sm_->InitSessionManagerServiceProxy();
-    ASSERT_NE(nullptr, sm_->sessionManagerServiceProxy_);
     sm_->InitSceneSessionManagerProxy();
     EXPECT_EQ(nullptr, sm_->sceneSessionManagerProxy_);
+
+    // branch 3: GetSceneSessionManager returns null, proxy stays null
+    sm_->ClearSessionManagerProxy();
+    auto nullService = sptr<IRemoteSessionManagerMocker>::MakeSptr();
+    ASSERT_NE(nullptr, nullService);
+    EXPECT_CALL(*nullService, GetSceneSessionManager()).WillRepeatedly(Return(nullptr));
+    sm_->sessionManagerServiceProxy_ = nullService;
+    sm_->InitSceneSessionManagerProxy();
+    EXPECT_EQ(nullptr, sm_->sceneSessionManagerProxy_);
+
+    // branch 4: GetSceneSessionManager returns a remote object, and iface_cast<ISceneSessionManager>
+    // builds a real SceneSessionManagerProxy (the BrokerDelegator is registered via session_manager_static
+    // which is linked into this unit-test binary), so the scene proxy is created. Do not rely on
+    // InitSessionManagerServiceProxy() here, it needs a running WMS system ability which does not exist
+    // in the unit-test process.
+    sm_->ClearSessionManagerProxy();
+    auto service = sptr<IRemoteSessionManagerMocker>::MakeSptr();
+    ASSERT_NE(nullptr, service);
+    auto remote = sptr<IRemoteObjectMocker>::MakeSptr();
+    ASSERT_NE(nullptr, remote);
+    EXPECT_CALL(*service, GetSceneSessionManager()).WillRepeatedly(Return(remote));
+    sm_->sessionManagerServiceProxy_ = service;
+    sm_->InitSceneSessionManagerProxy();
+    ASSERT_NE(nullptr, sm_->sceneSessionManagerProxy_);
+    sm_->ClearSessionManagerProxy();
 }
 
 /**
@@ -388,6 +410,40 @@ HWTEST_F(SessionManagerTest, SMSRecoverListener3, TestSize.Level1)
     data.WriteInterfaceToken(SessionManagerServiceRecoverListener::GetDescriptor());
     listener->OnRemoteRequest(code, data, reply, option);
     ASSERT_NE(nullptr, listener);
+}
+
+/**
+ * @tc.name: SessionManagerServiceRecoverListener
+ * @tc.desc: OnWMSConnectionChanged remote object branch handling
+ * @tc.type: FUNC
+ */
+HWTEST_F(SessionManagerTest, SMSRecoverListenerOnWMSConnectionChangedBranches, TestSize.Level1)
+{
+    auto listener = sptr<SessionManagerServiceRecoverListener>::MakeSptr(INVALID_USER_ID);
+    ASSERT_NE(nullptr, listener);
+    sptr<SessionManager> smGlobal = &SessionManager::GetInstance(INVALID_USER_ID);
+    ASSERT_NE(nullptr, smGlobal);
+    smGlobal->sessionManagerServiceProxy_ = nullptr;
+    smGlobal->currentServer_ = { 100, 0, 12345 };
+    smGlobal->isWMSConnected_ = true;
+
+    // branch 1: sessionManagerService 为 nullptr，不构造 proxy，用户切换后 proxy 为空
+    listener->OnWMSConnectionChanged(200, 0, true, 23456, 100, 12345, nullptr);
+    EXPECT_EQ(nullptr, smGlobal->sessionManagerServiceProxy_);
+
+    // branch 2: 非 proxy 对象（IsProxyObject()=false），不构造 proxy
+    smGlobal->sessionManagerServiceProxy_ = nullptr;
+    auto nonProxyRemote = sptr<RemoteObjectMocker>::MakeSptr();
+    EXPECT_CALL(*nonProxyRemote, IsProxyObject()).WillRepeatedly(Return(false));
+    listener->OnWMSConnectionChanged(200, 0, true, 23456, 100, 12345, nonProxyRemote);
+    EXPECT_EQ(nullptr, smGlobal->sessionManagerServiceProxy_);
+
+    // branch 3: proxy 对象（IsProxyObject()=true），构造 SessionManagerServiceProxy 传给下游
+    smGlobal->sessionManagerServiceProxy_ = nullptr;
+    auto proxyRemote = sptr<IRemoteObjectMocker>::MakeSptr();
+    listener->OnWMSConnectionChanged(200, 0, true, 23456, 100, 12345, proxyRemote);
+    EXPECT_NE(nullptr, smGlobal->sessionManagerServiceProxy_);
+    smGlobal->sessionManagerServiceProxy_ = nullptr;
 }
 
 /**

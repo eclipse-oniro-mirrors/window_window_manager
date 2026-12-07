@@ -20,6 +20,7 @@
             OHOS::Rosen::ExtensionSessionManager::RequestExtensionSessionBackground*;
             OHOS::Rosen::ExtensionSessionManager::RequestExtensionSessionDestruction*;
             OHOS::Rosen::ExtensionSessionManager::RequestExtensionSessionDestructionDone*;
+            OHOS::Rosen::ExtensionSessionManager::UpdateExtensionSessionParent*;
             OHOS::Rosen::PipChangeListenerStub::OnRemoteRequest*;
             OHOS::Rosen::PipController::ClearPipChgListenerMap*;
             OHOS::Rosen::PipController::ClearPipEnabledMap*;
@@ -109,6 +110,7 @@
             OHOS::Rosen::SceneSessionManager::NotifySessionTransferToTargetScreenEvent*;
             OHOS::Rosen::SceneSessionManager::NotifySingleHandInfoChange*;
             OHOS::Rosen::SceneSessionManager::NotifyStackEmpty*;
+            OHOS::Rosen::SceneSessionManager::NotifyStackRecoverFromAMS*;
             OHOS::Rosen::SceneSessionManager::NotifyStatusBarConstantlyShow*;
             OHOS::Rosen::SceneSessionManager::NotifyStatusBarShowStatus*;
             OHOS::Rosen::SceneSessionManager::NotifySupportRotationChange*;
@@ -236,7 +238,9 @@
             OHOS::Rosen::SceneSessionManagerLite::GetInstance*;
             OHOS::Rosen::SceneSessionManager::SyncFloatViewLimits*;
             OHOS::Rosen::SceneSessionManager::RegisterGetFloatViewLimitCallback*;
+            OHOS::Rosen::SceneSessionManager::ResetWantInfo*;
             OHOS::Rosen::SessionLifecycleListenerStub::OnRemoteRequest*;
+            OHOS::Rosen::SessionSurfaceListenerStub::OnRemoteRequest*;
             OHOS::Rosen::SessionRouterStackListenerStub::OnRemoteRequest*;
             OHOS::Rosen::UIEffectManager::GetInstance*;
             OHOS::Rosen::UIEffectManager::RegisterUIEffectAnimateToCallback*;
@@ -253,6 +257,7 @@
 
             VTT*OHOS::Rosen::SessionLifecycleListenerStub*;
             VTT*OHOS::Rosen::SessionRouterStackListenerStub*;
+            VTT*OHOS::Rosen::SessionSurfaceListenerStub*;
         };
     local:
     *;

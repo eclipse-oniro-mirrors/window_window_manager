@@ -165,7 +165,17 @@ bool KeyboardSession::GetSkipFlagForCallingSession(const sptr<SceneSession>& cal
     if (!mainSession) {
         return false;
     }
-    return mainSession->isSkipSelfWhenShowOnVirtualScreen_.load();
+
+    bool isFloatingCalling;
+    {
+        std::lock_guard<std::mutex> lock(mainSession->privacyWindowTagsMutex);
+        isFloatingCalling =
+            (mainSession->privacyWindowTags.find("SCB_FLOATING_WINDOW") != mainSession->privacyWindowTags.end());
+    }
+    TLOGW(WmsLogTag::WMS_KEYBOARD,
+        "GetSkipFlagForCallingSession: isSkipSelfWhenShowOnVirtualScreen_: %{public}d, isFloatingCalling: %{public}d",
+        mainSession->isSkipSelfWhenShowOnVirtualScreen_.load(), isFloatingCalling);
+    return mainSession->isSkipSelfWhenShowOnVirtualScreen_.load() || isFloatingCalling;
 }
 
 WSError KeyboardSession::Hide()
@@ -245,6 +255,26 @@ WSError KeyboardSession::NotifyClientToUpdateRect(const std::string& updateReaso
     return WSError::WS_OK;
 }
 
+void KeyboardSession::SyncCastVisibilityForCallingSession(const sptr<SceneSession>& callingSession)
+{
+    if (callingSession == nullptr) {
+        return;
+    }
+    auto panelSession = GetKeyboardPanelSession();
+    if (panelSession == nullptr) {
+        TLOGE(WmsLogTag::WMS_KEYBOARD, "panelSession is null, skip sync cast visibility, callingId: %{public}d",
+            callingSession->GetPersistentId());
+        return;
+    }
+    bool isCallingSessionSkip = GetSkipFlagForCallingSession(callingSession);
+    TLOGI(WmsLogTag::WMS_KEYBOARD, "Sync cast visibility for calling session, callingId: %{public}d, "
+        "isCallingSessionSkip: %{public}d",
+        callingSession->GetPersistentId(), isCallingSessionSkip);
+    SetSessionBlackListWhenShow(isCallingSessionSkip, panelSession);
+    SetSkipEventOnCastPlus(isCallingSessionSkip);
+    panelSession->SetSkipEventOnCastPlus(isCallingSessionSkip);
+}
+
 void KeyboardSession::SetCallingSessionId(uint32_t callingSessionId)
 {
     PostTask([weakThis = wptr(this), callingSessionId]() mutable {
@@ -269,6 +299,7 @@ void KeyboardSession::SetCallingSessionId(uint32_t callingSessionId)
         if (curCallingId != INVALID_WINDOW_ID && callingSessionId != curCallingId && session->IsLifecycleForeground()) {
             session->RestoreCallingSession(curCallingId, nullptr);
             sptr<SceneSession> callingSession = session->GetSceneSession(curCallingId);
+            sptr<SceneSession> newCallingSession = session->GetSceneSession(callingSessionId);
             WSRect panelRect = session->GetPanelRect();
             if (callingSession != nullptr && session->GetKeyboardGravity() == SessionGravity::SESSION_GRAVITY_BOTTOM) {
                 session->RecalculatePanelRectForAvoidArea(panelRect);
@@ -278,6 +309,7 @@ void KeyboardSession::SetCallingSessionId(uint32_t callingSessionId)
                 callingSession->NotifyKeyboardAnimationWillBegin(false, panelRect, endRect, false, nullptr);
                 callingSession->NotifyKeyboardAnimationCompleted(false, panelRect, endRect);
             }
+            session->SyncCastVisibilityForCallingSession(newCallingSession);
         }
         session->GetSessionProperty()->SetCallingSessionId(callingSessionId);
 
@@ -360,7 +392,8 @@ WSError KeyboardSession::AdjustKeyboardLayout(const KeyboardLayoutParams& params
             session->SetWindowAnimationFlag(false);
         } else {
             if (session->IsLifecycleForeground()) {
-                session->NotifySystemKeyboardAvoidChange(SystemKeyboardAvoidChangeReason::KEYBOARD_GRAVITY_BOTTOM);
+                session->NotifySystemKeyboardAvoidChange(SystemKeyboardAvoidChangeReason::KEYBOARD_GRAVITY_BOTTOM,
+                    params.displayId_);
             }
             session->SetWindowAnimationFlag(true);
         }
@@ -415,14 +448,20 @@ void KeyboardSession::NotifyOccupiedAreaChanged(const sptr<SceneSession>& callin
         TLOGE(WmsLogTag::WMS_KEYBOARD, "occupiedAreaInfo is null");
         return;
     }
+    std::map<AvoidAreaType, AvoidArea> avoidAreas = {};
     if (callingSession->IsSystemSession()) {
-        NotifyRootSceneOccupiedAreaChange(occupiedAreaInfo);
+        callingSession->GetAllAvoidAreas(avoidAreas);
+        auto it = avoidAreas.find(AvoidAreaType::TYPE_KEYBOARD);
+        sptr<AvoidArea> keyboardAvoidArea = nullptr;
+        if (it != avoidAreas.end()) {
+            keyboardAvoidArea = new AvoidArea(it->second);
+        }
+        NotifyRootSceneOccupiedAreaChange(occupiedAreaInfo, keyboardAvoidArea);
         TLOGI(WmsLogTag::WMS_KEYBOARD, "Calling id: %{public}d, safeRect: %{public}s"
             ", textFieldPositionY_: %{public}f, textFieldHeight_: %{public}f",
             callingSession->GetPersistentId(), occupiedAreaInfo->rect_.ToString().c_str(),
             occupiedAreaInfo->textFieldPositionY_, occupiedAreaInfo->textFieldHeight_);
     } else {
-        std::map<AvoidAreaType, AvoidArea> avoidAreas = {};
         if (needRecalculateAvoidAreas) {
             callingSession->GetAllAvoidAreas(avoidAreas);
         }
@@ -748,7 +787,7 @@ void KeyboardSession::EnableCallingSessionAvoidArea()
     ProcessKeyboardOccupiedAreaInfo(GetCallingSessionId(), true, false);
 }
 
-void KeyboardSession::NotifySystemKeyboardAvoidChange(SystemKeyboardAvoidChangeReason reason)
+void KeyboardSession::NotifySystemKeyboardAvoidChange(SystemKeyboardAvoidChangeReason reason, DisplayId displayId)
 {
     if (!systemConfig_.IsPcWindow()) {
         TLOGI(WmsLogTag::WMS_KEYBOARD, "This device is not pc");
@@ -763,7 +802,10 @@ void KeyboardSession::NotifySystemKeyboardAvoidChange(SystemKeyboardAvoidChangeR
             GetPersistentId());
         return;
     }
-    keyboardCallback_->onSystemKeyboardAvoidChange(GetScreenId(), reason);
+    if (displayId == DISPLAY_ID_INVALID) {
+        displayId = GetScreenId();
+    }
+    keyboardCallback_->onSystemKeyboardAvoidChange(displayId, reason);
 }
 
 void KeyboardSession::OpenKeyboardSyncTransaction()
@@ -941,7 +983,8 @@ void KeyboardSession::RecalculatePanelRectForAvoidArea(WSRect& panelRect)
     TLOGI(WmsLogTag::WMS_KEYBOARD, "IsLandscape %{public}d, avoidHeight %{public}d", isLandscape, panelRect.height_);
 }
 
-void KeyboardSession::NotifyRootSceneOccupiedAreaChange(const sptr<OccupiedAreaChangeInfo>& info)
+void KeyboardSession::NotifyRootSceneOccupiedAreaChange(const sptr<OccupiedAreaChangeInfo>& info,
+    const sptr<AvoidArea>& avoidArea)
 {
     ScreenId defaultScreenId = ScreenSessionManagerClient::GetInstance().GetDefaultScreenId();
     auto displayId = GetSessionProperty()->GetDisplayId();
@@ -954,7 +997,7 @@ void KeyboardSession::NotifyRootSceneOccupiedAreaChange(const sptr<OccupiedAreaC
         TLOGE(WmsLogTag::WMS_KEYBOARD, "callback is nullptr");
         return;
     }
-    keyboardCallback_->onNotifyOccupiedAreaChange(info);
+    keyboardCallback_->onNotifyOccupiedAreaChange(info, avoidArea);
 }
 
 WSError KeyboardSession::ChangeKeyboardEffectOption(const KeyboardEffectOption& effectOption)

@@ -14,6 +14,7 @@
  */
 
 #include <gtest/gtest.h>
+#include <unistd.h>
 #include <parameters.h>
 #include "application_context.h"
 #include "ability_context_impl.h"
@@ -1580,6 +1581,436 @@ HWTEST_F(WindowSceneSessionImplTest5, SetParentWindow04, TestSize.Level1)
     parentWindow1->GetSubWindows(3, subWindows);
     EXPECT_EQ(subWindows.size(), 1);
     EXPECT_EQ(WMError::WM_OK, subWindow->Destroy(true));
+}
+
+/**
+ * @tc.name: BindWindowCrossProcess01
+ * @tc.desc: BindWindowCrossProcess param check
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplTest5, BindWindowCrossProcess01, TestSize.Level1)
+{
+    WindowSceneSessionImpl::subWindowSessionMap_.clear();
+    WindowSceneSessionImpl::windowSessionMap_.clear();
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("BindWindowCrossProcess01");
+    sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
+    window->windowSystemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
+    int32_t newParentWindowId = 2;
+    std::string errMsg;
+    // session invalid
+    auto res = window->BindWindowCrossProcess(newParentWindowId, errMsg);
+    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_WINDOW);
+
+    SessionInfo sessionInfo = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
+    sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
+    window->hostSession_ = session;
+    window->property_->SetPersistentId(1);
+    window->property_->SetParentPersistentId(2);
+    window->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    // device not support
+    window->windowSystemConfig_.windowUIType_ = WindowUIType::PHONE_WINDOW;
+    window->windowSystemConfig_.freeMultiWindowEnable_ = false;
+    window->windowSystemConfig_.freeMultiWindowSupport_ = false;
+    res = window->BindWindowCrossProcess(newParentWindowId, errMsg);
+    EXPECT_EQ(res, WMError::WM_ERROR_DEVICE_NOT_SUPPORT);
+
+    // invalid calling window type
+    window->windowSystemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
+    res = window->BindWindowCrossProcess(newParentWindowId, errMsg);
+    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_CALLING);
+
+    window->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    // independent sub window can not bind cross process
+    window->property_->SetZLevelAboveParentLoosened(true);
+    res = window->BindWindowCrossProcess(newParentWindowId, errMsg);
+    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_CALLING);
+    window->property_->SetZLevelAboveParentLoosened(false);
+    // the remaining local checks (id equality, same process parent, ui extension first sub
+    // window, pc app in pad compatible mode) are covered by BindWindowCrossProcess04
+    EXPECT_EQ(WMError::WM_OK, window->Destroy(true));
+}
+
+/**
+ * @tc.name: BindWindowCrossProcess04
+ * @tc.desc: BindWindowCrossProcess id, process and extension checks
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplTest5, BindWindowCrossProcess04, TestSize.Level1)
+{
+    WindowSceneSessionImpl::subWindowSessionMap_.clear();
+    WindowSceneSessionImpl::windowSessionMap_.clear();
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("BindWindowCrossProcess04");
+    sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
+    window->windowSystemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
+    SessionInfo sessionInfo = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
+    sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
+    window->hostSession_ = session;
+    window->property_->SetPersistentId(1);
+    window->property_->SetParentPersistentId(2);
+    window->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    std::string errMsg;
+    // new parent id is the same as sub window id
+    int32_t newParentWindowId = 1;
+    WMError res = window->BindWindowCrossProcess(newParentWindowId, errMsg);
+    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_PARENT);
+    // new parent id is the same as old parent id
+    newParentWindowId = 2;
+    res = window->BindWindowCrossProcess(newParentWindowId, errMsg);
+    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_PARENT);
+    // new parent window is in current process
+    sptr<WindowOption> localOption = sptr<WindowOption>::MakeSptr();
+    localOption->SetWindowName("BindWindowCrossProcess04_local");
+    sptr<WindowSceneSessionImpl> localWindow = sptr<WindowSceneSessionImpl>::MakeSptr(localOption);
+    localWindow->property_->SetPersistentId(3);
+    WindowSceneSessionImpl::windowSessionMap_.insert(std::make_pair(localWindow->GetWindowName(),
+        std::pair<uint64_t, sptr<WindowSessionImpl>>(localWindow->GetWindowId(), localWindow)));
+    newParentWindowId = 3;
+    res = window->BindWindowCrossProcess(newParentWindowId, errMsg);
+    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_PARENT);
+    // ui extension first sub window
+    window->property_->SetIsUIExtFirstSubWindow(true);
+    newParentWindowId = 4;
+    res = window->BindWindowCrossProcess(newParentWindowId, errMsg);
+    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_CALLING);
+    window->property_->SetIsUIExtFirstSubWindow(false);
+    // the old parent window is not validated locally anymore: the local window map never
+    // contains a cross process old parent, the orphan state and the old parent type are
+    // validated by the server only; the rebind flow is covered by BindWindowCrossProcess05
+    // pc app in pad compatible mode
+    window->property_->SetPcAppInpadCompatibleMode(true);
+    newParentWindowId = 100;
+    res = window->BindWindowCrossProcess(newParentWindowId, errMsg);
+    EXPECT_EQ(res, WMError::WM_OK);
+    EXPECT_EQ(WMError::WM_OK, window->Destroy(true));
+}
+
+/**
+ * @tc.name: BindWindowCrossProcess02
+ * @tc.desc: BindWindowCrossProcess success
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplTest5, BindWindowCrossProcess02, TestSize.Level1)
+{
+    WindowSceneSessionImpl::subWindowSessionMap_.clear();
+    WindowSceneSessionImpl::windowSessionMap_.clear();
+    sptr<WindowOption> parentOption = sptr<WindowOption>::MakeSptr();
+    parentOption->SetWindowName("BindWindowCrossProcess02_parent");
+    parentOption->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    sptr<WindowSceneSessionImpl> parentWindow = sptr<WindowSceneSessionImpl>::MakeSptr(parentOption);
+    parentWindow->property_->SetPersistentId(1);
+    parentWindow->windowSystemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
+    WindowSceneSessionImpl::windowSessionMap_.insert(std::make_pair(parentWindow->GetWindowName(),
+        std::pair<uint64_t, sptr<WindowSessionImpl>>(parentWindow->GetWindowId(), parentWindow)));
+
+    sptr<WindowOption> subWindowOption = sptr<WindowOption>::MakeSptr();
+    subWindowOption->SetWindowName("BindWindowCrossProcess02_sub");
+    sptr<WindowSceneSessionImpl> subWindow = sptr<WindowSceneSessionImpl>::MakeSptr(subWindowOption);
+    subWindow->property_->SetPersistentId(2);
+    subWindow->property_->SetParentPersistentId(1);
+    SessionInfo sessionInfo = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
+    sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
+    subWindow->hostSession_ = session;
+    subWindow->windowSystemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
+    subWindow->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    // a modal sub window can bind cross process
+    subWindow->property_->SetWindowFlags(static_cast<uint32_t>(WindowFlag::WINDOW_FLAG_IS_MODAL));
+    WindowSceneSessionImpl::windowSessionMap_.insert(std::make_pair(subWindow->GetWindowName(),
+        std::pair<uint64_t, sptr<WindowSessionImpl>>(subWindow->GetWindowId(), subWindow)));
+    WindowSceneSessionImpl::subWindowSessionMap_.insert(std::pair<int32_t,
+        std::vector<sptr<WindowSessionImpl>>>(1, { subWindow }));
+
+    // new parent window id 100 is not in current process
+    int32_t newParentWindowId = 100;
+    std::string errMsg;
+    WindowAdapterMocker mocker;
+    EXPECT_CALL(mocker.Mock(), BindWindowCrossProcess(_, _, _, _, _))
+        .WillOnce(DoAll(SetArgReferee<2>(1), SetArgReferee<3>(true), SetArgReferee<4>(false),
+            Return(WMError::WM_OK)));
+    EXPECT_EQ(subWindow->BindWindowCrossProcess(newParentWindowId, errMsg), WMError::WM_OK);
+    EXPECT_EQ(subWindow->property_->GetParentPersistentId(), newParentWindowId);
+    EXPECT_EQ(subWindow->property_->GetIsCrossProcessWindow(), true);
+    EXPECT_EQ(subWindow->property_->GetIsBoundCrossProcessWindow(), true);
+    EXPECT_EQ(subWindow->property_->GetSubWindowLevel(), 1u);
+    EXPECT_EQ(subWindow->property_->GetIsPcAppInPad(), true);
+    // local sub window map cleanup and the rebind flow (remote new parent) are covered
+    // by BindWindowCrossProcess05
+    EXPECT_EQ(WMError::WM_OK, subWindow->Destroy(true));
+}
+
+/**
+ * @tc.name: BindWindowCrossProcess05
+ * @tc.desc: BindWindowCrossProcess rebind to another cross process parent
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplTest5, BindWindowCrossProcess05, TestSize.Level1)
+{
+    WindowSceneSessionImpl::subWindowSessionMap_.clear();
+    WindowSceneSessionImpl::windowSessionMap_.clear();
+    sptr<WindowOption> parentOption = sptr<WindowOption>::MakeSptr();
+    parentOption->SetWindowName("BindWindowCrossProcess05_parent");
+    parentOption->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    sptr<WindowSceneSessionImpl> parentWindow = sptr<WindowSceneSessionImpl>::MakeSptr(parentOption);
+    parentWindow->property_->SetPersistentId(1);
+    parentWindow->windowSystemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
+
+    sptr<WindowOption> subWindowOption = sptr<WindowOption>::MakeSptr();
+    subWindowOption->SetWindowName("BindWindowCrossProcess05_sub");
+    sptr<WindowSceneSessionImpl> subWindow = sptr<WindowSceneSessionImpl>::MakeSptr(subWindowOption);
+    subWindow->property_->SetPersistentId(2);
+    subWindow->property_->SetParentPersistentId(1);
+    SessionInfo sessionInfo = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
+    sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
+    subWindow->hostSession_ = session;
+    subWindow->windowSystemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
+    subWindow->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    WindowSceneSessionImpl::subWindowSessionMap_.insert(std::pair<int32_t,
+        std::vector<sptr<WindowSessionImpl>>>(1, { subWindow }));
+
+    // rebind to another cross process parent: the old cross process parent never exists in
+    // the local window map, so the rebind must not be rejected by any local old parent check,
+    // and the local sub window map of the old parent is cleaned after the rebind
+    int32_t secondParentWindowId = 200;
+    std::string errMsg;
+    WindowAdapterMocker mocker;
+    EXPECT_CALL(mocker.Mock(), BindWindowCrossProcess(_, _, _, _, _))
+        .WillOnce(DoAll(SetArgReferee<2>(1), SetArgReferee<3>(false), SetArgReferee<4>(false),
+            Return(WMError::WM_OK)));
+    EXPECT_EQ(subWindow->BindWindowCrossProcess(secondParentWindowId, errMsg), WMError::WM_OK);
+    EXPECT_EQ(subWindow->property_->GetParentPersistentId(), secondParentWindowId);
+    EXPECT_EQ(subWindow->property_->GetIsCrossProcessWindow(), true);
+    EXPECT_EQ(subWindow->property_->GetIsBoundCrossProcessWindow(), true);
+    std::vector<sptr<WindowSessionImpl>> subWindows;
+    parentWindow->GetSubWindows(1, subWindows);
+    EXPECT_EQ(subWindows.size(), 0);
+    EXPECT_EQ(WMError::WM_OK, subWindow->Destroy(true));
+}
+
+/**
+ * @tc.name: BindWindowCrossProcess03
+ * @tc.desc: BindWindowCrossProcess failed with adapter error
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplTest5, BindWindowCrossProcess03, TestSize.Level1)
+{
+    WindowSceneSessionImpl::subWindowSessionMap_.clear();
+    WindowSceneSessionImpl::windowSessionMap_.clear();
+    sptr<WindowOption> parentOption = sptr<WindowOption>::MakeSptr();
+    parentOption->SetWindowName("BindWindowCrossProcess03_parent");
+    parentOption->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    sptr<WindowSceneSessionImpl> parentWindow = sptr<WindowSceneSessionImpl>::MakeSptr(parentOption);
+    parentWindow->property_->SetPersistentId(1);
+    parentWindow->windowSystemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
+    WindowSceneSessionImpl::windowSessionMap_.insert(std::make_pair(parentWindow->GetWindowName(),
+        std::pair<uint64_t, sptr<WindowSessionImpl>>(parentWindow->GetWindowId(), parentWindow)));
+
+    sptr<WindowOption> subWindowOption = sptr<WindowOption>::MakeSptr();
+    subWindowOption->SetWindowName("BindWindowCrossProcess03_sub");
+    sptr<WindowSceneSessionImpl> subWindow = sptr<WindowSceneSessionImpl>::MakeSptr(subWindowOption);
+    subWindow->property_->SetPersistentId(2);
+    subWindow->property_->SetParentPersistentId(1);
+    SessionInfo sessionInfo = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
+    sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
+    subWindow->hostSession_ = session;
+    subWindow->windowSystemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
+    subWindow->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    WindowSceneSessionImpl::windowSessionMap_.insert(std::make_pair(subWindow->GetWindowName(),
+        std::pair<uint64_t, sptr<WindowSessionImpl>>(subWindow->GetWindowId(), subWindow)));
+    WindowSceneSessionImpl::subWindowSessionMap_.insert(std::pair<int32_t,
+        std::vector<sptr<WindowSessionImpl>>>(1, { subWindow }));
+
+    int32_t newParentWindowId = 100;
+    std::string errMsg;
+    WindowAdapterMocker mocker;
+    WMError mockerResult = WMError::WM_ERROR_INVALID_PARENT;
+    EXPECT_CALL(mocker.Mock(), BindWindowCrossProcess(_, _, _, _, _)).WillOnce(Return(mockerResult));
+    EXPECT_EQ(subWindow->BindWindowCrossProcess(newParentWindowId, errMsg), mockerResult);
+    // local state is not changed when failed
+    EXPECT_EQ(subWindow->property_->GetParentPersistentId(), 1);
+    EXPECT_EQ(subWindow->property_->GetIsCrossProcessWindow(), false);
+    EXPECT_EQ(subWindow->property_->GetIsBoundCrossProcessWindow(), false);
+    std::vector<sptr<WindowSessionImpl>> subWindows;
+    parentWindow->GetSubWindows(1, subWindows);
+    EXPECT_EQ(subWindows.size(), 1);
+    EXPECT_EQ(WMError::WM_OK, subWindow->Destroy(true));
+}
+
+/**
+ * @tc.name: BindWindowCrossProcess06
+ * @tc.desc: BindWindowCrossProcess recursively refreshes local sub window levels
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplTest5, BindWindowCrossProcess06, TestSize.Level1)
+{
+    WindowSceneSessionImpl::subWindowSessionMap_.clear();
+    WindowSceneSessionImpl::windowSessionMap_.clear();
+    sptr<WindowOption> subWindowOption = sptr<WindowOption>::MakeSptr();
+    subWindowOption->SetWindowName("BindWindowCrossProcess06_sub");
+    subWindowOption->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    sptr<WindowSceneSessionImpl> subWindow = sptr<WindowSceneSessionImpl>::MakeSptr(subWindowOption);
+    subWindow->property_->SetPersistentId(2);
+    subWindow->property_->SetParentPersistentId(1);
+    subWindow->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    SessionInfo sessionInfo = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
+    sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
+    subWindow->hostSession_ = session;
+    subWindow->windowSystemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
+    WindowSceneSessionImpl::windowSessionMap_.insert(std::make_pair(subWindow->GetWindowName(),
+        std::pair<uint64_t, sptr<WindowSessionImpl>>(subWindow->GetWindowId(), subWindow)));
+
+    // a local child sub window owned by the bound sub window, its level must follow
+    sptr<WindowOption> childOption = sptr<WindowOption>::MakeSptr();
+    childOption->SetWindowName("BindWindowCrossProcess06_child");
+    childOption->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    sptr<WindowSceneSessionImpl> childWindow = sptr<WindowSceneSessionImpl>::MakeSptr(childOption);
+    childWindow->property_->SetPersistentId(3);
+    childWindow->property_->SetParentPersistentId(2);
+    childWindow->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    childWindow->hostSession_ = sptr<SessionMocker>::MakeSptr(sessionInfo);
+    childWindow->windowSystemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
+    WindowSceneSessionImpl::windowSessionMap_.insert(std::make_pair(childWindow->GetWindowName(),
+        std::pair<uint64_t, sptr<WindowSessionImpl>>(childWindow->GetWindowId(), childWindow)));
+    WindowSceneSessionImpl::subWindowSessionMap_.insert(std::pair<int32_t,
+        std::vector<sptr<WindowSessionImpl>>>(2, { childWindow }));
+    EXPECT_EQ(subWindow->property_->GetSubWindowLevel(), 0u);
+    EXPECT_EQ(childWindow->property_->GetSubWindowLevel(), 0u);
+
+    // new parent window id 100 is not in current process, the server returns level 1
+    int32_t newParentWindowId = 100;
+    std::string errMsg;
+    WindowAdapterMocker mocker;
+    EXPECT_CALL(mocker.Mock(), BindWindowCrossProcess(_, _, _, _, _))
+        .WillOnce(DoAll(SetArgReferee<2>(1), SetArgReferee<3>(false), SetArgReferee<4>(false),
+            Return(WMError::WM_OK)));
+    EXPECT_EQ(subWindow->BindWindowCrossProcess(newParentWindowId, errMsg), WMError::WM_OK);
+    // the bound sub window and its local children levels are recursively refreshed,
+    // mirroring the server side SceneSession::UpdateSubWindowLevel walk
+    EXPECT_EQ(subWindow->property_->GetSubWindowLevel(), 1u);
+    EXPECT_EQ(childWindow->property_->GetSubWindowLevel(), 2u);
+    EXPECT_EQ(WMError::WM_OK, childWindow->Destroy(true));
+    EXPECT_EQ(WMError::WM_OK, subWindow->Destroy(true));
+}
+
+namespace {
+constexpr uint32_t WAIT_EVENT_DONE_IN_US = 200000;
+sptr<WindowSceneSessionImpl> CreateBoundCrossProcessSubWindow(const std::string& name, int32_t subWindowId,
+    int32_t parentWindowId)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName(name);
+    option->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    sptr<WindowSceneSessionImpl> subWindow = sptr<WindowSceneSessionImpl>::MakeSptr(option);
+    subWindow->property_->SetPersistentId(subWindowId);
+    subWindow->property_->SetParentPersistentId(parentWindowId);
+    subWindow->property_->SetIsCrossProcessWindow(true);
+    subWindow->property_->SetIsBoundCrossProcessWindow(true);
+    SessionInfo sessionInfo = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
+    sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
+    subWindow->hostSession_ = session;
+    subWindow->windowSystemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
+    return subWindow;
+}
+} // namespace
+
+/**
+ * @tc.name: NotifyParentLifecycleEventDest
+ * @tc.desc: parent DESTROYED drives the bound cross process sub window local destroy flow
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplTest5, NotifyParentLifecycleEventDest, TestSize.Level1)
+{
+    WindowSceneSessionImpl::windowSessionMap_.clear();
+    auto subWindow = CreateBoundCrossProcessSubWindow("NotifyParentLifecycleEventDest", 2, 1);
+    WindowSceneSessionImpl::windowSessionMap_.insert(std::make_pair(subWindow->GetWindowName(),
+        std::pair<uint64_t, sptr<WindowSessionImpl>>(subWindow->GetWindowId(), subWindow)));
+    // the bound parent lifecycle handling is dispatched to the window main thread
+    auto runner = AppExecFwk::EventRunner::Create("NotifyParentLifecycleEventDest");
+    ASSERT_NE(nullptr, runner);
+    subWindow->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner);
+
+    // a bound cross process sub window reacts to parent DESTROYED only once: a later event
+    // after its own destroy flow is rejected by the state guard
+    subWindow->state_ = WindowState::STATE_SHOWN;
+    EXPECT_EQ(WSError::WS_OK, subWindow->NotifyParentLifecycleEvent(ParentLifeCycleEvent::DESTROYED));
+    usleep(WAIT_EVENT_DONE_IN_US);
+    EXPECT_EQ(subWindow->state_, WindowState::STATE_DESTROYED);
+    EXPECT_EQ(WSError::WS_OK, subWindow->NotifyParentLifecycleEvent(ParentLifeCycleEvent::DESTROYED));
+    usleep(WAIT_EVENT_DONE_IN_US);
+    EXPECT_EQ(subWindow->state_, WindowState::STATE_DESTROYED);
+
+    // a sub window created by createSubWindowAndBindParent is not driven to destroy
+    auto listenerWindow = CreateBoundCrossProcessSubWindow("NotifyParentLifecycleEventDestOld", 3, 1);
+    listenerWindow->property_->SetIsBoundCrossProcessWindow(false);
+    listenerWindow->state_ = WindowState::STATE_SHOWN;
+    EXPECT_EQ(WSError::WS_OK, listenerWindow->NotifyParentLifecycleEvent(ParentLifeCycleEvent::DESTROYED));
+    EXPECT_EQ(listenerWindow->state_, WindowState::STATE_SHOWN);
+    WindowSceneSessionImpl::windowSessionMap_.clear();
+}
+
+/**
+ * @tc.name: NotifyParentLifecycleEventFgBg
+ * @tc.desc: parent FOREGROUND/BACKGROUND re-route follows the sub window own state machine
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplTest5, NotifyParentLifecycleEventFgBg, TestSize.Level1)
+{
+    WindowSceneSessionImpl::windowSessionMap_.clear();
+    auto subWindow = CreateBoundCrossProcessSubWindow("NotifyParentLifecycleEventFgBg", 2, 1);
+    WindowSceneSessionImpl::windowSessionMap_.insert(std::make_pair(subWindow->GetWindowName(),
+        std::pair<uint64_t, sptr<WindowSessionImpl>>(subWindow->GetWindowId(), subWindow)));
+    auto runner = AppExecFwk::EventRunner::Create("NotifyParentLifecycleEventFgBg");
+    ASSERT_NE(nullptr, runner);
+    subWindow->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner);
+
+    // a bound cross process sub window follows the parent visibility only when its own
+    // state allows the transition, the same gates as a normal sub window
+    subWindow->state_ = WindowState::STATE_SHOWN;
+    EXPECT_EQ(WSError::WS_OK, subWindow->NotifyParentLifecycleEvent(ParentLifeCycleEvent::BACKGROUND));
+    usleep(WAIT_EVENT_DONE_IN_US);
+    EXPECT_EQ(subWindow->state_, WindowState::STATE_HIDDEN);
+    subWindow->requestState_ = WindowState::STATE_SHOWN;
+    EXPECT_EQ(WSError::WS_OK, subWindow->NotifyParentLifecycleEvent(ParentLifeCycleEvent::FOREGROUND));
+    usleep(WAIT_EVENT_DONE_IN_US);
+    EXPECT_EQ(subWindow->state_, WindowState::STATE_SHOWN);
+    // request state is not SHOWN: the sub window keeps its own visibility
+    EXPECT_EQ(WSError::WS_OK, subWindow->NotifyParentLifecycleEvent(ParentLifeCycleEvent::BACKGROUND));
+    usleep(WAIT_EVENT_DONE_IN_US);
+    EXPECT_EQ(subWindow->state_, WindowState::STATE_HIDDEN);
+    subWindow->requestState_ = WindowState::STATE_HIDDEN;
+    EXPECT_EQ(WSError::WS_OK, subWindow->NotifyParentLifecycleEvent(ParentLifeCycleEvent::FOREGROUND));
+    usleep(WAIT_EVENT_DONE_IN_US);
+    EXPECT_EQ(subWindow->state_, WindowState::STATE_HIDDEN);
+    // a loosened independent sub window keeps its own visibility
+    subWindow->state_ = WindowState::STATE_SHOWN;
+    subWindow->property_->SetZLevelAboveParentLoosened(true);
+    EXPECT_EQ(WSError::WS_OK, subWindow->NotifyParentLifecycleEvent(ParentLifeCycleEvent::BACKGROUND));
+    usleep(WAIT_EVENT_DONE_IN_US);
+    EXPECT_EQ(subWindow->state_, WindowState::STATE_SHOWN);
+    subWindow->property_->SetZLevelAboveParentLoosened(false);
+    // other parent lifecycle events do not drive the sub window state
+    EXPECT_EQ(WSError::WS_OK, subWindow->NotifyParentLifecycleEvent(ParentLifeCycleEvent::ACTIVE));
+    usleep(WAIT_EVENT_DONE_IN_US);
+    EXPECT_EQ(subWindow->state_, WindowState::STATE_SHOWN);
+    WindowSceneSessionImpl::windowSessionMap_.clear();
+}
+
+/**
+ * @tc.name: NotifyParentLifecycleEventFgBgOld
+ * @tc.desc: parent visibility does not drive a createSubWindowAndBindParent sub window
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplTest5, NotifyParentLifecycleEventFgBgOld, TestSize.Level1)
+{
+    WindowSceneSessionImpl::windowSessionMap_.clear();
+    // a sub window created by createSubWindowAndBindParent keeps its own visibility
+    auto listenerWindow = CreateBoundCrossProcessSubWindow("NotifyParentLifecycleEventFgBgOld", 3, 1);
+    listenerWindow->property_->SetIsBoundCrossProcessWindow(false);
+    listenerWindow->state_ = WindowState::STATE_SHOWN;
+    listenerWindow->requestState_ = WindowState::STATE_SHOWN;
+    EXPECT_EQ(WSError::WS_OK, listenerWindow->NotifyParentLifecycleEvent(ParentLifeCycleEvent::BACKGROUND));
+    EXPECT_EQ(listenerWindow->state_, WindowState::STATE_SHOWN);
+    WindowSceneSessionImpl::windowSessionMap_.clear();
 }
 
 /**

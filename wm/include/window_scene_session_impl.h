@@ -233,6 +233,8 @@ public:
      * Sub Window
      */
     WMError SetParentWindow(int32_t newParentWindowId, std::string& errMsg) override;
+    WMError BindWindowCrossProcess(int32_t newParentWindowId, std::string& errMsg) override;
+    WMError CheckBindCrossProcessParam(int32_t newParentWindowId, std::string& errMsg);
     WMError GetParentWindow(sptr<Window>& parentWindow, std::string& errMsg) override;
 
     /*
@@ -475,6 +477,7 @@ public:
      * window hover state
      */
     bool CheckWindowCanInHoverState(const Rect& windowRect) override;
+    bool CheckWindowCanInTentMode() override;
 
 protected:
     WMErrorResult CreateAndConnectSpecificSession();

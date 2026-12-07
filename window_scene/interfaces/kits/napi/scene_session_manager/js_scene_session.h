@@ -33,6 +33,7 @@ enum class ListenerFuncType : uint32_t {
     SESSION_STATE_CHANGE_CB,
     UPDATE_TRANSITION_ANIMATION_CB,
     BUFFER_AVAILABLE_CHANGE_CB,
+    STACK_RECOVERY_FLAG_CB,
     SESSION_EVENT_CB,
     SESSION_RECT_CHANGE_CB,
     SESSION_WINDOW_LIMITS_CHANGE_CB,
@@ -162,11 +163,12 @@ private:
     void ProcessSessionLockStateChangeRegister();
     void ProcessSessionUpdateFollowScreenChange();
     void OnSessionLockStateChange(bool isLockedState);
-    sptr<SceneSession> GenSceneSession(SessionInfo& info, bool needAddRequestInfo = false);
-    void ReuseSession(sptr<SceneSession>& sceneSession, SessionInfo& info);
+    sptr<SceneSession> GenSceneSession(SessionInfo& info, bool needAddRequestInfo, bool& isNewSession);
+    void ReuseSession(sptr<SceneSession>& sceneSession, SessionInfo& info, bool& isNewSession);
     void AddRequestTaskInfo(sptr<SceneSession> sceneSession, int32_t requestId, bool needAddRequestInfo);
     void PendingSessionActivation(SessionInfo& info);
-    void PendingSessionActivationInner(std::shared_ptr<SessionInfo> sessionInfo);
+    void PendingSessionActivationInner(std::shared_ptr<SessionInfo> sessionInfo, bool isNewSession,
+        const sptr<SceneSession>& sceneSession);
     void BatchPendingSessionsActivation(const std::vector<std::shared_ptr<SessionInfo>>& sessionInfos,
         const std::vector<std::shared_ptr<PendingSessionActivationConfig>>& configs);
     void BatchPendingSessionsActivationInner(const std::vector<std::shared_ptr<SessionInfo>>& sessionInfos,
@@ -188,6 +190,7 @@ private:
     static napi_value ActivateDragBySystem(napi_env env, napi_callback_info info);
     static napi_value RegisterCallback(napi_env env, napi_callback_info info);
     static napi_value UpdateNativeVisibility(napi_env env, napi_callback_info info);
+    static napi_value ReleaseGpuMemory(napi_env env, napi_callback_info info);
     static napi_value ClearAllModifiers(napi_env env, napi_callback_info info);
     static napi_value UpdatePropertyWhenTriggerMode(napi_env env, napi_callback_info info);
     static napi_value SetShowRecent(napi_env env, napi_callback_info info);
@@ -320,6 +323,7 @@ private:
     napi_value OnActivateDragBySystem(napi_env env, napi_callback_info info);
     napi_value OnRegisterCallback(napi_env env, napi_callback_info info);
     napi_value OnUpdateNativeVisibility(napi_env env, napi_callback_info info);
+    napi_value OnReleaseGpuMemory(napi_env env, napi_callback_info info);
     napi_value OnClearAllModifiers(napi_env env, napi_callback_info info);
     napi_value OnUpdatePropertyWhenTriggerMode(napi_env env, napi_callback_info info);
     napi_value OnSetShowRecent(napi_env env, napi_callback_info info);
@@ -517,6 +521,7 @@ private:
     void ProcessAnimateToTargetPropertyRegister();
     void ProcessSceneOutlineParamsChangeRegister();
     void ProcessRestartAppRegister();
+    void ProcessStackRecoveryFlagChangeRegister();
 
     /*
      * Float View
@@ -553,6 +558,7 @@ private:
     void ChangeSessionVisibilityWithStatusBar(const SessionInfo& info, bool visible);
     void ChangeSessionVisibilityWithStatusBarInner(std::shared_ptr<SessionInfo> sessionInfo, bool visible);
     void OnBufferAvailableChange(const bool isBufferAvailable, bool startWindowInvisible = false);
+    void OnStackRecoveryFlagChange(bool stackRecoveryFlag);
     void OnCreateSubSession(const sptr<SceneSession>& sceneSession, bool isBoundedSystemTray);
     void OnClearSubSession(int32_t subPersistentId);
     void OnBindDialogTarget(const sptr<SceneSession>& sceneSession);

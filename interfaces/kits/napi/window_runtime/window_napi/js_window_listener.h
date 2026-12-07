@@ -94,6 +94,7 @@ class JsWindowListener : public IWindowChangeListener,
                          public IWindowVisibilityChangedListener,
                          public IOcclusionStateChangedListener,
                          public IWindowHoverStateChangeListener,
+                         public IWindowTentModeChangeListener,
                          public IFrameMetricsChangedListener,
                          public IDisplayIdChangeListener,
                          public ISystemDensityChangeListener,
@@ -165,6 +166,7 @@ public:
     void OnWindowVisibilityChangedCallback(const bool isVisible) override;
     void OnOcclusionStateChanged(const WindowVisibilityState state) override;
     void OnWindowHoverStateChange(bool hoverState) override;
+    void OnWindowTentModeChange(bool isInTentMode) override;
     void OnFrameMetricsChanged(const FrameMetrics& metrics) override;
     void OnDisplayIdChanged(DisplayId displayId) override;
     void OnSystemDensityChanged(float density) override;

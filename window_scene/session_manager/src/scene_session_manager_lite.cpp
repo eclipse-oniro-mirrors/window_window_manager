@@ -377,6 +377,12 @@ WMError SceneSessionManagerLite::HasFloatingWindowForeground(const sptr<IRemoteO
         hasOrNot);
 }
 
+WMError SceneSessionManagerLite::GetSessionSnapshotById(int32_t persistentId, SessionSnapshot& snapshot,
+    std::string& extraInfo)
+{
+    return SceneSessionManager::GetInstance().GetSessionSnapshotById(persistentId, snapshot, extraInfo);
+}
+
 WMError SceneSessionManagerLite::ListWindowInfo(const WindowInfoOption& windowInfoOption,
     std::vector<sptr<WindowInfo>>& infos)
 {
@@ -406,6 +412,17 @@ WMError SceneSessionManagerLite::RegisterSessionLifecycleListenerByIds(const spt
     const std::vector<int32_t>& persistentIdList)
 {
     return SceneSessionManager::GetInstance().RegisterSessionLifecycleListener(listener, persistentIdList);
+}
+
+WMError SceneSessionManagerLite::RegisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener,
+    const std::vector<int32_t>& persistentIdList)
+{
+    return SceneSessionManager::GetInstance().RegisterSessionSurfaceListener(listener, persistentIdList);
+}
+
+WMError SceneSessionManagerLite::UnregisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener)
+{
+    return SceneSessionManager::GetInstance().UnregisterSessionSurfaceListener(listener);
 }
 
 WMError SceneSessionManagerLite::RegisterSessionLifecycleListenerByBundles(
@@ -575,5 +592,30 @@ WMError SceneSessionManagerLite::UpdateRogWindowConfig(const RogWindowConfig& wi
 {
     TLOGD(WmsLogTag::WMS_MAIN, "in");
     return SceneSessionManager::GetInstance().UpdateRogWindowConfig(windowConfig);
+}
+
+WSError SceneSessionManagerLite::NotifyStackRecoverFromAMS(int32_t persistentId, bool isStackRecover)
+{
+    TLOGD(WmsLogTag::WMS_MAIN, "in");
+    return SceneSessionManager::GetInstance().NotifyStackRecoverFromAMS(persistentId, isStackRecover);
+}
+
+WMError SceneSessionManagerLite::UpdateSessionsExcludeParam(
+    const std::vector<SessionsExcludeParam>& sessionsExcludeParam)
+{
+    TLOGD(WmsLogTag::WMS_MAIN, "in");
+    return SceneSessionManager::GetInstance().UpdateSessionsExcludeParam(sessionsExcludeParam);
+}
+
+WSErrorResult SceneSessionManagerLite::MoveById(int32_t windowId, int32_t posX, int32_t posY)
+{
+    TLOGD(WmsLogTag::WMS_LAYOUT, "in");
+    return SceneSessionManager::GetInstance().MoveById(windowId, posX, posY);
+}
+
+WSErrorResult SceneSessionManagerLite::ResizeById(int32_t windowId, int32_t width, int32_t height)
+{
+    TLOGD(WmsLogTag::WMS_LAYOUT, "in");
+    return SceneSessionManager::GetInstance().ResizeById(windowId, width, height);
 }
 } // namespace OHOS::Rosen

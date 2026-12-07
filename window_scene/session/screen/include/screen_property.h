@@ -42,6 +42,7 @@ enum class ScreenPropertyChangeReason : uint32_t {
     ACTIVE_MODE_CHANGE,
     RESOLUTION_EFFECT_CHANGE,
     SYNC_ClIENT_SCREEN_PROPERTY_ONLY,
+    SUPER_OUTER_ONLY
 };
 class ScreenProperty {
 public:
@@ -330,6 +331,8 @@ public:
     uint32_t GetScreenAreaHeight() const { return screenAreaHeight_; }
     void CalculateXYDpi(uint32_t phyWidth, uint32_t phyHeight);
     void SetRogScreenResolution(uint32_t width, uint32_t height);
+    uint32_t GetRogWidth() const { return rogWidth_; }
+    uint32_t GetRogHeight() const { return rogHeight_; }
 
 private:
     SuperFoldStatusChangeEvents changeEvent_ {SuperFoldStatusChangeEvents::UNDEFINED};

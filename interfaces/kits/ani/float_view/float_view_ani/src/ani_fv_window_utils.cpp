@@ -35,6 +35,7 @@ constexpr const char* WM_ERROR_MSG_TIMEOUT = "API call timed out";
 constexpr const char* WM_ERROR_MSG_FV_REPEAT_OPERATION = "repeated float view operation";
 constexpr const char* WM_ERROR_MSG_FV_INVALID_STATE = "the float view state does not support this operation";
 constexpr const char* WM_ERROR_MSG_FV_RESTORE_MAIN_WINDOW_FAILED = "failed to restore main window";
+constexpr const char* WM_ERROR_MSG_FEATURE_DISABLED = "feature disabled by policy";
 
 static std::map<WMError, const char*> WM_ERROR_TO_ERROR_MSG_MAP {
     {WMError::WM_OK,                                      WM_ERROR_MSG_OK                                },
@@ -47,6 +48,7 @@ static std::map<WMError, const char*> WM_ERROR_TO_ERROR_MSG_MAP {
     {WMError::WM_ERROR_FV_REPEAT_OPERATION,               WM_ERROR_MSG_FV_REPEAT_OPERATION               },
     {WMError::WM_ERROR_FV_INVALID_STATE,                  WM_ERROR_MSG_FV_INVALID_STATE                  },
     {WMError::WM_ERROR_FV_RESTORE_MAIN_WINDOW_FAILED,     WM_ERROR_MSG_FV_RESTORE_MAIN_WINDOW_FAILED     },
+    {WMError::WM_ERROR_FEATURE_DISABLED,                  WM_ERROR_MSG_FEATURE_DISABLED                  },
 };
 
 constexpr const char* WM_ERROR_CODE_MSG_OK = "ok";
@@ -58,10 +60,9 @@ constexpr const char* WM_ERROR_CODE_MSG_CONTEXT_ABNORMALLY = "this Window contex
 constexpr const char* WM_ERROR_CODE_MSG_ILLEGAL_PARAM = "Parameter validation error";
 constexpr const char* WM_ERROR_CODE_MSG_TIMEOUT = "API call timed out";
 constexpr const char* WM_ERROR_CODE_MSG_FV_REPEAT_OPERATION = "repeated float view operation";
-constexpr const char* WM_ERROR_CODE_MSG_FV_INVALID_STATE =
-                                        "the float view state does not support this operation";
-constexpr const char* WM_ERROR_CODE_MSG_FV_RESTORE_MAIN_WINDOW_FAILED =
-                                        "failed to restore main window";
+constexpr const char* WM_ERROR_CODE_MSG_FV_INVALID_STATE = "the float view state does not support this operation";
+constexpr const char* WM_ERROR_CODE_MSG_FV_RESTORE_MAIN_WINDOW_FAILED = "failed to restore main window";
+constexpr const char* WM_ERROR_CODE_MSG_FEATURE_DISABLED = "The feature is disabled by policy.";
 
 static std::map<WmErrorCode, const char*> WM_ERROR_CODE_TO_ERROR_MSG_MAP {
     {WmErrorCode::WM_OK,                                      WM_ERROR_CODE_MSG_OK                                },
@@ -75,6 +76,7 @@ static std::map<WmErrorCode, const char*> WM_ERROR_CODE_TO_ERROR_MSG_MAP {
     {WmErrorCode::WM_ERROR_FV_REPEAT_OPERATION,               WM_ERROR_CODE_MSG_FV_REPEAT_OPERATION               },
     {WmErrorCode::WM_ERROR_FV_INVALID_STATE,                  WM_ERROR_CODE_MSG_FV_INVALID_STATE                  },
     {WmErrorCode::WM_ERROR_FV_RESTORE_MAIN_WINDOW_FAILED,     WM_ERROR_CODE_MSG_FV_RESTORE_MAIN_WINDOW_FAILED     },
+    {WmErrorCode::WM_ERROR_FEATURE_DISABLED,                  WM_ERROR_CODE_MSG_FEATURE_DISABLED                  },
 };
 
 ani_ref AniFvUtils::AniGetUndefined(ani_env* env)

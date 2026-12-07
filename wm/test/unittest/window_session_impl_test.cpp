@@ -32,6 +32,7 @@
 #include "mock_window_session_property.h"
 #include "parameters.h"
 #include "window_helper.h"
+#include "window_scene_session_impl.h"
 #include "window_session_impl.h"
 #include "wm_common.h"
 #include "window_manager_hilog.h"
@@ -48,6 +49,25 @@ namespace {
     {
         g_errLog = msg;
     }
+class WmsTentModeChangeListenerMock : public IWindowTentModeChangeListener {
+public:
+    void OnWindowTentModeChange(bool isInTentMode) override
+    {
+        count++;
+        lastTentState = isInTentMode;
+    }
+    int32_t count = 0;
+    bool lastTentState = false;
+};
+class WmsTentGateWindowSessionImpl : public WindowSessionImpl {
+public:
+    explicit WmsTentGateWindowSessionImpl(const sptr<WindowOption>& option)
+        : WindowSessionImpl(option) {}
+    ~WmsTentGateWindowSessionImpl() override = default;
+
+    bool CheckWindowCanInTentMode() override { return tentGateOpen; }
+    bool tentGateOpen = true;
+};
 class WindowSessionImplTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -3455,6 +3475,287 @@ HWTEST_F(WindowSessionImplTest, IsSubWindowMaximizeSupported05, TestSize.Level1)
 }
 
 /**
+ * @tc.name: ListenerMigration01
+ * @tc.desc: Test rect change listener migration to new host on parent changed
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionImplTest, ListenerMigration01, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("ListenerMigration01_NewHost");
+    sptr<WindowSessionImpl> newHost = sptr<WindowSessionImpl>::MakeSptr(option);
+    ASSERT_NE(nullptr, newHost);
+    newHost->property_->SetPersistentId(6001);
+
+    int32_t persistentId = 2001;
+    AAFwk::Want want;
+    want.SetParam(Extension::HAS_HOST_WINDOW_RECT_CHANGE_LISTENER, true);
+    want.SetParam(Extension::OLD_PARENT_WINDOW_ID, 0); // invalid old parent, skip cleanup
+
+    ASSERT_TRUE(newHost->rectChangeUIExtListenerIds_.empty());
+    uint32_t code = static_cast<uint32_t>(Extension::Businesscode::NOTIFY_HOST_ON_PARENT_CHANGED);
+    auto ret = newHost->HandleNotifyHostOnParentChanged(code, persistentId, want);
+    EXPECT_EQ(WMError::WM_OK, ret);
+    EXPECT_EQ(1u, newHost->rectChangeUIExtListenerIds_.count(persistentId));
+}
+
+/**
+ * @tc.name: ListenerMigration02
+ * @tc.desc: Test multiple listener types (rect + keyboard + globalDisplay) migration simultaneously
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionImplTest, ListenerMigration02, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("ListenerMigration02_NewHost");
+    sptr<WindowSessionImpl> newHost = sptr<WindowSessionImpl>::MakeSptr(option);
+    ASSERT_NE(nullptr, newHost);
+    newHost->property_->SetPersistentId(6001);
+
+    int32_t persistentId = 2002;
+    AAFwk::Want want;
+    want.SetParam(Extension::HAS_HOST_WINDOW_RECT_CHANGE_LISTENER, true);
+    want.SetParam(Extension::HAS_KEYBOARD_DID_SHOW_LISTENER, true);
+    want.SetParam(Extension::HAS_KEYBOARD_DID_HIDE_LISTENER, true);
+    want.SetParam(Extension::HAS_RECT_CHANGE_IN_GLOBAL_DISPLAY_LISTENER, true);
+    want.SetParam(Extension::OLD_PARENT_WINDOW_ID, 0); // invalid old parent, skip cleanup
+
+    uint32_t code = static_cast<uint32_t>(Extension::Businesscode::NOTIFY_HOST_ON_PARENT_CHANGED);
+    auto ret = newHost->HandleNotifyHostOnParentChanged(code, persistentId, want);
+    EXPECT_EQ(WMError::WM_OK, ret);
+    EXPECT_EQ(1u, newHost->rectChangeUIExtListenerIds_.count(persistentId));
+    EXPECT_EQ(1u, newHost->keyboardDidShowUIExtListenerIds_.count(persistentId));
+    EXPECT_EQ(1u, newHost->keyboardDidHideUIExtListenerIds_.count(persistentId));
+    EXPECT_EQ(1u, newHost->rectChangeInGlobalDisplayUIExtListenerIds_.count(persistentId));
+}
+
+/**
+ * @tc.name: ListenerMigration03
+ * @tc.desc: Test old host listener cleanup when migrating to new host
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionImplTest, ListenerMigration03, TestSize.Level1)
+{
+    // Create old host and pre-register listeners
+    sptr<WindowOption> oldOption = sptr<WindowOption>::MakeSptr();
+    oldOption->SetWindowName("ListenerMigration03_OldHost");
+    sptr<WindowSessionImpl> oldHost = sptr<WindowSessionImpl>::MakeSptr(oldOption);
+    ASSERT_NE(nullptr, oldHost);
+    int32_t oldParentId = 3003;
+    oldHost->property_->SetPersistentId(oldParentId);
+
+    int32_t persistentId = 3001;
+    oldHost->rectChangeUIExtListenerIds_.emplace(persistentId);
+    oldHost->keyboardDidShowUIExtListenerIds_.emplace(persistentId);
+    // Keyboard listener cleanup is gated by keyboardDidShowUIExtListeners_ hit, pre-populate the
+    // listener object to align with the paired ids/listeners state created by real register path
+    oldHost->keyboardDidShowUIExtListeners_[persistentId] = sptr<IKeyboardDidShowListener>::MakeSptr();
+    oldHost->rectChangeInGlobalDisplayUIExtListenerIds_.emplace(persistentId);
+
+    // Register old host in windowSessionMap_ so GetWindowWithId can find it
+    WindowSessionImpl::windowSessionMap_.clear();
+    WindowSessionImpl::windowSessionMap_.insert(std::make_pair(oldHost->GetWindowName(),
+        std::pair<uint64_t, sptr<WindowSessionImpl>>(oldHost->GetWindowId(), oldHost)));
+
+    // Create new host
+    sptr<WindowOption> newOption = sptr<WindowOption>::MakeSptr();
+    newOption->SetWindowName("ListenerMigration03_NewHost");
+    sptr<WindowSessionImpl> newHost = sptr<WindowSessionImpl>::MakeSptr(newOption);
+    ASSERT_NE(nullptr, newHost);
+    newHost->property_->SetPersistentId(6001);
+
+    AAFwk::Want want;
+    want.SetParam(Extension::HAS_HOST_WINDOW_RECT_CHANGE_LISTENER, true);
+    want.SetParam(Extension::HAS_KEYBOARD_DID_SHOW_LISTENER, true);
+    want.SetParam(Extension::HAS_RECT_CHANGE_IN_GLOBAL_DISPLAY_LISTENER, true);
+    want.SetParam(Extension::OLD_PARENT_WINDOW_ID, oldParentId);
+
+    uint32_t code = static_cast<uint32_t>(Extension::Businesscode::NOTIFY_HOST_ON_PARENT_CHANGED);
+    auto ret = newHost->HandleNotifyHostOnParentChanged(code, persistentId, want);
+    EXPECT_EQ(WMError::WM_OK, ret);
+
+    // Verify new host registered listeners
+    EXPECT_EQ(1u, newHost->rectChangeUIExtListenerIds_.count(persistentId));
+    EXPECT_EQ(1u, newHost->keyboardDidShowUIExtListenerIds_.count(persistentId));
+    EXPECT_EQ(1u, newHost->rectChangeInGlobalDisplayUIExtListenerIds_.count(persistentId));
+    // Verify old host listeners cleaned up
+    EXPECT_EQ(0u, oldHost->rectChangeUIExtListenerIds_.count(persistentId));
+    EXPECT_EQ(0u, oldHost->keyboardDidShowUIExtListenerIds_.count(persistentId));
+    EXPECT_EQ(0u, oldHost->rectChangeInGlobalDisplayUIExtListenerIds_.count(persistentId));
+
+    WindowSessionImpl::windowSessionMap_.clear();
+}
+
+/**
+ * @tc.name: ListenerMigration04
+ * @tc.desc: Test no crash when old host is already destroyed (GetWindowWithId returns nullptr)
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionImplTest, ListenerMigration04, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("ListenerMigration04_NewHost");
+    sptr<WindowSessionImpl> newHost = sptr<WindowSessionImpl>::MakeSptr(option);
+    ASSERT_NE(nullptr, newHost);
+    newHost->property_->SetPersistentId(6001);
+
+    int32_t persistentId = 4001;
+    int32_t nonExistentOldParentId = 49999;
+
+    // Ensure old host cannot be found
+    WindowSessionImpl::windowSessionMap_.clear();
+
+    AAFwk::Want want;
+    want.SetParam(Extension::HAS_HOST_WINDOW_RECT_CHANGE_LISTENER, true);
+    want.SetParam(Extension::HAS_KEYBOARD_DID_SHOW_LISTENER, true);
+    want.SetParam(Extension::OLD_PARENT_WINDOW_ID, nonExistentOldParentId);
+
+    uint32_t code = static_cast<uint32_t>(Extension::Businesscode::NOTIFY_HOST_ON_PARENT_CHANGED);
+    auto ret = newHost->HandleNotifyHostOnParentChanged(code, persistentId, want);
+    EXPECT_EQ(WMError::WM_OK, ret);
+    // New host should still have registered listeners despite old host not found
+    EXPECT_EQ(1u, newHost->rectChangeUIExtListenerIds_.count(persistentId));
+    EXPECT_EQ(1u, newHost->keyboardDidShowUIExtListenerIds_.count(persistentId));
+}
+
+/**
+ * @tc.name: ListenerMigration05
+ * @tc.desc: Test migration completes normally when provider has no registered listeners
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionImplTest, ListenerMigration05, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("ListenerMigration05_NewHost");
+    sptr<WindowSessionImpl> newHost = sptr<WindowSessionImpl>::MakeSptr(option);
+    ASSERT_NE(nullptr, newHost);
+    newHost->property_->SetPersistentId(6001);
+
+    int32_t persistentId = 5001;
+    AAFwk::Want want;
+    // Provider has no registered listeners
+    want.SetParam(Extension::HAS_HOST_WINDOW_RECT_CHANGE_LISTENER, false);
+    want.SetParam(Extension::HAS_KEYBOARD_DID_SHOW_LISTENER, false);
+    want.SetParam(Extension::HAS_KEYBOARD_DID_HIDE_LISTENER, false);
+    want.SetParam(Extension::HAS_RECT_CHANGE_IN_GLOBAL_DISPLAY_LISTENER, false);
+    want.SetParam(Extension::OLD_PARENT_WINDOW_ID, 0);
+
+    uint32_t code = static_cast<uint32_t>(Extension::Businesscode::NOTIFY_HOST_ON_PARENT_CHANGED);
+    auto ret = newHost->HandleNotifyHostOnParentChanged(code, persistentId, want);
+    EXPECT_EQ(WMError::WM_OK, ret);
+    // No listeners should be registered on new host
+    EXPECT_TRUE(newHost->rectChangeUIExtListenerIds_.empty());
+    EXPECT_TRUE(newHost->keyboardDidShowUIExtListenerIds_.empty());
+    EXPECT_TRUE(newHost->keyboardDidHideUIExtListenerIds_.empty());
+    EXPECT_TRUE(newHost->rectChangeInGlobalDisplayUIExtListenerIds_.empty());
+}
+
+/**
+ * @tc.name: ListenerMigration06
+ * @tc.desc: Test early return when oldParentWindowId equals current windowId
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionImplTest, ListenerMigration06, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("ListenerMigration06_NewHost");
+    sptr<WindowSessionImpl> newHost = sptr<WindowSessionImpl>::MakeSptr(option);
+    ASSERT_NE(nullptr, newHost);
+    newHost->property_->SetPersistentId(6001);
+    int32_t persistentId = 6002;
+    uint32_t code = static_cast<uint32_t>(Extension::Businesscode::NOTIFY_HOST_ON_PARENT_CHANGED);
+
+    // Case 1: oldParentWindowId == current windowId (should return early)
+    {
+        AAFwk::Want want;
+        want.SetParam(Extension::HAS_HOST_WINDOW_RECT_CHANGE_LISTENER, true);
+        want.SetParam(Extension::OLD_PARENT_WINDOW_ID, 6001);
+        auto ret = newHost->HandleNotifyHostOnParentChanged(code, persistentId, want);
+        EXPECT_EQ(WMError::WM_OK, ret);
+        // No listeners should be registered due to early return
+        EXPECT_TRUE(newHost->rectChangeUIExtListenerIds_.empty());
+    }
+
+    // Case 2: oldParentWindowId == 0 (invalid, skip cleanup but register listeners)
+    {
+        AAFwk::Want want;
+        want.SetParam(Extension::HAS_HOST_WINDOW_RECT_CHANGE_LISTENER, true);
+        want.SetParam(Extension::OLD_PARENT_WINDOW_ID, 0);
+        auto ret = newHost->HandleNotifyHostOnParentChanged(code, persistentId, want);
+        EXPECT_EQ(WMError::WM_OK, ret);
+        // Listener registered on new host, cleanup skipped
+        EXPECT_EQ(1u, newHost->rectChangeUIExtListenerIds_.count(persistentId));
+    }
+}
+
+/**
+ * @tc.name: GetExtensionWindowWithId01
+ * @tc.desc: Test finding an extension window by windowId from the extension session set
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionImplTest, GetExtensionWindowWithId01, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("GetExtensionWindowWithId01");
+    sptr<WindowSessionImpl> window = sptr<WindowSessionImpl>::MakeSptr(option);
+    ASSERT_NE(nullptr, window);
+    int32_t persistentId = 7001;
+    window->property_->SetPersistentId(persistentId);
+
+    WindowSessionImpl::GetWindowExtensionSessionSet().clear();
+    WindowSessionImpl::GetWindowExtensionSessionSet().insert(window);
+
+    auto found = WindowSessionImpl::GetExtensionWindowWithId(window->GetWindowId());
+    ASSERT_NE(nullptr, found);
+    EXPECT_EQ(found->GetWindowId(), window->GetWindowId());
+
+    WindowSessionImpl::GetWindowExtensionSessionSet().clear();
+}
+
+/**
+ * @tc.name: GetExtensionWindowWithId02
+ * @tc.desc: Test returns nullptr when windowId is not in the extension session set
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionImplTest, GetExtensionWindowWithId02, TestSize.Level1)
+{
+    WindowSessionImpl::GetWindowExtensionSessionSet().clear();
+    auto found = WindowSessionImpl::GetExtensionWindowWithId(79999);
+    EXPECT_EQ(nullptr, found);
+}
+
+/**
+ * @tc.name: GetExtensionWindowWithId03
+ * @tc.desc: Test finding the correct target window among multiple extension windows
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionImplTest, GetExtensionWindowWithId03, TestSize.Level1)
+{
+    sptr<WindowOption> option1 = sptr<WindowOption>::MakeSptr();
+    option1->SetWindowName("GetExtensionWindowWithId03_A");
+    sptr<WindowSessionImpl> windowA = sptr<WindowSessionImpl>::MakeSptr(option1);
+    ASSERT_NE(nullptr, windowA);
+    windowA->property_->SetPersistentId(7003);
+
+    sptr<WindowOption> option2 = sptr<WindowOption>::MakeSptr();
+    option2->SetWindowName("GetExtensionWindowWithId03_B");
+    sptr<WindowSessionImpl> windowB = sptr<WindowSessionImpl>::MakeSptr(option2);
+    ASSERT_NE(nullptr, windowB);
+    windowB->property_->SetPersistentId(7004);
+
+    WindowSessionImpl::GetWindowExtensionSessionSet().clear();
+    WindowSessionImpl::GetWindowExtensionSessionSet().insert(windowA);
+    WindowSessionImpl::GetWindowExtensionSessionSet().insert(windowB);
+
+    auto found = WindowSessionImpl::GetExtensionWindowWithId(windowB->GetWindowId());
+    ASSERT_NE(nullptr, found);
+    EXPECT_EQ(found->GetWindowId(), windowB->GetWindowId());
+    EXPECT_NE(found->GetWindowId(), windowA->GetWindowId());
+
+    WindowSessionImpl::GetWindowExtensionSessionSet().clear();
+}
+
+/**
  * @tc.name: UpdateTitleButtonVisibility01
  * @tc.desc: UpdateTitleButtonVisibility - subWindow with onlySupportFullScreen,
  *           cover HideWindowTitleButton(true, true, false, false) branch
@@ -4138,6 +4439,271 @@ HWTEST_F(WindowSessionImplTest, NotifyFocusStateChanged03, TestSize.Level1)
     ASSERT_EQ(WMError::WM_OK, window->Destroy());
 }
 
+/**
+ * @tc.name: RegisterWindowTentModeListener01
+ * @tc.desc: register/unregister window tent mode listener: null listener rejected with zero side
+ *           effects, insertion into the listener map, exist-warn path of the internal agent,
+ *           release on last unregister
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionImplTest, RegisterWindowTentModeListener01, TestSize.Level1)
+{
+    WindowSessionImpl::windowTentModeChangeListeners_.clear();
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("RegisterWindowTentModeListener01");
+    sptr<WindowSessionImpl> window = sptr<WindowSessionImpl>::MakeSptr(option);
+    SessionInfo sessionInfo = { "TentBundle", "TentModule", "TentAbility" };
+    sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
+    ASSERT_EQ(WMError::WM_OK, window->Create(nullptr, session));
+    window->hostSession_ = session;
+    window->property_->SetPersistentId(1);
+
+    sptr<IWindowTentModeChangeListener> listener = nullptr;
+    ASSERT_EQ(WMError::WM_ERROR_NULLPTR, window->RegisterWindowTentModeChangeListener(listener));
+    ASSERT_EQ(WMError::WM_ERROR_NULLPTR, window->UnregisterWindowTentModeChangeListener(listener));
+    // null-register fails with zero side effects: no map entry, no dm listener created
+    EXPECT_TRUE(WindowSessionImpl::windowTentModeChangeListeners_.find(1) ==
+        WindowSessionImpl::windowTentModeChangeListeners_.end());
+    EXPECT_EQ(window->tentModeListener_, nullptr);
+
+    sptr<IWindowTentModeChangeListener> listener1 = new WmsTentModeChangeListenerMock();
+    ASSERT_EQ(WMError::WM_OK, window->RegisterWindowTentModeChangeListener(listener1));
+
+    auto iter = WindowSessionImpl::windowTentModeChangeListeners_.find(1);
+    ASSERT_NE(iter, WindowSessionImpl::windowTentModeChangeListeners_.end());
+    EXPECT_EQ(iter->second.size(), 1);
+
+    sptr<IWindowTentModeChangeListener> listener2 = new WmsTentModeChangeListenerMock();
+    ASSERT_EQ(WMError::WM_OK, window->RegisterWindowTentModeChangeListener(listener2));
+    EXPECT_EQ(WindowSessionImpl::windowTentModeChangeListeners_[1].size(), 2);
+
+    if (window->tentModeListener_ == nullptr) {
+        window->tentModeListener_ = new WindowSessionImpl::TentModeListener(window);
+    }
+    sptr<IWindowTentModeChangeListener> listener3 = new WmsTentModeChangeListenerMock();
+    ASSERT_EQ(WMError::WM_OK, window->RegisterWindowTentModeChangeListener(listener3));
+    EXPECT_NE(window->tentModeListener_, nullptr);
+    EXPECT_EQ(WindowSessionImpl::windowTentModeChangeListeners_[1].size(), 3);
+
+    // unregister a listener that was never added: nothing removed
+    sptr<IWindowTentModeChangeListener> stranger = new WmsTentModeChangeListenerMock();
+    ASSERT_EQ(WMError::WM_OK, window->UnregisterWindowTentModeChangeListener(stranger));
+    EXPECT_EQ(WindowSessionImpl::windowTentModeChangeListeners_[1].size(), 3);
+
+    ASSERT_EQ(WMError::WM_OK, window->UnregisterWindowTentModeChangeListener(listener1));
+    ASSERT_EQ(WMError::WM_OK, window->UnregisterWindowTentModeChangeListener(listener2));
+    EXPECT_EQ(WindowSessionImpl::windowTentModeChangeListeners_[1].size(), 1);
+
+    // last listener: key erased and the non-null agent released through the real dm client
+    ASSERT_EQ(WMError::WM_OK, window->UnregisterWindowTentModeChangeListener(listener3));
+    EXPECT_TRUE(WindowSessionImpl::windowTentModeChangeListeners_.empty());
+    EXPECT_EQ(window->tentModeListener_, nullptr);
+
+    ASSERT_EQ(WMError::WM_OK, window->Destroy());
+}
+
+/**
+ * @tc.name: UpdateTentState01
+ * @tc.desc: tent state update: state flip, same-state dedupe early return, null impl listener no-op,
+ *           listener bridge updates the window state, handler post task delivers asynchronously,
+ *           leave-tent transition against the synced true baseline notifies,
+ *           foreground gate masks tent state when closed
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionImplTest, UpdateTentState01, TestSize.Level1)
+{
+    WindowSessionImpl::windowTentModeChangeListeners_.clear();
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("UpdateTentState01");
+    sptr<WmsTentGateWindowSessionImpl> window = sptr<WmsTentGateWindowSessionImpl>::MakeSptr(option);
+    SessionInfo sessionInfo = { "TentBundle", "TentModule", "TentAbility" };
+    sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
+    ASSERT_EQ(WMError::WM_OK, window->Create(nullptr, session));
+    window->hostSession_ = session;
+    window->property_->SetPersistentId(1);
+    window->handler_ = nullptr; // no post task: state update is synchronous and observable
+
+    EXPECT_FALSE(window->tentState_);
+    window->UpdateTentState(TentMode::TENT_MODE);
+    EXPECT_TRUE(window->tentState_);
+    window->UpdateTentState(TentMode::TENT_MODE); // same state: dedupe early return
+    EXPECT_TRUE(window->tentState_);
+    window->UpdateTentState(TentMode::HOVER);
+    EXPECT_FALSE(window->tentState_);
+
+    sptr<WindowSessionImpl::TentModeListener> nullListener =
+        new WindowSessionImpl::TentModeListener(nullptr);
+    nullListener->OnTentModeChanged(TentMode::TENT_MODE); // impl null: no crash, state untouched
+    EXPECT_FALSE(window->tentState_);
+
+    sptr<WindowSessionImpl::TentModeListener> listener =
+        new WindowSessionImpl::TentModeListener(window);
+    listener->OnTentModeChanged(TentMode::TENT_MODE);
+    EXPECT_TRUE(window->tentState_);
+    window->tentState_ = false;
+
+    // gate closed: tent mode event is masked, state stays false
+    window->tentGateOpen = false;
+    window->UpdateTentState(TentMode::TENT_MODE);
+    EXPECT_FALSE(window->tentState_);
+
+    // handler non-null: the posted task promotes the window and notifies the listener asynchronously
+    window->tentGateOpen = true;
+    auto runner = AppExecFwk::EventRunner::Create(false, AppExecFwk::Mode::NO_WAIT);
+    window->handler_ = std::make_shared<AppExecFwk::EventHandler>(runner);
+    sptr<WmsTentModeChangeListenerMock> tentListener = new WmsTentModeChangeListenerMock();
+    ASSERT_EQ(WMError::WM_OK, window->RegisterWindowTentModeChangeListener(tentListener));
+    window->UpdateTentState(TentMode::TENT_MODE);
+    EXPECT_TRUE(window->tentState_);
+    runner->Run();
+    EXPECT_EQ(tentListener->count, 1); // promote succeeded, listener notified via the posted task
+    EXPECT_TRUE(tentListener->lastTentState);
+
+    window->UpdateTentState(TentMode::HOVER);
+    runner->Run();
+    EXPECT_EQ(tentListener->count, 2);
+    EXPECT_FALSE(tentListener->lastTentState);
+
+    ASSERT_EQ(WMError::WM_OK, window->UnregisterWindowTentModeChangeListener(tentListener));
+    window->tentState_ = false;
+    ASSERT_EQ(WMError::WM_OK, window->Destroy());
+}
+
+/**
+ * @tc.name: NotifyWindowTentModeChange01
+ * @tc.desc: notify window tent mode change: unregistered path inserts no empty group, listeners
+ *           receive the state, null listener skipped, GetWindowTentState false without dm service,
+ *           ClearListenersById removes the tent entry
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionImplTest, NotifyWindowTentModeChange01, TestSize.Level1)
+{
+    WindowSessionImpl::windowTentModeChangeListeners_.clear();
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("NotifyWindowTentModeChange01");
+    sptr<WindowSessionImpl> window = sptr<WindowSessionImpl>::MakeSptr(option);
+    SessionInfo sessionInfo = { "TentBundle", "TentModule", "TentAbility" };
+    sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
+    ASSERT_EQ(WMError::WM_OK, window->Create(nullptr, session));
+    window->hostSession_ = session;
+    window->property_->SetPersistentId(1);
+
+    // unregistered path: notify without an entry inserts no empty group into the map
+    window->NotifyWindowTentModeChange(true);
+    EXPECT_TRUE(WindowSessionImpl::windowTentModeChangeListeners_.find(1) ==
+        WindowSessionImpl::windowTentModeChangeListeners_.end());
+
+    sptr<WmsTentModeChangeListenerMock> listener = new WmsTentModeChangeListenerMock();
+    window->windowTentModeChangeListeners_[1].push_back(listener);
+    window->windowTentModeChangeListeners_[1].push_back(nullptr); // null entry must be skipped safely
+
+    window->NotifyWindowTentModeChange(true);
+    EXPECT_EQ(listener->count, 1);
+    EXPECT_TRUE(listener->lastTentState);
+    window->NotifyWindowTentModeChange(false);
+    EXPECT_EQ(listener->count, 2);
+    EXPECT_FALSE(listener->lastTentState);
+
+    bool expectedTentState = DisplayManager::GetInstance().GetTentModeStatus() == TentMode::TENT_MODE;
+    EXPECT_EQ(window->GetWindowTentState(), expectedTentState);
+
+    window->ClearListenersById(1);
+    EXPECT_TRUE(WindowSessionImpl::windowTentModeChangeListeners_.find(1) ==
+        WindowSessionImpl::windowTentModeChangeListeners_.end());
+
+    ASSERT_EQ(WMError::WM_OK, window->Destroy());
+}
+
+/**
+ * @tc.name: CheckWindowCanInTentMode01
+ * @tc.desc: tent gate: base class rejects, scene impl needs FULLSCREEN mode,
+ *           LS state masks tent mode while mode stays FULLSCREEN, gate reopens when LS exits,
+ *           single hand scaled transform masks tent mode, gate reopens when transform restores
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionImplTest, CheckWindowCanInTentMode01, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("CheckWindowCanInTentMode01");
+    sptr<WindowSessionImpl> baseWindow = sptr<WindowSessionImpl>::MakeSptr(option);
+    EXPECT_FALSE(baseWindow->CheckWindowCanInTentMode()); // base class gate always closed
+
+    sptr<WindowSceneSessionImpl> sceneWindow = sptr<WindowSceneSessionImpl>::MakeSptr(option);
+    sceneWindow->property_->SetWindowMode(WindowMode::WINDOW_MODE_FULLSCREEN);
+    EXPECT_TRUE(sceneWindow->CheckWindowCanInTentMode()); // fullscreen + not LS
+
+    sceneWindow->UpdateLSState(true); // LS in: mode stays FULLSCREEN but visually not fullscreen
+    EXPECT_FALSE(sceneWindow->CheckWindowCanInTentMode());
+
+    sceneWindow->UpdateLSState(false); // LS out: gate reopens
+    EXPECT_TRUE(sceneWindow->CheckWindowCanInTentMode());
+
+    SingleHandTransform singleHandTransform;
+    singleHandTransform.scaleX = 0.8f; // single hand in: scaled transform masks tent mode
+    singleHandTransform.scaleY = 0.8f;
+    sceneWindow->NotifySingleHandTransformChange(singleHandTransform);
+    EXPECT_FALSE(sceneWindow->CheckWindowCanInTentMode());
+
+    singleHandTransform.scaleX = 1.0f; // single hand out: transform restored, gate reopens
+    singleHandTransform.scaleY = 1.0f;
+    sceneWindow->NotifySingleHandTransformChange(singleHandTransform);
+    EXPECT_TRUE(sceneWindow->CheckWindowCanInTentMode());
+
+    sceneWindow->property_->SetWindowMode(WindowMode::WINDOW_MODE_FLOATING);
+    EXPECT_FALSE(sceneWindow->CheckWindowCanInTentMode()); // non-fullscreen mode rejected
+}
+
+/**
+ * @tc.name: InitPropertyFromOptionBindDock01
+ * @tc.desc: InitPropertyFromOption propagates bindDock from WindowOption to property
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionImplTest, InitPropertyFromOptionBindDock01, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("InitPropertyFromOptionBindDock01");
+    option->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    option->SetZLevelAboveParentLoosened(true);
+    option->SetBindDock(true);
+    sptr<WindowSessionImpl> window = sptr<WindowSessionImpl>::MakeSptr(option);
+    ASSERT_NE(nullptr, window);
+    ASSERT_NE(nullptr, window->property_);
+    EXPECT_EQ(true, window->property_->IsSubWindowBindDock());
+    EXPECT_EQ(true, window->property_->IsSubWindowZLevelAboveParentLoosened());
+}
+
+/**
+ * @tc.name: InitPropertyFromOptionBindDock02
+ * @tc.desc: InitPropertyFromOption keeps bindDock false when option not set
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionImplTest, InitPropertyFromOptionBindDock02, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("InitPropertyFromOptionBindDock02");
+    option->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    sptr<WindowSessionImpl> window = sptr<WindowSessionImpl>::MakeSptr(option);
+    ASSERT_NE(nullptr, window);
+    ASSERT_NE(nullptr, window->property_);
+    EXPECT_EQ(false, window->property_->IsSubWindowBindDock());
+}
+
+/**
+ * @tc.name: InitPropertyFromOptionSubWindowTitle
+ * @tc.desc: InitPropertyFromOption copies sub window title from WindowOption to property
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionImplTest, InitPropertyFromOptionSubWindowTitle, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("InitPropertyFromOptionSubWindowTitle");
+    option->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    option->SetSubWindowTitle("TestSubWindowTitle");
+    sptr<WindowSessionImpl> window = sptr<WindowSessionImpl>::MakeSptr(option);
+    ASSERT_NE(nullptr, window);
+    ASSERT_NE(nullptr, window->property_);
+    EXPECT_EQ("TestSubWindowTitle", window->property_->GetSubWindowTitle());
+}
 } // namespace
 } // namespace Rosen
 } // namespace OHOS

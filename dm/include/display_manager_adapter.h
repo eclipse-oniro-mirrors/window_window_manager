@@ -115,6 +115,7 @@ public:
     virtual bool IsCaptured();
     virtual bool IsCapturedByBundleNameList(const std::vector<std::string>& bundleNameList);
     virtual FoldStatus GetFoldStatus();
+    virtual TentMode GetTentModeStatus();
     virtual FoldDisplayMode GetFoldDisplayMode();
     virtual void SetFoldDisplayMode(const FoldDisplayMode);
     virtual DMError SetFoldDisplayModeFromJs(const FoldDisplayMode, std::string reason = "");
@@ -136,6 +137,8 @@ public:
     virtual DMError GetDisplayCapability(std::string& capabilitInfo);
     virtual DMError SetVirtualScreenSecurityExemption(ScreenId screenId, uint32_t pid,
         std::vector<uint64_t>& windowIdList);
+    virtual DMError SetVirtualScreenSecurityExemptionAll(ScreenId screenId, uint32_t pid,
+        std::vector<uint64_t>& windowIdList, bool exemptAll);
     virtual std::shared_ptr<Media::PixelMap> GetScreenCapture(const CaptureOption& captureOption,
         DmErrorCode* errorCode = nullptr);
     virtual std::shared_ptr<Media::PixelMap> GetDisplaySnapshotWithOption(const CaptureOption& captureOption,
@@ -150,6 +153,8 @@ public:
     virtual DisplayId GetPrimaryDisplayId();
     virtual DMError GetSupportsInput(DisplayId displayId, bool& supportsInput);
     virtual DMError SetSupportsInput(DisplayId displayId, bool supportsInput);
+    virtual DMError RSIOPluginRenderParamUpdate(DisplayId displayId, const std::vector<uint8_t>& params);
+    virtual DMError SetSkipColorSpaceConversion(DisplayId displayId, bool isSkipColorSpaceConversion);
     virtual DMError GetRoundedCorner(std::vector<RoundedCorner>& roundedCorner, DisplayId displayId,
         int32_t width, int32_t height);
     virtual DMError GetBundleName(DisplayId displayId, std::string& bundleName);
@@ -167,7 +172,7 @@ class ScreenManagerAdapter : public BaseAdapter {
 WM_DECLARE_SINGLE_INSTANCE(ScreenManagerAdapter);
 public:
     virtual ScreenId CreateVirtualScreen(VirtualScreenOption option,
-        const sptr<IDisplayManagerAgent>& displayManagerAgent);
+        const sptr<IDisplayManagerAgent>& displayManagerAgent, DMError* errorCode = nullptr);
     virtual DMError DestroyVirtualScreen(ScreenId screenId, bool isCallingByThirdParty = false);
     virtual DMError SetVirtualScreenSurface(ScreenId screenId, sptr<Surface> surface);
     virtual DMError AddVirtualScreenSurface(ScreenId screenId, sptr<Surface> surface, const DMRect& surfaceRegion);
@@ -246,9 +251,16 @@ public:
     virtual void SetFoldStatusExpandAndLocked(bool locked);
     virtual DMError SetScreenSkipProtectedWindow(const std::vector<ScreenId>& screenIds, bool isEnable);
     virtual DMError SetVirtualScreenAutoRotation(ScreenId screenId, bool enable);
+    virtual DMError SetVirtualScreenCursorMode(ScreenId screenId, RSVirtualScreenCursorMode mode);
     virtual DMError SetScreenPrivacyWindowTagSwitch(ScreenId screenId, const std::vector<std::string>& privacyWindowTag,
         bool enable);
     virtual DMError GetScreenCapability(ScreenId screenId, ScreenCapability& capability);
+    virtual DMError MakeWindowMirror(ScreenId mainId,  const std::vector<ScreenId>& screenIds,
+        const WindowMirrorOption& option);
+    virtual DMError StopWindowMirror(const std::vector<ScreenId>& mirrorScreenIds);
+    virtual DMError UpdateWindowMirror(ScreenId mainId, const std::vector<ScreenId>& screenIds,
+        const WindowMirrorOption& option);
+
 private:
     static inline SingletonDelegator<ScreenManagerAdapter> delegator;
 };

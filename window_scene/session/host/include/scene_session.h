@@ -157,7 +157,7 @@ using GetKeyboardOccupiedAreaWithRotationCallback =
 using GetStartWindowTypeFunc = std::function<void(const SessionInfo& info, std::string& startWindowType)>;
 using NotifyRotationChangeFunc = std::function<void(int32_t persistentId, bool isRegister)>;
 using NotifyHookSceneSessionActivationFunc = std::function<void(const sptr<SceneSession>& session, bool isNewWant)>;
-using NotifySceneSessionDestructFunc = std::function<void(int32_t persistentId)>;
+using NotifySceneSessionDestructFunc = std::function<void(int32_t persistentId, bool isUserRequestedExit)>;
 using NotifyFollowScreenChangeFunc = std::function<void(bool isFollowScreenChange)>;
 using NotifyUseImplicitAnimationChangeFunc = std::function<void(bool useImplicit)>;
 using NotifySetWindowShadowsFunc = std::function<void(const ShadowsInfo& shadowsInfo)>;
@@ -190,6 +190,8 @@ using NotifyDpiForceScaleChangeFunc = std::function<void(float dpiForceScale, bo
     float windowStartDensity)>;
 using CheckAndGetRogScaleFunc = std::function<bool(const std::string bundleName,
     float& scale)>;
+using NotifyStackRecoveryFlagChangeFunc = std::function<void(bool stackRecoveryFlag)>;
+
 
 struct UIExtensionTokenInfo {
     bool canShowOnLockScreen { false };
@@ -443,6 +445,8 @@ public:
     virtual FloatingBallTemplateInfo GetFbTemplateInfo() const { return fbTemplateInfo_; };
     virtual void SetFbTemplateInfo(const FloatingBallTemplateInfo& fbTemplateInfo) {};
     virtual uint32_t GetFbWindowId() const { return 0; };
+    void SetFbAutoRestoreBlocked(bool blocked) { fbAutoRestoreBlocked_ = blocked; };
+    bool IsFbAutoRestoreBlocked() const { return fbAutoRestoreBlocked_; };
     virtual void SetFloatingBallUpdateCallback(NotifyUpdateFloatingBallFunc&& func) {};
     virtual void SetFloatingBallStopCallback(NotifyStopFloatingBallFunc&& func) {};
     virtual void SetFloatingBallRestoreMainWindowCallback(NotifyRestoreFloatingBallMainWindowFunc&& func) {};
@@ -502,6 +506,7 @@ public:
     void SetSystemSceneForceUIFirst(bool forceUIFirst);
     void SetUIFirstSwitch(RSUIFirstSwitch uiFirstSwitch);
     void MarkSystemSceneUIFirst(bool isForced, bool isUIFirstEnabled);
+    void ReleaseGpuMemory();
     void SetRequestedOrientation(Orientation orientation, bool needAnimation = true);
     WSError SetDefaultRequestedOrientation(Orientation orientation);
     void SetWindowAnimationFlag(bool needDefaultAnimationFlag);
@@ -521,6 +526,8 @@ public:
     virtual int32_t GetSubWindowZLevel() const { return 0; }
     void SetMainWindowTopmostChangeCallback(NotifyMainWindowTopmostChangeFunc&& func);
     WSError RaiseAppMainWindowToTop() override;
+    bool IsRaiseTopOnShow() const;
+    void SetRaiseTopOnShow(bool raiseTopOnShow);
 
     /*
      * Compatible Mode
@@ -658,6 +665,8 @@ public:
     WMError UpdateAnimationSpeed(float speed);
 
     bool IsAnco() const override;
+    void SetStackRecoveryFlagChangeListener(const NotifyStackRecoveryFlagChangeFunc& func);
+    void NotifyStackRecoveryFlagChange(bool stackRecoveryFlag);
     void SetBlank(bool isAddBlank) override;
     bool GetBlank() const override;
     void SetBufferAvailableCallbackEnable(bool enable);
@@ -888,6 +897,7 @@ public:
     bool IsShowOnLockScreen(uint32_t lockScreenZOrder);
     void AddExtensionTokenInfo(const UIExtensionTokenInfo& tokenInfo);
     void RemoveExtensionTokenInfo(const sptr<IRemoteObject>& abilityToken);
+    std::optional<UIExtensionTokenInfo> GetExtensionTokenInfo(int32_t persistentId);
     bool HasExtensionTokenInfoWithTokenID(uint32_t callingTokenId);
     void CheckExtensionOnLockScreenToClose();
     void CloseExtensionSync(const UIExtensionTokenInfo& tokenInfo);
@@ -895,10 +905,12 @@ public:
     void AddNormalModalUIExtension(const ExtensionWindowEventInfo& extensionInfo);
     void RemoveNormalModalUIExtension(int32_t persistentId);
     void UpdateNormalModalUIExtension(const ExtensionWindowEventInfo& extensionInfo);
+    std::optional<ExtensionWindowEventInfo> GetNormalModalUIExtensionEventInfo(int32_t persistentId);
     std::optional<ExtensionWindowEventInfo> GetLastModalUIExtensionEventInfo();
     Vector2f GetSessionGlobalPosition(bool useUIExtension);
     void AddUIExtSurfaceNodeId(uint64_t surfaceNodeId, int32_t persistentId);
     void RemoveUIExtSurfaceNodeId(int32_t persistentId);
+    uint64_t GetUIExtSurfaceNodeId(int32_t persistentId);
     int32_t GetUIExtPersistentIdBySurfaceNodeId(uint64_t surfaceNodeId) const;
     void GetAllUIExtensionTokenInfo(std::vector<MMI::UIExtensionInfo>& uiExtensionInfoList) const;
     bool IsFreeMultiWindowMode() const
@@ -1180,7 +1192,7 @@ public:
     /*
      * dpi force scale for PC Window
      */
-    void UpdateDpiForceScale();
+    void UpdateDpiForceScale(float minDpiScale, float maxDpiScale, float dpiScaleStep);
     void SetDpiForceScaleChangeNotifyFunc(const NotifyDpiForceScaleChangeFunc& func);
     // Notify client (app process) of dpiForceScale change for coordinate conversion.
     void NotifyDpiForceScaleToClient();
@@ -1286,6 +1298,7 @@ protected:
     NotifySubModalTypeChangeFunc onSubModalTypeChange_;
     NotifyMainModalTypeChangeFunc onMainModalTypeChange_;
     NotifySetSupportedWindowModesFunc onSetSupportedWindowModesFunc_;
+    NotifyStackRecoveryFlagChangeFunc stackRecoveryFlagChangeFunc_;
     NotifyUpdateFlagFunc onUpdateFlagFunc_;
     NotifyUseImplicitAnimationChangeFunc useImplicitAnimationChangeFunc_;
 
@@ -1356,6 +1369,7 @@ protected:
     virtual void NotifyRestoreFloatingBallMainWindow(const std::shared_ptr<AAFwk::Want>& want) {};
     std::mutex fbClickMutex_;
     uint8_t fbClickCnt_ {0};
+    bool fbAutoRestoreBlocked_ {false};
     FloatingBallTemplateInfo fbTemplateInfo_ = {};
     mutable std::mutex fbTemplateMutex_;
 
@@ -1486,6 +1500,7 @@ private:
     void NotifyCompatibleFloatAfterThrowSlip(const WSRect& rect);
     void SetDragResizeTypeDuringDrag(DragResizeType dragResizeType) { dragResizeTypeDuringDrag_ = dragResizeType; }
     DragResizeType GetDragResizeTypeDuringDrag() const { return dragResizeTypeDuringDrag_; }
+    WSError HandleStartMoveEvent(const SessionEventParam& param);
     void HandleSessionDragEvent(SessionEvent event);
     NotifySessionEventFunc onSessionEvent_;
     void ProcessWindowMoving(const std::shared_ptr<MMI::PointerEvent>& pointerEvent);
@@ -1736,6 +1751,13 @@ private:
     // WMSPipeline-related: only accessed on SSM thread
     PostProcessFocusState postProcessFocusState_;
     bool postProcessProperty_ { false };
+
+    /*
+     * ShowAbility
+     */
+    // whether the window is raised to the top when shown again, same lifecycle as focusedOnShow_:
+    // set to false by showAbility with raiseTop=false, restored when the app window shows again
+    bool raiseTopOnShow_ = true;
 
     /*
      * Window Recover
