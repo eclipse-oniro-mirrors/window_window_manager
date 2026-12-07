@@ -87,6 +87,15 @@ class IAvoidAreaChangedListener : virtual public RefBase {
 public:
     virtual void OnAvoidAreaChanged(const AvoidArea avoidArea, AvoidAreaType type) {}
 };
+
+/**
+ * @brief Listener for avoid area insets changes (excluding keyboard).
+ *        The callback is a void signal; caller should invoke getAvoidAreaInsets() to obtain latest insets.
+ */
+class IAvoidAreaInsetsChangedListener : virtual public RefBase {
+public:
+    virtual void OnAvoidAreaInsetsChanged() {}
+};
 class IWindowDragListener : virtual public RefBase {
 };
 class IDisplayMoveListener : virtual public RefBase {
@@ -283,6 +292,36 @@ public:
     virtual WMError GetAvoidAreaByType(AvoidAreaType type, AvoidArea& avoidArea) = 0;
     virtual WMError GetAvoidAreaByTypeIgnoringVisibility(AvoidAreaType type, AvoidArea& avoidArea,
         const Rect& rect = Rect::EMPTY_RECT) { return WMError::WM_ERROR_DEVICE_NOT_SUPPORT; }
+    /**
+     * @brief Get aggregated avoid area insets of the window (excluding keyboard).
+     *
+     * @param insets Output aggregated insets.
+     * @return WM_OK means get success, others means get failed.
+     */
+    virtual WMError GetAvoidAreaInsets(AvoidAreaInsets& insets) { return WMError::WM_OK; }
+
+    /**
+     * @brief Register avoid area insets change listener.
+     *
+     * @param listener IAvoidAreaInsetsChangedListener.
+     * @return WM_OK means register success, others means register failed.
+     */
+    virtual WMError RegisterAvoidAreaInsetsChangeListener(const sptr<IAvoidAreaInsetsChangedListener>& listener)
+    {
+        return WMError::WM_OK;
+    }
+
+    /**
+     * @brief Unregister avoid area insets change listener.
+     *
+     * @param listener IAvoidAreaInsetsChangedListener.
+     * @return WM_OK means unregister success, others means unregister failed.
+     */
+    virtual WMError UnregisterAvoidAreaInsetsChangeListener(const sptr<IAvoidAreaInsetsChangedListener>& listener)
+    {
+        return WMError::WM_OK;
+    }
+
     virtual WMError SetAvoidAreaOption(uint32_t avoidAreaOption) { return WMError::WM_OK; }
     virtual WMError GetAvoidAreaOption(uint32_t& avoidAreaOption) { return WMError::WM_OK; }
     virtual WMError UpdateSystemBarProperties(
