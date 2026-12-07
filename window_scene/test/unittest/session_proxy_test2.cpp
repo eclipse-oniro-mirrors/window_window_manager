@@ -16,7 +16,6 @@
 #include "session_proxy.h"
 #include "iremote_object_mocker.h"
 #include <gtest/gtest.h>
-#include "accessibility_event_info.h"
 #include "ws_common.h"
 #include "mock_message_parcel.h"
 #include "pointer_event.h"
