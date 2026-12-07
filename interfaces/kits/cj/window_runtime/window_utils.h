@@ -65,7 +65,7 @@ struct CWindowProperties {
 };
 
 struct CSubWindowOptions {
-    std::string title;
+    const char* title;
     bool decorEnabled;
     bool isModal;
 };
