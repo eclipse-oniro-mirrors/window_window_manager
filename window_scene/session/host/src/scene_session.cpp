@@ -108,6 +108,9 @@ constexpr const char* APP_CLONE_INDEX = "ohos.extra.param.key.appCloneIndex";
 constexpr float MINI_FLOAT_SCALE = 0.3f;
 constexpr float DEFAULT_SCALE = 1;
 constexpr float MOVE_DRAG_POSITION_Z = 100.5f;
+// The PositionZ of a float window is 925. During drag, a float window's sub window must have a
+// larger PositionZ than the float window to stay above it in z-order.
+constexpr float MOVE_DRAG_POSITION_Z_FLOAT_WINDOW = 925.5f;
 constexpr DisplayId VIRTUAL_DISPLAY_ID = 999;
 constexpr WSRectF VELOCITY_RELOCATION_TO_TOP = {0.0f, -10.0f, 0.0f, 0.0f};
 constexpr WSRectF VELOCITY_RELOCATION_TO_BOTTOM = {0.0f, 10.0f, 0.0f, 0.0f};
@@ -5783,6 +5786,12 @@ void SceneSession::HandleMoveDragSurfaceNode(SizeChangeReason reason)
     bool isStartScreenMainOrExtend = isMainOrExtendScreenMode(startScreenSession->GetSourceMode());
     if (reason == SizeChangeReason::DRAG || reason == SizeChangeReason::DRAG_MOVE) {
         WSRect globalRect = moveDragController_->GetTargetRect(MoveDragController::TargetRectCoordinate::GLOBAL);
+        auto parentSession = GetParentSession();
+        bool isFloatWindowSubWindow = WindowHelper::IsSubWindow(GetWindowType()) &&
+            parentSession != nullptr &&
+            parentSession->GetWindowType() == WindowType::WINDOW_TYPE_FLOAT;
+        float positionZ = isFloatWindowSubWindow ?
+            MOVE_DRAG_POSITION_Z_FLOAT_WINDOW : MOVE_DRAG_POSITION_Z;
         for (const auto displayId : moveDragController_->CollectNewOverlappedDisplayIds()) {
             if (displayId == startDisplayId) {
                 continue;
@@ -5821,7 +5830,9 @@ void SceneSession::HandleMoveDragSurfaceNode(SizeChangeReason reason)
                 AutoRSTransaction trans(targetSurfaceNode);
                 // PositionZ depends on RSTransformModifier. Shadow node adaptation is not
                 // supported yet, so the value is set on the original surface node.
-                targetSurfaceNode->SetPositionZ(MOVE_DRAG_POSITION_Z);
+                TLOGD(WmsLogTag::WMS_LAYOUT, "set clone node positionZ: %{public}f, persistentId: %{public}d",
+                    positionZ, GetPersistentId());
+                targetSurfaceNode->SetPositionZ(positionZ);
                 targetSurfaceNode->SetIsCrossNode(true);
             }
             {
