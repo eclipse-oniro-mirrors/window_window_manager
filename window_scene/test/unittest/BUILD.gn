@@ -1544,6 +1544,7 @@ ohos_unittest("ws_session_proxy_test") {
   sources = [
     "${window_base_path}/window_scene/test/mock/mock_message_parcel.cpp",
     "session_proxy_test.cpp",
+    "session_proxy_test2.cpp",
   ]
 
   defines = [
