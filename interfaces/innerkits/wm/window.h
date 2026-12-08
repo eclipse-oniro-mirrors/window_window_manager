@@ -1553,6 +1553,19 @@ public:
     virtual WMError SetWindowType(WindowType type) { return WMError::WM_OK; }
 
     /**
+     * @brief Set the Window Type with error message
+     *
+     * @param type window type
+     * @param errMsg Indicates the error message output parameter
+     * @return WMError
+     */
+    virtual WMError SetWindowType(WindowType type, std::string& errMsg)
+    {
+        errMsg.clear();
+        return SetWindowType(type);
+    }
+
+    /**
      * @brief Set the Window Mode
      *
      * @param mode window mode
@@ -1889,6 +1902,24 @@ public:
     virtual WMError Show(uint32_t reason, bool withAnimation,
                          bool withFocus, bool waitAttach, int32_t requestId = INVALID_REQUEST_ID,
                          int32_t scbRequestId = INVALID_REQUEST_ID) { return WMError::WM_OK; }
+
+    /**
+     * @brief Show window with error message
+     *
+     * @param reason Reason for window state change.
+     * @param withAnimation True means window show with animation, false means window show without animation.
+     * @param withFocus True means window can get focus when it shows to foreground, false means the opposite;
+     * @param waitAttach True means window need waiting for attach when it, false means the opposite;
+     * @param errMsg Indicates the error message output parameter.
+     * @return WM_OK means window show success, others means failed.
+     */
+    virtual WMError Show(uint32_t reason, bool withAnimation,
+                         bool withFocus, bool waitAttach, int32_t requestId,
+                         int32_t scbRequestId, std::string& errMsg)
+    {
+        errMsg.clear();
+        return Show(reason, withAnimation, withFocus, waitAttach, requestId, scbRequestId);
+    }
 
     /**
      * @brief Resume window
@@ -3335,6 +3366,19 @@ public:
      * @return WMError
      */
     virtual WMError Restore() { return WMError::WM_ERROR_DEVICE_NOT_SUPPORT; }
+
+    /**
+     * @brief After the app main window is minimized, if the Ability is not in the backgroud state,
+     * you can restore app main window with error message.
+     *
+     * @param errMsg Indicates the error message output parameter
+     * @return WMError
+     */
+    virtual WMError Restore(std::string& errMsg)
+    {
+        errMsg.clear();
+        return Restore();
+    }
 
     /**
      * @brief Restores the main window of current window to foreground.

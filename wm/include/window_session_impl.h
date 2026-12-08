@@ -119,6 +119,8 @@ public:
         int32_t requestId = INVALID_REQUEST_ID, int32_t scbRequestId = INVALID_REQUEST_ID) override;
     WMError Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
         int32_t requestId = INVALID_REQUEST_ID, int32_t scbRequestId = INVALID_REQUEST_ID) override;
+    WMError Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
+        int32_t requestId, int32_t scbRequestId, std::string& errMsg) override;
     WMError Hide(uint32_t reason = 0, bool withAnimation = false, bool isFromInnerkits = true) override;
     WMError Hide(uint32_t reason, bool withAnimation, bool isFromInnerkits, bool waitDetach) override;
     WMError Destroy(uint32_t reason = 0, bool isFromInnerkits = false) override;
@@ -227,6 +229,7 @@ public:
     WMError UpdateCompatibleStyleMode(CompatibleStyleMode mode) override;
 
     WMError SetWindowType(WindowType type) override;
+    WMError SetWindowType(WindowType type, std::string& errMsg) override;
     WMError SetBrightness(float brightness) override;
     virtual float GetBrightness() const override;
     void RegisterNotifyOrientationExecutionResultFunc(const NotifyOrientationExecutionResultFunc& func) override;

@@ -1570,9 +1570,18 @@ WMError WindowExtensionSessionImpl::Show(uint32_t reason, bool withAnimation, bo
 WMError WindowExtensionSessionImpl::Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
     int32_t requestId, int32_t scbRequestId)
 {
+    std::string errMsg;
+    return Show(reason, withAnimation, withFocus, waitAttach, requestId, scbRequestId, errMsg);
+}
+
+WMError WindowExtensionSessionImpl::Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
+    int32_t requestId, int32_t scbRequestId, std::string& errMsg)
+{
+    errMsg.clear();
     CheckAndAddExtWindowFlags();
     UpdateSystemViewportConfig();
-    WMError ret = WindowSessionImpl::Show(reason, withAnimation, withFocus, waitAttach, requestId, scbRequestId);
+    WMError ret = WindowSessionImpl::Show(reason, withAnimation, withFocus, waitAttach,
+        requestId, scbRequestId, errMsg);
     if (ret == WMError::WM_OK) {
         RecordWindowLifecycleChange("show");
     }

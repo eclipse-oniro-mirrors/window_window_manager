@@ -128,6 +128,41 @@ HWTEST_F(WindowSessionImplTest, CreateWindowAndDestroy01, TestSize.Level1)
 }
 
 /**
+ * @tc.name: ShowWithErrMsg01
+ * @tc.desc: Show with errMsg output parameter, errMsg tells the developer the session is invalid
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionImplTest, ShowWithErrMsg01, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("ShowWithErrMsg01");
+    sptr<WindowSessionImpl> window = sptr<WindowSessionImpl>::MakeSptr(option);
+
+    std::string errMsg;
+    ASSERT_EQ(WMError::WM_ERROR_INVALID_WINDOW,
+        window->Show(0, false, true, false, INVALID_REQUEST_ID, INVALID_REQUEST_ID, errMsg));
+    EXPECT_EQ(errMsg, "Session is invalid");
+}
+
+/**
+ * @tc.name: SetWindowTypeWithErrMsg01
+ * @tc.desc: SetWindowType with errMsg output parameter, errMsg tells the developer the session is invalid
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionImplTest, SetWindowTypeWithErrMsg01, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("SetWindowTypeWithErrMsg01");
+    sptr<WindowSessionImpl> window = sptr<WindowSessionImpl>::MakeSptr(option);
+
+    // WINDOW_TYPE_SYSTEM_ALARM_WINDOW does not require the system calling permission
+    std::string errMsg;
+    ASSERT_EQ(WMError::WM_ERROR_INVALID_WINDOW,
+        window->SetWindowType(WindowType::WINDOW_TYPE_SYSTEM_ALARM_WINDOW, errMsg));
+    EXPECT_EQ(errMsg, "Session is invalid");
+}
+
+/**
  * @tc.name: UpdateDefaultStatusBarColor
  * @tc.desc: UpdateDefaultStatusBarColor Test
  * @tc.type: FUNC

@@ -226,6 +226,47 @@ HWTEST_F(WindowSceneTest, Create05, TestSize.Level1)
 }
 
 /**
+ * @tc.name: CreateWithErrMsg01
+ * @tc.desc: CreateWindow with errMsg output parameter, errMsg tells the developer the target window name is empty
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneTest, CreateWithErrMsg01, TestSize.Level1)
+{
+    sptr<WindowOption> optionTest = new WindowOption();
+    sptr<WindowScene> scene = new WindowScene();
+    std::string errMsg;
+    ASSERT_EQ(nullptr, scene->CreateWindow("", optionTest, errMsg));
+    EXPECT_EQ(errMsg, "target window name is empty.");
+}
+
+/**
+ * @tc.name: CreateWithErrMsg02
+ * @tc.desc: CreateWindow with errMsg output parameter, errMsg tells the developer the main window is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneTest, CreateWithErrMsg02, TestSize.Level1)
+{
+    sptr<WindowOption> optionTest = new WindowOption();
+    sptr<WindowScene> scene = new WindowScene();
+    std::string errMsg;
+    ASSERT_EQ(nullptr, scene->CreateWindow("WindowSceneTestCreateWithErrMsg02", optionTest, errMsg));
+    EXPECT_EQ(errMsg, "main window is null.");
+}
+
+/**
+ * @tc.name: CreateWithErrMsg03
+ * @tc.desc: CreateWindow with errMsg output parameter, errMsg tells the developer the window option is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneTest, CreateWithErrMsg03, TestSize.Level1)
+{
+    sptr<WindowOption> optionTest = nullptr;
+    std::string errMsg;
+    ASSERT_EQ(nullptr, scene_->CreateWindow("WindowSceneTestCreateWithErrMsg03", optionTest, errMsg));
+    EXPECT_EQ(errMsg, "create window failed with internal error, window option is null.");
+}
+
+/**
  * @tc.name: GetMainWindow01
  * @tc.desc: GetMainWindow without scene init
  * @tc.type: FUNC

@@ -1634,15 +1634,20 @@ napi_value JsWindow::OnShow(napi_env env, napi_callback_info info)
     napi_value result = nullptr;
     napi_value lastParam = (argc == 0) ? nullptr : (GetType(env, argv[0]) == napi_function ? argv[0] : nullptr);
     std::shared_ptr<NapiAsyncTask> napiAsyncTask = CreateEmptyAsyncTask(env, lastParam, &result);
-    auto asyncTask = [weakToken, errCode, env, task = napiAsyncTask] {
+    auto asyncTask = [weakToken, errCode, env, task = napiAsyncTask, windowName = windowName_] {
+        auto startTime = std::chrono::steady_clock::now();
         auto weakWindow = weakToken.promote();
         if (weakWindow == nullptr) {
             TLOGNE(WmsLogTag::WMS_LIFE, "window is nullptr");
-            task->Reject(env, JsErrUtils::CreateJsError(env, WMError::WM_ERROR_NULLPTR));
+            task->Reject(env, JsErrUtils::CreateJsError(env, WMError::WM_ERROR_NULLPTR,
+                "[window][show]msg: The window is not created or destroyed, window name='" + windowName + "'."));
             return;
         }
         if (errCode != WMError::WM_OK) {
-            task->Reject(env, JsErrUtils::CreateJsError(env, errCode));
+            WmErrorCode errorCode = WM_JS_TO_ERROR_CODE_MAP.at(errCode);
+            HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.showErr", errorCode);
+            task->Reject(env, JsErrUtils::CreateJsError(env, errCode,
+                "[window][show]msg: Invalid parameter, window name='" + weakWindow->GetWindowName() + "'."));
             TLOGNE(WmsLogTag::WMS_LIFE, "window is nullptr or get invalid param");
             return;
         }
@@ -1654,12 +1659,23 @@ napi_value JsWindow::OnShow(napi_env env, napi_callback_info info)
             task->Resolve(env, NapiGetUndefined(env));
             return;
         }
-        WMError ret = weakWindow->Show(0, false, true);
+        std::string errMsg;
+        WMError ret = weakWindow->Show(0, false, true, false, INVALID_REQUEST_ID, INVALID_REQUEST_ID, errMsg);
         if (ret == WMError::WM_OK) {
             task->Resolve(env, NapiGetUndefined(env));
         } else {
-            task->Reject(env, JsErrUtils::CreateJsError(env, ret, "Window show failed"));
+            std::string errorMsg = "[window][show]msg: " +
+                (errMsg.empty() ? "Window show failed" : errMsg);
+            if (!errorMsg.empty() && errorMsg.back() == '.') {
+                errorMsg.pop_back();
+            }
+            errorMsg += ", window name='" + weakWindow->GetWindowName() + "'.";
+            task->Reject(env, JsErrUtils::CreateJsError(env, ret, errorMsg));
         }
+        auto endTime = std::chrono::steady_clock::now();
+        auto duration = static_cast<int32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+            endTime - startTime).count());
+        HISTOGRAM_TIMES("ArkUI.window.showTime", duration);
         TLOGNI(WmsLogTag::WMS_LIFE, "Window [%{public}u] show end, ret=%{public}d", weakWindow->GetWindowId(), ret);
     };
     if (napi_send_event(env, asyncTask, napi_eprio_high, "OnShow") != napi_status::napi_ok) {
@@ -1685,15 +1701,19 @@ napi_value JsWindow::OnShowWindow(napi_env env, napi_callback_info info)
         isShowWithOptions = true;
         WmErrorCode parseRet = ParseShowWindowOptions(env, showWindowOptions, focusOnShow);
         if (parseRet != WmErrorCode::WM_OK) {
-            return NapiThrowError(env, parseRet, "[window][showWindow]msg: Parse showWindowOptions failed.");
+            return NapiThrowError(env, parseRet,
+                "[window][showWindow]msg: Parse showWindowOptions failed, window name='" + windowName_ + "'.");
         }
     }
     std::shared_ptr<NapiAsyncTask> napiAsyncTask = CreateEmptyAsyncTask(env, lastParam, &result);
-    auto asyncTask = [weakToken, env, task = napiAsyncTask, focusOnShow, isShowWithOptions] {
+    auto asyncTask = [weakToken, env, task = napiAsyncTask, focusOnShow, isShowWithOptions,
+        windowName = windowName_] {
+        auto startTime = std::chrono::steady_clock::now();
         auto weakWindow = weakToken.promote();
         if (weakWindow == nullptr) {
             task->Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
-                "[window][showWindow]msg: The window is not created or destroyed."));
+                "[window][showWindow]msg: The window is not created or destroyed, window name='" +
+                windowName + "'."));
             TLOGNE(WmsLogTag::WMS_LIFE, "window is nullptr or get invalid param");
             return;
         }
@@ -1708,27 +1728,39 @@ napi_value JsWindow::OnShowWindow(napi_env env, napi_callback_info info)
         if (isShowWithOptions && (WindowHelper::IsModalSubWindow(weakWindow->GetType(), weakWindow->GetWindowFlags()) ||
             WindowHelper::IsDialogWindow(weakWindow->GetType()))) {
             task->Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_INVALID_CALLING,
-                "[window][showWindow]msg: Modal subWindow and dialog can not set focusOnShow."));
+                "[window][showWindow]msg: Modal subWindow and dialog can not set focusOnShow, window name='" +
+                weakWindow->GetWindowName() + "'."));
             TLOGNE(WmsLogTag::WMS_FOCUS, "Modal subWindow and dialog can not set focusOnShow.");
             return;
         }
         weakWindow->SetShowWithOptions(isShowWithOptions);
-        WMError ret = weakWindow->Show(0, false, focusOnShow, true);
+        std::string errMsg;
+        WMError ret = weakWindow->Show(0, false, focusOnShow, true, INVALID_REQUEST_ID, INVALID_REQUEST_ID, errMsg);
         TLOGNI(WmsLogTag::WMS_LIFE, "Window [%{public}u, %{public}s] show with ret=%{public}d",
             weakWindow->GetWindowId(), weakWindow->GetWindowName().c_str(), ret);
         if (ret == WMError::WM_OK) {
             task->Resolve(env, NapiGetUndefined(env));
         } else {
-            task->Reject(env, JsErrUtils::CreateJsError(env, WM_JS_TO_ERROR_CODE_MAP.at(ret),
-                "[window][showWindow]msg: Window show failed."));
+            WmErrorCode errorCode = WM_JS_TO_ERROR_CODE_MAP.at(ret);
+            HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.showWindowErr", errorCode);
+            std::string errorMsg = "[window][showWindow]msg: " +
+                (errMsg.empty() ? "Window show failed" : errMsg);
+            if (!errorMsg.empty() && errorMsg.back() == '.') {
+                errorMsg.pop_back();
+            }
+            errorMsg += ", window name='" + weakWindow->GetWindowName() + "'.";
+            task->Reject(env, JsErrUtils::CreateJsError(env, errorCode, errorMsg));
         }
+        auto endTime = std::chrono::steady_clock::now();
+        auto duration = static_cast<int32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+            endTime - startTime).count());
+        HISTOGRAM_TIMES("ArkUI.window.showWindowTime", duration);
         TLOGNI(WmsLogTag::WMS_LIFE, "Window [%{public}u, %{public}s] show end, ret=%{public}d",
             weakWindow->GetWindowId(), weakWindow->GetWindowName().c_str(), ret);
     };
     if (napi_send_event(env, asyncTask, napi_eprio_high, "OnShowWindow") != napi_status::napi_ok) {
+        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.showWindowErr", WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
         TLOGE(WmsLogTag::WMS_LIFE, "napi send event failed, window state is abnormal");
-        napiAsyncTask->Reject(env, CreateJsError(env, static_cast<int32_t>(WmErrorCode::WM_ERROR_STATE_ABNORMALLY),
-            "[window][showWindow]msg: send event failed"));
     }
     return result;
 }
@@ -1871,6 +1903,7 @@ napi_value JsWindow::OnDestroyWindow(napi_env env, napi_callback_info info)
     DestroyWindowContext context;
     context.weakToken = windowToken_;
     context.where = __func__;
+    context.windowName = windowName_;
     size_t argc = 4;
     napi_value argv[4] = {nullptr};
     napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
@@ -1890,8 +1923,6 @@ napi_value JsWindow::OnDestroyWindow(napi_env env, napi_callback_info info)
     };
     if (napi_send_event(env, asyncTask, napi_eprio_high, "OnDestroyWindow") != napi_status::napi_ok) {
         TLOGE(WmsLogTag::WMS_LIFE, "napi send event failed, window state is abnormal");
-        context.task->Reject(env, CreateJsError(env, static_cast<int32_t>(WmErrorCode::WM_ERROR_STATE_ABNORMALLY),
-            "[window][destroyWindow]msg: send event failed"));
     }
     return result;
 }
@@ -1904,7 +1935,8 @@ void JsWindow::DestroyWindowAsyncTask(napi_env env, const DestroyWindowContext& 
         TLOGNE(WmsLogTag::WMS_LIFE, "window is nullptr or get invalid param");
         HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.destroyWindowErr", WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
         context.task->Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
-            "[window][destroyWindow]msg: The window is not created or destroyed."));
+            "[window][destroyWindow]msg: The window is not created or destroyed, window name='" +
+            context.windowName + "'."));
         return;
     }
     if (WindowHelper::IsMainWindow(weakWindow->GetType())) {
@@ -1920,7 +1952,8 @@ void JsWindow::DestroyWindowAsyncTask(napi_env env, const DestroyWindowContext& 
     if (ret != WmErrorCode::WM_OK) {
         HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.destroyWindowErr", ret);
         context.task->Reject(env, JsErrUtils::CreateJsError(env, ret,
-            "[window][destroyWindow]msg: Window destroy failed."));
+            "[window][destroyWindow]msg: Window destroy failed, window name='" + weakWindow->GetWindowName() +
+            "'."));
         return;
     }
     auto endTime = std::chrono::steady_clock::now();
@@ -2186,30 +2219,45 @@ napi_value JsWindow::OnRestore(napi_env env, napi_callback_info info)
     napi_value result = nullptr;
     std::shared_ptr<NapiAsyncTask> napiAsyncTask = CreateEmptyAsyncTask(env, lastParam, &result);
     const char* const where = __func__;
-    auto asyncTask = [windowToken = wptr<Window>(windowToken_), env, task = napiAsyncTask, where] {
+    auto asyncTask = [windowToken = wptr<Window>(windowToken_), env, task = napiAsyncTask, where,
+        windowName = windowName_] {
         auto window = windowToken.promote();
         if (window == nullptr) {
             TLOGNE(WmsLogTag::WMS_LAYOUT_PC, "%{public}s window is nullptr", where);
+            HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.restoreErr", WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
             task->Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
-                 "[window][restore]msg: The window is not created or destroyed"));
+                "[window][restore]msg: The window is not created or destroyed, window name='" +
+                windowName + "'."));
             return;
         }
         if (!WindowHelper::IsMainWindow(window->GetType())) {
             TLOGNE(WmsLogTag::WMS_LAYOUT_PC, "%{public}s Restore fail, not main window", where);
+            HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.restoreErr", WmErrorCode::WM_ERROR_INVALID_CALLING);
             task->Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_INVALID_CALLING,
-                "[window][restore]msg: Only the mainWindow is supported."));
+                "[window][restore]msg: Only the mainWindow is supported, window name='" +
+                window->GetWindowName() + "'."));
             return;
         }
-        WmErrorCode ret = WM_JS_TO_ERROR_CODE_MAP.at(window->Restore());
+        std::string errMsg;
+        WMError wmRet = window->Restore(errMsg);
+        WmErrorCode ret = WM_JS_TO_ERROR_CODE_MAP.at(wmRet);
         if (ret == WmErrorCode::WM_OK) {
             task->Resolve(env, NapiGetUndefined(env));
         } else {
-            task->Reject(env, JsErrUtils::CreateJsError(env, ret, "[window][restore]msg: Window restore failed."));
+            std::string errorMsg = "[window][restore]msg: " + (errMsg.empty() ? "Window restore failed" : errMsg);
+            if (!errorMsg.empty() && errorMsg.back() == '.') {
+                errorMsg.pop_back();
+            }
+            errorMsg += ", window name='" + window->GetWindowName() + "'.";
+            HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.restoreErr", ret);
+            task->Reject(env, JsErrUtils::CreateJsError(env, ret, errorMsg));
         }
     };
     if (napi_send_event(env, asyncTask, napi_eprio_immediate, "OnRestore") != napi_status::napi_ok) {
+        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.restoreErr", WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
         napiAsyncTask->Reject(env, CreateJsError(env, static_cast<int32_t>(WmErrorCode::WM_ERROR_STATE_ABNORMALLY),
-            "[window][restore]msg: Napi send event failed"));
+            "[window][restore]msg: Internal system error, unable to process the request, window name='" +
+            windowName_ + "'."));
     }
     return result;
 }
@@ -2973,24 +3021,41 @@ napi_value JsWindow::OnSetWindowType(napi_env env, napi_callback_info info)
     wptr<Window> weakToken(windowToken_);
     const char* const where = __func__;
     NapiAsyncTask::CompleteCallback complete =
-        [weakToken, winType, errCode, where](napi_env env, NapiAsyncTask& task, int32_t status) {
+        [weakToken, winType, errCode, where, windowName = windowName_](napi_env env, NapiAsyncTask& task,
+            int32_t status) {
+            auto startTime = std::chrono::steady_clock::now();
             auto weakWindow = weakToken.promote();
             if (weakWindow == nullptr) {
                 WLOGFE("window is nullptr");
-                task.Reject(env, JsErrUtils::CreateJsError(env, WMError::WM_ERROR_NULLPTR));
+                task.Reject(env, JsErrUtils::CreateJsError(env, WMError::WM_ERROR_NULLPTR,
+                    "[window][setWindowType]msg: The window is not created or destroyed, window name='" +
+                    windowName + "'."));
                 return;
             }
             if (errCode != WMError::WM_OK) {
-                task.Reject(env, JsErrUtils::CreateJsError(env, errCode));
+                task.Reject(env, JsErrUtils::CreateJsError(env, errCode,
+                    "[window][setWindowType]msg: Invalid parameter, window name='" +
+                    weakWindow->GetWindowName() + "'."));
                 WLOGFE("get invalid param");
                 return;
             }
-            WMError ret = weakWindow->SetWindowType(winType);
+            std::string errMsg;
+            WMError ret = weakWindow->SetWindowType(winType, errMsg);
             if (ret == WMError::WM_OK) {
                 task.Resolve(env, NapiGetUndefined(env));
             } else {
-                task.Reject(env, JsErrUtils::CreateJsError(env, ret, "Window set type failed"));
+                std::string errorMsg = "[window][setWindowType]msg: " +
+                    (errMsg.empty() ? "Window set type failed" : errMsg);
+                if (!errorMsg.empty() && errorMsg.back() == '.') {
+                    errorMsg.pop_back();
+                }
+                errorMsg += ", window name='" + weakWindow->GetWindowName() + "'.";
+                task.Reject(env, JsErrUtils::CreateJsError(env, ret, errorMsg));
             }
+            auto endTime = std::chrono::steady_clock::now();
+            auto duration = static_cast<int32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                endTime - startTime).count());
+            HISTOGRAM_TIMES("ArkUI.window.setWindowTypeTime", duration);
             WLOGI("%{public}s end, window [%{public}u, %{public}s] ret=%{public}d",
                 where, weakWindow->GetWindowId(), weakWindow->GetWindowName().c_str(), ret);
         };
@@ -3186,7 +3251,7 @@ napi_value JsWindow::OnRegisterWindowCallback(napi_env env, napi_callback_info i
         HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.on",
             WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
         return NapiThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
-            "[window][on]msg: The window [" + GetWindowName() + "] is not created or destroyed.");
+            "[window][on]msg: The window is not created or destroyed, window name='" + windowName_ + "'.");
     }
     sptr<Window> windowToken = windowToken_;
     constexpr size_t argcMin = 2;
@@ -3199,23 +3264,21 @@ napi_value JsWindow::OnRegisterWindowCallback(napi_env env, napi_callback_info i
         HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.on",
             WmErrorCode::WM_ERROR_INVALID_PARAM);
         return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
-            "[window][on]msg: Incorrect number of parameters.");
+            "[window][on]msg: Incorrect number of parameters, window name='" + windowName_ + "'.");
     }
     std::string cbType;
     if (!ConvertFromJsValue(env, argv[0], cbType)) {
         WLOGFE("Failed to convert parameter to callbackType");
-        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.on",
-            WmErrorCode::WM_ERROR_INVALID_PARAM);
-        return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM, "[window][on]msg: Incorrect parameter types.");
+        return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
+            "[window][on]msg: Incorrect parameter types, window name='" + windowName_ + "'.");
     }
     size_t cbIndex = argc - 1;
     napi_value callback = argv[cbIndex];
     std::string errMsgPrefix = "[window][on('" + cbType + "')]msg: ";
     if (!NapiIsCallable(env, callback)) {
         WLOGI("Callback(info->argv[%{public}zu]) is not callable", cbIndex);
-        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.on",
-            WmErrorCode::WM_ERROR_INVALID_PARAM);
-        return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM, errMsgPrefix + "Callback is not callable.");
+        return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
+            errMsgPrefix + "Callback is not callable, window name='" + windowName_ + "'.");
     }
 
     napi_value parameter = nullptr;
@@ -3248,7 +3311,7 @@ napi_value JsWindow::OnUnregisterWindowCallback(napi_env env, napi_callback_info
         } else {
             TLOGI(WmsLogTag::WMS_LIFE, "Window is nullptr");
             return NapiThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
-            "[window][off]msg: The window is not created or destroyed.");
+                "[window][off]msg: The window is not created or destroyed, window name='" + windowName_ + "'.");
         }
     }
     size_t argc = 4;
@@ -3259,7 +3322,7 @@ napi_value JsWindow::OnUnregisterWindowCallback(napi_env env, napi_callback_info
         HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.off",
             WmErrorCode::WM_ERROR_INVALID_PARAM);
         return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
-            "[window][off]msg: Incorrect number of parameters.");
+            "[window][off]msg: Incorrect number of parameters, window name='" + windowName_ + "'.");
     }
     std::string cbType;
     if (!ConvertFromJsValue(env, argv[0], cbType)) {
@@ -3267,7 +3330,7 @@ napi_value JsWindow::OnUnregisterWindowCallback(napi_env env, napi_callback_info
         HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.off",
             WmErrorCode::WM_ERROR_INVALID_PARAM);
         return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
-            "[window][off]msg: Incorrect parameter types.");
+            "[window][off]msg: Incorrect parameter types, window name='" + windowName_ + "'.");
     }
 
     napi_value value = nullptr;
@@ -3459,9 +3522,11 @@ static void LoadContentTask(std::shared_ptr<NativeReference> contentStorage, std
     if (ret == WmErrorCode::WM_OK) {
         task.Resolve(env, NapiGetUndefined(env));
     } else {
-        task.Reject(env, JsErrUtils::CreateJsError(env, ret,
-            isLoadedByName ? "[window][loadContentByName]msg: Window load content failed."
-                           : "[window][loadContent]msg: Window load content failed."));
+        std::string errorMsg = isLoadedByName ?
+            "[window][loadContentByName]msg: Window load content failed" :
+            "[window][loadContent]msg: Window load content failed";
+        errorMsg += ", window name='" + weakWindow->GetWindowName() + "'.";
+        task.Reject(env, JsErrUtils::CreateJsError(env, ret, errorMsg));
     }
     WLOGFI("end, window [%{public}u, %{public}s] ret=%{public}d",
         weakWindow->GetWindowId(), weakWindow->GetWindowName().c_str(), ret);
@@ -3491,19 +3556,25 @@ napi_value JsWindow::LoadContentScheduleOld(napi_env env, napi_callback_info inf
     wptr<Window> weakToken(windowToken_);
     napi_value result = nullptr;
     std::shared_ptr<NapiAsyncTask> napiAsyncTask = CreateEmptyAsyncTask(env, callBack, &result);
-    auto asyncTask = [weakToken, contentStorage, contextUrl, errCode, isLoadedByName, env, task = napiAsyncTask] {
+    auto asyncTask = [weakToken, contentStorage, contextUrl, errCode, isLoadedByName, env,
+        task = napiAsyncTask, windowName = windowName_] {
         auto weakWindow = weakToken.promote();
         if (weakWindow == nullptr) {
             TLOGNE(WmsLogTag::WMS_LIFE, "window is nullptr");
+            std::string errorMsg = isLoadedByName ?
+                "[window][loadContentByName]msg: Window is nullptr" :
+                "[window][loadContent]msg: Window is nullptr";
+            errorMsg += ", window name='" + windowName + "'.";
             task->Reject(env, JsErrUtils::CreateJsError(env, WM_JS_TO_ERROR_CODE_MAP.at(WMError::WM_ERROR_NULLPTR),
-                isLoadedByName ? "[window][loadContentByName]msg: Window is nullptr."
-                               : "[window][loadContent]msg: Window is nullptr."));
+                errorMsg));
             return;
         }
         if (errCode != WMError::WM_OK) {
-            task->Reject(env, JsErrUtils::CreateJsError(env, errCode,
-                isLoadedByName ? "[window][loadContentByName]msg: Parameter verification failed."
-                               : "[window][loadContent]msg: Parameter verification failed."));
+            std::string errorMsg = isLoadedByName ?
+                "[window][loadContentByName]msg: Parameter verification failed" :
+                "[window][loadContent]msg: Parameter verification failed";
+            errorMsg += ", window name='" + weakWindow->GetWindowName() + "'.";
+            task->Reject(env, JsErrUtils::CreateJsError(env, errCode, errorMsg));
             TLOGNE(WmsLogTag::WMS_LIFE, "Window is nullptr or get invalid param");
             return;
         }
@@ -3511,9 +3582,6 @@ napi_value JsWindow::LoadContentScheduleOld(napi_env env, napi_callback_info inf
     };
     if (napi_send_event(env, asyncTask, napi_eprio_high, "LoadContentScheduleOld") != napi_status::napi_ok) {
         TLOGE(WmsLogTag::WMS_LIFE, "napi send event failed, window state is abnormal");
-        napiAsyncTask->Reject(env, CreateJsError(env, static_cast<int32_t>(WmErrorCode::WM_ERROR_STATE_ABNORMALLY),
-            isLoadedByName ? "[window][loadContentByName]msg: send event failed"
-                           : "[window][loadContent]msg: send event failed"));
     }
     return result;
 }
@@ -3544,9 +3612,11 @@ napi_value JsWindow::LoadContentScheduleNew(napi_env env, napi_callback_info inf
     }
     if (errCode == WmErrorCode::WM_ERROR_INVALID_PARAM) {
         TLOGE(WmsLogTag::WMS_LIFE, "Window is nullptr or get invalid param");
-        return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
-            isLoadedByName ? "[window][loadContentByName]msg: Parameter verification failed."
-                           : "[window][loadContent]msg: Parameter verification failed.");
+        std::string errorMsg = isLoadedByName ?
+            "[window][loadContentByName]msg: Parameter verification failed" :
+            "[window][loadContent]msg: Parameter verification failed";
+        errorMsg += ", window name='" + windowName_ + "'.";
+        return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM, errorMsg);
     }
     std::shared_ptr<NativeReference> contentStorage = nullptr;
     if (storage != nullptr) {
@@ -3557,22 +3627,24 @@ napi_value JsWindow::LoadContentScheduleNew(napi_env env, napi_callback_info inf
     wptr<Window> weakToken(windowToken_);
     napi_value result = nullptr;
     std::shared_ptr<NapiAsyncTask> napiAsyncTask = CreateEmptyAsyncTask(env, callBack, &result);
-    auto asyncTask = [weakToken, contentStorage, contextUrl, isLoadedByName, env, task = napiAsyncTask] {
+    auto asyncTask = [weakToken, contentStorage, contextUrl, isLoadedByName, env,
+        task = napiAsyncTask, windowName = windowName_] {
         auto weakWindow = weakToken.promote();
         if (weakWindow == nullptr) {
             TLOGNE(WmsLogTag::WMS_LIFE, "Window is nullptr or get invalid param");
-            task->Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
-                isLoadedByName ? "[window][loadContentByName]msg: The window is not created or destroyed."
-                               : "[window][loadContent]msg: The window is not created or destroyed."));
+            HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.loadContentErr", WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
+            std::string errorMsg = isLoadedByName ?
+                "[window][loadContentByName]msg: The window is not created or destroyed" :
+                "[window][loadContent]msg: The window is not created or destroyed";
+            errorMsg += ", window name='" + windowName + "'.";
+            task->Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY, errorMsg));
             return;
         }
         LoadContentTask(contentStorage, contextUrl, weakWindow, env, *task, isLoadedByName);
     };
     if (napi_send_event(env, asyncTask, napi_eprio_high, "LoadContentScheduleNew") != napi_status::napi_ok) {
+        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.loadContentErr", WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
         TLOGE(WmsLogTag::WMS_LIFE, "napi send event failed, window state is abnormal");
-        napiAsyncTask->Reject(env, CreateJsError(env, static_cast<int32_t>(WmErrorCode::WM_ERROR_STATE_ABNORMALLY),
-            isLoadedByName ? "[window][loadContentByName]msg: send event failed"
-                           : "[window][loadContent]msg: send event failed"));
     }
     return result;
 }
@@ -3613,14 +3685,16 @@ napi_value JsWindow::OnGetUIContext(napi_env env, napi_callback_info info)
     if (windowToken_ == nullptr) {
         WLOGFE("window is nullptr");
         return NapiThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
-            "[window][getUIContext]msg: The window is not created or destroyed.");
+            "[window][getUIContext]msg: The window is not created or destroyed, window name='" +
+            windowName_ + "'.");
     }
 
     auto uicontent = windowToken_->GetUIContent();
     if (uicontent == nullptr) {
         WLOGFW("uicontent is nullptr");
         return NapiThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
-            "[window][getUIContext]msg: Uicontent is nullptr, window name='" + windowToken_->GetWindowName() + "'");
+            "[window][getUIContext]msg: Uicontent is nullptr, window name='" + windowToken_->GetWindowName() +
+            "'.");
     }
 
     napi_value uiContext = uicontent->GetUINapiContext();
@@ -3628,7 +3702,7 @@ napi_value JsWindow::OnGetUIContext(napi_env env, napi_callback_info info)
         WLOGFE("uiContext obtained from jsEngine is nullptr");
         return NapiThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
             "[window][getUIContext]msg: UiContext obtained from jsEngine is nullptr, window name='" +
-            windowToken_->GetWindowName() + "'");
+            windowToken_->GetWindowName() + "'.");
     } else {
         return uiContext;
     }
@@ -3656,26 +3730,31 @@ napi_value JsWindow::OnSetUIContent(napi_env env, napi_callback_info info)
     std::shared_ptr<NativeReference> contentStorage = nullptr;
     if (errCode == WmErrorCode::WM_ERROR_INVALID_PARAM) {
         return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
-            "[window][setUIContent]msg: Parameter verification failed.");
+            "[window][setUIContent]msg: Parameter verification failed, window name='" + windowName_ + "'.");
     }
 
     wptr<Window> weakToken(windowToken_);
     napi_value result = nullptr;
     std::shared_ptr<NapiAsyncTask> napiAsyncTask = CreateEmptyAsyncTask(env, callBack, &result);
-    auto asyncTask = [weakToken, contentStorage, contextUrl, env, task = napiAsyncTask] {
+    auto asyncTask = [weakToken, contentStorage, contextUrl, env, task = napiAsyncTask, windowName = windowName_] {
+        auto startTime = std::chrono::steady_clock::now();
         auto weakWindow = weakToken.promote();
         if (weakWindow == nullptr) {
             TLOGNE(WmsLogTag::WMS_LIFE, "Window is nullptr");
             task->Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
-                "[window][setUIContent]msg: The window is not created or destroyed."));
+                "[window][setUIContent]msg: The window is not created or destroyed, window name='" +
+                windowName + "'."));
             return;
         }
         LoadContentTask(contentStorage, contextUrl, weakWindow, env, *task, false);
+        auto endTime = std::chrono::steady_clock::now();
+        auto duration = static_cast<int32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+            endTime - startTime).count());
+        HISTOGRAM_TIMES("ArkUI.window.setUIContentTime", duration);
     };
     if (napi_send_event(env, asyncTask, napi_eprio_high, "OnSetUIContent") != napi_status::napi_ok) {
+        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.setUIContentErr", WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
         TLOGE(WmsLogTag::WMS_LIFE, "napi send event failed, window state is abnormal");
-        napiAsyncTask->Reject(env, CreateJsError(env, static_cast<int32_t>(WmErrorCode::WM_ERROR_STATE_ABNORMALLY),
-            "[window][setUIContent]msg: send event failed"));
     }
     return result;
 }
@@ -8501,12 +8580,14 @@ napi_value JsWindow::OnMinimize(napi_env env, napi_callback_info info)
     if (argc > 1) {
         TLOGE(WmsLogTag::WMS_LAYOUT, "Argc is invalid: %{public}zu", argc);
         return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
-            "[window][minimize]msg: Incorrect number of parameters.");
+            "[window][minimize]msg: Incorrect number of parameters, window name='" + windowName_ + "'.");
     }
 
     if (windowToken_ != nullptr && WindowHelper::IsFloatOrSubWindow(windowToken_->GetType())) {
         if (!windowToken_->IsSceneBoardEnabled()) {
-            return NapiThrowError(env, WmErrorCode::WM_ERROR_DEVICE_NOT_SUPPORT);
+            HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.minimizeErr", WmErrorCode::WM_ERROR_DEVICE_NOT_SUPPORT);
+            return NapiThrowError(env, WmErrorCode::WM_ERROR_DEVICE_NOT_SUPPORT,
+                "[window][minimize]msg: Device not support, window name='" + windowName_ + "'.");
         }
         TLOGI(WmsLogTag::WMS_LAYOUT, "subWindow or float window use hide");
         return HideWindowFunction(env, info, WmErrorCode::WM_OK);
@@ -8517,12 +8598,15 @@ napi_value JsWindow::OnMinimize(napi_env env, napi_callback_info info)
     napi_value result = nullptr;
     std::shared_ptr<NapiAsyncTask> napiAsyncTask = CreateEmptyAsyncTask(env, lastParam, &result);
     const char* const where = __func__;
-    auto asyncTask = [weakToken = wptr<Window>(windowToken_), env, task = napiAsyncTask, where] {
+    auto asyncTask = [weakToken = wptr<Window>(windowToken_), env, task = napiAsyncTask, where,
+        windowName = windowName_] {
+        auto startTime = std::chrono::steady_clock::now();
         auto window = weakToken.promote();
         if (window == nullptr) {
             TLOGNE(WmsLogTag::WMS_LAYOUT, "%{public}s window is nullptr", where);
+            HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.minimizeErr", WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
             task->Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
-                "[window][minimize]msg: The window is not created or destroyed."));
+                "[window][minimize]msg: The window is not created or destroyed, window name='" + windowName + "'."));
             return;
         }
         std::string errMsg;
@@ -8531,15 +8615,26 @@ napi_value JsWindow::OnMinimize(napi_env env, napi_callback_info info)
             task->Resolve(env, NapiGetUndefined(env));
         } else {
             WmErrorCode wmErrorCode = WM_JS_TO_ERROR_CODE_MAP.at(ret);
-            std::string jsErrMsg = "[window][minimize]msg: " + (errMsg.empty() ? "Minimize failed." : errMsg);
+            HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.minimizeErr", wmErrorCode);
+            std::string jsErrMsg = "[window][minimize]msg: " + (errMsg.empty() ? "Minimize failed" : errMsg);
+            if (!jsErrMsg.empty() && jsErrMsg.back() == '.') {
+                jsErrMsg.pop_back();
+            }
+            jsErrMsg += ", window name='" + window->GetWindowName() + "'.";
             task->Reject(env, JsErrUtils::CreateJsError(env, wmErrorCode, jsErrMsg));
         }
         TLOGNI(WmsLogTag::WMS_PC, "%{public}s Window [%{public}u, %{public}s] minimize end, ret=%{public}d",
             where, window->GetWindowId(), window->GetWindowName().c_str(), ret);
+        auto endTime = std::chrono::steady_clock::now();
+        auto duration = static_cast<int32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+            endTime - startTime).count());
+        HISTOGRAM_TIMES("ArkUI.window.minimizeTime", duration);
     };
     if (napi_send_event(env, asyncTask, napi_eprio_immediate, "OnMinimize") != napi_status::napi_ok) {
+        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.minimizeErr", WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
         napiAsyncTask->Reject(env, CreateJsError(env, static_cast<int32_t>(WmErrorCode::WM_ERROR_STATE_ABNORMALLY),
-            "[window][minimize]msg: Napi send event failed"));
+            "[window][minimize]msg: Internal system error, unable to process the request, window name='" +
+            windowName_ + "'."));
     }
     return result;
 }
@@ -8595,7 +8690,7 @@ napi_value JsWindow::OnMaximize(napi_env env, napi_callback_info info)
         TLOGE(WmsLogTag::WMS_LAYOUT_PC, "only support main or sub Window");
         HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.maximize", WmErrorCode::WM_ERROR_INVALID_CALLING);
         return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_CALLING,
-            "[window][maximize]msg: Only support main or sub Window");
+            "[window][maximize]msg: Only support main or sub Window.");
     }
     size_t argc = TWO_PARAMS_SIZE;
     napi_value argv[TWO_PARAMS_SIZE] = { nullptr };
@@ -11198,7 +11293,8 @@ napi_value JsWindow::OnCreateSubWindowWithOptions(napi_env env, napi_callback_in
     if (windowToken_ == nullptr) {
         TLOGE(WmsLogTag::WMS_SUB, "window is null");
         napi_throw(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
-            "[window][createSubWindowWithOptions]msg: The window is not created or destroyed."));
+            "[window][createSubWindowWithOptions]msg: The window is not created or destroyed, window name='" +
+            windowName_ + "'."));
         return NapiGetUndefined(env);
     }
     if (!windowToken_->IsPcOrFreeMultiWindowCapabilityEnabled()) {
@@ -11211,33 +11307,38 @@ napi_value JsWindow::OnCreateSubWindowWithOptions(napi_env env, napi_callback_in
     if (argc < 2) { // 2: minimum params num
         TLOGE(WmsLogTag::WMS_SUB, "Argc is invalid: %{public}zu", argc);
         return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
-            "[window][createSubWindowWithOptions]msg: Incorrect number of parameters.");
+            "[window][createSubWindowWithOptions]msg: Incorrect number of parameters, window name='" +
+            windowName_ + "'.");
     }
     std::string windowName;
     if (!ConvertFromJsValue(env, argv[INDEX_ZERO], windowName)) {
         TLOGE(WmsLogTag::WMS_SUB, "Failed to convert parameter to windowName");
         napi_throw(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
-            "[window][createSubWindowWithOptions]msg: Failed to convert parameter to windowName."));
+            "[window][createSubWindowWithOptions]msg: Failed to convert parameter to windowName, window name='" +
+            windowName_ + "'."));
         return NapiGetUndefined(env);
     }
     sptr<WindowOption> windowOption = new WindowOption();
     if (!ParseSubWindowOptions(env, argv[INDEX_ONE], windowOption)) {
         TLOGE(WmsLogTag::WMS_SUB, "Failed to convert parameter to options");
         napi_throw(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
-            "[window][createSubWindowWithOptions]msg: Failed to convert parameter to options."));
+            "[window][createSubWindowWithOptions]msg: Failed to convert parameter to options, window name='" +
+            windowName_ + "'."));
         return NapiGetUndefined(env);
     }
     if ((windowOption->GetWindowFlags() & static_cast<uint32_t>(WindowFlag::WINDOW_FLAG_IS_APPLICATION_MODAL)) &&
         !windowToken_->IsPcOrPadFreeMultiWindowMode()) {
         TLOGE(WmsLogTag::WMS_SUB, "device not support");
         napi_throw(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_DEVICE_NOT_SUPPORT,
-            "[window][createSubWindowWithOptions]msg: Device not support."));
+            "[window][createSubWindowWithOptions]msg: Device not support, window name='" +
+            windowName_ + "'."));
         return NapiGetUndefined(env);
     }
     if (windowOption->GetWindowTopmost() && !Permission::IsSystemCalling() && !Permission::IsStartByHdcd()) {
         TLOGE(WmsLogTag::WMS_SUB, "Modal subwindow has topmost, but no system permission");
         napi_throw(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_NOT_SYSTEM_APP,
-            "[window][createSubWindowWithOptions]msg: Insufficient system permissions."));
+            "[window][createSubWindowWithOptions]msg: Insufficient system permissions, window name='" +
+            windowName_ + "'."));
         return NapiGetUndefined(env);
     }
     napi_value callback = (argc > 2 && argv[2] != nullptr && GetType(env, argv[2]) == napi_function) ?
@@ -11246,12 +11347,14 @@ napi_value JsWindow::OnCreateSubWindowWithOptions(napi_env env, napi_callback_in
     std::shared_ptr<NapiAsyncTask> napiAsyncTask = CreateEmptyAsyncTask(env, callback, &result);
     const char* const where = __func__;
     auto asyncTask = [windowToken = wptr<Window>(windowToken_), windowName = std::move(windowName),
-        windowOption, env, task = napiAsyncTask, where]() mutable {
+        windowOption, env, task = napiAsyncTask, where, parentWindowName = windowName_]() mutable {
+        auto startTime = std::chrono::steady_clock::now();
         auto window = windowToken.promote();
         if (window == nullptr) {
             TLOGNE(WmsLogTag::WMS_SUB, "%{public}s window is nullptr", where);
             task->Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
-                "[window][createSubWindowWithOptions]msg: Window is nullptr on asyncTask."));
+                "[window][createSubWindowWithOptions]msg: The window is not created or destroyed, window name='" +
+                parentWindowName + "'."));
             return;
         }
         if (!WindowHelper::IsFloatOrSubWindow(window->GetType()) &&
@@ -11259,7 +11362,9 @@ napi_value JsWindow::OnCreateSubWindowWithOptions(napi_env env, napi_callback_in
             TLOGNE(WmsLogTag::WMS_SUB, "%{public}s invalid window type: %{public}d", where, window->GetType());
             task->Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_INVALID_CALLING,
                 "[window][createSubWindowWithOptions]msg: "
-                "Invalid window type. Only main windows, subwindows, and floating windows are supported"));
+                "Invalid window type: " + std::to_string(static_cast<uint32_t>(window->GetType())) + ". "
+                "Only main windows, subwindows, and floating windows are supported, "
+                "window name='" + window->GetWindowName() + "'."));
             return;
         }
         if (windowOption->IsSubWindowZLevelAboveParentLoosened() &&
@@ -11268,7 +11373,8 @@ napi_value JsWindow::OnCreateSubWindowWithOptions(napi_env env, napi_callback_in
                 " with the parameter zLevelAboveParentLoosened set to true.");
             task->Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_INVALID_CALLING,
                 "[window][createSubWindowWithOptions]msg: Only the main window supports creating subwindow"
-                " with the parameter zLevelAboveParentLoosened set to true."));
+                " with the parameter zLevelAboveParentLoosened set to true, window name='" +
+                window->GetWindowName() + "'."));
             return;
         }
         windowOption->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
@@ -11281,16 +11387,25 @@ napi_value JsWindow::OnCreateSubWindowWithOptions(napi_env env, napi_callback_in
         if (subWindow == nullptr) {
             TLOGNE(WmsLogTag::WMS_SUB, "%{public}s create sub window failed.", where);
             std::string jsErrMsg = "[window][createSubWindowWithOptions]msg: " +
-                (errMsg.empty() ? "Create sub window failed." : errMsg);
+                (errMsg.empty() ? "Create sub window failed" : errMsg);
+            if (!jsErrMsg.empty() && jsErrMsg.back() == '.') {
+                jsErrMsg.pop_back();
+            }
+            jsErrMsg += ", window name='" + windowName + "'.";
             task->Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY, jsErrMsg));
             return;
         }
+        auto endTime = std::chrono::steady_clock::now();
+        auto duration = static_cast<int32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+            endTime - startTime).count());
+        HISTOGRAM_TIMES("ArkUI.window.createSubWindowWithOptionsTime", duration);
         task->Resolve(env, CreateJsWindowObject(env, subWindow));
         TLOGNI(WmsLogTag::WMS_SUB, "%{public}s create sub window %{public}s end", where, windowName.c_str());
     };
     if (napi_send_event(env, asyncTask, napi_eprio_vip, "OnCreateSubWindowWithOptions") != napi_status::napi_ok) {
         napiAsyncTask->Reject(env, CreateJsError(env, static_cast<int32_t>(WmErrorCode::WM_ERROR_STATE_ABNORMALLY),
-            "[window][createSubWindowWithOptions]msg: Send event failed."));
+            "[window][createSubWindowWithOptions]msg: Internal system error, unable to process the request, "
+            "window name='" + windowName_ + "'."));
     }
     return result;
 }
@@ -11303,23 +11418,26 @@ napi_value JsWindow::OnSetParentWindow(napi_env env, napi_callback_info info)
     if (argc != ARG_COUNT_ONE) {
         TLOGE(WmsLogTag::WMS_SUB, "Argc is invalid: %{public}zu", argc);
         return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
-            "[window][setParentWindow]msg: Incorrect number of parameters.");
+            "[window][setParentWindow]msg: Incorrect number of parameters, window name='" + windowName_ + "'.");
     }
     int32_t newParentWindowId = INVALID_WINDOW_ID;
     if (!ConvertFromJsValue(env, argv[INDEX_ZERO], newParentWindowId)) {
         TLOGE(WmsLogTag::WMS_SUB, "Failed to convert parameter to newParentWindowId");
         return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
-            "[window][setParentWindow]msg: Failed to convert parameter to newParentWindowId");
+            "[window][setParentWindow]msg: Failed to convert parameter to newParentWindowId, window name='" +
+            windowName_ + "'.");
     }
     napi_value result = nullptr;
     std::shared_ptr<NapiAsyncTask> napiAsyncTask = CreateEmptyAsyncTask(env, nullptr, &result);
     auto asyncTask = [weakToken = wptr<Window>(windowToken_), newParentWindowId, env,
-                      task = napiAsyncTask, where = __func__] {
+        task = napiAsyncTask, where = __func__, windowName = windowName_] {
+        auto startTime = std::chrono::steady_clock::now();
         auto window = weakToken.promote();
         if (window == nullptr) {
             TLOGNE(WmsLogTag::WMS_SUB, "%{public}s: window is nullptr", where);
             task->Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
-                "[window][setParentWindow]msg: The window is not created or destroyed."));
+                "[window][setParentWindow]msg: The window is not created or destroyed, window name='" +
+                windowName + "'."));
             return;
         }
         std::string errMsg;
@@ -11327,17 +11445,26 @@ napi_value JsWindow::OnSetParentWindow(napi_env env, napi_callback_info info)
         if (ret != WMError::WM_OK) {
             WmErrorCode wmErrorCode = WM_JS_TO_ERROR_CODE_MAP.at(ret);
             std::string jsErrMsg = "[window][setParentWindow]msg: " +
-                (errMsg.empty() ? "Set parent window failed." : errMsg);
+                (errMsg.empty() ? "Set parent window failed" : errMsg);
+            if (!jsErrMsg.empty() && jsErrMsg.back() == '.') {
+                jsErrMsg.pop_back();
+            }
+            jsErrMsg += ", window name='" + window->GetWindowName() + "'.";
             task->Reject(env, JsErrUtils::CreateJsError(env, wmErrorCode, jsErrMsg));
             return;
         }
+        auto endTime = std::chrono::steady_clock::now();
+        auto duration = static_cast<int32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+            endTime - startTime).count());
+        HISTOGRAM_TIMES("ArkUI.window.setParentWindowTime", duration);
         task->Resolve(env, NapiGetUndefined(env));
         TLOGNI(WmsLogTag::WMS_SUB, "%{public}s window id: %{public}u set parent window id: %{public}u end",
             where, window->GetWindowId(), newParentWindowId);
     };
     if (napi_send_event(env, std::move(asyncTask), napi_eprio_high, "OnSetParentWindow") != napi_status::napi_ok) {
         napiAsyncTask->Reject(env, CreateJsError(env, static_cast<int32_t>(WmErrorCode::WM_ERROR_STATE_ABNORMALLY),
-            "[window][setParentWindow]msg: Send event failed."));
+            "[window][setParentWindow]msg: Internal system error, unable to process the request, window name='" +
+            windowName_ + "'."));
     }
     return result;
 }
@@ -11397,7 +11524,8 @@ napi_value JsWindow::OnGetParentWindow(napi_env env, napi_callback_info info)
     if (windowToken_ == nullptr) {
         TLOGE(WmsLogTag::WMS_SUB, "windowToken is nullptr");
         return NapiThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
-            "[window][getParentWindow]msg: The window is not created or destroyed.");
+            "[window][getParentWindow]msg: The window is not created or destroyed, window name='" +
+            windowName_ + "'.");
     }
     sptr<Window> parentWindow = nullptr;
     std::string errMsg;
@@ -11405,19 +11533,24 @@ napi_value JsWindow::OnGetParentWindow(napi_env env, napi_callback_info info)
     if (ret != WmErrorCode::WM_OK) {
         TLOGE(WmsLogTag::WMS_SUB, "get failed, result=%{public}d", ret);
         std::string jsErrMsg = "[window][getParentWindow]msg: " +
-            (errMsg.empty() ? "Get parent window failed." : errMsg);
+            (errMsg.empty() ? "Get parent window failed" : errMsg);
+        if (!jsErrMsg.empty() && jsErrMsg.back() == '.') {
+            jsErrMsg.pop_back();
+        }
+        jsErrMsg += ", window name='" + windowName_ + "'.";
         return NapiThrowError(env, ret, jsErrMsg);
     }
     if (parentWindow == nullptr) {
         TLOGE(WmsLogTag::WMS_SUB, "parentWindow is nullptr");
         return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARENT,
-            "[window][getParentWindow]msg: ParentWindow is nullptr.");
+            "[window][getParentWindow]msg: ParentWindow is nullptr, window name='" + windowName_ + "'.");
     }
     auto objValue = CreateJsWindowObject(env, parentWindow);
     if (objValue == nullptr) {
         TLOGE(WmsLogTag::WMS_SUB, "create js window failed");
         return NapiThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
-            "[window][getParentWindow]msg: Create js window object failed.");
+            "[window][getParentWindow]msg: Create js window object failed, window name='" + windowName_
+            + "'.");
     }
     TLOGI(WmsLogTag::WMS_SUB, "window id: %{public}u set parent window id: %{public}u end",
         windowToken_->GetWindowId(), parentWindow->GetWindowId());

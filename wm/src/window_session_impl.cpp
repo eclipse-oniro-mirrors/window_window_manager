@@ -770,6 +770,7 @@ ColorSpace WindowSessionImpl::GetColorSpace()
 
 WMError WindowSessionImpl::WindowSessionCreateCheck(std::string& errMsg)
 {
+    errMsg.clear();
     if (vsyncStation_ == nullptr || !vsyncStation_->IsVsyncReceiverCreated()) {
         RecordLifeCycleExceptionEvent(WMError::WM_ERROR_NULLPTR,
             WMErrorReason::WM_REASON_WINDOW_CREATE_ERR, "vsync station inner error");
@@ -792,7 +793,8 @@ WMError WindowSessionImpl::WindowSessionCreateCheck(std::string& errMsg)
         for (const auto& item : windowSessionMap_) {
             if (item.second.second && item.second.second->property_ &&
                 item.second.second->property_->GetWindowType() == WindowType::WINDOW_TYPE_FLOAT_CAMERA) {
-                    WLOGFE("Camera floating window is already exists.");
+                    WLOGFE("Camera floating window already exists.");
+                    errMsg = "Camera floating window already exists.";
                     RecordLifeCycleExceptionEvent(WMError::WM_ERROR_REPEAT_OPERATION,
                         WMErrorReason::WM_REASON_WINDOW_CREATE_ERR, "camera floating window already exists");
                     return WMError::WM_ERROR_REPEAT_OPERATION;
@@ -1210,11 +1212,20 @@ WMError WindowSessionImpl::Show(uint32_t reason, bool withAnimation, bool withFo
 WMError WindowSessionImpl::Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
     int32_t requestId, int32_t scbRequestId)
 {
+    std::string errMsg;
+    return Show(reason, withAnimation, withFocus, waitAttach, requestId, scbRequestId, errMsg);
+}
+
+WMError WindowSessionImpl::Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
+    int32_t requestId, int32_t scbRequestId, std::string& errMsg)
+{
+    errMsg.clear();
     TLOGI(WmsLogTag::WMS_LIFE, "[requestId: %{public}d][scbRequestId: %{public}d]name:%{public}s, id:%{public}d, "
         "type:%{public}u, reason:%{public}u, state:%{public}u", requestId, scbRequestId,
         property_->GetWindowName().c_str(), property_->GetPersistentId(), GetType(), reason, state_);
     if (IsWindowSessionInvalid()) {
         WLOGFE("session is invalid");
+        errMsg = "Session is invalid";
         return WMError::WM_ERROR_INVALID_WINDOW;
     }
     if (state_ == WindowState::STATE_SHOWN) {
@@ -4356,13 +4367,22 @@ bool WindowSessionImpl::GetTouchable() const
 
 WMError WindowSessionImpl::SetWindowType(WindowType type)
 {
+    std::string errMsg;
+    return SetWindowType(type, errMsg);
+}
+
+WMError WindowSessionImpl::SetWindowType(WindowType type, std::string& errMsg)
+{
+    errMsg.clear();
     TLOGD(WmsLogTag::DEFAULT, "%{public}u type %{public}u", GetWindowId(), static_cast<uint32_t>(type));
     if (type != WindowType::WINDOW_TYPE_SYSTEM_ALARM_WINDOW && !SessionPermission::IsSystemCalling()) {
         TLOGE(WmsLogTag::DEFAULT, "permission denied!");
+        errMsg = "Not system app";
         return WMError::WM_ERROR_NOT_SYSTEM_APP;
     }
     if (IsWindowSessionInvalid()) {
-        TLOGE(WmsLogTag::DEFAULT, "Session is invalid");
+        errMsg = "Session is invalid";
+        TLOGE(WmsLogTag::DEFAULT, "%{public}s", errMsg.c_str());
         return WMError::WM_ERROR_INVALID_WINDOW;
     }
     property_->SetWindowType(type);

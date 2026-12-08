@@ -360,8 +360,19 @@ public:
         return WMError::WM_OK;
     }
     WMError GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos) override { return WMError::WM_OK; }
+    WMError GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos, std::string& errMsg) override
+    {
+        errMsg.clear();
+        return WMError::WM_OK;
+    }
     WMError GetMainWindowSnapshot(const std::vector<int32_t>& windowIds, const WindowSnapshotConfiguration& config,
         const sptr<IRemoteObject>& callback) override { return WMError::WM_OK; }
+    WMError GetMainWindowSnapshot(const std::vector<int32_t>& windowIds, const WindowSnapshotConfiguration& config,
+        const sptr<IRemoteObject>& callback, std::string& errMsg) override
+    {
+        errMsg.clear();
+        return WMError::WM_OK;
+    }
     WMError Snapshot(std::shared_ptr<Media::PixelMap>& pixelMap,
         int32_t persistentId, const SnapshotConfig& config) override
     {
