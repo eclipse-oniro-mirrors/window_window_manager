@@ -1156,6 +1156,30 @@ HWTEST_F(ScreenSessionManagerProxyTest, MakeMirror, TestSize.Level1)
 }
 
 /**
+ * @tc.name: MakeMirrorForRecord
+ * @tc.desc: MakeMirrorForRecord
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerProxyTest, MakeMirrorForRecord, TestSize.Level1)
+{
+    std::vector<ScreenId> mainScreenIds = {1001};
+    std::vector<ScreenId> mirrorScreenIds = {1003};
+    ScreenId screenGroupId = 1002;
+    if (SceneBoardJudgement::IsSceneBoardEnabled()) {
+        RotationOption rotationOption = {Rotation::ROTATION_90, true};
+        EXPECT_NE(DMError::DM_ERROR_IPC_FAILED,
+                screenSessionManagerProxy->MakeMirrorForRecord(mainScreenIds, mirrorScreenIds, screenGroupId,
+                    rotationOption));
+        // legacy 3-arg call uses the default rotation option
+        EXPECT_NE(DMError::DM_ERROR_IPC_FAILED,
+                screenSessionManagerProxy->MakeMirrorForRecord(mainScreenIds, mirrorScreenIds, screenGroupId));
+    } else {
+        EXPECT_EQ(DMError::DM_ERROR_IPC_FAILED,
+                screenSessionManagerProxy->MakeMirrorForRecord(mainScreenIds, mirrorScreenIds, screenGroupId));
+    }
+}
+
+/**
  * @tc.name: StopMirror
  * @tc.desc: StopMirror
  * @tc.type: FUNC

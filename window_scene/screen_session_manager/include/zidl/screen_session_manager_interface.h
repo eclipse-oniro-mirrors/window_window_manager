@@ -256,7 +256,8 @@ public:
         bool forceMirror = false) { return DMError::DM_OK; }
 
     virtual DMError MakeMirrorForRecord(const std::vector<ScreenId>& mainScreenIds,
-        std::vector<ScreenId>& mirrorScreenIds, ScreenId &screenGroupId)
+        std::vector<ScreenId>& mirrorScreenIds, ScreenId &screenGroupId,
+        const RotationOption& rotationOption = {Rotation::ROTATION_0, false})
     {
         return DMError::DM_ERROR_DEVICE_NOT_SUPPORT;
     }

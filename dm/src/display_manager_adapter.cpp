@@ -1008,12 +1008,13 @@ DMError ScreenManagerAdapter::MakeMirror(ScreenId mainScreenId, std::vector<Scre
 }
 
 DMError ScreenManagerAdapter::MakeMirrorForRecord(const std::vector<ScreenId>& mainScreenIds,
-    std::vector<ScreenId>& mirrorScreenIds, ScreenId& screenGroupId)
+    std::vector<ScreenId>& mirrorScreenIds, ScreenId& screenGroupId, const RotationOption& rotationOption)
 {
     INIT_PROXY_CHECK_RETURN(DMError::DM_ERROR_INIT_DMS_PROXY_LOCKED);
 
     if (screenSessionManagerServiceProxy_) {
-        return screenSessionManagerServiceProxy_->MakeMirrorForRecord(mainScreenIds, mirrorScreenIds, screenGroupId);
+        return screenSessionManagerServiceProxy_->MakeMirrorForRecord(mainScreenIds, mirrorScreenIds, screenGroupId,
+            rotationOption);
     }
 
     return DMError::DM_ERROR_DEVICE_NOT_SUPPORT;

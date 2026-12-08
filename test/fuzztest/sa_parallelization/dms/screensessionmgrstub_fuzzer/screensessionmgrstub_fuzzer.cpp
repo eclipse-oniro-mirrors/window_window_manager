@@ -625,8 +625,13 @@ void ScreenSessionManagerStubFuzzTestEnhanced(FuzzedDataProvider& fdp,
                 mirrorScreenIds.push_back(static_cast<ScreenId>(fdp.ConsumeIntegral<uint64_t>()));
             }
             
+            uint32_t rotation = fdp.ConsumeIntegralInRange<uint32_t>(0, MAX_ROTATION_VALUE);
+            bool needSetRotation = fdp.ConsumeBool();
+
             parcel.WriteUInt64Vector(mainScreenIds);
             parcel.WriteUInt64Vector(mirrorScreenIds);
+            parcel.WriteUint32(rotation);
+            parcel.WriteBool(needSetRotation);
             
             screenStub.OnRemoteRequest(code, parcel, reply, option);
             break;

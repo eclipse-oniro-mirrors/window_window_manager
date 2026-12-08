@@ -163,7 +163,8 @@ public:
         ScreenId& screenGroupId, const RotationOption& rotationOption = {Rotation::ROTATION_0, false},
         bool forceMirror = false) override;
     virtual DMError MakeMirrorForRecord(const std::vector<ScreenId>& mainScreenIds,
-        std::vector<ScreenId>& mirrorScreenIds, ScreenId& screenGroupId) override;
+        std::vector<ScreenId>& mirrorScreenIds, ScreenId& screenGroupId,
+        const RotationOption& rotationOption = {Rotation::ROTATION_0, false}) override;
     virtual void GetVirtualScreenUser(int32_t& userId, ScreenId screenId);
     virtual DMError QueryMultiScreenCapture(const std::vector<ScreenId>& displayIdList, DMRect& rect) override;
     std::vector<DisplayId> GetAllValidDisplayIds(const std::vector<DisplayId>& displayIds);

@@ -1751,7 +1751,7 @@ DMError ScreenSessionManagerProxy::MakeMirror(ScreenId mainScreenId, std::vector
 }
 
 DMError ScreenSessionManagerProxy::MakeMirrorForRecord(const std::vector<ScreenId>& mainScreenIds,
-    std::vector<ScreenId>& mirrorScreenIds, ScreenId& screenGroupId)
+    std::vector<ScreenId>& mirrorScreenIds, ScreenId& screenGroupId, const RotationOption& rotationOption)
 {
     TLOGW(WmsLogTag::DMS, "SCB: ENTER");
     sptr<IRemoteObject> remote = Remote();
@@ -1767,8 +1767,14 @@ DMError ScreenSessionManagerProxy::MakeMirrorForRecord(const std::vector<ScreenI
         TLOGE(WmsLogTag::DMS, "SCB: create mirror fail: WriteInterfaceToken failed");
         return DMError::DM_ERROR_WRITE_INTERFACE_TOKEN_FAILED;
     }
+    // rotation fields are appended at the tail for version compatibility:
+    // new client -> old stub: the old stub ignores the extra tail fields;
+    // old client -> new stub: reads return 0/false, i.e. default RotationOption {ROTATION_0, false}.
+    // mixed-version interop must be verified on board before release.
     bool res = data.WriteUInt64Vector(mainScreenIds) &&
-        data.WriteUInt64Vector(mirrorScreenIds);
+        data.WriteUInt64Vector(mirrorScreenIds) &&
+        data.WriteUint32(static_cast<uint32_t>(rotationOption.rotation_)) &&
+        data.WriteBool(rotationOption.needSetRotation_);
     if (!res) {
         TLOGE(WmsLogTag::DMS, "SCB: create mirror fail: data write failed");
         return DMError::DM_ERROR_IPC_FAILED;
