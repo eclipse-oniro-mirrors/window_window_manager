@@ -24714,9 +24714,45 @@ WSErrorResult SceneSessionManager::MoveById(int32_t windowId, int32_t posX, int3
         return WSErrorResult{ret, "Check move target failed."};
     }
     WSRect curRect = sceneSession->GetSessionRect();
-    WSRect newRect = { posX, posY, curRect.width_, curRect.height_ };
-    sceneSession->UpdateSessionRect(newRect, SizeChangeReason::MOVE);
+    if (Rect::IsRightBottomOverflow(posX, posY, curRect.width_, curRect.height_)) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "Illegal position, windowId: %{public}d, posX: %{public}d, posY: %{public}d",
+            windowId, posX, posY);
+        return WSErrorResult{WSError::WS_ERROR_INVALID_PARAM, "Illegal window position"};
+    }
+    // posX/posY are global display coordinates
+    WSRect newGlobalRect = { posX, posY, curRect.width_, curRect.height_ };
+    sceneSession->UpdateGlobalDisplayRectFromClient(newGlobalRect, SizeChangeReason::MOVE);
     return WSErrorResult{WSError::WS_OK, ""};
+}
+
+WSRect SceneSessionManager::CalcResizeRectByLimits(const sptr<SceneSession>& sceneSession,
+    int32_t width, int32_t height)
+{
+    WSRect newRect = sceneSession->GetSessionRect();
+    newRect.width_ = width;
+    newRect.height_ = height;
+    auto property = sceneSession->GetSessionProperty();
+    WindowLimits limits = property != nullptr ? property->GetWindowLimits() : WindowLimits();
+    const float defaultVpr = 1.5f; // 1.5f: default virtual pixel ratio
+    float vpr = defaultVpr;
+    auto display = DisplayManager::GetInstance().GetDisplayById(
+        property != nullptr ? property->GetDisplayId() : DISPLAY_ID_INVALID);
+    if (display) {
+        vpr = display->GetVirtualPixelRatio();
+    }
+    SessionUtils::CalcFloatWindowRectLimits(systemConfig_.maxFloatingWindowSize_, vpr, limits);
+    const float aspectRatio = sceneSession->GetAspectRatio();
+    if (!MathHelper::NearZero(aspectRatio)) {
+        newRect = SessionUtils::AdjustRectByAspectRatio(
+            newRect, limits, sceneSession->GetWindowDecoration(), aspectRatio);
+    } else {
+        newRect = limits.ClampRect(newRect);
+        SessionUtils::FixSizeByRatio(newRect, limits);
+    }
+    TLOGI(WmsLogTag::WMS_LAYOUT,
+        "id: %{public}d, request: %{public}dx%{public}d, effective: %{public}dx%{public}d, limits: %{public}s",
+        sceneSession->GetPersistentId(), width, height, newRect.width_, newRect.height_, limits.ToString().c_str());
+    return newRect;
 }
 
 WSErrorResult SceneSessionManager::ResizeById(int32_t windowId, int32_t width, int32_t height)
@@ -24736,8 +24772,14 @@ WSErrorResult SceneSessionManager::ResizeById(int32_t windowId, int32_t width, i
     if (ret != WSError::WS_OK) {
         return WSErrorResult{ret, "Check resize target failed."};
     }
+    // Converge the requested size into the target window's effective limits (property limits +
+    // system floating window cap, then fixed aspect ratio / min-max ratio correction).
     WSRect curRect = sceneSession->GetSessionRect();
-    WSRect newRect = { curRect.posX_, curRect.posY_, width, height };
+    WSRect newRect = CalcResizeRectByLimits(sceneSession, width, height);
+    if (newRect.width_ == curRect.width_ && newRect.height_ == curRect.height_) {
+        // Clamped result equals the current size: nothing to update, avoid a redundant notify.
+        return WSErrorResult{WSError::WS_OK, ""};
+    }
     sceneSession->UpdateSessionRect(newRect, SizeChangeReason::RESIZE);
     return WSErrorResult{WSError::WS_OK, ""};
 }

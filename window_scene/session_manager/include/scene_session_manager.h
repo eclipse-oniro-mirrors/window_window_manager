@@ -1954,6 +1954,7 @@ private:
         const sptr<SceneSession>& parentSession);
     WSError CheckCrossWindowControlCalling();
     WSError CheckWindowControlTarget(int32_t windowId, sptr<SceneSession>& sceneSession);
+    WSRect CalcResizeRectByLimits(const sptr<SceneSession>& sceneSession, int32_t width, int32_t height);
 
     /*
      * Window Snapshot

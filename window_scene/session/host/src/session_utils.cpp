@@ -140,5 +140,28 @@ WSRect AdjustRectByAspectRatio(const WSRect& rect,
     }
     return adjustedRect;
 }
+
+void FixSizeByRatio(WSRect& rect, const WindowLimits& limits)
+{
+    if (rect.height_ <= 0) {
+        return;
+    }
+    float curRatio = static_cast<float>(rect.width_) / static_cast<float>(rect.height_);
+    if (!MathHelper::GreatNotEqual(limits.minRatio_, curRatio) &&
+        !MathHelper::GreatNotEqual(curRatio, limits.maxRatio_)) {
+        return;
+    }
+    float newRatio = MathHelper::LessNotEqual(curRatio, limits.minRatio_) ? limits.minRatio_ : limits.maxRatio_;
+    if (MathHelper::NearZero(newRatio)) {
+        return;
+    }
+    if (limits.maxWidth_ == limits.minWidth_) {
+        rect.height_ = static_cast<int32_t>(static_cast<float>(rect.width_) / newRatio);
+        return;
+    }
+    if (limits.maxHeight_ == limits.minHeight_) {
+        rect.width_ = static_cast<int32_t>(static_cast<float>(rect.height_) * newRatio);
+    }
+}
 } // namespace SessionUtils
 } // namespace OHOS::Rosen
