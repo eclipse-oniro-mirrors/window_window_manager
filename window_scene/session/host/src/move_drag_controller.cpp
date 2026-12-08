@@ -97,7 +97,13 @@ Gravity GetGravityByAreaType(AreaType areaType, const std::map<AreaType, Gravity
     }
     return iter->second;
 }
-} // namespace
+
+bool IsSupportedMoveDragSource(int32_t sourceType)
+{
+    return sourceType == MMI::PointerEvent::SOURCE_TYPE_MOUSE ||
+           sourceType == MMI::PointerEvent::SOURCE_TYPE_TOUCHSCREEN ||
+           sourceType == MMI::PointerEvent::SOURCE_TYPE_TOUCHPAD;
+}
 
 /**
  * @brief Get the display offset in the legacy global coordinate system
@@ -284,6 +290,7 @@ WSRect GetScreenAvailableRect(ScreenId screenId, const ScreenProperty& prop)
         .height_ = static_cast<int32_t>(availableArea.height_)
     };
 }
+} // namespace
 
 MoveDragController::ScreenChangeListener::ScreenChangeListener(
     wptr<MoveDragController> controller) : controller_(controller) {}
@@ -628,6 +635,10 @@ WSRect MoveDragController::GetFullScreenToFloatingRect(const WSRect& originalRec
 bool MoveDragController::IsValidMoveEvent(const std::shared_ptr<MMI::PointerEvent>& pointerEvent)
 {
     RETURN_IF_NULL(pointerEvent, false);
+    if (!IsSupportedMoveDragSource(pointerEvent->GetSourceType())) {
+        TLOGD(WmsLogTag::WMS_LAYOUT, "Invalid event: invalid source type: %{public}d", pointerEvent->GetSourceType());
+        return false;
+    }
 
     // Reject events if the window is currently being resized.
     if (GetStartDragFlag()) {
@@ -901,6 +912,10 @@ bool MoveDragController::RestoreToPreDragGravity(const std::shared_ptr<RSSurface
 bool MoveDragController::IsValidDragEvent(const std::shared_ptr<MMI::PointerEvent>& pointerEvent)
 {
     RETURN_IF_NULL(pointerEvent, false);
+    if (!IsSupportedMoveDragSource(pointerEvent->GetSourceType())) {
+        TLOGD(WmsLogTag::WMS_LAYOUT, "Invalid event: invalid source type: %{public}d", pointerEvent->GetSourceType());
+        return false;
+    }
 
     // Reject events if the window is currently being moved.
     if (GetStartMoveFlag()) {
