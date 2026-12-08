@@ -817,7 +817,7 @@ HWTEST_F(SuperFoldStateManagerTest, ResetSuperFoldStatus02, TestSize.Level1)
         bool isPcNow = ssm_->GetPcStatus();
         ssm_->SetPcStatus(false);
         SuperFoldStateManager::GetInstance().TransferState(SuperFoldStatus::HALF_FOLDED);
-        EXPECT_EQ(SuperFoldStateManager::GetInstance().GetCurrentStatus(), SuperFoldStatus::EXPANDED);
+        EXPECT_EQ(SuperFoldStateManager::GetInstance().GetCurrentStatus(), SuperFoldStatus::HALF_FOLDED);
         SuperFoldStateManager::GetInstance().ResetSuperFoldStatus();
         EXPECT_EQ(SuperFoldStateManager::GetInstance().GetCurrentStatus(), SuperFoldStatus::EXPANDED);
         ssm_->SetPcStatus(isPcNow);

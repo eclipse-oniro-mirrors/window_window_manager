@@ -494,10 +494,6 @@ void SuperFoldStateManager::ClearMirrorVirtualScreenIds(const std::vector<Screen
 
 SuperFoldStatus SuperFoldStateManager::GetCurrentStatus()
 {
-    if (ScreenSessionManager::GetInstance().IsSuperFoldMultiPadMode()) {
-        TLOGD(WmsLogTag::DMS, "pad mode cannot perceive fold status");
-        return SuperFoldStatus::EXPANDED;
-    }
     if (isHalfScreen_) {
         return SuperFoldStatus::KEYBOARD;
     }
@@ -517,6 +513,7 @@ void SuperFoldStateManager::ResetSuperFoldStatus()
         curState_.store(SuperFoldStatus::EXPANDED);
         isHalfFolded_ = false;
         isKeyboardOn_ = false;
+        ChangeScreenState(false);
     }
     TLOGI(WmsLogTag::DMS, "reset super fold status to EXPANDED");
     ScreenSessionManager::GetInstance().NotifyFoldStatusChanged(FoldStatus::EXPAND);
