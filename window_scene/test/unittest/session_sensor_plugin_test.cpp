@@ -273,7 +273,7 @@ HWTEST_F(MotionManagerListenerTest, SetMotionEventListener_PortraitRotation, Tes
     EXPECT_EQ(listener_.lastRotation_, 0.0f);
 }
 
-HWTEST_F(MotionManagerListenerTest, SetMotionEventListener_SameRotationSkipped, TestSize.Level1)
+HWTEST_F(MotionManagerListenerTest, SetMotionEventListener_SameRotationNotified, TestSize.Level1)
 {
     MotionManager::GetInstance().SetMotionEventListener(&listener_);
     MotionManager::GetInstance().Init();
@@ -282,7 +282,8 @@ HWTEST_F(MotionManagerListenerTest, SetMotionEventListener_SameRotationSkipped, 
     EXPECT_EQ(listener_.lastRotation_, 90.0f);
     listener_.Reset();
     MotionManager::GetInstance().TestHandleMotionEvent(MotionType::DEVICE_MOTION_TYPE, 90.0f);
-    EXPECT_FALSE(listener_.rotationCalled_);
+    EXPECT_TRUE(listener_.rotationCalled_);
+    EXPECT_EQ(listener_.lastRotation_, 90.0f);
 }
 
 HWTEST_F(MotionManagerListenerTest, SetMotionEventListener_SameSmartRotationNotSkipped, TestSize.Level1)
