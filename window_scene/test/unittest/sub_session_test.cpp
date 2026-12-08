@@ -736,6 +736,69 @@ HWTEST_F(SubSessionTest, UpdateSessionRectInnerByLimitInForeground, TestSize.Lev
 }
 
 /**
+ * @tc.name: UpdateSessionRectInner05
+ * @tc.desc: UpdateSessionRectInner scales pos by dpiForceScale when cross-display moving
+ * @tc.type: FUNC
+ */
+HWTEST_F(SubSessionTest, UpdateSessionRectInner05, TestSize.Level1)
+{
+    subSession_->GetSessionProperty()->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    subSession_->NotifyFollowParentMultiScreenPolicy(true);
+    subSession_->SetSessionRequestRect({ 10, 20, 100, 100 });
+    subSession_->SetIsDpiForceScale(true);
+    subSession_->SetDpiForceScale(2.0f);
+
+    SessionInfo info;
+    info.abilityName_ = "UpdateSessionRectInner05";
+    info.bundleName_ = "UpdateSessionRectInner05";
+    sptr<SceneSession> parentSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    parentSession->GetSessionProperty()->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    parentSession->moveDragController_ = sptr<MoveDragController>::MakeSptr(wptr(parentSession));
+    parentSession->moveDragController_->isStartMove_ = true;
+    subSession_->SetParentSession(parentSession);
+
+    MoveConfiguration config;
+    WSRect moveRect = { 50, 60, 100, 100 };
+    subSession_->UpdateSessionRectInner(moveRect, SizeChangeReason::MOVE, config);
+
+    EXPECT_EQ(subSession_->GetRequestRectWhenFollowParent().posX_, 100);
+    EXPECT_EQ(subSession_->GetRequestRectWhenFollowParent().posY_, 120);
+    EXPECT_EQ(subSession_->GetSizeChangeReason(), SizeChangeReason::MOVE);
+}
+
+/**
+ * @tc.name: UpdateSessionRectInner06
+ * @tc.desc: UpdateSessionRectInner keeps original pos when dpi force scale is disabled
+ * @tc.type: FUNC
+ */
+HWTEST_F(SubSessionTest, UpdateSessionRectInner06, TestSize.Level1)
+{
+    subSession_->GetSessionProperty()->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    subSession_->NotifyFollowParentMultiScreenPolicy(true);
+    subSession_->SetSessionRequestRect({ 10, 20, 100, 100 });
+    subSession_->SetIsDpiForceScale(false);
+    subSession_->SetDpiForceScale(2.0f);
+
+    SessionInfo info;
+    info.abilityName_ = "UpdateSessionRectInner06";
+    info.bundleName_ = "UpdateSessionRectInner06";
+    sptr<SceneSession> parentSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    parentSession->GetSessionProperty()->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    parentSession->moveDragController_ = sptr<MoveDragController>::MakeSptr(wptr(parentSession));
+    parentSession->moveDragController_->isStartMove_ = true;
+    subSession_->SetParentSession(parentSession);
+
+    MoveConfiguration config;
+    WSRect moveRect = { 50, 60, 100, 100 };
+    subSession_->UpdateSessionRectInner(moveRect, SizeChangeReason::MOVE, config);
+
+    EXPECT_EQ(subSession_->GetRequestRectWhenFollowParent().posX_, 50);
+    EXPECT_EQ(subSession_->GetRequestRectWhenFollowParent().posY_, 60);
+    EXPECT_EQ(subSession_->GetRequestRectWhenFollowParent().width_, 100);
+    EXPECT_EQ(subSession_->GetRequestRectWhenFollowParent().height_, 100);
+}
+
+/**
  * @tc.name: UpdateSessionRectInner03
  * @tc.desc: UpdateSessionRectInner Test
  * @tc.type: FUNC

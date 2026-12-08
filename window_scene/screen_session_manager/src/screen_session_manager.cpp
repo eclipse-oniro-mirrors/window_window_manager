@@ -4456,11 +4456,13 @@ void ScreenSessionManager::UpdateDisplayHookInfo(int32_t uid, bool enable, const
         std::lock_guard<std::recursive_mutex> lock(screenSessionMapMutex_);
         screenSessionMapCopy = screenSessionMap_;
     }
+    float lastDpiForceScale = 0.0f; 
     {
         std::unique_lock<std::shared_mutex> lock(hookInfoMutex_);
         if (enable) {
             if (uid != 0) {
                 DisplayId displayId = hookInfo.displayId_;
+                lastDpiForceScale = displayHookMap_[uid][displayId].dpiForceScale_;
                 displayHookMap_[uid][displayId] = hookInfo;
                 std::ostringstream oss;
                 oss << "hW: " << hookInfo.width_ << ", hH: " << hookInfo.height_ << ", hD: " << hookInfo.density_
@@ -4480,7 +4482,8 @@ void ScreenSessionManager::UpdateDisplayHookInfo(int32_t uid, bool enable, const
     NotifyDisplayChangedByUid(screenSessionMapCopy, DisplayChangeEvent::DISPLAY_SIZE_CHANGED, uid);
     if (enable && uid != 0 && hookInfo.displayId_ != DISPLAY_ID_INVALID) {
         DMRect area;
-        if (GetAvailableArea(hookInfo.displayId_, area) == DMError::DM_OK) {
+        if (GetAvailableArea(hookInfo.displayId_, area) == DMError::DM_OK &&
+            fabs(lastDpiForceScale - (hookInfo.dpiForceScale_)) > 1e-6) {
             NotifyHookAvailableAreaChanged(area, hookInfo.displayId_, uid);
         }
     }

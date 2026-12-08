@@ -139,6 +139,15 @@ void SubSession::UpdateSessionRectInner(const WSRect& rect, SizeChangeReason rea
             GetSessionProperty()->SetDisplayId(moveConfiguration.displayId);
         }
 
+        // [DpiForceScale] Incoming rect posX/Y are in app-perceived (logical) space.
+        // This branch early-returns and skips SceneSession::UpdateSessionRectInner, so the
+        // dpi conversion must be applied here as well; otherwise the sub window stores the
+        // logical pos as physical and shows offset during parent drag when scale != 1.
+        float dpiScale = GetDpiForceScale();
+        if (GetIsDpiForceScale() && dpiScale > 0 && !MathHelper::NearZero(dpiScale - 1.0f)) {
+            newRequestRect.posX_ = static_cast<int32_t>(newRequestRect.posX_ * dpiScale);
+            newRequestRect.posY_ = static_cast<int32_t>(newRequestRect.posY_ * dpiScale);
+        }
         SetSessionRequestRect(newRequestRect);
         SetRequestRectWhenFollowParent(newRequestRect);
         WSRect globaleRect =

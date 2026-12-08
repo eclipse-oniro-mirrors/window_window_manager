@@ -785,6 +785,136 @@ HWTEST_F(MoveDragControllerTest, FixTranslateByLimits01, TestSize.Level1)
 }
 
 /**
+ * @tc.name: FixTranslateByLimitsDpiScale001
+ * @tc.desc: DpiForceScale enabled and scale valid, bounds are scaled before clamp
+ * @tc.type: FUNC
+ */
+HWTEST_F(MoveDragControllerTest, FixTranslateByLimitsDpiScale001, TestSize.Level1)
+{
+    ASSERT_NE(session_, nullptr);
+    ASSERT_NE(moveDragController, nullptr);
+    session_->SetIsDpiForceScale(true);
+    session_->SetDpiForceScale(2.0f);
+    EXPECT_TRUE(session_->GetIsDpiForceScale());
+    EXPECT_EQ(session_->GetDpiForceScale(), 2.0f);
+
+    moveDragController->minTranX_ = -100;
+    moveDragController->maxTranX_ = 50;
+    moveDragController->minTranY_ = -30;
+    moveDragController->maxTranY_ = 70;
+
+    // scaled bounds: X [-200, 100], Y [-60, 140]
+    int32_t tranX = 200;
+    int32_t tranY = 200;
+    moveDragController->FixTranslateByLimits(tranX, tranY);
+    EXPECT_EQ(tranX, 100); // clamped by scaled maxTranX (50 * 2)
+    EXPECT_EQ(tranY, 140); // clamped by scaled maxTranY (70 * 2)
+
+    tranX = -300;
+    tranY = -100;
+    moveDragController->FixTranslateByLimits(tranX, tranY);
+    EXPECT_EQ(tranX, -200); // clamped by scaled minTranX (-100 * 2)
+    EXPECT_EQ(tranY, -60);  // clamped by scaled minTranY (-30 * 2)
+
+    // value inside scaled limits is unchanged
+    tranX = 0;
+    tranY = 0;
+    moveDragController->FixTranslateByLimits(tranX, tranY);
+    EXPECT_EQ(tranX, 0);
+    EXPECT_EQ(tranY, 0);
+
+    session_->SetIsDpiForceScale(false);
+    session_->SetDpiForceScale(1.0f);
+}
+
+/**
+ * @tc.name: FixTranslateByLimitsDpiScale002
+ * @tc.desc: DpiForceScale enabled, INT32_MAX/INT32_MIN bounds are not scaled
+ * @tc.type: FUNC
+ */
+HWTEST_F(MoveDragControllerTest, FixTranslateByLimitsDpiScale002, TestSize.Level1)
+{
+    ASSERT_NE(session_, nullptr);
+    ASSERT_NE(moveDragController, nullptr);
+    session_->SetIsDpiForceScale(true);
+    session_->SetDpiForceScale(2.0f);
+
+    // mix of sentinel bounds and normal bounds
+    moveDragController->minTranX_ = INT32_MIN; // sentinel, not scaled
+    moveDragController->maxTranX_ = INT32_MAX; // sentinel, not scaled
+    moveDragController->minTranY_ = -30;       // normal, scaled to -60
+    moveDragController->maxTranY_ = INT32_MAX; // sentinel, not scaled
+
+    int32_t tranX = INT32_MAX;
+    int32_t tranY = INT32_MIN;
+    moveDragController->FixTranslateByLimits(tranX, tranY);
+    EXPECT_EQ(tranX, INT32_MAX); // unscaled sentinel max keeps tranX unclamped
+    EXPECT_EQ(tranY, -60);       // tranY clamped by scaled minTranY (-30 * 2)
+
+    tranX = INT32_MIN;
+    moveDragController->FixTranslateByLimits(tranX, tranY);
+    EXPECT_EQ(tranX, INT32_MIN); // unscaled sentinel min keeps tranX unclamped
+
+    moveDragController->minTranY_ = INT32_MIN; // sentinel, not scaled
+    moveDragController->maxTranY_ = 70;       // normal, scaled to 140
+    tranY = 200;
+    moveDragController->FixTranslateByLimits(tranX, tranY);
+    EXPECT_EQ(tranY, 140); // clamped by scaled maxTranY (70 * 2)
+
+    session_->SetIsDpiForceScale(false);
+    session_->SetDpiForceScale(1.0f);
+}
+
+/**
+ * @tc.name: FixTranslateByLimitsDpiScale003
+ * @tc.desc: DpiForceScale disabled or scale invalid, original limits are used without scaling
+ * @tc.type: FUNC
+ */
+HWTEST_F(MoveDragControllerTest, FixTranslateByLimitsDpiScale003, TestSize.Level1)
+{
+    ASSERT_NE(session_, nullptr);
+    ASSERT_NE(moveDragController, nullptr);
+    moveDragController->minTranX_ = -100;
+    moveDragController->maxTranX_ = 50;
+    moveDragController->minTranY_ = -30;
+    moveDragController->maxTranY_ = 70;
+
+    // flag off: scale value is ignored, original bounds clamp
+    session_->SetIsDpiForceScale(false);
+    session_->SetDpiForceScale(2.0f);
+    int32_t tranX = 200;
+    int32_t tranY = 200;
+    moveDragController->FixTranslateByLimits(tranX, tranY);
+    EXPECT_EQ(tranX, 50);  // clamped by unscaled maxTranX
+    EXPECT_EQ(tranY, 70);  // clamped by unscaled maxTranY
+    tranX = -300;
+    tranY = -100;
+    moveDragController->FixTranslateByLimits(tranX, tranY);
+    EXPECT_EQ(tranX, -100); // clamped by unscaled minTranX
+    EXPECT_EQ(tranY, -30);  // clamped by unscaled minTranY
+
+    // flag on but scale == 1.0f: no scaling, original bounds clamp
+    session_->SetIsDpiForceScale(true);
+    session_->SetDpiForceScale(1.0f);
+    tranX = 200;
+    tranY = -100;
+    moveDragController->FixTranslateByLimits(tranX, tranY);
+    EXPECT_EQ(tranX, 50);
+    EXPECT_EQ(tranY, -30);
+
+    // flag on but scale <= 0: no scaling, original bounds clamp
+    session_->SetDpiForceScale(0.0f);
+    tranX = -300;
+    tranY = 200;
+    moveDragController->FixTranslateByLimits(tranX, tranY);
+    EXPECT_EQ(tranX, -100);
+    EXPECT_EQ(tranY, 70);
+
+    session_->SetIsDpiForceScale(false);
+    session_->SetDpiForceScale(1.0f);
+}
+
+/**
  * @tc.name: InitMainAxis01
  * @tc.desc: test function : InitMainAxis01
  * @tc.type: FUNC
