@@ -23313,6 +23313,11 @@ WMError SceneSessionManager::SetParentWindow(int32_t subWindowId, int32_t newPar
             return WMError::WM_ERROR_INVALID_WINDOW;
         }
         int32_t oldParentWindowId = subSession->GetParentPersistentId();
+        if (oldParentWindowId == newParentWindowId || subWindowId == newParentWindowId) {
+            TLOGNE(WmsLogTag::WMS_SUB, "%{public}s newParentWindowId is invalid, subWindowId: %{public}d, "
+                "newParentWindowId: %{public}d", where, subWindowId, newParentWindowId);
+            return WMError::WM_ERROR_INVALID_PARENT;
+        }
         auto oldParentSession = GetSceneSession(oldParentWindowId);
         if (oldParentSession == nullptr) {
             TLOGNE(WmsLogTag::WMS_SUB, "%{public}s oldParentSession is nullptr", where);

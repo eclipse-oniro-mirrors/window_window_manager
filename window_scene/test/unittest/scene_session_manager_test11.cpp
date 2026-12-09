@@ -932,6 +932,82 @@ HWTEST_F(SceneSessionManagerTest11, BindWindowCrossProcessCallerNotOwner, TestSi
 }
 
 /**
+ * @tc.name: SetParentWindow_SelfParent
+ * @tc.desc: SceneSessionManager test SetParentWindow with the sub window as its own parent
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerTest11, SetParentWindow_SelfParent, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    ssm_->sceneSessionMap_.clear();
+    int32_t subWindowId = 1;
+    int32_t parentWindowId = 2;
+    EXPECT_EQ(ssm_->SetParentWindow(subWindowId, subWindowId), WMError::WM_ERROR_INVALID_WINDOW);
+
+    SessionInfo info;
+    info.abilityName_ = "SetParentWindow_SelfParent";
+    info.bundleName_ = "SetParentWindow_SelfParent";
+    sptr<SceneSession> subSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    subSession->property_->SetPersistentId(subWindowId);
+    subSession->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    sptr<SceneSession> parentSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    parentSession->property_->SetPersistentId(parentWindowId);
+    parentSession->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    subSession->SetParentSession(parentSession);
+    subSession->SetParentPersistentId(parentWindowId);
+    ASSERT_TRUE(parentSession->AddSubSession(subSession));
+    ssm_->sceneSessionMap_.insert({ subWindowId, subSession });
+    ssm_->sceneSessionMap_.insert({ parentWindowId, parentSession });
+    uint32_t subWindowLevel = subSession->GetSessionProperty()->GetSubWindowLevel();
+
+    EXPECT_EQ(ssm_->SetParentWindow(subWindowId, subWindowId), WMError::WM_ERROR_INVALID_PARENT);
+    EXPECT_EQ(parentWindowId, subSession->GetParentPersistentId());
+    EXPECT_EQ(parentSession.GetRefPtr(), subSession->GetParentSession().GetRefPtr());
+    EXPECT_EQ(subWindowLevel, subSession->GetSessionProperty()->GetSubWindowLevel());
+    EXPECT_TRUE(subSession->GetSubSession().empty());
+    ASSERT_EQ(1U, parentSession->GetSubSession().size());
+    EXPECT_EQ(subSession, parentSession->GetSubSession().front());
+    ssm_->sceneSessionMap_.clear();
+}
+
+/**
+ * @tc.name: SetParentWindow_SameParent
+ * @tc.desc: SceneSessionManager test SetParentWindow with the unchanged parent window
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerTest11, SetParentWindow_SameParent, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    ssm_->sceneSessionMap_.clear();
+    int32_t subWindowId = 1;
+    int32_t parentWindowId = 2;
+    SessionInfo info;
+    info.abilityName_ = "SetParentWindow_SameParent";
+    info.bundleName_ = "SetParentWindow_SameParent";
+    sptr<SceneSession> subSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    subSession->property_->SetPersistentId(subWindowId);
+    subSession->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    sptr<SceneSession> parentSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    parentSession->property_->SetPersistentId(parentWindowId);
+    parentSession->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    subSession->SetParentSession(parentSession);
+    subSession->SetParentPersistentId(parentWindowId);
+    ASSERT_TRUE(parentSession->AddSubSession(subSession));
+    ssm_->sceneSessionMap_.insert({ subWindowId, subSession });
+    ssm_->sceneSessionMap_.insert({ parentWindowId, parentSession });
+    uint32_t subWindowLevel = subSession->GetSessionProperty()->GetSubWindowLevel();
+
+    EXPECT_EQ(ssm_->SetParentWindow(subWindowId, parentWindowId), WMError::WM_ERROR_INVALID_PARENT);
+    EXPECT_EQ(parentWindowId, subSession->GetParentPersistentId());
+    EXPECT_EQ(parentSession.GetRefPtr(), subSession->GetParentSession().GetRefPtr());
+    EXPECT_EQ(subWindowLevel, subSession->GetSessionProperty()->GetSubWindowLevel());
+    EXPECT_TRUE(subSession->GetSubSession().empty());
+    ASSERT_EQ(1U, parentSession->GetSubSession().size());
+    EXPECT_EQ(subSession, parentSession->GetSubSession().front());
+    ssm_->sceneSessionMap_.clear();
+}
+
+/**
  * @tc.name: GetMainSessionByBundleNameAndAppIndex
  * @tc.desc: GetMainSessionByBundleNameAndAppIndex
  * @tc.type: FUNC
