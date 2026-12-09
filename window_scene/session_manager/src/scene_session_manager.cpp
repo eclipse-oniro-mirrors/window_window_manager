@@ -19659,6 +19659,25 @@ WMError SceneSessionManager::RecoverScreenWatermarkImage(const std::string& bund
     return WMError::WM_OK;
 }
 
+std::shared_ptr<RSRenderInterface> SceneSessionManager::GetRSRenderInterfaceFromRootScene(const char* where)
+{
+    auto rootSceneSession = GetRootSceneSession();
+    if (rootSceneSession == nullptr) {
+        TLOGNE(WmsLogTag::WMS_ATTRIBUTE, "%{public}s: rootSceneSession is null", where);
+        return nullptr;
+    }
+    auto rsUICtx = rootSceneSession->GetRSUIContext();
+    if (rsUICtx == nullptr) {
+        TLOGNE(WmsLogTag::WMS_ATTRIBUTE, "%{public}s: rsUICtx is null", where);
+        return nullptr;
+    }
+    auto rsInterface = rsUICtx->GetRSRenderInterface();
+    if (rsInterface == nullptr) {
+        TLOGNE(WmsLogTag::WMS_ATTRIBUTE, "%{public}s: rsInterface is null", where);
+    }
+    return rsInterface;
+}
+
 WMError SceneSessionManager::SetWatermarkImageForApp(const std::shared_ptr<Media::PixelMap>& pixelMap,
     std::string& watermarkName)
 {
@@ -19675,23 +19694,17 @@ WMError SceneSessionManager::SetWatermarkImageForApp(const std::shared_ptr<Media
             appWatermarkPidMap_.erase(pid);
             TLOGNI(WmsLogTag::WMS_ATTRIBUTE, "%{public}s: cancel watermark=%{public}s, pid=%{public}d",
                 where, watermarkName.c_str(), pid);
-            RSInterfaces::GetInstance().ClearSurfaceWatermark(pid, watermarkName);
+            auto rsInterface = GetRSRenderInterfaceFromRootScene(where);
+            if (rsInterface == nullptr) {
+                watermarkName = "";
+                return WMError::WM_ERROR_SYSTEM_ABNORMALLY;
+            }
+            rsInterface->ClearSurfaceWatermark(pid, watermarkName);
             watermarkName = "";
             return WMError::WM_OK;
         }
-        auto rootSceneSession = GetRootSceneSession();
-        if (rootSceneSession == nullptr) {
-            TLOGNE(WmsLogTag::WMS_ATTRIBUTE, "%{public}s: rootSceneSession is null", where);
-            return WMError::WM_ERROR_SYSTEM_ABNORMALLY;
-        }
-        auto rsUICtx = rootSceneSession->GetRSUIContext();
-        if (rsUICtx == nullptr) {
-            TLOGNE(WmsLogTag::WMS_ATTRIBUTE, "%{public}s: rsUICtx is null", where);
-            return WMError::WM_ERROR_SYSTEM_ABNORMALLY;
-        }
-        auto rsInterface = rsUICtx->GetRSRenderInterface();
+        auto rsInterface = GetRSRenderInterfaceFromRootScene(where);
         if (rsInterface == nullptr) {
-            TLOGNE(WmsLogTag::WMS_ATTRIBUTE, "%{public}s: rsInterface is null", where);
             return WMError::WM_ERROR_SYSTEM_ABNORMALLY;
         }
         std::string newWatermarkName;
