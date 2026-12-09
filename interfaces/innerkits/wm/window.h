@@ -1076,6 +1076,21 @@ public:
     virtual void OnWindowHoverStateChange(bool hoverState) {}
 };
 
+/**
+ * @class IWindowTentModeChangeListener
+ *
+ * @brief IWindowTentModeChangeListener is used to observe the device tent mode.
+ */
+class IWindowTentModeChangeListener : virtual public RefBase {
+public:
+    /**
+     * @brief Notify caller when device tent mode change.
+     *
+     * @param isInTentMode True means the device is in tent mode, false means not.
+     */
+    virtual void OnWindowTentModeChange(bool isInTentMode) {}
+};
+
 static WMError DefaultCreateErrCode = WMError::WM_OK;
 class Window : virtual public RefBase {
 public:
@@ -1538,6 +1553,19 @@ public:
     virtual WMError SetWindowType(WindowType type) { return WMError::WM_OK; }
 
     /**
+     * @brief Set the Window Type with error message
+     *
+     * @param type window type
+     * @param errMsg Indicates the error message output parameter
+     * @return WMError
+     */
+    virtual WMError SetWindowType(WindowType type, std::string& errMsg)
+    {
+        errMsg.clear();
+        return SetWindowType(type);
+    }
+
+    /**
      * @brief Set the Window Mode
      *
      * @param mode window mode
@@ -1874,6 +1902,24 @@ public:
     virtual WMError Show(uint32_t reason, bool withAnimation,
                          bool withFocus, bool waitAttach, int32_t requestId = INVALID_REQUEST_ID,
                          int32_t scbRequestId = INVALID_REQUEST_ID) { return WMError::WM_OK; }
+
+    /**
+     * @brief Show window with error message
+     *
+     * @param reason Reason for window state change.
+     * @param withAnimation True means window show with animation, false means window show without animation.
+     * @param withFocus True means window can get focus when it shows to foreground, false means the opposite;
+     * @param waitAttach True means window need waiting for attach when it, false means the opposite;
+     * @param errMsg Indicates the error message output parameter.
+     * @return WM_OK means window show success, others means failed.
+     */
+    virtual WMError Show(uint32_t reason, bool withAnimation,
+                         bool withFocus, bool waitAttach, int32_t requestId,
+                         int32_t scbRequestId, std::string& errMsg)
+    {
+        errMsg.clear();
+        return Show(reason, withAnimation, withFocus, waitAttach, requestId, scbRequestId);
+    }
 
     /**
      * @brief Resume window
@@ -3320,6 +3366,19 @@ public:
      * @return WMError
      */
     virtual WMError Restore() { return WMError::WM_ERROR_DEVICE_NOT_SUPPORT; }
+
+    /**
+     * @brief After the app main window is minimized, if the Ability is not in the backgroud state,
+     * you can restore app main window with error message.
+     *
+     * @param errMsg Indicates the error message output parameter
+     * @return WMError
+     */
+    virtual WMError Restore(std::string& errMsg)
+    {
+        errMsg.clear();
+        return Restore();
+    }
 
     /**
      * @brief Restores the main window of current window to foreground.
@@ -5639,6 +5698,22 @@ public:
     }
 
     /**
+     * @brief Bind a sub window to a cross process parent window.
+     *
+     * Only sub windows are supported, independent sub windows and UIExtension sub windows
+     * are not, the new parent window must be a main window created by the same bundle in
+     * another process.
+     *
+     * @param newParentWindowId new parent window id in another process.
+     * @param errMsg error message when bind parent window failed.
+     * @return WM_OK means bind parent window success, others means failed.
+     */
+    virtual WMError BindWindowCrossProcess(int32_t newParentWindowId, std::string& errMsg)
+    {
+        return WMError::WM_ERROR_DEVICE_NOT_SUPPORT;
+    }
+
+    /**
      * @brief Get the parent window of a sub window.
      *
      * @param parentWindow parent window.
@@ -6431,6 +6506,40 @@ public:
      */
     virtual WMError UnregisterWindowHoverStateChangeListener(
         const sptr<IWindowHoverStateChangeListener>& listener)
+    {
+        return WMError::WM_OK;
+    }
+
+    /**
+     * @brief Get device tent mode state
+     *
+     * @return True means device is in tent mode, false means not.
+     */
+    virtual bool GetWindowTentState()
+    {
+        return false;
+    }
+
+    /**
+     * @brief Register window tent mode change listener
+     *
+     * @param listener IWindowTentModeChangeListener.
+     * @return WM_OK means register success, others means register failed
+     */
+    virtual WMError RegisterWindowTentModeChangeListener(
+        const sptr<IWindowTentModeChangeListener>& listener)
+    {
+        return WMError::WM_OK;
+    }
+
+    /**
+     * @brief Unregister window tent mode change listener
+     *
+     * @param listener IWindowTentModeChangeListener.
+     * @return WM_OK means unregister success, others means unregister failed
+     */
+    virtual WMError UnregisterWindowTentModeChangeListener(
+        const sptr<IWindowTentModeChangeListener>& listener)
     {
         return WMError::WM_OK;
     }

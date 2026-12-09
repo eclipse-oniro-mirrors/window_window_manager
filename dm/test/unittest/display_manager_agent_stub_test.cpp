@@ -512,6 +512,41 @@ namespace {
         int res = stub_->OnRemoteRequest(code, data, reply, option);
         EXPECT_EQ(res, -1);
     }
+
+    /**
+     * @tc.name: OnRemoteRequestTentModeChanged01
+     * @tc.desc: TRANS_ID_ON_TENT_MODE_CHANGED
+     * @tc.type: FUNC
+     */
+    HWTEST_F(DisplayManagerAgentStubTest, OnRemoteRequestTentModeChanged01, TestSize.Level1)
+    {
+        MessageParcel data;
+        MessageParcel reply;
+        MessageOption option;
+
+        data.WriteInterfaceToken(DisplayManagerAgentStub::GetDescriptor());
+        data.WriteUint32(static_cast<uint32_t>(TentMode::TENT_MODE));
+        uint32_t code = static_cast<uint32_t>(IDisplayManagerAgent::TRANS_ID_ON_TENT_MODE_CHANGED);
+        int res = stub_->OnRemoteRequest(code, data, reply, option);
+        EXPECT_EQ(res, 0);
+    }
+
+    /**
+     * @tc.name: OnRemoteRequestTentModeChanged02
+     * @tc.desc: TRANS_ID_ON_TENT_MODE_CHANGED with empty parcel, ReadUint32 fails
+     * @tc.type: FUNC
+     */
+    HWTEST_F(DisplayManagerAgentStubTest, OnRemoteRequestTentModeChanged02, TestSize.Level1)
+    {
+        MessageParcel data;
+        MessageParcel reply;
+        MessageOption option;
+
+        data.WriteInterfaceToken(DisplayManagerAgentStub::GetDescriptor());
+        uint32_t code = static_cast<uint32_t>(IDisplayManagerAgent::TRANS_ID_ON_TENT_MODE_CHANGED);
+        int res = stub_->OnRemoteRequest(code, data, reply, option);
+        EXPECT_EQ(res, -1);
+    }
 }
 } // namespace Rosen
 } // namespace OHOS

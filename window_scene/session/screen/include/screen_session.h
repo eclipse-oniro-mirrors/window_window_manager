@@ -18,6 +18,7 @@
 
 #include <mutex>
 #include <vector>
+#include <optional>
 
 #include <refbase.h>
 #include <screen_manager/screen_types.h>
@@ -152,6 +153,11 @@ public:
     void SetScreenTypeInfo(ScreenTypeInfo typeInfo);
     void SetMirrorScreenType(MirrorScreenType type);
     MirrorScreenType GetMirrorScreenType();
+
+    void SetWindowRecordConfig(const Rosen::RSWindowRecordConfig& config);
+    Rosen::RSWindowRecordConfig GetWindowRecordConfig() const;
+    void ClearWindowRecordConfig();
+    bool HasWindowRecordConfig() const;
 
     void SetScreenSceneDestroyListener(const DestroyScreenSceneFunc& func);
     void DestroyScreenScene();
@@ -495,6 +501,8 @@ public:
 private:
     bool IsVertical(Rotation rotation) const;
     Orientation CalcDisplayOrientationToOrientation(DisplayOrientation displayOrientation) const;
+    void GetPhysicalSize(uint32_t& width, uint32_t& height) const;
+    void GetLogicalSize(uint32_t& logicalWidth, uint32_t& logicalHeight) const;
     std::vector<IScreenChangeListener*> GetScreenChangeListenerList() const;
     void UpdateScbScreenPropertyForSuperFold(const ScreenProperty& screenProperty);
 
@@ -582,6 +590,8 @@ private:
     mutable std::mutex propertyNeedNotifiedMutex_;
     ScreenProperty propertyNeedNotified_;
     bool isNeedNotify = false;
+    mutable std::mutex windowRecordConfigMutex_;
+    std::optional<Rosen::RSWindowRecordConfig> windowRecordConfig_ {};
 };
 
 class ScreenSessionGroup : public ScreenSession {

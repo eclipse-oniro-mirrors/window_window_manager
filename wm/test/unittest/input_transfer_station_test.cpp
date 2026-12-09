@@ -22,12 +22,20 @@
 #include "window_input_redistribute_impl.h"
 #include "window_input_redistribute_client.h"
 #include "window_manager_hilog.h"
+#include "wm_common_inner.h"
 
 using namespace testing;
 using namespace testing::ext;
 
 namespace OHOS {
 namespace Rosen {
+// Redirect BMS bundle-name queries without redefining the production symbol.
+std::string WrapGetBundleName() asm("__wrap__ZN4OHOS5Rosen10SysCapUtil13GetBundleNameEv");
+std::string WrapGetBundleName()
+{
+    return "";
+}
+
 namespace {
     std::string g_errLog;
     void MyLogCallback(const LogType type, const LogLevel level, const unsigned int domain, const char *tag,
@@ -351,6 +359,176 @@ HWTEST_F(InputTransferStationTest, SendEvent, TestSize.Level1)
     auto channel = InputTransferStation::GetInstance().GetInputChannel(0);
     listener->OnInputEvent(pointerEvent);
     ASSERT_EQ(channel, nullptr);
+}
+
+/**
+ * @tc.name: UpdatePointerIdForRedispatch001
+ * @tc.desc: UpdatePointerIdForRedispatch early return when redispatchCount <= 0
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputTransferStationTest, UpdatePointerIdForRedispatch001, TestSize.Level1)
+{
+    auto pointerEvent = MMI::PointerEvent::Create();
+    ASSERT_NE(nullptr, pointerEvent);
+    pointerEvent->redispatchCount_ = 0;
+    pointerEvent->SetPointerId(1);
+    MMI::PointerEvent::PointerItem item;
+    item.SetPointerId(1);
+    pointerEvent->AddPointerItem(item);
+    listener->UpdatePointerIdForRedispatch(pointerEvent);
+    EXPECT_EQ(1, pointerEvent->GetPointerId());
+    MMI::PointerEvent::PointerItem updatedItem;
+    ASSERT_TRUE(pointerEvent->GetPointerItem(1, updatedItem));
+    EXPECT_EQ(1, updatedItem.GetPointerId());
+
+    pointerEvent->redispatchCount_ = -1;
+    listener->UpdatePointerIdForRedispatch(pointerEvent);
+    EXPECT_EQ(1, pointerEvent->GetPointerId());
+    ASSERT_TRUE(pointerEvent->GetPointerItem(1, updatedItem));
+    EXPECT_EQ(1, updatedItem.GetPointerId());
+}
+
+/**
+ * @tc.name: UpdatePointerIdForRedispatch002
+ * @tc.desc: UpdatePointerIdForRedispatch offsets single item and pointerId when redispatchCount is 1
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputTransferStationTest, UpdatePointerIdForRedispatch002, TestSize.Level1)
+{
+    auto pointerEvent = MMI::PointerEvent::Create();
+    ASSERT_NE(nullptr, pointerEvent);
+    pointerEvent->redispatchCount_ = 1;
+    pointerEvent->SetPointerId(0);
+    MMI::PointerEvent::PointerItem item;
+    item.SetPointerId(0);
+    pointerEvent->AddPointerItem(item);
+    listener->UpdatePointerIdForRedispatch(pointerEvent);
+    EXPECT_EQ(10000, pointerEvent->GetPointerId());
+    MMI::PointerEvent::PointerItem updatedItem;
+    ASSERT_TRUE(pointerEvent->GetPointerItem(10000, updatedItem));
+    EXPECT_EQ(10000, updatedItem.GetPointerId());
+}
+
+/**
+ * @tc.name: UpdatePointerIdForRedispatch003
+ * @tc.desc: UpdatePointerIdForRedispatch offsets multiple items and pointerId when redispatchCount is 2
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputTransferStationTest, UpdatePointerIdForRedispatch003, TestSize.Level1)
+{
+    auto pointerEvent = MMI::PointerEvent::Create();
+    ASSERT_NE(nullptr, pointerEvent);
+    pointerEvent->redispatchCount_ = 2;
+    pointerEvent->SetPointerId(1);
+    MMI::PointerEvent::PointerItem item0;
+    item0.SetPointerId(0);
+    pointerEvent->AddPointerItem(item0);
+    MMI::PointerEvent::PointerItem item1;
+    item1.SetPointerId(1);
+    pointerEvent->AddPointerItem(item1);
+    listener->UpdatePointerIdForRedispatch(pointerEvent);
+    EXPECT_EQ(20001, pointerEvent->GetPointerId());
+    MMI::PointerEvent::PointerItem updatedItem;
+    ASSERT_TRUE(pointerEvent->GetPointerItem(20000, updatedItem));
+    EXPECT_EQ(20000, updatedItem.GetPointerId());
+    ASSERT_TRUE(pointerEvent->GetPointerItem(20001, updatedItem));
+    EXPECT_EQ(20001, updatedItem.GetPointerId());
+}
+
+/**
+ * @tc.name: UpdatePointerIdForRedispatch004
+ * @tc.desc: UpdatePointerIdForRedispatch offsets pointerId only when pointerItems is empty
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputTransferStationTest, UpdatePointerIdForRedispatch004, TestSize.Level1)
+{
+    auto pointerEvent = MMI::PointerEvent::Create();
+    ASSERT_NE(nullptr, pointerEvent);
+    pointerEvent->redispatchCount_ = 1;
+    pointerEvent->SetPointerId(5);
+    listener->UpdatePointerIdForRedispatch(pointerEvent);
+    EXPECT_EQ(10005, pointerEvent->GetPointerId());
+    EXPECT_TRUE(pointerEvent->GetPointerIds().empty());
+}
+
+/**
+ * @tc.name: HandleInputEventPointerRedispatch
+ * @tc.desc: HandleInputEvent applies redispatch pointerId offset before dispatching to channel
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputTransferStationTest, HandleInputEventPointerRedispatch, TestSize.Level1)
+{
+    auto pointerEvent = MMI::PointerEvent::Create();
+    ASSERT_NE(nullptr, pointerEvent);
+    pointerEvent->redispatchCount_ = 1;
+    pointerEvent->SetPointerId(0);
+    pointerEvent->SetPointerAction(static_cast<int32_t>(MMI::PointerEvent::POINTER_ACTION_MOVE));
+    pointerEvent->SetAgentWindowId(static_cast<uint32_t>(-1));
+    MMI::PointerEvent::PointerItem item;
+    item.SetPointerId(0);
+    pointerEvent->AddPointerItem(item);
+    listener->HandleInputEvent(pointerEvent);
+    EXPECT_EQ(10000, pointerEvent->GetPointerId());
+    MMI::PointerEvent::PointerItem updatedItem;
+    ASSERT_TRUE(pointerEvent->GetPointerItem(10000, updatedItem));
+    EXPECT_EQ(10000, updatedItem.GetPointerId());
+}
+
+/**
+ * @tc.name: HandleInputEventPointerRedispatch002
+ * @tc.desc: HandleInputEvent applies redispatch offset for non-MOVE action before dispatching to channel
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputTransferStationTest, HandleInputEventPointerRedispatch002, TestSize.Level1)
+{
+    auto pointerEvent = MMI::PointerEvent::Create();
+    ASSERT_NE(nullptr, pointerEvent);
+    pointerEvent->redispatchCount_ = 1;
+    pointerEvent->SetPointerId(0);
+    pointerEvent->SetSourceType(MMI::PointerEvent::SOURCE_TYPE_TOUCHSCREEN);
+    pointerEvent->SetPointerAction(static_cast<int32_t>(MMI::PointerEvent::POINTER_ACTION_DOWN));
+    pointerEvent->SetAgentWindowId(static_cast<uint32_t>(-1));
+    MMI::PointerEvent::PointerItem item;
+    item.SetPointerId(0);
+    pointerEvent->AddPointerItem(item);
+    listener->HandleInputEvent(pointerEvent);
+    EXPECT_EQ(10000, pointerEvent->GetPointerId());
+    MMI::PointerEvent::PointerItem updatedItem;
+    ASSERT_TRUE(pointerEvent->GetPointerItem(10000, updatedItem));
+    EXPECT_EQ(10000, updatedItem.GetPointerId());
+}
+
+/**
+ * @tc.name: OnInputEventPointerRedispatch
+ * @tc.desc: OnInputEvent forwards redispatched pointerEvent to HandleInputEvent and offsets pointerId
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputTransferStationTest, OnInputEventPointerRedispatch, TestSize.Level1)
+{
+    auto pointerEvent = MMI::PointerEvent::Create();
+    ASSERT_NE(nullptr, pointerEvent);
+    pointerEvent->redispatchCount_ = 1;
+    pointerEvent->SetPointerId(0);
+    pointerEvent->SetPointerAction(static_cast<int32_t>(MMI::PointerEvent::POINTER_ACTION_MOVE));
+    pointerEvent->SetAgentWindowId(static_cast<uint32_t>(-1));
+    MMI::PointerEvent::PointerItem item;
+    item.SetPointerId(0);
+    pointerEvent->AddPointerItem(item);
+    listener->OnInputEvent(pointerEvent);
+    EXPECT_EQ(10000, pointerEvent->GetPointerId());
+    MMI::PointerEvent::PointerItem updatedItem;
+    ASSERT_TRUE(pointerEvent->GetPointerItem(10000, updatedItem));
+    EXPECT_EQ(10000, updatedItem.GetPointerId());
+}
+
+/**
+ * @tc.name: TransparentFingerIdConstant
+ * @tc.desc: the shared TRANSPARENT_FINGER_ID offset keeps aligned with MMI contract
+ * @tc.type: FUNC
+ */
+HWTEST_F(InputTransferStationTest, TransparentFingerIdConstant, TestSize.Level1)
+{
+    EXPECT_EQ(10000, TRANSPARENT_FINGER_ID);
 }
 } // namespace
 }

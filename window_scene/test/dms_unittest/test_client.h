@@ -75,6 +75,12 @@ public:
     void SetDisplayNodeRSScreenId(ScreenId screenId, ScreenId rsScreenId) override {};
     void OnTransRSEvent(const sptr<RSEventDataBase>& param) override {};
     void OnScreenClosedStateChange(ScreenClosedState screenClosedState) override {};
+    WSError OnRegisterSessionSurfaceListenerChanged(const sptr<ISessionSurfaceListener>& listener,
+        const std::vector<int32_t>& persistentIdList) override { return WSError::WS_OK; }
+    WSError OnUnregisterSessionSurfaceListenerChanged(const sptr<ISessionSurfaceListener>& listener) override
+    {
+        return WSError::WS_OK;
+    }
     sptr<IRemoteObject> testPtr;
 };
 }

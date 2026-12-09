@@ -87,6 +87,7 @@
             OHOS::Rosen::SceneSession::SetSplitButtonVisible*;
             OHOS::Rosen::SceneSession::DumpSessionElementInfo*;
             OHOS::Rosen::SceneSession::MarkSystemSceneUIFirst*;
+            OHOS::Rosen::SceneSession::ReleaseGpuMemory*;
             OHOS::Rosen::SceneSession::NotifyOutsideDownEvent*;
             OHOS::Rosen::SceneSession::NotifyRotationProperty*;
             OHOS::Rosen::SceneSession::NotifyWindowVisibility*;
@@ -149,6 +150,7 @@
             OHOS::Rosen::SceneSession::RegisterTouchOutsideCallback*;
             OHOS::Rosen::SceneSession::RegisterTouchHotAreasChangeCallback*;
             OHOS::Rosen::SceneSession::RemoveNormalModalUIExtension*;
+            OHOS::Rosen::SceneSession::GetNormalModalUIExtensionEventInfo*;
             OHOS::Rosen::SceneSession::ResetSizeChangeReasonIfDirty*;
             OHOS::Rosen::SceneSession::SetHighlightChangeNotifyFunc*;
             OHOS::Rosen::SceneSession::UpdateDpiForceScale*;
@@ -260,6 +262,9 @@
             OHOS::Rosen::SceneSession::NotifyModeSwitchInfo*;
             OHOS::Rosen::SceneSession::UpdatePropertyWhenTriggerMode*;
             OHOS::Rosen::SessionUtils::SetMoveResampleEnabled*;
+            OHOS::Rosen::SessionUtils::AdjustRectByAspectRatio*;
+            OHOS::Rosen::SessionUtils::FixSizeByRatio*;
+            OHOS::Rosen::SceneSession::GetWindowDecoration*;
             OHOS::Rosen::SystemSession::SystemSession*;
             OHOS::Rosen::KeyboardSession::KeyboardSession*;
             OHOS::Rosen::RootSceneSession::LoadContent*;
@@ -387,9 +392,7 @@
             OHOS::Rosen::SceneSession::RemoveSessionBlackList*;
             OHOS::Rosen::SceneSession::GetDragDisabledAreas*;
             OHOS::Rosen::SceneSession::SetDragDisabledAreas*;
-            OHOS::Rosen::MoveDragController::SaveMoveResampleSystemConfig*;
-            OHOS::Rosen::MoveDragController::LoadMoveResampleSystemConfig*;
-            OHOS::Rosen::MoveDragController::SaveMovingEventThrottleSystemConfig*;
+            OHOS::Rosen::MoveDragController::SetMoveDragConfig*;
             OHOS::Rosen::SessionStub::OnRemoteRequest*;
             OHOS::Rosen::Session::*;
             OHOS::Rosen::ExtensionSession::*;

@@ -132,7 +132,7 @@ napi_value FindJsExtensionWindow(napi_env env, const sptr<Rosen::Window>& window
         extensionWindow =
             JsExtensionWindow::CreateJsExtensionWindowObject(env, window, sptr<AAFwk::SessionInfo>::MakeSptr());
     } else {
-        extensionWindow = JsExtensionWindow::CreateJsExtensionWindow(env, window, window->GetHostWindowId());
+        extensionWindow = JsExtensionWindow::CreateJsExtensionWindow(env, window);
     }
 
     if (extensionWindow == nullptr) {
@@ -149,13 +149,10 @@ const std::string& JsExtensionWindow::GetWindowName() const
     return windowName_;
 }
 
-JsExtensionWindow::JsExtensionWindow(
-    const std::shared_ptr<Rosen::ExtensionWindow> extensionWindow,
-    int32_t hostWindowId)
+JsExtensionWindow::JsExtensionWindow(const std::shared_ptr<Rosen::ExtensionWindow> extensionWindow)
     : extensionWindow_(extensionWindow),
     windowToken_(extensionWindow != nullptr ? extensionWindow->GetWindow() : nullptr),
     windowName_(windowToken_ != nullptr ? windowToken_->GetWindowName() : ""),
-    hostWindowId_(hostWindowId),
     extensionRegisterManager_(std::make_unique<JsExtensionWindowRegisterManager>()) {
 }
 
@@ -170,7 +167,7 @@ JsExtensionWindow::JsExtensionWindow(const std::shared_ptr<Rosen::ExtensionWindo
 
 JsExtensionWindow::~JsExtensionWindow() {}
 
-napi_value JsExtensionWindow::CreateJsExtensionWindow(napi_env env, sptr<Rosen::Window> window, int32_t hostWindowId)
+napi_value JsExtensionWindow::CreateJsExtensionWindow(napi_env env, sptr<Rosen::Window> window)
 {
     TLOGD(WmsLogTag::WMS_UIEXT, "Called.");
     napi_value objValue = nullptr;
@@ -183,7 +180,7 @@ napi_value JsExtensionWindow::CreateJsExtensionWindow(napi_env env, sptr<Rosen::
 
     std::shared_ptr<ExtensionWindow> extensionWindow = std::make_shared<ExtensionWindowImpl>(window);
     std::unique_ptr<JsExtensionWindow> jsExtensionWindow =
-        std::make_unique<JsExtensionWindow>(extensionWindow, hostWindowId);
+        std::make_unique<JsExtensionWindow>(extensionWindow);
     napi_wrap(env, objValue, jsExtensionWindow.release(), JsExtensionWindow::Finalizer, nullptr, nullptr);
 
     napi_property_descriptor desc[] = {
@@ -306,6 +303,7 @@ void JsExtensionWindow::RegisterUnsupportFuncs(napi_env env, napi_value objValue
     BindNativeFunction(env, objValue, "setWindowMask", moduleName, JsExtensionWindow::EmptyAsyncCall);
     BindNativeFunction(env, objValue, "setWindowGrayScale", moduleName, JsExtensionWindow::EmptyAsyncCall);
     BindNativeFunction(env, objValue, "setParentWindow", moduleName, JsExtensionWindow::EmptyAsyncCall);
+    BindNativeFunction(env, objValue, "bindWindowCrossProcess", moduleName, JsExtensionWindow::EmptyAsyncCall);
     BindNativeFunction(env, objValue, "setFollowParentMultiScreenPolicy", moduleName,
         JsExtensionWindow::EmptyAsyncCall);
     BindNativeFunction(env, objValue, "setWindowSystemBarProperties", moduleName, JsExtensionWindow::EmptyAsyncCall);
@@ -627,17 +625,6 @@ napi_value JsExtensionWindow::GetWindowStatus(napi_env env, napi_callback_info i
     TLOGI(WmsLogTag::WMS_UIEXT, "[NAPI]");
     JsExtensionWindow* me = CheckParamsAndGetThis<JsExtensionWindow>(env, info);
     return (me != nullptr) ? me->OnGetWindowStatus(env, info) : nullptr;
-}
-
-WMError JsExtensionWindow::UpdateExtensionParent(const sptr<WindowOption>& option)
-{
-    if (option == nullptr) {
-        TLOGE(WmsLogTag::WMS_UIEXT, "option is nullptr");
-        return WMError::WM_ERROR_NULLPTR;
-    }
-    TLOGI(WmsLogTag::WMS_UIEXT, "newHostWindowId:%{public}d", option->GetParentId());
-    hostWindowId_ = option->GetParentId();
-    return WMError::WM_OK;
 }
 
 napi_value JsExtensionWindow::GetWindowStateSnapshot(napi_env env, napi_callback_info info)
@@ -1715,7 +1702,15 @@ napi_value JsExtensionWindow::OnCreateSubWindowWithOptions(napi_env env, napi_ca
         return NapiGetUndefined(env);
     }
     auto extWindow = extensionWindow_->GetWindow();
-    if (extWindow != nullptr && extWindow->IsBlockSubwindow()) {
+    if (extWindow == nullptr) {
+        TLOGE(WmsLogTag::WMS_SUB, "extWindow is nullptr");
+        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.uiExtension.createSubWindowWithOptions",
+            WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
+        napi_throw(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
+            "[window][createSubWindowWithOptions]msg: Window is nullptr"));
+        return NapiGetUndefined(env);
+    }
+    if (extWindow->IsBlockSubwindow()) {
         TLOGE(WmsLogTag::WMS_SUB, "The session is blocking sub window");
         HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.uiExtension.createSubWindowWithOptions",
             WmErrorCode::WM_ERROR_FORBID_SUBWINDOW);
@@ -1724,7 +1719,7 @@ napi_value JsExtensionWindow::OnCreateSubWindowWithOptions(napi_env env, napi_ca
         return NapiGetUndefined(env);
     }
     option->SetFollowCreatorLifecycle(followCreatorLifecycle);
-    option->SetParentId(hostWindowId_);
+    option->SetParentId(extWindow->GetHostWindowId());
     const char* const where = __func__;
     napi_value result = nullptr;
     std::shared_ptr<NapiAsyncTask> napiAsyncTask = CreateEmptyAsyncTask(env, nullptr, &result);

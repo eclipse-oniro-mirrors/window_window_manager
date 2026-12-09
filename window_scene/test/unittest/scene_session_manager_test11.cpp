@@ -17,6 +17,7 @@
 
 #include <bundlemgr/launcher_service.h>
 #include "interfaces/include/ws_common.h"
+#include "ipc_skeleton.h"
 #include "iremote_object_mocker.h"
 #include "mock/mock_accesstoken_kit.h"
 #include "mock/mock_collaborator_dll_manager.h"
@@ -565,6 +566,369 @@ HWTEST_F(SceneSessionManagerTest11, SetParentWindow, TestSize.Level1)
     newParentSession->property_->SetWindowType(WindowType::WINDOW_TYPE_FLOAT);
     res = ssm_->SetParentWindow(subWindowId, newParentWindowId);
     EXPECT_EQ(res, WMError::WM_OK);
+}
+
+namespace {
+sptr<SceneSession> CreateBindCrossProcessSession(const std::string& name, int32_t persistentId,
+    WindowType type, int32_t callingPid)
+{
+    SessionInfo info;
+    info.abilityName_ = name;
+    info.bundleName_ = name;
+    sptr<SceneSession> session = sptr<SceneSession>::MakeSptr(info, nullptr);
+    session->property_->SetPersistentId(persistentId);
+    session->property_->SetWindowType(type);
+    session->SetCallingPid(callingPid);
+    return session;
+}
+} // namespace
+
+/**
+ * @tc.name: BindWindowCrossProcess
+ * @tc.desc: SceneSessionManager test BindWindowCrossProcess
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerTest11, BindWindowCrossProcess, TestSize.Level1)
+{
+    ssm_->sceneSessionMap_.clear();
+    ASSERT_NE(ssm_, nullptr);
+    int32_t subWindowId = 1;
+    int32_t newParentWindowId = 3;
+    // the sub window and its old parent belong to the calling process, the new parents
+    // live in other processes of the same bundle
+    int32_t callerPid = IPCSkeleton::GetCallingPid();
+    auto subSession = CreateBindCrossProcessSession("BindWindowCrossProcess", subWindowId,
+        WindowType::WINDOW_TYPE_APP_SUB_WINDOW, callerPid);
+    subSession->property_->SetParentPersistentId(2);
+    ssm_->sceneSessionMap_.insert({ subWindowId, subSession });
+    auto oldParentSession = CreateBindCrossProcessSession("BindWindowCrossProcess", 2,
+        WindowType::WINDOW_TYPE_APP_MAIN_WINDOW, callerPid);
+    ssm_->sceneSessionMap_.insert({ 2, oldParentSession });
+    subSession->SetParentSession(oldParentSession);
+    oldParentSession->AddSubSession(subSession);
+    auto newParentSession = CreateBindCrossProcessSession("BindWindowCrossProcess", newParentWindowId,
+        WindowType::WINDOW_TYPE_APP_MAIN_WINDOW, callerPid + 1);
+    ssm_->sceneSessionMap_.insert({ newParentWindowId, newParentSession });
+
+    int32_t subWindowLevel = 0;
+    bool isPcAppInPad = false;
+    bool isPcAppInpadCompatibleMode = false;
+    auto res = ssm_->BindWindowCrossProcess(subWindowId, newParentWindowId, subWindowLevel,
+        isPcAppInPad, isPcAppInpadCompatibleMode);
+    EXPECT_EQ(res, WMError::WM_OK);
+    EXPECT_EQ(subSession->GetParentPersistentId(), newParentSession->GetPersistentId());
+    EXPECT_EQ(newParentSession->GetSubSession().size(), 1u);
+    EXPECT_EQ(subWindowLevel, 1); // new parent level 0 + 1
+    EXPECT_TRUE(subSession->GetSessionProperty()->GetIsCrossProcessWindow());
+    EXPECT_TRUE(subSession->GetSessionProperty()->GetIsBoundCrossProcessWindow());
+
+    // rebinding to another live main window is allowed
+    int32_t anotherParentWindowId = 4;
+    auto anotherParentSession = CreateBindCrossProcessSession("BindWindowCrossProcess",
+        anotherParentWindowId, WindowType::WINDOW_TYPE_APP_MAIN_WINDOW, callerPid + 2);
+    ssm_->sceneSessionMap_.insert({ anotherParentWindowId, anotherParentSession });
+    res = ssm_->BindWindowCrossProcess(subWindowId, anotherParentWindowId, subWindowLevel,
+        isPcAppInPad, isPcAppInpadCompatibleMode);
+    EXPECT_EQ(res, WMError::WM_OK);
+    EXPECT_EQ(subSession->GetParentPersistentId(), anotherParentWindowId);
+    EXPECT_EQ(newParentSession->GetSubSession().size(), 0u);
+    EXPECT_EQ(anotherParentSession->GetSubSession().size(), 1u);
+    ssm_->sceneSessionMap_.clear();
+}
+
+/**
+ * @tc.name: BindWindowCrossProcessRebindRollback
+ * @tc.desc: SceneSessionManager test BindWindowCrossProcess rollback when rebind fails
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerTest11, BindWindowCrossProcessRebindRollback, TestSize.Level1)
+{
+    ssm_->sceneSessionMap_.clear();
+    ASSERT_NE(ssm_, nullptr);
+    int32_t subWindowId = 1;
+    int32_t newParentWindowId = 3;
+    int32_t anotherParentWindowId = 4;
+    int32_t callerPid = IPCSkeleton::GetCallingPid();
+    auto subSession = CreateBindCrossProcessSession("BindWindowCrossProcessRollback", subWindowId,
+        WindowType::WINDOW_TYPE_APP_SUB_WINDOW, callerPid);
+    subSession->property_->SetParentPersistentId(2);
+    ssm_->sceneSessionMap_.insert({ subWindowId, subSession });
+    auto oldParentSession = CreateBindCrossProcessSession("BindWindowCrossProcessRollback", 2,
+        WindowType::WINDOW_TYPE_APP_MAIN_WINDOW, callerPid);
+    ssm_->sceneSessionMap_.insert({ 2, oldParentSession });
+    subSession->SetParentSession(oldParentSession);
+    oldParentSession->AddSubSession(subSession);
+    auto newParentSession = CreateBindCrossProcessSession("BindWindowCrossProcessRollback",
+        newParentWindowId, WindowType::WINDOW_TYPE_APP_MAIN_WINDOW, callerPid + 1);
+    ssm_->sceneSessionMap_.insert({ newParentWindowId, newParentSession });
+    auto anotherParentSession = CreateBindCrossProcessSession("BindWindowCrossProcessRollback",
+        anotherParentWindowId, WindowType::WINDOW_TYPE_APP_MAIN_WINDOW, callerPid + 2);
+    ssm_->sceneSessionMap_.insert({ anotherParentWindowId, anotherParentSession });
+
+    int32_t subWindowLevel = 0;
+    bool isPcAppInPad = false;
+    bool isPcAppInpadCompatibleMode = false;
+    auto res = ssm_->BindWindowCrossProcess(subWindowId, anotherParentWindowId, subWindowLevel,
+        isPcAppInPad, isPcAppInpadCompatibleMode);
+    EXPECT_EQ(res, WMError::WM_OK);
+
+    // a failed rebind (level limit) restores both flags and keeps the previous binding
+    newParentSession->property_->SetSubWindowLevel(MAX_SUB_WINDOW_LEVEL);
+    res = ssm_->BindWindowCrossProcess(subWindowId, newParentWindowId, subWindowLevel,
+        isPcAppInPad, isPcAppInpadCompatibleMode);
+    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_PARENT);
+    EXPECT_EQ(subSession->GetParentPersistentId(), anotherParentWindowId);
+    EXPECT_EQ(anotherParentSession->GetSubSession().size(), 1u);
+    EXPECT_EQ(newParentSession->GetSubSession().size(), 0u);
+    EXPECT_TRUE(subSession->GetSessionProperty()->GetIsCrossProcessWindow());
+    EXPECT_TRUE(subSession->GetSessionProperty()->GetIsBoundCrossProcessWindow());
+    ssm_->sceneSessionMap_.clear();
+}
+
+/**
+ * @tc.name: BindWindowCrossProcessInvalidSubSession
+ * @tc.desc: SceneSessionManager test BindWindowCrossProcess with invalid sub window id
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerTest11, BindWindowCrossProcessInvalidSubSession, TestSize.Level1)
+{
+    ssm_->sceneSessionMap_.clear();
+    ASSERT_NE(ssm_, nullptr);
+    auto newParentSession = CreateBindCrossProcessSession("BindWindowCrossProcessInvalidSubSession",
+        3, WindowType::WINDOW_TYPE_APP_MAIN_WINDOW, 200);
+    ssm_->sceneSessionMap_.insert({ 3, newParentSession });
+    auto subSession = CreateBindCrossProcessSession("BindWindowCrossProcessInvalidSubSession",
+        2, WindowType::WINDOW_TYPE_APP_MAIN_WINDOW, 100);
+    ssm_->sceneSessionMap_.insert({ 2, subSession });
+    int32_t subWindowLevel = 0;
+    bool isPcAppInPad = false;
+    bool isPcAppInpadCompatibleMode = false;
+    // a non existent sub window id is rejected
+    auto res = ssm_->BindWindowCrossProcess(999, 3, subWindowLevel,
+        isPcAppInPad, isPcAppInpadCompatibleMode);
+    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_WINDOW);
+    // a main window id is not a sub window
+    res = ssm_->BindWindowCrossProcess(2, 3, subWindowLevel,
+        isPcAppInPad, isPcAppInpadCompatibleMode);
+    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_WINDOW);
+    ssm_->sceneSessionMap_.clear();
+}
+
+/**
+ * @tc.name: BindWindowCrossProcessSubWindowRestriction
+ * @tc.desc: SceneSessionManager test BindWindowCrossProcess with modal, independent and ui extension sub window
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerTest11, BindWindowCrossProcessSubWindowRestriction, TestSize.Level1)
+{
+    ssm_->sceneSessionMap_.clear();
+    ASSERT_NE(ssm_, nullptr);
+    int32_t subWindowId = 1;
+    int32_t newParentWindowId = 3;
+    int32_t callerPid = IPCSkeleton::GetCallingPid();
+    auto subSession = CreateBindCrossProcessSession("BindWindowCrossProcessSubWindowRestriction",
+        subWindowId, WindowType::WINDOW_TYPE_APP_SUB_WINDOW, callerPid);
+    subSession->property_->SetParentPersistentId(2);
+    ssm_->sceneSessionMap_.insert({ subWindowId, subSession });
+    auto oldParentSession = CreateBindCrossProcessSession("BindWindowCrossProcessSubWindowRestriction",
+        2, WindowType::WINDOW_TYPE_APP_MAIN_WINDOW, callerPid);
+    ssm_->sceneSessionMap_.insert({ 2, oldParentSession });
+    subSession->SetParentSession(oldParentSession);
+    auto newParentSession = CreateBindCrossProcessSession("BindWindowCrossProcessSubWindowRestriction",
+        newParentWindowId, WindowType::WINDOW_TYPE_APP_MAIN_WINDOW, callerPid + 1);
+    ssm_->sceneSessionMap_.insert({ newParentWindowId, newParentSession });
+
+    int32_t subWindowLevel = 0;
+    bool isPcAppInPad = false;
+    bool isPcAppInpadCompatibleMode = false;
+    // a modal sub window can bind cross process
+    subSession->property_->SetWindowFlags(static_cast<uint32_t>(WindowFlag::WINDOW_FLAG_IS_MODAL));
+    auto res = ssm_->BindWindowCrossProcess(subWindowId, newParentWindowId, subWindowLevel,
+        isPcAppInPad, isPcAppInpadCompatibleMode);
+    EXPECT_EQ(res, WMError::WM_OK);
+    EXPECT_EQ(subSession->GetParentPersistentId(), newParentWindowId);
+    EXPECT_EQ(oldParentSession->GetSubSession().size(), 0u);
+    EXPECT_EQ(newParentSession->GetSubSession().size(), 1u);
+    EXPECT_TRUE(subSession->GetSessionProperty()->GetIsBoundCrossProcessWindow());
+    // after the successful bind the sub window parent is the window 3, the negative checks
+    // below target another new parent to stay meaningful
+    int32_t otherParentWindowId = 6;
+    auto otherParentSession = CreateBindCrossProcessSession("BindWindowCrossProcessSubWindowRestriction",
+        otherParentWindowId, WindowType::WINDOW_TYPE_APP_MAIN_WINDOW, callerPid + 2);
+    ssm_->sceneSessionMap_.insert({ otherParentWindowId, otherParentSession });
+    // an independent sub window can not bind cross process
+    subSession->property_->SetWindowFlags(0);
+    subSession->property_->SetZLevelAboveParentLoosened(true);
+    subSession->systemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
+    res = ssm_->BindWindowCrossProcess(subWindowId, otherParentWindowId, subWindowLevel,
+        isPcAppInPad, isPcAppInpadCompatibleMode);
+    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_WINDOW);
+    // a sub window whose ancestor chain contains a ui extension window can not bind
+    subSession->property_->SetZLevelAboveParentLoosened(false);
+    auto uecSession = CreateBindCrossProcessSession("BindWindowCrossProcessSubWindowRestriction", 5,
+        WindowType::WINDOW_TYPE_UI_EXTENSION, 200);
+    ssm_->sceneSessionMap_.insert({ 5, uecSession });
+    newParentSession->SetParentSession(uecSession);
+    res = ssm_->BindWindowCrossProcess(subWindowId, otherParentWindowId, subWindowLevel,
+        isPcAppInPad, isPcAppInpadCompatibleMode);
+    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_WINDOW);
+    ssm_->sceneSessionMap_.clear();
+}
+
+/**
+ * @tc.name: BindWindowCrossProcessParentMustBeMain
+ * @tc.desc: SceneSessionManager test BindWindowCrossProcess with invalid parent
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerTest11, BindWindowCrossProcessParentMustBeMain, TestSize.Level1)
+{
+    ssm_->sceneSessionMap_.clear();
+    ASSERT_NE(ssm_, nullptr);
+    int32_t subWindowId = 1;
+    int32_t newParentWindowId = 3;
+    int32_t callerPid = IPCSkeleton::GetCallingPid();
+    auto subSession = CreateBindCrossProcessSession("BindWindowCrossProcessParentMustBeMain",
+        subWindowId, WindowType::WINDOW_TYPE_APP_SUB_WINDOW, callerPid);
+    // the old parent must be alive: an orphan sub window is an invalid state
+    subSession->property_->SetParentPersistentId(999); // dead parent, not in the session map
+    ssm_->sceneSessionMap_.insert({ subWindowId, subSession });
+    auto newParentSession = CreateBindCrossProcessSession("BindWindowCrossProcessParentMustBeMain",
+        newParentWindowId, WindowType::WINDOW_TYPE_APP_MAIN_WINDOW, callerPid + 1);
+    ssm_->sceneSessionMap_.insert({ newParentWindowId, newParentSession });
+
+    int32_t subWindowLevel = 0;
+    bool isPcAppInPad = false;
+    bool isPcAppInpadCompatibleMode = false;
+    auto res = ssm_->BindWindowCrossProcess(subWindowId, newParentWindowId, subWindowLevel,
+        isPcAppInPad, isPcAppInpadCompatibleMode);
+    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_PARENT);
+
+    // the old parent type check is removed: a parent session holding a living sub window is
+    // by construction a valid tree node, the server trusts the tree it maintains itself;
+    // create the old parent as a dialog window, out of the removed check scope, the
+    // bind must still succeed through the tree operations of SetParentWindowInner
+    subSession->property_->SetParentPersistentId(2);
+    auto oldParentSession = CreateBindCrossProcessSession("BindWindowCrossProcessParentMustBeMain",
+        2, WindowType::WINDOW_TYPE_DIALOG, callerPid);
+    ssm_->sceneSessionMap_.insert({ 2, oldParentSession });
+    subSession->SetParentSession(oldParentSession);
+    res = ssm_->BindWindowCrossProcess(subWindowId, newParentWindowId, subWindowLevel,
+        isPcAppInPad, isPcAppInpadCompatibleMode);
+    EXPECT_EQ(res, WMError::WM_OK);
+
+    // the new parent must be a main window: after the successful bind the sub window parent
+    // is the window 3, so the negative checks below target other windows to stay meaningful
+    auto floatParentSession = CreateBindCrossProcessSession("BindWindowCrossProcessParentMustBeMain",
+        4, WindowType::WINDOW_TYPE_FLOAT, callerPid + 1);
+    ssm_->sceneSessionMap_.insert({ 4, floatParentSession });
+    res = ssm_->BindWindowCrossProcess(subWindowId, 4, subWindowLevel,
+        isPcAppInPad, isPcAppInpadCompatibleMode);
+    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_PARENT);
+
+    // the new parent must be created by another process
+    auto sameProcParentSession = CreateBindCrossProcessSession("BindWindowCrossProcessParentMustBeMain",
+        5, WindowType::WINDOW_TYPE_APP_MAIN_WINDOW, callerPid);
+    ssm_->sceneSessionMap_.insert({ 5, sameProcParentSession });
+    res = ssm_->BindWindowCrossProcess(subWindowId, 5, subWindowLevel,
+        isPcAppInPad, isPcAppInpadCompatibleMode);
+    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_PARENT);
+    ssm_->sceneSessionMap_.clear();
+}
+
+/**
+ * @tc.name: BindWindowCrossProcessParentIdentity
+ * @tc.desc: SceneSessionManager test BindWindowCrossProcess parent bundle and cycle checks
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerTest11, BindWindowCrossProcessParentIdentity, TestSize.Level1)
+{
+    ssm_->sceneSessionMap_.clear();
+    ASSERT_NE(ssm_, nullptr);
+    int32_t subWindowId = 1;
+    int32_t newParentWindowId = 3;
+    int32_t callerPid = IPCSkeleton::GetCallingPid();
+    auto subSession = CreateBindCrossProcessSession("BindWindowCrossProcessParentIdentity",
+        subWindowId, WindowType::WINDOW_TYPE_APP_SUB_WINDOW, callerPid);
+    subSession->property_->SetParentPersistentId(2);
+    ssm_->sceneSessionMap_.insert({ subWindowId, subSession });
+    auto oldParentSession = CreateBindCrossProcessSession("BindWindowCrossProcessParentIdentity",
+        2, WindowType::WINDOW_TYPE_DIALOG, callerPid);
+    ssm_->sceneSessionMap_.insert({ 2, oldParentSession });
+    subSession->SetParentSession(oldParentSession);
+    auto newParentSession = CreateBindCrossProcessSession("BindWindowCrossProcessParentIdentity",
+        newParentWindowId, WindowType::WINDOW_TYPE_APP_MAIN_WINDOW, callerPid + 1);
+    ssm_->sceneSessionMap_.insert({ newParentWindowId, newParentSession });
+    int32_t subWindowLevel = 0;
+    bool isPcAppInPad = false;
+    bool isPcAppInpadCompatibleMode = false;
+    // the new parent must belong to the same bundle
+    SessionInfo otherBundleInfo;
+    otherBundleInfo.abilityName_ = "BindWindowCrossProcessOtherBundle";
+    otherBundleInfo.bundleName_ = "BindWindowCrossProcessOtherBundle";
+    newParentSession->SetSessionInfo(otherBundleInfo);
+    auto res = ssm_->BindWindowCrossProcess(subWindowId, newParentWindowId, subWindowLevel,
+        isPcAppInPad, isPcAppInpadCompatibleMode);
+    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_PARENT);
+    // the new parent must exist
+    newParentSession->SetSessionInfo(subSession->GetSessionInfo());
+    res = ssm_->BindWindowCrossProcess(subWindowId, 888, subWindowLevel,
+        isPcAppInPad, isPcAppInpadCompatibleMode);
+    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_PARENT);
+    // the new parent must not be a descendant of the sub window: binding must not create a cycle
+    newParentSession->property_->SetParentPersistentId(subWindowId);
+    res = ssm_->BindWindowCrossProcess(subWindowId, newParentWindowId, subWindowLevel,
+        isPcAppInPad, isPcAppInpadCompatibleMode);
+    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_PARENT);
+    newParentSession->property_->SetParentPersistentId(-1);
+    // a sub window without bundle name can not bind cross process
+    SessionInfo emptyBundleInfo;
+    emptyBundleInfo.abilityName_ = "BindWindowCrossProcessEmptyBundle";
+    subSession->SetSessionInfo(emptyBundleInfo);
+    res = ssm_->BindWindowCrossProcess(subWindowId, newParentWindowId, subWindowLevel,
+        isPcAppInPad, isPcAppInpadCompatibleMode);
+    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_PARENT);
+    ssm_->sceneSessionMap_.clear();
+}
+
+/**
+ * @tc.name: BindWindowCrossProcessCallerNotOwner
+ * @tc.desc: SceneSessionManager test BindWindowCrossProcess rejects a caller that does not own the sub window
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerTest11, BindWindowCrossProcessCallerNotOwner, TestSize.Level1)
+{
+    ssm_->sceneSessionMap_.clear();
+    ASSERT_NE(ssm_, nullptr);
+    int32_t subWindowId = 1;
+    int32_t newParentWindowId = 3;
+    int32_t callerPid = IPCSkeleton::GetCallingPid();
+    auto subSession = CreateBindCrossProcessSession("BindWindowCrossProcessCallerNotOwner",
+        subWindowId, WindowType::WINDOW_TYPE_APP_SUB_WINDOW, callerPid + 1);
+    subSession->property_->SetParentPersistentId(2);
+    ssm_->sceneSessionMap_.insert({ subWindowId, subSession });
+    auto oldParentSession = CreateBindCrossProcessSession("BindWindowCrossProcessCallerNotOwner",
+        2, WindowType::WINDOW_TYPE_APP_MAIN_WINDOW, callerPid + 1);
+    ssm_->sceneSessionMap_.insert({ 2, oldParentSession });
+    subSession->SetParentSession(oldParentSession);
+    oldParentSession->AddSubSession(subSession);
+    auto newParentSession = CreateBindCrossProcessSession("BindWindowCrossProcessCallerNotOwner",
+        newParentWindowId, WindowType::WINDOW_TYPE_APP_MAIN_WINDOW, callerPid + 2);
+    ssm_->sceneSessionMap_.insert({ newParentWindowId, newParentSession });
+
+    int32_t subWindowLevel = 0;
+    bool isPcAppInPad = false;
+    bool isPcAppInpadCompatibleMode = false;
+    // a sub window owned by another process can not be rebound by this caller
+    auto res = ssm_->BindWindowCrossProcess(subWindowId, newParentWindowId, subWindowLevel,
+        isPcAppInPad, isPcAppInpadCompatibleMode);
+    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_CALLING);
+    // no binding side effect happens on rejection
+    EXPECT_EQ(subSession->GetParentPersistentId(), 2);
+    EXPECT_EQ(oldParentSession->GetSubSession().size(), 1u);
+    EXPECT_EQ(newParentSession->GetSubSession().size(), 0u);
+    EXPECT_FALSE(subSession->GetSessionProperty()->GetIsCrossProcessWindow());
+    EXPECT_FALSE(subSession->GetSessionProperty()->GetIsBoundCrossProcessWindow());
+    ssm_->sceneSessionMap_.clear();
 }
 
 /**

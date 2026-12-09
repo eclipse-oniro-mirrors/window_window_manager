@@ -32,6 +32,7 @@
 #include <modifier_ng/appearance/rs_behind_window_filter_modifier.h>
 #include <pointer_event.h>
 #include <key_event.h>
+#include <transaction/rs_interfaces.h>
 #include <transaction/rs_sync_transaction_controller.h>
 #include <transaction/rs_transaction.h>
 #include <future>
@@ -107,6 +108,9 @@ constexpr const char* APP_CLONE_INDEX = "ohos.extra.param.key.appCloneIndex";
 constexpr float MINI_FLOAT_SCALE = 0.3f;
 constexpr float DEFAULT_SCALE = 1;
 constexpr float MOVE_DRAG_POSITION_Z = 100.5f;
+// The PositionZ of a float window is 925. During drag, a float window's sub window must have a
+// larger PositionZ than the float window to stay above it in z-order.
+constexpr float MOVE_DRAG_POSITION_Z_FLOAT_WINDOW = 925.5f;
 constexpr DisplayId VIRTUAL_DISPLAY_ID = 999;
 constexpr WSRectF VELOCITY_RELOCATION_TO_TOP = {0.0f, -10.0f, 0.0f, 0.0f};
 constexpr WSRectF VELOCITY_RELOCATION_TO_BOTTOM = {0.0f, 10.0f, 0.0f, 0.0f};
@@ -569,6 +573,9 @@ WSError SceneSession::ForegroundTask(const sptr<WindowSessionProperty>& property
         }
         // Restore the one-shot raiseTop state from showAbility on the normal show path.
         session->SetRaiseTopOnShow(true);
+        if (!isAlreadyShown) {
+            session->SetSessionInfoPositionZ(nullptr);
+        }        
         auto sessionProperty = session->GetSessionProperty();
         if (property && sessionProperty) {
             sessionProperty->SetWindowMode(property->GetWindowMode());
@@ -713,7 +720,9 @@ WSError SceneSession::BackgroundTask(const bool isSaveSnapshot, LifeCycleChangeR
             return ret;
         }
         session->SetSnapshotPrivacyMode(session->GetIsPrivacyMode());
-        if (WindowHelper::IsMainWindow(session->GetWindowType()) && isSaveSnapshot && needSaveSnapshot &&
+        const bool isMainWindow = WindowHelper::IsMainWindow(session->GetWindowType());
+        const bool isBindDockSubWindow = WindowHelper::IsSubWindow(session->GetWindowType()) && session->IsSubWindowBindDock();
+        if ((isMainWindow || isBindDockSubWindow) && isSaveSnapshot && needSaveSnapshot &&
             reason != LifeCycleChangeReason::GAME_PRELAUNCH_BACKGROUND) {
             session->SetFreeMultiWindow();
             session->SaveSnapshot(true, true, nullptr, false, reason);
@@ -1237,6 +1246,57 @@ void SceneSession::ExecuteWindowStatusChangeNotification(const char* where)
     }, __func__);
 }
 
+WSError SceneSession::HandleStartMoveEvent(const SessionEventParam& param)
+{
+    if (!IsMovable(param.needFocused)) {
+        return WSError::WS_ERROR_INVALID_OPERATION;
+    }
+    if (moveDragController_->GetStartMoveFlag()) {
+        TLOGW(WmsLogTag::WMS_LAYOUT, "Repeat operation, window is moving");
+        return WSError::WS_ERROR_REPEAT_OPERATION;
+    }
+    HITRACE_METER_FMT(HITRACE_TAG_WINDOW_MANAGER, "SceneSession::StartMove");
+    WSError ret = InitializeMoveInputBar();
+    if (ret != WSError::WS_OK) {
+        return ret;
+    }
+    InitializeCrossMoveDrag();
+    moveDragController_->InitMoveDragProperty();
+    moveDragController_->SetMovingAvoidRect(param.avoidRect);
+    if (pcFoldScreenController_) {
+        WSRect currRect;
+        HookStartMoveRect(currRect, GetSessionRect());
+        pcFoldScreenController_->RecordStartMoveRect(currRect, IsFullScreenMovable());
+    }
+    WSRect rect = GetMoveRectForWindowDrag();
+    if (IsFullScreenMovable() || (IsSplitMovable() && IsPcWindow())) {
+        UpdateFullScreenWaterfallMode(false);
+        rect = moveDragController_->GetFullScreenToFloatingRect(GetSessionRect(), GetSessionRequestRect());
+        Session::UpdateRect(rect, SizeChangeReason::RECOVER, __func__, nullptr);
+        moveDragController_->SetStartMoveFlag(true);
+        moveDragController_->CalcFirstMoveTargetRect(rect, true);
+        ForceNotifyKeyboardOccupiedArea();
+    } else {
+        SetParentRect();
+        moveDragController_->SetScale(GetScaleX(), GetScaleY());
+        moveDragController_->SetStartMoveFlag(true);
+        // use window rect when fullscreen or compatible mode
+        moveDragController_->CalcFirstMoveTargetRect(rect, GetSessionProperty()->IsAdaptToProportionalScale());
+        if (IsSplitMovable()) {
+            ForceNotifyKeyboardOccupiedArea();
+        }
+    }
+    auto globalRect = moveDragController_->GetTargetRect(MoveDragController::TargetRectCoordinate::GLOBAL);
+    SetSessionEventParam({
+        .pointerX_ = moveDragController_->GetOriginalPointerPosX(),
+        .pointerY_ = moveDragController_->GetOriginalPointerPosY(),
+        .sessionWidth_ = rect.width_,
+        .sessionHeight_ = rect.height_,
+        .windowGlobalPosX_ = globalRect.posX_,
+        .windowGlobalPosY_ = globalRect.posY_});
+    return WSError::WS_OK;
+}
+
 WSError SceneSession::OnSessionEvent(SessionEvent event, const SessionEventParam& param)
 {
     PostTask([weakThis = wptr(this), event, param, where = __func__] {
@@ -1248,8 +1308,6 @@ WSError SceneSession::OnSessionEvent(SessionEvent event, const SessionEventParam
         TLOGNI(WmsLogTag::DEFAULT, "%{public}s event: %{public}d", where, static_cast<int32_t>(event));
         session->NotifyWindowStatusDidChangeIfNeedWhenSessionEvent(event);
         session->UpdateWaterfallMode(event);
-        auto property = session->GetSessionProperty();
-        bool proportionalScale = property->IsAdaptToProportionalScale();
         if (event == SessionEvent::EVENT_CLEAR_GAME_PRELAUNCH_FLAG) {
             if (session->GetSessionInfo().reuseSessionInGamePreLaunch_) {
                 TLOGNI(WmsLogTag::WMS_LIFE, "Reset scene session reuseSessionInGamePreLaunch_ to false, id: %{public}d",
@@ -1270,53 +1328,10 @@ WSError SceneSession::OnSessionEvent(SessionEvent event, const SessionEventParam
             }
         }
         if (event == SessionEvent::EVENT_START_MOVE) {
-            if (!session->IsMovable(param.needFocused)) {
-                return WSError::WS_OK;
-            }
-            HITRACE_METER_FMT(HITRACE_TAG_WINDOW_MANAGER, "SceneSession::StartMove");
-            WSError ret = session->InitializeMoveInputBar();
+            const auto ret = session->HandleStartMoveEvent(param);
             if (ret != WSError::WS_OK) {
                 return ret;
             }
-            session->InitializeCrossMoveDrag();
-            session->moveDragController_->InitMoveDragProperty();
-            session->moveDragController_->SetMovingAvoidRect(param.avoidRect);
-            if (session->pcFoldScreenController_) {
-                WSRect currRect;
-                session->HookStartMoveRect(currRect, session->GetSessionRect());
-                session->pcFoldScreenController_->RecordStartMoveRect(currRect, session->IsFullScreenMovable());
-            }
-            WSRect rect = session->GetMoveRectForWindowDrag();
-            if (session->IsFullScreenMovable() || (session->IsSplitMovable() && session->IsPcWindow())) {
-                session->UpdateFullScreenWaterfallMode(false);
-                rect = session->moveDragController_->GetFullScreenToFloatingRect(session->GetSessionRect(),
-                    session->GetSessionRequestRect());
-                session->Session::UpdateRect(rect, SizeChangeReason::RECOVER, where, nullptr);
-                session->moveDragController_->SetStartMoveFlag(true);
-                session->moveDragController_->CalcFirstMoveTargetRect(rect, true);
-                session->ForceNotifyKeyboardOccupiedArea();
-            } else {
-                session->SetParentRect();
-                session->moveDragController_->SetScale(session->GetScaleX(), session->GetScaleY());
-                session->moveDragController_->SetStartMoveFlag(true);
-                // use window rect when fullscreen or compatible mode
-                session->moveDragController_->CalcFirstMoveTargetRect(rect, proportionalScale);
-                if (session->IsSplitMovable()) {
-                    session->ForceNotifyKeyboardOccupiedArea();
-                }
-            }
-            auto globalRect = session->moveDragController_->GetTargetRect(MoveDragController::TargetRectCoordinate::GLOBAL);
-            session->SetSessionEventParam({
-                .pointerX_ = session->moveDragController_->GetOriginalPointerPosX(),
-                .pointerY_ = session->moveDragController_->GetOriginalPointerPosY(),
-                .sessionWidth_ = rect.width_,
-                .sessionHeight_ = rect.height_,
-                .dragResizeType = 0,
-                .gravity = 0,
-                .waterfallResidentState = 0, 
-                .compatibleStyleMode = 0,
-                .windowGlobalPosX_ = globalRect.posX_,
-                .windowGlobalPosY_ = globalRect.posY_});
         }
         session->HandleSessionDragEvent(event);
         session->ApplySessionEventParam(event, param);
@@ -1490,7 +1505,7 @@ WMError SceneSession::StartMovingWithOptions(const StartMovingOptions& options)
         RETURN_IF_NULL(session->moveDragController_, WMError::WM_ERROR_NULLPTR);
 
         if (session->moveDragController_->GetStartMoveFlag()) {
-            TLOGNW(WmsLogTag::WMS_LAYOUT_PC, "%{public}s: Repeat operation, window is moving", where);
+            TLOGNW(WmsLogTag::WMS_LAYOUT, "%{public}s: Repeat operation, window is moving", where);
             return WMError::WM_ERROR_REPEAT_OPERATION;
         }
 
@@ -3247,11 +3262,18 @@ WSError SceneSession::RaiseAppMainWindowToTop()
         }
         // Consume the one-shot suppression from showAbility with raiseTop=false.
         bool raiseOnShow = session->IsRaiseTopOnShow();
+        // positionZ BOTTOM is a one-shot reorder: keep the scene at bottom on the first
+        // raise request after start, then clear it so later raises behave normally.
+        bool isStartToBottom = session->ConsumeStartToBottomPositionZ();
+        if (isStartToBottom) {
+            TLOGI(WmsLogTag::WMS_HIERARCHY, "%{public}s start to bottom, skip raise, id: %{public}d",
+                where, session->GetPersistentId());
+        }
         session->SetRaiseTopOnShow(true);
         if (session->IsFocusedOnShow()) {
             FocusChangeReason reason = FocusChangeReason::MOVE_UP;
             session->NotifyRequestFocusStatusNotifyManager(true, true, reason);
-            if (raiseOnShow) {
+            if (raiseOnShow && !isStartToBottom) {
                 session->NotifyClick(true, false);
             }
         } else {
@@ -3820,6 +3842,20 @@ void SceneSession::UpdateNormalModalUIExtension(const ExtensionWindowEventInfo& 
         iter->hasUpdatedRect = extensionInfo.hasUpdatedRect;
     }
     NotifySessionInfoChange();
+}
+
+std::optional<ExtensionWindowEventInfo> SceneSession::GetNormalModalUIExtensionEventInfo(int32_t persistentId)
+{
+    std::shared_lock<std::shared_mutex> lock(modalUIExtensionInfoListMutex_);
+    auto iter = std::find_if(modalUIExtensionInfoList_.begin(), modalUIExtensionInfoList_.end(),
+        [persistentId](const ExtensionWindowEventInfo& extensionInfo) {
+            return extensionInfo.persistentId == persistentId;
+        });
+    if (iter == modalUIExtensionInfoList_.end()) {
+        TLOGE(WmsLogTag::WMS_UIEXT, "Not found for: %{public}d", persistentId);
+        return std::nullopt;
+    }
+    return *iter;
 }
 
 void SceneSession::RemoveNormalModalUIExtension(int32_t persistentId)
@@ -5750,6 +5786,12 @@ void SceneSession::HandleMoveDragSurfaceNode(SizeChangeReason reason)
     bool isStartScreenMainOrExtend = isMainOrExtendScreenMode(startScreenSession->GetSourceMode());
     if (reason == SizeChangeReason::DRAG || reason == SizeChangeReason::DRAG_MOVE) {
         WSRect globalRect = moveDragController_->GetTargetRect(MoveDragController::TargetRectCoordinate::GLOBAL);
+        auto parentSession = GetParentSession();
+        bool isFloatWindowSubWindow = WindowHelper::IsSubWindow(GetWindowType()) &&
+            parentSession != nullptr &&
+            parentSession->GetWindowType() == WindowType::WINDOW_TYPE_FLOAT;
+        float positionZ = isFloatWindowSubWindow ?
+            MOVE_DRAG_POSITION_Z_FLOAT_WINDOW : MOVE_DRAG_POSITION_Z;
         for (const auto displayId : moveDragController_->CollectNewOverlappedDisplayIds()) {
             if (displayId == startDisplayId) {
                 continue;
@@ -5788,7 +5830,9 @@ void SceneSession::HandleMoveDragSurfaceNode(SizeChangeReason reason)
                 AutoRSTransaction trans(targetSurfaceNode);
                 // PositionZ depends on RSTransformModifier. Shadow node adaptation is not
                 // supported yet, so the value is set on the original surface node.
-                targetSurfaceNode->SetPositionZ(MOVE_DRAG_POSITION_Z);
+                TLOGD(WmsLogTag::WMS_LAYOUT, "set clone node positionZ: %{public}f, persistentId: %{public}d",
+                    positionZ, GetPersistentId());
+                targetSurfaceNode->SetPositionZ(positionZ);
                 targetSurfaceNode->SetIsCrossNode(true);
             }
             {
@@ -6435,6 +6479,18 @@ void SceneSession::MarkSystemSceneUIFirst(bool isForced, bool isUIFirstEnabled)
     }
 }
 
+void SceneSession::ReleaseGpuMemory()
+{
+    auto surfaceNode = GetLeashWinSurfaceNode();
+    if (surfaceNode == nullptr) {
+        surfaceNode = GetSurfaceNode();
+    }
+    if (surfaceNode == nullptr) {
+        return;
+    }
+    RSInterfaces::GetInstance().ReleaseGpuMemory(surfaceNode->GetId(), GpuMemoryType::MIPMAP_AND_IMAGE_GPU);
+}
+
 WSError SceneSession::UpdateWindowAnimationFlag(bool needDefaultAnimationFlag)
 {
     return PostSyncTask([weakThis = wptr(this), needDefaultAnimationFlag, where = __func__] {
@@ -6966,6 +7022,27 @@ static void SetAtomicServiceInfo(SessionInfo& sessionInfo)
 #endif
 }
 
+static void AdjustWindowCreateParamsForDeviceType(SessionInfo& info, const sptr<SceneSession>& session)
+{
+    if (!session->IsPcWindow()) {
+        if (info.windowCreateParams) {
+            info.windowCreateParams->minimizeOnStart = false;
+            info.windowCreateParams->excludeFromDock = nullptr;
+            info.windowCreateParams->excludeFromRecent = nullptr;
+            info.windowCreateParams->positionZ = nullptr;
+        }
+        return;
+    }
+    if (info.windowCreateParams != nullptr && info.windowCreateParams->positionZ != nullptr) {
+        if (info.positionZ == nullptr) {
+            info.positionZ = std::make_shared<int32_t>(*(info.windowCreateParams->positionZ));
+        } else {
+            *(info.positionZ) = *(info.windowCreateParams->positionZ);
+        }
+        TLOGI(WmsLogTag::WMS_HIERARCHY, "start with positionZ: %{public}d", *(info.positionZ));
+    }
+}
+
 static SessionInfo MakeSessionInfoDuringPendingActivation(const sptr<AAFwk::SessionInfo>& abilitySessionInfo,
     const sptr<SceneSession>& session, bool isFoundationCall)
 {
@@ -7047,13 +7124,7 @@ static SessionInfo MakeSessionInfoDuringPendingActivation(const sptr<AAFwk::Sess
         info.windowCreateParams->needAnimation = std::make_shared<bool>(withAnimation);
     }
 
-    if (!session->IsPcWindow()) {
-        if (info.windowCreateParams) {
-            info.windowCreateParams->minimizeOnStart = false;
-            info.windowCreateParams->excludeFromDock = nullptr;
-            info.windowCreateParams->excludeFromRecent = nullptr;
-        }
-    }
+    AdjustWindowCreateParamsForDeviceType(info, session);
 
     if (abilitySessionInfo->want.HasParameter(WANT_PARAM_GAME_PRELAUNCH)) {
         bool isGamePreLaunch = abilitySessionInfo->want.GetBoolParam(WANT_PARAM_GAME_PRELAUNCH, false);
@@ -9252,6 +9323,10 @@ WMError SceneSession::AddSessionBlackList(const std::unordered_set<std::string>&
             TLOGNE(WmsLogTag::WMS_ATTRIBUTE, "%{public}s specific callback or add callback is null", where);
             return WMError::WM_ERROR_NULLPTR;
         }
+        {
+            std::lock_guard<std::mutex> lock(session->privacyWindowTagsMutex);
+            session->privacyWindowTags.insert(privacyWindowTags.begin(), privacyWindowTags.end());
+        }
         return session->specificCallback_->onAddSessionBlackList_(session->GetPersistentId(), privacyWindowTags);
     }, __func__);
 }
@@ -9267,6 +9342,12 @@ WMError SceneSession::RemoveSessionBlackList(const std::unordered_set<std::strin
         if (!session->specificCallback_ || !session->specificCallback_->onRemoveSessionBlackList_) {
             TLOGNE(WmsLogTag::WMS_ATTRIBUTE, "%{public}s specific callback or remove callback is null", where);
             return WMError::WM_ERROR_NULLPTR;
+        }
+        {
+            std::lock_guard<std::mutex> lock(session->privacyWindowTagsMutex);
+            for (const auto& item: privacyWindowTags) {
+                session->privacyWindowTags.erase(item);
+            }
         }
         return session->specificCallback_->onRemoveSessionBlackList_(session->GetPersistentId(), privacyWindowTags);
     }, __func__);

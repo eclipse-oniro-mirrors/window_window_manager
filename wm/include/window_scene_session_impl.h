@@ -45,6 +45,8 @@ public:
         int32_t requestId = INVALID_REQUEST_ID, int32_t scbRequestId = INVALID_REQUEST_ID) override;
     WMError Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
         int32_t requestId = INVALID_REQUEST_ID, int32_t scbRequestId = INVALID_REQUEST_ID) override;
+    WMError Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
+        int32_t requestId, int32_t scbRequestId, std::string& errMsg) override;
     WMError ShowKeyboard(uint32_t callingWindowId, uint64_t tgtDisplayId, KeyboardEffectOption effectOption) override;
     WMError Hide(uint32_t reason, bool withAnimation, bool isFromInnerkits) override;
     WMError Hide(uint32_t reason, bool withAnimation, bool isFromInnerkits, bool waitDetach) override;
@@ -233,6 +235,8 @@ public:
      * Sub Window
      */
     WMError SetParentWindow(int32_t newParentWindowId, std::string& errMsg) override;
+    WMError BindWindowCrossProcess(int32_t newParentWindowId, std::string& errMsg) override;
+    WMError CheckBindCrossProcessParam(int32_t newParentWindowId, std::string& errMsg);
     WMError GetParentWindow(sptr<Window>& parentWindow, std::string& errMsg) override;
 
     /*
@@ -259,6 +263,7 @@ public:
      * PC Window Layout
      */
     WMError Restore() override;
+    WMError Restore(std::string& errMsg) override;
     WMError SetTitleAndDockHoverShown(bool isTitleHoverShown = true,
         bool isDockHoverShown = true) override;
     WMError SetWindowRectAutoSave(bool enabled, bool isSaveBySpecifiedFlag = false) override;
@@ -475,6 +480,7 @@ public:
      * window hover state
      */
     bool CheckWindowCanInHoverState(const Rect& windowRect) override;
+    bool CheckWindowCanInTentMode() override;
 
 protected:
     WMErrorResult CreateAndConnectSpecificSession();

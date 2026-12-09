@@ -14,6 +14,7 @@
  */
 
 #include "zidl/screen_session_manager_client_stub.h"
+#include "zidl/session_surface_listener_interface.h"
 
 #include "window_manager_hilog.h"
 #include <transaction/rs_interfaces.h>
@@ -184,6 +185,14 @@ void ScreenSessionManagerClientStub::InitScreenChangeMap()
     HandleScreenChangeMap_[ScreenSessionManagerClientMessage::TRANS_ID_ON_SCREEN_CLOSED_STATE_CHANGE] =
         [this](MessageParcel& data, MessageParcel& reply) {
         return HandleScreenClosedStateChange(data, reply);
+    };
+    HandleScreenChangeMap_[ScreenSessionManagerClientMessage::TRANS_ID_REGISTER_SESSION_SURFACE_LISTENER] =
+        [this](MessageParcel& data, MessageParcel& reply) {
+        return HandleRegisterSessionSurfaceListener(data, reply);
+    };
+    HandleScreenChangeMap_[ScreenSessionManagerClientMessage::TRANS_ID_UNREGISTER_SESSION_SURFACE_LISTENER] =
+        [this](MessageParcel& data, MessageParcel& reply) {
+        return HandleUnregisterSessionSurfaceListener(data, reply);
     };
 }
 
@@ -764,6 +773,45 @@ int ScreenSessionManagerClientStub::HandleScreenClosedStateChange(MessageParcel&
     auto screenClosedState = static_cast<ScreenClosedState>(data.ReadUint32());
     TLOGD(WmsLogTag::DMS, "begin, screenClosedState = %{public}" PRIu32, static_cast<uint32_t>(screenClosedState));
     OnScreenClosedStateChange(screenClosedState);
+    return ERR_NONE;
+}
+
+int ScreenSessionManagerClientStub::HandleRegisterSessionSurfaceListener(MessageParcel& data, MessageParcel& reply)
+{
+    TLOGD(WmsLogTag::DMS, "HandleRegisterSessionSurfaceListener");
+    sptr<ISessionSurfaceListener> listener =
+        iface_cast<ISessionSurfaceListener>(data.ReadRemoteObject());
+    if (listener == nullptr) {
+        TLOGE(WmsLogTag::DMS, "listener is nullptr");
+        return ERR_INVALID_DATA;
+    }
+    std::vector<int32_t> persistentIdList;
+    if (!data.ReadInt32Vector(&persistentIdList)) {
+        TLOGE(WmsLogTag::DMS, "read persistentIdList failed");
+        return ERR_INVALID_DATA;
+    }
+    WSError ret = OnRegisterSessionSurfaceListenerChanged(listener, persistentIdList);
+    if (!reply.WriteInt32(static_cast<int32_t>(ret))) {
+        TLOGE(WmsLogTag::DMS, "write ret failed");
+        return ERR_INVALID_DATA;
+    }
+    return ERR_NONE;
+}
+
+int ScreenSessionManagerClientStub::HandleUnregisterSessionSurfaceListener(MessageParcel& data, MessageParcel& reply)
+{
+    TLOGD(WmsLogTag::DMS, "HandleUnregisterSessionSurfaceListener");
+    sptr<ISessionSurfaceListener> listener =
+        iface_cast<ISessionSurfaceListener>(data.ReadRemoteObject());
+    if (listener == nullptr) {
+        TLOGE(WmsLogTag::DMS, "listener is nullptr");
+        return ERR_INVALID_DATA;
+    }
+    WSError ret = OnUnregisterSessionSurfaceListenerChanged(listener);
+    if (!reply.WriteInt32(static_cast<int32_t>(ret))) {
+        TLOGE(WmsLogTag::DMS, "write ret failed");
+        return ERR_INVALID_DATA;
+    }
     return ERR_NONE;
 }
 } // namespace OHOS::Rosen

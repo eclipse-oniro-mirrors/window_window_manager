@@ -163,6 +163,9 @@ public:
     void UnRegisterTransRSEventListener(const RSExposedEventType& type, const sptr<ITransRSEventListener>& listener);
     void RegisterScreenClosedStateChangeListener(IScreenClosedStateListener* listener);
     void OnScreenClosedStateChange(ScreenClosedState screenClosedState) override;
+    WSError OnRegisterSessionSurfaceListenerChanged(const sptr<ISessionSurfaceListener>& listener,
+        const std::vector<int32_t>& persistentIdList) override;
+    WSError OnUnregisterSessionSurfaceListenerChanged(const sptr<ISessionSurfaceListener>& listener) override;
 
     /*
      * RS Client Multi Instance

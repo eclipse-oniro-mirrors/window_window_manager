@@ -95,8 +95,11 @@ public:
     virtual WMError GetAllWindowLayoutInfo(DisplayId displayId, std::vector<sptr<WindowLayoutInfo>>& infos,
         const WindowInfoOptions& option = WindowInfoOptions(), bool useHookedSize = true);
     virtual WMError GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos);
+    virtual WMError GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos, std::string& errMsg);
     virtual WMError GetMainWindowSnapshot(const std::vector<int32_t>& windowIds,
         const WindowSnapshotConfiguration& config, const sptr<IRemoteObject>& callback);
+    virtual WMError GetMainWindowSnapshot(const std::vector<int32_t>& windowIds,
+        const WindowSnapshotConfiguration& config, const sptr<IRemoteObject>& callback, std::string& errMsg);
     virtual WMError SetWindowSnapshotSkip(int32_t windowId, bool isSkip);
     virtual WMError GetGlobalWindowMode(DisplayId displayId, GlobalWindowMode& globalWinMode);
     virtual WMError GetTopNavDestinationName(int32_t windowId, std::string& topNavDestName);
@@ -191,8 +194,8 @@ public:
     virtual WMError SetStartWindowBackgroundColor(
         const std::string& moduleName, const std::string& abilityName, uint32_t color, int32_t uid,
         std::string& errMsg);
-    virtual WMError MoveTargetWindow(int32_t windowId, int32_t posX, int32_t posY);
-    virtual WMError ResizeWindow(int32_t windowId, int32_t width, int32_t height);
+    virtual WMError MoveById(int32_t windowId, int32_t posX, int32_t posY);
+    virtual WMError ResizeById(int32_t windowId, int32_t width, int32_t height);
 
     /*
      * Window Recover
@@ -226,6 +229,8 @@ public:
      * Sub Window
      */
     virtual WMError SetParentWindow(int32_t subWindowId, int32_t newParentWindowId);
+    virtual WMError BindWindowCrossProcess(int32_t subWindowId, int32_t newParentWindowId,
+        int32_t& subWindowLevel, bool& isPcAppInPad, bool& isPcAppInpadCompatibleMode);
 
     virtual WMError GetDisplayIdByWindowId(const std::vector<uint64_t>& windowIds,
         std::unordered_map<uint64_t, DisplayId>& windowDisplayIdMap);

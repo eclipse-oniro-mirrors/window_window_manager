@@ -115,6 +115,7 @@ public:
     virtual bool IsCaptured();
     virtual bool IsCapturedByBundleNameList(const std::vector<std::string>& bundleNameList);
     virtual FoldStatus GetFoldStatus();
+    virtual TentMode GetTentModeStatus();
     virtual FoldDisplayMode GetFoldDisplayMode();
     virtual void SetFoldDisplayMode(const FoldDisplayMode);
     virtual DMError SetFoldDisplayModeFromJs(const FoldDisplayMode, std::string reason = "");
@@ -135,7 +136,9 @@ public:
     virtual std::vector<DisplayPhysicalResolution> GetAllDisplayPhysicalResolution();
     virtual DMError GetDisplayCapability(std::string& capabilitInfo);
     virtual DMError SetVirtualScreenSecurityExemption(ScreenId screenId, uint32_t pid,
-        std::vector<uint64_t>& windowIdList, bool exemptAll = false);
+        std::vector<uint64_t>& windowIdList);
+    virtual DMError SetVirtualScreenSecurityExemptionAll(ScreenId screenId, uint32_t pid,
+        std::vector<uint64_t>& windowIdList, bool exemptAll);
     virtual std::shared_ptr<Media::PixelMap> GetScreenCapture(const CaptureOption& captureOption,
         DmErrorCode* errorCode = nullptr);
     virtual std::shared_ptr<Media::PixelMap> GetDisplaySnapshotWithOption(const CaptureOption& captureOption,
@@ -252,6 +255,12 @@ public:
     virtual DMError SetScreenPrivacyWindowTagSwitch(ScreenId screenId, const std::vector<std::string>& privacyWindowTag,
         bool enable);
     virtual DMError GetScreenCapability(ScreenId screenId, ScreenCapability& capability);
+    virtual DMError MakeWindowMirror(ScreenId mainId,  const std::vector<ScreenId>& screenIds,
+        const WindowMirrorOption& option);
+    virtual DMError StopWindowMirror(const std::vector<ScreenId>& mirrorScreenIds);
+    virtual DMError UpdateWindowMirror(ScreenId mainId, const std::vector<ScreenId>& screenIds,
+        const WindowMirrorOption& option);
+
 private:
     static inline SingletonDelegator<ScreenManagerAdapter> delegator;
 };

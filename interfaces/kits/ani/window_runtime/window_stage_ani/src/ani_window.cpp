@@ -3740,6 +3740,30 @@ void AniWindow::SetParentWindow(ani_env* env, ani_int windowId)
     }
 }
 
+void AniWindow::BindWindowCrossProcess(ani_env* env, ani_int windowId)
+{
+    if (windowToken_ == nullptr) {
+        TLOGE(WmsLogTag::WMS_SUB, "[ANI] WindowToken_ is nullptr");
+        AniWindowUtils::AniThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
+            "[window][bindWindowCrossProcess]msg: The window is not created or destroyed.");
+        return;
+    }
+    int32_t newParentWindowId = static_cast<int32_t>(windowId);
+    std::string errMsg;
+    WMError ret = windowToken_->BindWindowCrossProcess(newParentWindowId, errMsg);
+    if (ret != WMError::WM_OK) {
+        WmErrorCode wmErrorCode = WM_JS_TO_ERROR_CODE_MAP.at(ret);
+        TLOGE(WmsLogTag::WMS_SUB, "[ANI] Bind cross process parent window failed, err: %{public}d",
+            static_cast<int32_t>(ret));
+        AniWindowUtils::AniThrowError(env, wmErrorCode,
+            "[window][bindWindowCrossProcess]msg: " +
+            (errMsg.empty() ? "Bind parent window failed." : errMsg));
+        return;
+    }
+    TLOGI(WmsLogTag::WMS_SUB, "[ANI] windowId: %{public}u bind cross process parent window id: %{public}u end",
+        windowToken_->GetWindowId(), newParentWindowId);
+}
+
 ani_object AniWindow::GetTransitionController(ani_env* env, ani_object obj, ani_long nativeObj)
 {
     TLOGI(WmsLogTag::WMS_ANIMATION, "[ANI] In");
@@ -6270,6 +6294,8 @@ bool AniWindow::OnIsInWindowPostureMode(ani_env* env, ani_enum_item mode)
     bool result = false;
     if (enumMode == WindowPostureMode::DESKTOP_MODE) {
         result = windowToken_->GetWindowHoverState();
+    } else if (enumMode == WindowPostureMode::TENT_MODE) {
+        result = windowToken_->GetWindowTentState();
     } else {
         TLOGE(WmsLogTag::WMS_ATTRIBUTE, "[ANI] postureMode %{public}u failed", postureMode);
         AniWindowUtils::AniThrowError(env, WmErrorCode::WM_ERROR_ILLEGAL_PARAM);
@@ -7767,6 +7793,20 @@ static void SetParentWindow(ani_env* env, ani_object obj, ani_long nativeObj, an
     aniWindow->SetParentWindow(env, windowId);
 }
 
+static void BindWindowCrossProcess(ani_env* env, ani_object obj, ani_long nativeObj, ani_int windowId)
+{
+    using namespace OHOS::Rosen;
+    TLOGI(WmsLogTag::WMS_SUB, "[ANI] start");
+    AniWindow* aniWindow = reinterpret_cast<AniWindow*>(nativeObj);
+    if (aniWindow == nullptr || aniWindow->GetWindow() == nullptr) {
+        TLOGE(WmsLogTag::WMS_SUB, "[ANI] windowToken is nullptr");
+        AniWindowUtils::AniThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
+            "[window][bindWindowCrossProcess]msg: window is nullptr");
+        return;
+    }
+    aniWindow->BindWindowCrossProcess(env, windowId);
+}
+
 static void WindowSetAspectRatio(ani_env* env, ani_object obj, ani_long nativeObj, ani_double ratio)
 {
     using namespace OHOS::Rosen;
@@ -8186,6 +8226,8 @@ ani_status OHOS::Rosen::ANI_Window_Constructor(ani_vm *vm, uint32_t *result)
             reinterpret_cast<void *>(GetParentWindow)},
         ani_native_function {"setParentWindow", "li:",
             reinterpret_cast<void *>(SetParentWindow)},
+        ani_native_function {"bindWindowCrossProcess", "li:",
+            reinterpret_cast<void *>(BindWindowCrossProcess)},
         ani_native_function {"bindDialogTargetWithRemoteObjectSync", nullptr,
             reinterpret_cast<void *>(AniWindow::BindDialogTarget)},
         ani_native_function {"bindDialogTargetWithRequestInfoSync", nullptr,

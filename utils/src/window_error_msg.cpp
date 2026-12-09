@@ -125,6 +125,7 @@ const std::unordered_map<WMError, const char*> WM_ERROR_TO_MSG_MAP{
     { WMError::WM_ERROR_FV_START_FAILED, "failed to start float view" },
     { WMError::WM_ERROR_FLOAT_CONFLICT_WITH_OTHERS, "float window conflicts with other window" },
     { WMError::WM_ERROR_FORBID_SUBWINDOW, "forbid subwindow" },
+    { WMError::WM_ERROR_FEATURE_DISABLED, "feature disabled by policy" },
 };
 
 const std::unordered_map<WmErrorCode, ErrorMsgInfo> WM_ERROR_CODE_TO_MSG_MAP{
@@ -298,6 +299,10 @@ const std::unordered_map<WmErrorCode, ErrorMsgInfo> WM_ERROR_CODE_TO_MSG_MAP{
       { "Creating a subwindow is not allowed in the current context.",
         "Creating a subwindow is not allowed in the current context. Possible cause: "
         "An AgentUIExtensionAbility cannot create a subwindow." } },
+    { WmErrorCode::WM_ERROR_FEATURE_DISABLED,
+      { "The feature is disabled by policy.",
+        "The feature is disabled by policy. Possible cause: "
+        "The application is restricted from using this feature by the cloud policy." } },
 };
 
 // ===  Display Error Codes ===

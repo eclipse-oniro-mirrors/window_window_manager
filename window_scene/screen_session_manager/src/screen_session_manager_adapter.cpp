@@ -558,6 +558,24 @@ void ScreenSessionManagerAdapter::NotifyScreenMagneticStateChanged(bool isMagnet
     }
 }
 
+void ScreenSessionManagerAdapter::NotifyTentModeChanged(TentMode tentMode)
+{
+    INIT_PROXY_CHECK_RETURN();
+    TLOGNFI(WmsLogTag::DMS, "tentMode:%{public}u", static_cast<uint32_t>(tentMode));
+    auto agents = dmAgentContainer_.GetAgentsByType(DisplayManagerAgentType::TENT_MODE_CHANGED_LISTENER);
+    if (agents.empty()) {
+        TLOGE(WmsLogTag::DMS, "NotifyTentModeChanged agent is null");
+        return;
+    }
+    for (auto& agent : agents) {
+        int32_t agentPid = dmAgentContainer_.GetAgentPid(agent);
+        if (!ScreenSessionManager::GetInstance().IsFreezed(agentPid,
+            DisplayManagerAgentType::TENT_MODE_CHANGED_LISTENER)) {
+            agent->NotifyTentModeChanged(tentMode);
+        }
+    }
+}
+
 void ScreenSessionManagerAdapter::NotifyAvailableAreaChanged(DMRect area, DisplayId displayId)
 {
     INIT_PROXY_CHECK_RETURN();

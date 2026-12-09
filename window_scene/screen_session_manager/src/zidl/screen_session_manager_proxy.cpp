@@ -3428,6 +3428,38 @@ FoldStatus ScreenSessionManagerProxy::GetFoldStatus()
     return static_cast<FoldStatus>(reply.ReadUint32());
 }
 
+TentMode ScreenSessionManagerProxy::GetTentModeStatus()
+{
+    sptr<IRemoteObject> remote = Remote();
+    if (remote == nullptr) {
+        TLOGW(WmsLogTag::DMS, "remote is null");
+        return TentMode::UNKNOWN;
+    }
+
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option{ MessageOption::TF_SYNC };
+    if (!data.WriteInterfaceToken(GetDescriptor())) {
+        TLOGE(WmsLogTag::DMS, "WriteInterfaceToken failed");
+        return TentMode::UNKNOWN;
+    }
+    if (remote->SendRequest(static_cast<uint32_t>(DisplayManagerMessage::TRANS_ID_SCENE_BOARD_GET_TENT_MODE),
+        data, reply, option) != ERR_NONE) {
+        TLOGE(WmsLogTag::DMS, "SendRequest failed");
+        return TentMode::UNKNOWN;
+    }
+    uint32_t tentMode = 0;
+    if (!reply.ReadUint32(tentMode)) {
+        TLOGE(WmsLogTag::DMS, "Read tentMode failed");
+        return TentMode::UNKNOWN;
+    }
+    if (tentMode >= static_cast<uint32_t>(TentMode::TENT_MODE_MAX)) {
+        TLOGE(WmsLogTag::DMS, "invalid tentMode: %{public}u", tentMode);
+        return TentMode::UNKNOWN;
+    }
+    return static_cast<TentMode>(tentMode);
+}
+
 SuperFoldStatus ScreenSessionManagerProxy::GetSuperFoldStatus()
 {
     sptr<IRemoteObject> remote = Remote();
@@ -5806,5 +5838,112 @@ DMError ScreenSessionManagerProxy::SetSkipColorSpaceConversion(DisplayId display
         return DMError::DM_ERROR_IPC_FAILED;
     }
     return static_cast<DMError>(ret);
+}
+
+DMError ScreenSessionManagerProxy::MakeWindowMirror(ScreenId mainId, const std::vector<ScreenId>& screenIds,
+    const WindowMirrorOption& option)
+{
+    sptr<IRemoteObject> remote = Remote();
+    if (remote == nullptr) {
+        TLOGW(WmsLogTag::DMS, "remote is nullptr");
+        return DMError::DM_ERROR_REMOTE_CREATE_FAILED;
+    }
+ 
+    MessageOption ipcOption(MessageOption::TF_SYNC);
+    MessageParcel reply;
+    MessageParcel data;
+    if (!data.WriteInterfaceToken(GetDescriptor())) {
+        TLOGE(WmsLogTag::DMS, "WriteInterfaceToken failed");
+        return DMError::DM_ERROR_IPC_FAILED;
+    }
+    if (!data.WriteUint64(static_cast<uint64_t>(mainId))) {
+        TLOGE(WmsLogTag::DMS, "Write mainId failed");
+        return DMError::DM_ERROR_IPC_FAILED;
+    }
+    if (!data.WriteUInt64Vector(screenIds)) {
+        TLOGE(WmsLogTag::DMS, "Write screenIds failed");
+        return DMError::DM_ERROR_IPC_FAILED;
+    }
+    if (!data.WriteUInt64Vector(option.windowIds_)) {
+        TLOGE(WmsLogTag::DMS, "Write windowIds failed");
+        return DMError::DM_ERROR_IPC_FAILED;
+    }
+    if (!data.WriteInt32(static_cast<int32_t>(option.renderFit_))) {
+        TLOGE(WmsLogTag::DMS, "Write renderFit failed");
+        return DMError::DM_ERROR_IPC_FAILED;
+    }
+    if (remote->SendRequest(static_cast<uint32_t>(DisplayManagerMessage::TRANS_ID_SCREEN_MAKE_WINDOW_MIRROR),
+        data, reply, ipcOption) != ERR_NONE) {
+        TLOGE(WmsLogTag::DMS, "SendRequest failed");
+        return DMError::DM_ERROR_IPC_FAILED;
+    }
+    return static_cast<DMError>(reply.ReadInt32());
+}
+ 
+DMError ScreenSessionManagerProxy::StopWindowMirror(const std::vector<ScreenId>& mirrorScreenIds)
+{
+    sptr<IRemoteObject> remote = Remote();
+    if (remote == nullptr) {
+        TLOGW(WmsLogTag::DMS, "remote is nullptr");
+        return DMError::DM_ERROR_REMOTE_CREATE_FAILED;
+    }
+ 
+    MessageOption option(MessageOption::TF_SYNC);
+    MessageParcel reply;
+    MessageParcel data;
+    if (!data.WriteInterfaceToken(GetDescriptor())) {
+        TLOGE(WmsLogTag::DMS, "WriteInterfaceToken failed");
+        return DMError::DM_ERROR_IPC_FAILED;
+    }
+    if (!data.WriteUInt64Vector(mirrorScreenIds)) {
+        TLOGE(WmsLogTag::DMS, "Write mirrorScreenIds failed");
+        return DMError::DM_ERROR_IPC_FAILED;
+    }
+    if (remote->SendRequest(static_cast<uint32_t>(DisplayManagerMessage::TRANS_ID_SCREEN_STOP_WINDOW_MIRROR),
+        data, reply, option) != ERR_NONE) {
+        TLOGE(WmsLogTag::DMS, "SendRequest failed");
+        return DMError::DM_ERROR_IPC_FAILED;
+    }
+    return static_cast<DMError>(reply.ReadInt32());
+}
+
+DMError ScreenSessionManagerProxy::UpdateWindowMirror(ScreenId mainId, const std::vector<ScreenId>& screenIds,
+    const WindowMirrorOption& option)
+{
+    sptr<IRemoteObject> remote = Remote();
+    if (remote == nullptr) {
+        TLOGW(WmsLogTag::DMS, "remote is nullptr");
+        return DMError::DM_ERROR_REMOTE_CREATE_FAILED;
+    }
+ 
+    MessageOption ipcOption(MessageOption::TF_SYNC);
+    MessageParcel reply;
+    MessageParcel data;
+    if (!data.WriteInterfaceToken(GetDescriptor())) {
+        TLOGE(WmsLogTag::DMS, "WriteInterfaceToken failed");
+        return DMError::DM_ERROR_IPC_FAILED;
+    }
+    if (!data.WriteUint64(static_cast<uint64_t>(mainId))) {
+        TLOGE(WmsLogTag::DMS, "Write mainId failed");
+        return DMError::DM_ERROR_IPC_FAILED;
+    }
+    if (!data.WriteUInt64Vector(screenIds)) {
+        TLOGE(WmsLogTag::DMS, "Write screenIds failed");
+        return DMError::DM_ERROR_IPC_FAILED;
+    }
+    if (!data.WriteUInt64Vector(option.windowIds_)) {
+        TLOGE(WmsLogTag::DMS, "Write windowIds failed");
+        return DMError::DM_ERROR_IPC_FAILED;
+    }
+    if (!data.WriteInt32(static_cast<int32_t>(option.renderFit_))) {
+        TLOGE(WmsLogTag::DMS, "Write renderFit failed");
+        return DMError::DM_ERROR_IPC_FAILED;
+    }
+    if (remote->SendRequest(static_cast<uint32_t>(DisplayManagerMessage::TRANS_ID_SCREEN_UPDATE_WINDOW_MIRROR),
+        data, reply, ipcOption) != ERR_NONE) {
+        TLOGE(WmsLogTag::DMS, "SendRequest failed");
+        return DMError::DM_ERROR_IPC_FAILED;
+    }
+    return static_cast<DMError>(reply.ReadInt32());
 }
 } // namespace OHOS::Rosen

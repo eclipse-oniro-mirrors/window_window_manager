@@ -2578,6 +2578,165 @@ HWTEST_F(SceneSessionTest5, HandleMoveDragSurfaceNodeRemoveCloneNode, TestSize.L
     EXPECT_EQ(surfaceNode->GetStagingProperties().GetPositionZ(), 200);
 }
 
+// RAII guard that inserts mock cross-display screens into the process-global
+// screenSessionMap_ on construction and removes them on destruction, so the
+// global state is restored even when an ASSERT fails mid-test.
+class CrossDisplayDragScreensGuard {
+public:
+    CrossDisplayDragScreensGuard(ScreenId originScreenId, ScreenId destScreenId)
+        : originScreenId_(originScreenId), destScreenId_(destScreenId)
+    {
+        ScreenProperty originScreenProperty;
+        originScreenProperty.SetStartX(0);
+        originScreenProperty.SetStartY(0);
+        originScreenProperty.SetBounds({{0, 0, 1000, 1000}, 10.0f, 10.0f});
+        originScreenProperty.SetScreenType(ScreenType::REAL);
+        sptr<ScreenSession> originScreenSession =
+            sptr<ScreenSession>::MakeSptr(originScreenId_, originScreenProperty, originScreenId_);
+        originScreenSession->SetScreenCombination(ScreenCombination::SCREEN_MAIN);
+        ScreenSessionManagerClient::GetInstance().screenSessionMap_[originScreenId_] = originScreenSession;
+
+        ScreenProperty destScreenProperty;
+        destScreenProperty.SetStartX(1000);
+        destScreenProperty.SetStartY(0);
+        destScreenProperty.SetBounds({{1000, 0, 1000, 1000}, 10.0f, 10.0f});
+        destScreenProperty.SetScreenType(ScreenType::REAL);
+        sptr<ScreenSession> destScreenSession =
+            sptr<ScreenSession>::MakeSptr(destScreenId_, destScreenProperty, destScreenId_);
+        destScreenSession->SetScreenCombination(ScreenCombination::SCREEN_EXTEND);
+        ScreenSessionManagerClient::GetInstance().screenSessionMap_[destScreenId_] = destScreenSession;
+    }
+    ~CrossDisplayDragScreensGuard()
+    {
+        ScreenSessionManagerClient::GetInstance().screenSessionMap_.erase(originScreenId_);
+        ScreenSessionManagerClient::GetInstance().screenSessionMap_.erase(destScreenId_);
+    }
+private:
+    ScreenId originScreenId_ = DISPLAY_ID_INVALID;
+    ScreenId destScreenId_ = DISPLAY_ID_INVALID;
+};
+
+void AssertDragMovePositionZ(sptr<SceneSession>& session, std::shared_ptr<RSSurfaceNode>& surfaceNode,
+    ScreenId destScreenId, float expectedZ)
+{
+    // GetWindowDragMoveMountedNode posts its find task to the main event runner; start it so the
+    // task can run instead of timing out (which would skip the PositionZ update).
+    auto mainRunner = AppExecFwk::EventRunner::GetMainEventRunner();
+    ASSERT_NE(mainRunner, nullptr);
+    std::thread runnerThread([mainRunner] { mainRunner->Run(); });
+    auto runnerReady = std::make_shared<std::atomic<bool>>(false);
+    auto readyHandler = std::make_shared<AppExecFwk::EventHandler>(mainRunner);
+    EXPECT_NE(readyHandler, nullptr);
+    if (readyHandler) {
+        readyHandler->PostTask([runnerReady] { runnerReady->store(true); },
+            "WaitRunnerReadyPositionZ", 0, AppExecFwk::EventQueue::Priority::IMMEDIATE);
+    }
+    int32_t waitCount = 0;
+    const int32_t maxWaitCount = 3000;
+    while (!runnerReady->load() && waitCount < maxWaitCount) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        waitCount++;
+    }
+    EXPECT_TRUE(runnerReady->load());
+
+    // target rect overlaps dest screen so CollectNewOverlappedDisplayIds returns destScreenId
+    session->moveDragController_->globalScreenRectMap_.clear();
+    session->moveDragController_->globalScreenRectMap_.emplace(destScreenId, WSRect{1000, 0, 1000, 1000});
+    // reset so CollectNewOverlappedDisplayIds treats destScreenId as new
+    session->moveDragController_->overlappedDisplayIds_.clear();
+    session->moveDragController_->moveDragProperty_.targetRect_ = {1000, 0, 100, 100};
+    session->moveDragController_->startDisplayOffsetX_ = 0;
+    session->moveDragController_->startDisplayOffsetY_ = 0;
+    session->HandleMoveDragSurfaceNode(SizeChangeReason::DRAG_MOVE);
+
+    mainRunner->Stop();
+    runnerThread.join();
+    EXPECT_FLOAT_EQ(surfaceNode->GetStagingProperties().GetPositionZ(), expectedZ);
+}
+
+/**
+ * @tc.name: HandleMoveDragSurfaceNodeFloatSubWindowPositionZ
+ * @tc.desc: Verify PositionZ uses MOVE_DRAG_POSITION_Z_FLOAT_WINDOW for float window's sub window
+ *          during cross-display drag.
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest5, HandleMoveDragSurfaceNodeFloatSubWindowPositionZ, TestSize.Level1)
+{
+    // use non-conflicting test screen ids; the guard restores the global map on scope exit
+    ScreenId originScreenId = 9000;
+    ScreenId destScreenId = 9001;
+    CrossDisplayDragScreensGuard screensGuard(originScreenId, destScreenId);
+
+    // sub window whose parent is a float window
+    SessionInfo floatParentInfo;
+    floatParentInfo.abilityName_ = "FloatParent";
+    floatParentInfo.bundleName_ = "FloatParentBundle";
+    sptr<SceneSession> floatParentSession = sptr<SceneSession>::MakeSptr(floatParentInfo, nullptr);
+    ASSERT_NE(floatParentSession, nullptr);
+    floatParentSession->property_ = sptr<WindowSessionProperty>::MakeSptr();
+    floatParentSession->property_->SetWindowType(WindowType::WINDOW_TYPE_FLOAT);
+
+    SessionInfo subInfo;
+    subInfo.abilityName_ = "FloatSubWindow";
+    subInfo.bundleName_ = "FloatSubWindowBundle";
+    sptr<SceneSession> subSession = sptr<SceneSession>::MakeSptr(subInfo, nullptr);
+    ASSERT_NE(subSession, nullptr);
+    subSession->property_ = sptr<WindowSessionProperty>::MakeSptr();
+    subSession->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    subSession->SetParentSession(floatParentSession);
+    subSession->moveDragController_ = sptr<MoveDragController>::MakeSptr(wptr(subSession));
+    ASSERT_NE(subSession->moveDragController_, nullptr);
+    subSession->moveDragController_->startDisplayId_ = originScreenId;
+
+    struct RSSurfaceNodeConfig subNodeConfig;
+    subNodeConfig.SurfaceNodeName = subInfo.abilityName_;
+    std::shared_ptr<RSSurfaceNode> subSurfaceNode =
+        RSSurfaceNode::Create(subNodeConfig, RSSurfaceNodeType::DEFAULT);
+    subSession->SetSurfaceNode(subSurfaceNode);
+    subSession->SetFindScenePanelRsNodeByZOrderFunc([this](uint64_t screenId, uint32_t targetZOrder) {
+        return CreateRSSurfaceNode();
+    });
+
+    // float window's sub window should use MOVE_DRAG_POSITION_Z_FLOAT_WINDOW (925.5)
+    AssertDragMovePositionZ(subSession, subSurfaceNode, destScreenId, 925.5f);
+}
+
+/**
+ * @tc.name: HandleMoveDragSurfaceNodeMainWindowPositionZ
+ * @tc.desc: Verify PositionZ uses MOVE_DRAG_POSITION_Z for normal main window during cross-display drag.
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest5, HandleMoveDragSurfaceNodeMainWindowPositionZ, TestSize.Level1)
+{
+    // use non-conflicting test screen ids; the guard restores the global map on scope exit
+    ScreenId originScreenId = 9000;
+    ScreenId destScreenId = 9001;
+    CrossDisplayDragScreensGuard screensGuard(originScreenId, destScreenId);
+
+    // normal main window
+    SessionInfo mainInfo;
+    mainInfo.abilityName_ = "MainWindow";
+    mainInfo.bundleName_ = "MainWindowBundle";
+    sptr<SceneSession> mainSession = sptr<SceneSession>::MakeSptr(mainInfo, nullptr);
+    ASSERT_NE(mainSession, nullptr);
+    mainSession->GetSessionProperty()->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    mainSession->moveDragController_ = sptr<MoveDragController>::MakeSptr(wptr(mainSession));
+    ASSERT_NE(mainSession->moveDragController_, nullptr);
+    mainSession->moveDragController_->startDisplayId_ = originScreenId;
+
+    struct RSSurfaceNodeConfig mainNodeConfig;
+    mainNodeConfig.SurfaceNodeName = mainInfo.abilityName_;
+    std::shared_ptr<RSSurfaceNode> mainSurfaceNode =
+        RSSurfaceNode::Create(mainNodeConfig, RSSurfaceNodeType::DEFAULT);
+    mainSession->SetSurfaceNode(mainSurfaceNode);
+    mainSession->SetFindScenePanelRsNodeByZOrderFunc([this](uint64_t screenId, uint32_t targetZOrder) {
+        return CreateRSSurfaceNode();
+    });
+
+    // normal main window should use MOVE_DRAG_POSITION_Z (100.5)
+    AssertDragMovePositionZ(mainSession, mainSurfaceNode, destScreenId, 100.5f);
+}
+
 /**
  * @tc.name: GetWindowDragMoveMountedNodeSync
  * @tc.desc: GetWindowDragMoveMountedNode posted to running main event runner

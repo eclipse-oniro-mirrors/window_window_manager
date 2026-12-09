@@ -19,9 +19,11 @@
 #include <refbase.h>
 
 #include "display_info.h"
+#include "ws_common.h"
 
 namespace OHOS {
 namespace Rosen {
+class ISessionSurfaceListener;
 class IDisplayChangeListener : public RefBase {
 public:
     virtual void OnDisplayStateChange(DisplayId defaultDisplayId, sptr<DisplayInfo> info,
@@ -34,6 +36,15 @@ public:
     virtual void OnSetSurfaceNodeIds(DisplayId displayId, const std::vector<uint64_t>& surfaceNodeIds) {}
     virtual void OnVirtualScreenDisconnected(DisplayId displayId) {}
     virtual void OnScreenFoldStatusChanged(const std::vector<std::string>& screenFoldInfo) { return; }
+    virtual WSError OnRegisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener,
+        const std::vector<int32_t>& persistentIdList)
+    {
+        return WSError::WS_ERROR_DEVICE_NOT_SUPPORT;
+    }
+    virtual WSError OnUnregisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener)
+    {
+        return WSError::WS_ERROR_DEVICE_NOT_SUPPORT;
+    }
 };
 }
 }

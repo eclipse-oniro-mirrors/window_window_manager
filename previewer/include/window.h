@@ -127,6 +127,10 @@ class IWindowHoverStateChangeListener : virtual public RefBase {
 public:
     virtual void OnWindowHoverStateChange(bool hoverState) {}
 };
+class IWindowTentModeChangeListener : virtual public RefBase {
+public:
+    virtual void OnWindowTentModeChange(bool isInTentMode) {}
+};
 
 using WindowVisibilityListenerSptr = sptr<IWindowVisibilityChangedListener>;
 
@@ -268,6 +272,7 @@ public:
     }
 
     virtual WMError SetWindowType(WindowType type) = 0;
+    virtual WMError SetWindowType(WindowType type, std::string& errMsg) = 0;
     virtual WMError SetFollowScreenChange(bool isFollowScreenChange) { return WMError::WM_ERROR_DEVICE_NOT_SUPPORT; }
     virtual WMError SetAlpha(float alpha) = 0;
     virtual WMError SetTransform(const Transform& trans) = 0;
@@ -308,8 +313,12 @@ public:
     virtual WMError Destroy() = 0;
     virtual void SetShowWithOptions(bool showWithOptions) {}
     virtual bool IsShowWithOptions() const { return false; }
-    virtual WMError Show(uint32_t reason = 0, bool withAnimation = false, bool withFocus = true) = 0;
-    virtual WMError Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach) = 0;
+    virtual WMError Show(uint32_t reason = 0, bool withAnimation = false, bool withFocus = true,
+        int32_t requestId = INVALID_REQUEST_ID, int32_t scbRequestId = INVALID_REQUEST_ID) = 0;
+    virtual WMError Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
+        int32_t requestId = INVALID_REQUEST_ID, int32_t scbRequestId = INVALID_REQUEST_ID) = 0;
+    virtual WMError Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
+        int32_t requestId, int32_t scbRequestId, std::string& errMsg) = 0;
     virtual WMError Hide(uint32_t reason = 0, bool withAnimation = false, bool isFromInnerkits = true) = 0;
     virtual WMError Hide(uint32_t reason, bool withAnimation, bool isFromInnerkits, bool waitDetach) = 0;
     virtual WMError MoveTo(int32_t x, int32_t y, bool isMoveToGlobal = false,
@@ -520,6 +529,20 @@ public:
     {
         return WMError::WM_OK;
     }
+    virtual bool GetWindowTentState()
+    {
+        return false;
+    }
+    virtual WMError RegisterWindowTentModeChangeListener(
+        const sptr<IWindowTentModeChangeListener>& listener)
+    {
+        return WMError::WM_OK;
+    }
+    virtual WMError UnregisterWindowTentModeChangeListener(
+        const sptr<IWindowTentModeChangeListener>& listener)
+    {
+        return WMError::WM_OK;
+    }
     virtual void SetUserRequestedOrientation(Orientation orientation) = 0;
     virtual Orientation GetRequestedOrientation() = 0;
     virtual WMError ConvertOrientationAndRotation(const RotationInfoType from, const RotationInfoType to,
@@ -561,6 +584,11 @@ public:
     }
 
     virtual WMError Restore() { return WMError::WM_ERROR_DEVICE_NOT_SUPPORT; }
+    virtual WMError Restore(std::string& errMsg)
+    {
+        errMsg.clear();
+        return Restore();
+    }
     virtual WMError RestoreMainWindow(const std::shared_ptr<AAFwk::WantParams>& wantParams)
     {
         return WMError::WM_ERROR_DEVICE_NOT_SUPPORT;
@@ -1290,6 +1318,22 @@ public:
      * @return WM_OK means set parent window success, others means failed.
      */
     virtual WMError SetParentWindow(int32_t newParentWindowId, std::string& errMsg)
+    {
+        return WMError::WM_ERROR_DEVICE_NOT_SUPPORT;
+    }
+
+    /**
+     * @brief Bind a sub window to a cross process parent window.
+     *
+     * Only sub windows are supported, independent sub windows and UIExtension sub windows
+     * are not, the new parent window must be a main window created by the same bundle in
+     * another process.
+     *
+     * @param newParentWindowId new parent window id in another process.
+     * @param errMsg error message when bind parent window failed.
+     * @return WM_OK means bind parent window success, others means failed.
+     */
+    virtual WMError BindWindowCrossProcess(int32_t newParentWindowId, std::string& errMsg)
     {
         return WMError::WM_ERROR_DEVICE_NOT_SUPPORT;
     }

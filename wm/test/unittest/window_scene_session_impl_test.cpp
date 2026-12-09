@@ -155,6 +155,38 @@ HWTEST_F(WindowSceneSessionImplTest, CreateWindowAndDestroy02, TestSize.Level0)
 }
 
 /**
+ * @tc.name: ShowWithErrMsg01
+ * @tc.desc: Show with errMsg output parameter, errMsg tells the developer the session is invalid
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplTest, ShowWithErrMsg01, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("ShowWithErrMsg01");
+    sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
+
+    std::string errMsg;
+    ASSERT_EQ(WMError::WM_ERROR_INVALID_WINDOW,
+        window->Show(0, false, true, false, INVALID_REQUEST_ID, INVALID_REQUEST_ID, errMsg));
+    EXPECT_EQ(errMsg, "Session is invalid");
+}
+
+/**
+ * @tc.name: RestoreWithErrMsg01
+ * @tc.desc: Restore with errMsg output parameter, errMsg tells the developer the window is not created
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplTest, RestoreWithErrMsg01, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("RestoreWithErrMsg01");
+    sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
+    std::string errMsg;
+    ASSERT_EQ(WMError::WM_ERROR_INVALID_WINDOW, window->Restore(errMsg));
+    EXPECT_EQ(errMsg, "The window is not created or destroyed");
+}
+
+/**
  * @tc.name: UpdateAnimationSpeedIfEnabled
  * @tc.desc: UpdateAnimationSpeedIfEnabled
  * @tc.type: FUNC

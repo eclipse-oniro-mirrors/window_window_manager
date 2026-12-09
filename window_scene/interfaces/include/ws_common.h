@@ -114,6 +114,7 @@ enum class WSError : int32_t {
     WS_ERROR_TERMINATE_UI_EXTENSION_ABILITY_FAILED,
     WS_ERROR_PRE_HANDLE_COLLABORATOR_FAILED,
     WS_ERROR_START_UI_ABILITY_TIMEOUT,
+    WS_ERROR_FEATURE_DISABLED,
 
     WS_ERROR_EDM_CONTROLLED = 2097215, // enterprise limit
 };
@@ -566,6 +567,7 @@ struct SessionInfo {
      * UIExtension
      */
     int32_t realParentId_ = INVALID_SESSION_ID;
+    int32_t windowSceneId_ = INVALID_SESSION_ID;
     uint32_t uiExtensionUsage_ = 0;
     bool isAsyncModalBinding_ = false;
     uint32_t parentWindowType_ = 1; // WINDOW_TYPE_APP_MAIN_WINDOW
@@ -641,6 +643,8 @@ struct SessionInfo {
 
     // show params delivered by showAbility, valid for the show triggered by it
     std::shared_ptr<WindowShowParams> showParams = nullptr;
+    
+    std::shared_ptr<int32_t> positionZ = nullptr;
 };
 
 struct RequestTaskInfo {

@@ -1570,9 +1570,18 @@ WMError WindowExtensionSessionImpl::Show(uint32_t reason, bool withAnimation, bo
 WMError WindowExtensionSessionImpl::Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
     int32_t requestId, int32_t scbRequestId)
 {
+    std::string errMsg;
+    return Show(reason, withAnimation, withFocus, waitAttach, requestId, scbRequestId, errMsg);
+}
+
+WMError WindowExtensionSessionImpl::Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
+    int32_t requestId, int32_t scbRequestId, std::string& errMsg)
+{
+    errMsg.clear();
     CheckAndAddExtWindowFlags();
     UpdateSystemViewportConfig();
-    WMError ret = WindowSessionImpl::Show(reason, withAnimation, withFocus, waitAttach, requestId, scbRequestId);
+    WMError ret = WindowSessionImpl::Show(reason, withAnimation, withFocus, waitAttach,
+        requestId, scbRequestId, errMsg);
     if (ret == WMError::WM_OK) {
         RecordWindowLifecycleChange("show");
     }
@@ -2037,6 +2046,14 @@ WMError WindowExtensionSessionImpl::GetWindowStateSnapshot(std::string& winState
             persistentId, hostWinId, static_cast<int32_t>(errCode));
         return WMError::WM_ERROR_SYSTEM_ABNORMALLY;
     }
+    auto serverStateJson = nlohmann::json::parse(winStateSnapshotJsonStr, nullptr, false);
+    if (serverStateJson.is_discarded() || !serverStateJson.is_object()) {
+        TLOGE(WmsLogTag::WMS_ATTRIBUTE, "parse server state json error: winId=%{public}d, hostWinId=%{public}d",
+            persistentId, hostWinId);
+        return WMError::WM_ERROR_SYSTEM_ABNORMALLY;
+    }
+    winStateSnapshotJson.update(serverStateJson);
+    winStateSnapshotJsonStr = winStateSnapshotJson.dump();
     TLOGD(WmsLogTag::WMS_ATTRIBUTE, "ext winId=%{public}d, hostWinId=%{public}d, winStateSnapshot=%{public}s",
         persistentId, hostWinId, winStateSnapshotJsonStr.c_str());
     return WMError::WM_OK;

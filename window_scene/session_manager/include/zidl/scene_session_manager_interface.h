@@ -190,8 +190,9 @@ public:
         TRANS_ID_GET_ALL_GROUP_INFO,
         TRANS_ID_SET_GAME_ADAPTIVE_RESOLUTION_FOR_WINDOW,
         TRANS_ID_UPDATE_EXTENSION_PARENT,
-        TRANS_ID_MOVE_TARGET_WINDOW,
-        TRANS_ID_RESIZE_WINDOW,
+        TRANS_ID_MOVE_BY_ID,
+        TRANS_ID_RESIZE_BY_ID,
+        TRANS_ID_BIND_WINDOW_CROSS_PROCESS,
     };
 
     virtual WSError SetSessionLabel(const sptr<IRemoteObject>& token, const std::string& label) = 0;
@@ -359,8 +360,19 @@ public:
         return WMError::WM_OK;
     }
     WMError GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos) override { return WMError::WM_OK; }
+    WMError GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos, std::string& errMsg) override
+    {
+        errMsg.clear();
+        return WMError::WM_OK;
+    }
     WMError GetMainWindowSnapshot(const std::vector<int32_t>& windowIds, const WindowSnapshotConfiguration& config,
         const sptr<IRemoteObject>& callback) override { return WMError::WM_OK; }
+    WMError GetMainWindowSnapshot(const std::vector<int32_t>& windowIds, const WindowSnapshotConfiguration& config,
+        const sptr<IRemoteObject>& callback, std::string& errMsg) override
+    {
+        errMsg.clear();
+        return WMError::WM_OK;
+    }
     WMError Snapshot(std::shared_ptr<Media::PixelMap>& pixelMap,
         int32_t persistentId, const SnapshotConfig& config) override
     {
@@ -553,11 +565,11 @@ public:
     virtual WMError GetAppWindowShowingInfosByBundleName(const ApplicationInfo& appInfo,
         std::vector<AppWindowShowingInfo>& windowInfos) = 0;
 
-    virtual WSErrorResult MoveTargetWindow(int32_t windowId, int32_t posX, int32_t posY)
+    virtual WSErrorResult MoveById(int32_t windowId, int32_t posX, int32_t posY)
     {
         return WSErrorResult{WSError::WS_ERROR_INVALID_CALLING, "Not implemented"};
     }
-    virtual WSErrorResult ResizeWindow(int32_t windowId, int32_t width, int32_t height)
+    virtual WSErrorResult ResizeById(int32_t windowId, int32_t width, int32_t height)
     {
         return WSErrorResult{WSError::WS_ERROR_INVALID_CALLING, "Not implemented"};
     }

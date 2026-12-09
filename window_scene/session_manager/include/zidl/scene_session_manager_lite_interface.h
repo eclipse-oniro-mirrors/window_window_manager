@@ -29,6 +29,7 @@
 #include "session_lifecycle_listener_interface.h"
 #include "session_router_stack_listener.h"
 #include "pip_change_listener.h"
+#include "session_surface_listener_interface.h"
 
 namespace OHOS::Media {
 class PixelMap;
@@ -139,11 +140,13 @@ public:
         TRANS_ID_GET_APP_WINDOW_SHOWING_INFOS_BY_BUNDLE_NAME,
         TRANS_ID_UPDATE_ROG_WINDOW_CONFIG,
         TRANS_ID_RESTORE_SESSION_TO_FOREGROUND,
-        TRANS_ID_SET_GAME_ADAPTIVE_RESOLUTION_FOR_WINDOW,
+        TRANS_ID_REGISTER_SESSION_SURFACE_LISTENER,
+        TRANS_ID_UNREGISTER_SESSION_SURFACE_LISTENER,
+                TRANS_ID_SET_GAME_ADAPTIVE_RESOLUTION_FOR_WINDOW,
         TRANS_ID_NOTIFY_STACK_RECOVER,
         TRANS_ID_UPDATE_SESSIONS_EXCLUDE_PARAM,
-        TRANS_ID_MOVE_TARGET_WINDOW,
-        TRANS_ID_RESIZE_WINDOW,
+        TRANS_ID_MOVE_BY_ID,
+        TRANS_ID_RESIZE_BY_ID,
     };
 
     /*
@@ -294,6 +297,10 @@ public:
     virtual WMError RegisterSessionLifecycleListenerByIds(const sptr<ISessionLifecycleListener>& listener,
         const std::vector<int32_t>& persistentIdList) = 0;
 
+    virtual WMError RegisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener,
+        const std::vector<int32_t>& persistentIdList) = 0;
+
+    virtual WMError UnregisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener) = 0;
     /**
      * @brief Register a session lifecycle listener for specific bundles
      *
@@ -540,11 +547,11 @@ public:
         return WMError::WM_OK;
     }
 
-    virtual WSErrorResult MoveTargetWindow(int32_t windowId, int32_t posX, int32_t posY)
+    virtual WSErrorResult MoveById(int32_t windowId, int32_t posX, int32_t posY)
     {
         return WSErrorResult{WSError::WS_ERROR_INVALID_CALLING, "Not implemented"};
     }
-    virtual WSErrorResult ResizeWindow(int32_t windowId, int32_t width, int32_t height)
+    virtual WSErrorResult ResizeById(int32_t windowId, int32_t width, int32_t height)
     {
         return WSErrorResult{WSError::WS_ERROR_INVALID_CALLING, "Not implemented"};
     }

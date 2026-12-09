@@ -336,6 +336,7 @@ enum class WMError : int32_t {
     WM_ERROR_FV_START_FAILED,
     WM_ERROR_FLOAT_CONFLICT_WITH_OTHERS,
     WM_ERROR_FORBID_SUBWINDOW,
+    WM_ERROR_FEATURE_DISABLED,
 };
 
 /**
@@ -382,6 +383,7 @@ enum class WmErrorCode : int32_t {
     WM_ERROR_FV_START_FAILED = 1300033,
     WM_ERROR_FLOAT_CONFLICT_WITH_OTHERS = 1300034,
     WM_ERROR_FORBID_SUBWINDOW = 1300035,
+    WM_ERROR_FEATURE_DISABLED = 1300036,
 };
 
 /**
@@ -733,6 +735,7 @@ constexpr float MINIMUM_BRIGHTNESS = 0.0f;
 constexpr float MAXIMUM_BRIGHTNESS = 1.0f;
 
 constexpr uint32_t INVALID_WINDOW_ID = 0;
+constexpr int32_t INVALID_REQUEST_ID = 0;
 constexpr int32_t INVALID_PID = -1;
 constexpr int32_t INVALID_UID = -1;
 
@@ -1693,6 +1696,7 @@ enum WindowVisibilityState : uint32_t {
 enum class WindowPostureMode : uint32_t {
     START = 0,
     DESKTOP_MODE = START,
+    TENT_MODE,
     END,
 };
 

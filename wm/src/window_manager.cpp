@@ -2306,7 +2306,14 @@ WMError WindowManager::GetAllWindowLayoutInfo(DisplayId displayId, std::vector<s
 
 WMError WindowManager::GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos) const
 {
-    WMError ret = WindowAdapter::GetInstance(userId_).GetAllMainWindowInfo(infos);
+    std::string errMsg;
+    return GetAllMainWindowInfo(infos, errMsg);
+}
+
+WMError WindowManager::GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos, std::string& errMsg) const
+{
+    errMsg.clear();
+    WMError ret = WindowAdapter::GetInstance(userId_).GetAllMainWindowInfo(infos, errMsg);
     if (ret != WMError::WM_OK) {
         TLOGE(WmsLogTag::WMS_LIFE, "failed");
     }
@@ -2316,7 +2323,15 @@ WMError WindowManager::GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& i
 WMError WindowManager::GetMainWindowSnapshot(const std::vector<int32_t>& windowIds,
     const WindowSnapshotConfiguration& config, const sptr<IRemoteObject>& callback) const
 {
-    WMError ret = WindowAdapter::GetInstance(userId_).GetMainWindowSnapshot(windowIds, config, callback);
+    std::string errMsg;
+    return GetMainWindowSnapshot(windowIds, config, callback, errMsg);
+}
+
+WMError WindowManager::GetMainWindowSnapshot(const std::vector<int32_t>& windowIds,
+    const WindowSnapshotConfiguration& config, const sptr<IRemoteObject>& callback, std::string& errMsg) const
+{
+    errMsg.clear();
+    WMError ret = WindowAdapter::GetInstance(userId_).GetMainWindowSnapshot(windowIds, config, callback, errMsg);
     if (ret != WMError::WM_OK) {
         TLOGE(WmsLogTag::WMS_LIFE, "failed");
     }
@@ -3425,11 +3440,11 @@ WMError WindowManager::UpdateOutline(const sptr<IRemoteObject>& remoteObject, co
     return ret;
 }
 
-WMError WindowManager::MoveTargetWindow(int32_t windowId, int32_t posX, int32_t posY)
+WMError WindowManager::MoveById(int32_t windowId, int32_t posX, int32_t posY)
 {
     TLOGI(WmsLogTag::WMS_LAYOUT, "windowId: %{public}d, posX: %{public}d, posY: %{public}d",
         windowId, posX, posY);
-    WMError ret = WindowAdapter::GetInstance(userId_).MoveTargetWindow(windowId, posX, posY);
+    WMError ret = WindowAdapter::GetInstance(userId_).MoveById(windowId, posX, posY);
     if (ret != WMError::WM_OK) {
         TLOGE(WmsLogTag::WMS_LAYOUT,
             "failed, windowId: %{public}d, posX: %{public}d, posY: %{public}d, ret: %{public}d",
@@ -3438,11 +3453,11 @@ WMError WindowManager::MoveTargetWindow(int32_t windowId, int32_t posX, int32_t 
     return ret;
 }
 
-WMError WindowManager::ResizeWindow(int32_t windowId, int32_t width, int32_t height)
+WMError WindowManager::ResizeById(int32_t windowId, int32_t width, int32_t height)
 {
     TLOGI(WmsLogTag::WMS_LAYOUT, "windowId: %{public}d, width: %{public}d, height: %{public}d",
         windowId, width, height);
-    WMError ret = WindowAdapter::GetInstance(userId_).ResizeWindow(windowId, width, height);
+    WMError ret = WindowAdapter::GetInstance(userId_).ResizeById(windowId, width, height);
     if (ret != WMError::WM_OK) {
         TLOGE(WmsLogTag::WMS_LAYOUT,
             "failed, windowId: %{public}d, width: %{public}d, height: %{public}d, ret: %{public}d",

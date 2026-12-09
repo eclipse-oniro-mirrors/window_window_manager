@@ -2871,6 +2871,36 @@ ani_object AniWindowUtils::CreateOptionalInt(ani_env *env, ani_int value)
     return obj;
 }
 
+void AniWindowUtils::ParseSubWindowFeatureParams(ani_env *env, ani_object aniObject,
+    const sptr<WindowOption>& windowOption)
+{
+    // optional feature, fall back to default on parse failure
+    bool maximizeSupported = false;
+    if (GetPropertyBoolObject(env, "maximizeSupported", aniObject, maximizeSupported) != ANI_OK) {
+        TLOGE(WmsLogTag::WMS_SUB, "maximizeSupported parse failed, use default false");
+    }
+    bool outlineEnabled = false;
+    if (GetPropertyBoolObject(env, "outlineEnabled", aniObject, outlineEnabled) != ANI_OK) {
+        TLOGE(WmsLogTag::WMS_SUB, "outlineEnabled parse failed, use default false");
+    }
+    bool zLevelAboveParentLoosened = false;
+    if (GetPropertyBoolObject(env, "zLevelAboveParentLoosened", aniObject, zLevelAboveParentLoosened) != ANI_OK) {
+        TLOGE(WmsLogTag::WMS_SUB, "zLevelAboveParentLoosened parse failed, use default false");
+    }
+    bool bindDock = false;
+    if (GetPropertyBoolObject(env, "bindDock", aniObject, bindDock) != ANI_OK) {
+        TLOGE(WmsLogTag::WMS_SUB, "bindDock parse failed, use default false");
+    }
+    if (bindDock && !zLevelAboveParentLoosened) {
+        TLOGW(WmsLogTag::WMS_SUB, "bindDock is set but zLevelAboveParentLoosened is false, bindDock takes no effect");
+    }
+
+    windowOption->SetSubWindowMaximizeSupported(maximizeSupported);
+    windowOption->SetSubWindowOutlineEnabled(outlineEnabled);
+    windowOption->SetZLevelAboveParentLoosened(zLevelAboveParentLoosened);
+    windowOption->SetBindDock(bindDock);
+}
+
 bool AniWindowUtils::ParseSubWindowOptions(ani_env *env, ani_object aniObject, const sptr<WindowOption>& windowOption)
 {
     if (aniObject == nullptr || windowOption == nullptr) {
@@ -2896,24 +2926,9 @@ bool AniWindowUtils::ParseSubWindowOptions(ani_env *env, ani_object aniObject, c
         TLOGE(WmsLogTag::WMS_SUB, "Failed to get property decorEnabled");
         return false;
     }
-    // optional
-    bool maximizeSupported = false;
-    if (GetPropertyBoolObject(env, "maximizeSupported", aniObject, maximizeSupported) != ANI_OK) {
-        TLOGI(WmsLogTag::WMS_SUB, "Failed to get property maximizeSupported");
-    }
-    bool outlineEnabled = false;
-    if (GetPropertyBoolObject(env, "outlineEnabled", aniObject, outlineEnabled) != ANI_OK) {
-        TLOGI(WmsLogTag::WMS_SUB, "Failed to get property outlineEnabled");
-    }
-    bool zLevelAboveParentLoosened = false;
-    if (GetPropertyBoolObject(env, "zLevelAboveParentLoosened", aniObject, zLevelAboveParentLoosened) != ANI_OK) {
-        TLOGI(WmsLogTag::WMS_SUB, "Failed to get property zLevelAboveParentLoosened");
-    }
     windowOption->SetSubWindowTitle(title);
     windowOption->SetSubWindowDecorEnable(decorEnabled);
-    windowOption->SetSubWindowMaximizeSupported(maximizeSupported);
-    windowOption->SetSubWindowOutlineEnabled(outlineEnabled);
-    windowOption->SetZLevelAboveParentLoosened(zLevelAboveParentLoosened);
+    ParseSubWindowFeatureParams(env, aniObject, windowOption);
     if (!ParseRectParam(env, aniObject, windowOption)) {
         return false;
     }

@@ -23,6 +23,7 @@
 #include "wm_single_instance.h"
 #include "wm_single_instance.h"
 #include <pixel_map.h>
+#include "window_mirror_option.h"
 
 namespace OHOS::Rosen {
 class ScreenManager : public RefBase {
@@ -591,6 +592,41 @@ public:
      */
     DMError SetVirtualScreenCursorMode(ScreenId screenId, RSVirtualScreenCursorMode mode);
 
+    /**
+     * @brief Start or update window mirror on virtual screens.
+     *
+     * @param mainId Physical screen id the mirrored windows belong to.
+     * @param screenIds Virtual screen ids created by CreateVirtualScreen.
+     * @param option Mirror content and rendering option, see WindowMirrorOption.
+     * @return DM_OK means success, others means failed.
+     */
+    DMError MakeWindowMirror(ScreenId mainId, const std::vector<ScreenId>& screenIds,
+        const WindowMirrorOption& option);
+
+    /**
+     * @brief Stop window mirror on virtual screens and restore default virtual screen
+     *        behavior.
+     *
+     * @param mirrorScreenIds Virtual screen ids created by CreateVirtualScreen.
+     * @return DM_OK means success, others means failed.
+     */
+    DMError StopWindowMirror(const std::vector<ScreenId>& mirrorScreenIds);
+
+    /**
+     * @brief Replace the recorded window set of an active window mirror on virtual screens.
+     *
+     * The passed windowIds is the full desired set (not an incremental delta). Windows that are no
+     * longer present are removed from the recording, new windows are added, and the window mirror
+     * sessions bound to screenIds are replaced. Normally MakeWindowMirror is called first to start
+     * the window mirror; if no session exists for screenIds this behaves like MakeWindowMirror.
+     *
+     * @param mainId Physical screen id the mirrored windows belong to.
+     * @param screenIds Virtual screen ids created by CreateVirtualScreen.
+     * @param option Mirror content and rendering option with the full window id list.
+     * @return DM_OK means success, others means failed.
+     */
+    DMError UpdateWindowMirror(ScreenId mainId, const std::vector<ScreenId>& screenIds,
+        const WindowMirrorOption& option);
 private:
     ScreenManager();
     ~ScreenManager();

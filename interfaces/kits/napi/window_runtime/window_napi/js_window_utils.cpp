@@ -1854,6 +1854,8 @@ napi_value WindowPostureModeInit(napi_env env)
     }
     napi_set_named_property(env, objValue, "DESKTOP_MODE",
         CreateJsValue(env, static_cast<int32_t>(WindowPostureMode::DESKTOP_MODE)));
+    napi_set_named_property(env, objValue, "TENT_MODE",
+        CreateJsValue(env, static_cast<int32_t>(WindowPostureMode::TENT_MODE)));
     return objValue;
 }
 
@@ -2098,6 +2100,36 @@ static bool ParseZLevelParam(napi_env env, napi_value jsObject, const sptr<Windo
     return true;
 }
 
+static void ParseSubWindowFeatureParams(napi_env env, napi_value jsObject, const sptr<WindowOption>& windowOption)
+{
+    bool maximizeSupported = false;
+    if (!ParseJsValue(jsObject, env, "maximizeSupported", maximizeSupported)) {
+        TLOGE(WmsLogTag::WMS_SUB, "maximizeSupported parse failed, use default false");
+    }
+    bool outlineEnabled = false;
+    if (!ParseJsValue(jsObject, env, "outlineEnabled", outlineEnabled)) {
+        TLOGE(WmsLogTag::WMS_SUB, "outlineEnabled parse failed, use default false");
+    }
+    bool zLevelAboveParentLoosened = false;
+    if (!ParseJsValue(jsObject, env, "zLevelAboveParentLoosened", zLevelAboveParentLoosened)) {
+        TLOGE(WmsLogTag::WMS_SUB, "zLevelAboveParentLoosened parse failed, use default false");
+    }
+    TLOGI(WmsLogTag::WMS_SUB, "zLevelAboveParentLoosened: %{public}d", zLevelAboveParentLoosened);
+
+    bool bindDock = false;
+    if (!ParseJsValue(jsObject, env, "bindDock", bindDock)) {
+        TLOGE(WmsLogTag::WMS_SUB, "bindDock parse failed, use default false");
+    }
+    if (bindDock && !zLevelAboveParentLoosened) {
+        TLOGW(WmsLogTag::WMS_SUB, "bindDock is true but zLevelAboveParentLoosened is false, bindDock takes no effect");
+    }
+
+    windowOption->SetSubWindowMaximizeSupported(maximizeSupported);
+    windowOption->SetSubWindowOutlineEnabled(outlineEnabled);
+    windowOption->SetZLevelAboveParentLoosened(zLevelAboveParentLoosened);
+    windowOption->SetBindDock(bindDock);
+}
+
 bool ParseSubWindowOptions(napi_env env, napi_value jsObject, const sptr<WindowOption>& windowOption)
 {
     if (jsObject == nullptr || windowOption == nullptr) {
@@ -2114,31 +2146,13 @@ bool ParseSubWindowOptions(napi_env env, napi_value jsObject, const sptr<WindowO
         TLOGE(WmsLogTag::WMS_SUB, "Failed to convert parameter to decorEnabled");
         return false;
     }
-
-    bool maximizeSupported = false;
-    if (!ParseJsValue(jsObject, env, "maximizeSupported", maximizeSupported)) {
-        TLOGE(WmsLogTag::WMS_SUB, "Failed to convert parameter to maximizeSupported");
-    }
-
-    bool outlineEnabled = false;
-    if (!ParseJsValue(jsObject, env, "outlineEnabled", outlineEnabled)) {
-        TLOGE(WmsLogTag::WMS_SUB, "Failed to convert parameter to outlineEnabled");
-    }
-
-    bool zLevelAboveParentLoosened = false;
-    if (!ParseJsValue(jsObject, env, "zLevelAboveParentLoosened", zLevelAboveParentLoosened)) {
-        TLOGE(WmsLogTag::WMS_SUB, "Failed to convert parameter to zLevelAboveParentLoosened");
-    }
-    TLOGI(WmsLogTag::WMS_SUB, "zLevelAboveParentLoosened: %{public}d", zLevelAboveParentLoosened);
     windowOption->SetSubWindowTitle(title);
     windowOption->SetSubWindowDecorEnable(decorEnabled);
-    windowOption->SetSubWindowMaximizeSupported(maximizeSupported);
-    windowOption->SetSubWindowOutlineEnabled(outlineEnabled);
-    windowOption->SetZLevelAboveParentLoosened(zLevelAboveParentLoosened);
+    ParseSubWindowFeatureParams(env, jsObject, windowOption);
     if (!ParseRectParam(env, jsObject, windowOption)) {
         return false;
     }
-    if (zLevelAboveParentLoosened) {
+    if (windowOption->IsSubWindowZLevelAboveParentLoosened()) {
         return true;
     }
     if (!ParseModalityParam(env, jsObject, windowOption)) {

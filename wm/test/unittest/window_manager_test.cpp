@@ -75,7 +75,7 @@ public:
         return WMError::WM_OK;
     }
 
-    WMError MoveTargetWindow(int32_t windowId, int32_t posX, int32_t posY) override
+    WMError MoveById(int32_t windowId, int32_t posX, int32_t posY) override
     {
         lastMovedWindowId_ = windowId;
         lastMovedPosX_ = posX;
@@ -83,7 +83,7 @@ public:
         return moveMainWindowToRet_;
     }
 
-    WMError ResizeWindow(int32_t windowId, int32_t width, int32_t height) override
+    WMError ResizeById(int32_t windowId, int32_t width, int32_t height) override
     {
         lastResizedWindowId_ = windowId;
         lastResizedWidth_ = width;
@@ -3363,11 +3363,11 @@ HWTEST_F(WindowManagerTest, MoveMainWindowToTargetDisplay, TestSize.Level1)
 }
 
 /**
- * @tc.name: MoveTargetWindow
- * @tc.desc: MoveTargetWindow pass-through and error mapping
+ * @tc.name: MoveById
+ * @tc.desc: MoveById pass-through and error mapping
  * @tc.type: FUNC
  */
-HWTEST_F(WindowManagerTest, MoveTargetWindow, TestSize.Level1)
+HWTEST_F(WindowManagerTest, MoveById, TestSize.Level1)
 {
     constexpr int32_t testWindowId = 1;
     constexpr int32_t testPosX = 100;
@@ -3378,12 +3378,12 @@ HWTEST_F(WindowManagerTest, MoveTargetWindow, TestSize.Level1)
     WindowAdapter windowAdapter;
     windowAdapter.isProxyValid_ = true;
     windowAdapter.windowManagerServiceProxy_ = nullptr;
-    ret = instance_->MoveTargetWindow(testWindowId, testPosX, testPosY);
+    ret = instance_->MoveById(testWindowId, testPosX, testPosY);
     EXPECT_NE(WMError::WM_OK, ret);
 
     // mock adapter returns ok
     MockWindowAdapter::lastMovedWindowId_ = INVALID_SESSION_ID;
-    ret = mockInstance_->MoveTargetWindow(testWindowId, testPosX, testPosY);
+    ret = mockInstance_->MoveById(testWindowId, testPosX, testPosY);
     EXPECT_EQ(WMError::WM_OK, ret);
     EXPECT_EQ(MockWindowAdapter::lastMovedWindowId_, testWindowId);
     EXPECT_EQ(MockWindowAdapter::lastMovedPosX_, testPosX);
@@ -3391,17 +3391,17 @@ HWTEST_F(WindowManagerTest, MoveTargetWindow, TestSize.Level1)
 
     // mock adapter returns permission error
     mockAdapter_->moveMainWindowToRet_ = WMError::WM_ERROR_INVALID_PERMISSION;
-    ret = mockInstance_->MoveTargetWindow(testWindowId, testPosX, testPosY);
+    ret = mockInstance_->MoveById(testWindowId, testPosX, testPosY);
     EXPECT_EQ(WMError::WM_ERROR_INVALID_PERMISSION, ret);
     mockAdapter_->moveMainWindowToRet_ = WMError::WM_OK;
 }
 
 /**
- * @tc.name: ResizeWindow
- * @tc.desc: ResizeWindow pass-through and error mapping
+ * @tc.name: ResizeById
+ * @tc.desc: ResizeById pass-through and error mapping
  * @tc.type: FUNC
  */
-HWTEST_F(WindowManagerTest, ResizeWindow, TestSize.Level1)
+HWTEST_F(WindowManagerTest, ResizeById, TestSize.Level1)
 {
     constexpr int32_t testWindowId = 1;
     constexpr int32_t testWidth = 300;
@@ -3412,12 +3412,12 @@ HWTEST_F(WindowManagerTest, ResizeWindow, TestSize.Level1)
     WindowAdapter windowAdapter;
     windowAdapter.isProxyValid_ = true;
     windowAdapter.windowManagerServiceProxy_ = nullptr;
-    ret = instance_->ResizeWindow(testWindowId, testWidth, testHeight);
+    ret = instance_->ResizeById(testWindowId, testWidth, testHeight);
     EXPECT_NE(WMError::WM_OK, ret);
 
     // mock adapter returns ok
     MockWindowAdapter::lastResizedWindowId_ = INVALID_SESSION_ID;
-    ret = mockInstance_->ResizeWindow(testWindowId, testWidth, testHeight);
+    ret = mockInstance_->ResizeById(testWindowId, testWidth, testHeight);
     EXPECT_EQ(WMError::WM_OK, ret);
     EXPECT_EQ(MockWindowAdapter::lastResizedWindowId_, testWindowId);
     EXPECT_EQ(MockWindowAdapter::lastResizedWidth_, testWidth);
@@ -3425,7 +3425,7 @@ HWTEST_F(WindowManagerTest, ResizeWindow, TestSize.Level1)
 
     // mock adapter returns permission error
     mockAdapter_->resizeMainWindowToRet_ = WMError::WM_ERROR_INVALID_PERMISSION;
-    ret = mockInstance_->ResizeWindow(testWindowId, testWidth, testHeight);
+    ret = mockInstance_->ResizeById(testWindowId, testWidth, testHeight);
     EXPECT_EQ(WMError::WM_ERROR_INVALID_PERMISSION, ret);
     mockAdapter_->resizeMainWindowToRet_ = WMError::WM_OK;
 }

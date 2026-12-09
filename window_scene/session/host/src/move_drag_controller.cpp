@@ -22,7 +22,6 @@
 
 #include "hitrace_meter.h"
 #include "input_manager.h"
-#include "parameters.h"
 #include "pointer_event.h"
 #include "transaction/rs_transaction.h"
 #include "ui/rs_surface_node.h"
@@ -40,7 +39,6 @@
 #include "session/host/include/pc_fold_screen_manager.h"
 #include "session_helper.h"
 #include "session_utils.h"
-#include "string_util.h"
 #include "window_display_isolation_policy.h"
 #include "window_helper.h"
 #include "window_manager_hilog.h"
@@ -57,20 +55,8 @@
 #define RETURN_IF_NULL(param, ...) RETURN_IF_NULL_WITH_FUNC(param, __func__, __VA_ARGS__)
 
 namespace OHOS::Rosen {
-namespace {
-// The system parameter keys for move resampling configuration.
-constexpr const char* MOVE_RESAMPLE_ENABLE_PARAM_KEY = "persist.windowlayout.moveresample.enable";
-constexpr const char* MOVE_RESAMPLE_MIN_FPS_PARAM_KEY = "persist.windowlayout.moveresample.minfps";
-constexpr const char* MOVE_RESAMPLE_MAX_FPS_PARAM_KEY = "persist.windowlayout.moveresample.maxfps";
-constexpr const char* MOVE_RESAMPLE_POINTER_TYPES_PARAM_KEY = "persist.windowlayout.moveresample.pointertypes";
-constexpr const char* MOVE_RESAMPLE_SECONDARY_PHASE_ENABLE_PARAM_KEY =
-    "persist.windowlayout.moveresample.secondaryphase.enable";
-constexpr const char* MOVE_RESAMPLE_SECONDARY_PHASE_LEAD_TIME_MS_PARAM_KEY =
-    "persist.windowlayout.moveresample.secondaryphase.leadtimems";
-
-// The system parameter key for moving event throttle interval configuration.
-constexpr const char* MOVING_EVENT_THROTTLE_INTERVAL_PARAM_KEY = "persist.windowlayout.movingevent.throttleinterval";
-}
+std::mutex MoveDragController::moveDragConfigMutex_;
+MoveDragConfig MoveDragController::moveDragConfig_;
 
 namespace {
 /**
@@ -111,7 +97,13 @@ Gravity GetGravityByAreaType(AreaType areaType, const std::map<AreaType, Gravity
     }
     return iter->second;
 }
-} // namespace
+
+bool IsSupportedMoveDragSource(int32_t sourceType)
+{
+    return sourceType == MMI::PointerEvent::SOURCE_TYPE_MOUSE ||
+           sourceType == MMI::PointerEvent::SOURCE_TYPE_TOUCHSCREEN ||
+           sourceType == MMI::PointerEvent::SOURCE_TYPE_TOUCHPAD;
+}
 
 /**
  * @brief Get the display offset in the legacy global coordinate system
@@ -298,6 +290,7 @@ WSRect GetScreenAvailableRect(ScreenId screenId, const ScreenProperty& prop)
         .height_ = static_cast<int32_t>(availableArea.height_)
     };
 }
+} // namespace
 
 MoveDragController::ScreenChangeListener::ScreenChangeListener(
     wptr<MoveDragController> controller) : controller_(controller) {}
@@ -367,11 +360,10 @@ MoveDragController::MoveDragController(wptr<SceneSession> sceneSession) : sceneS
 
     screenChangeListener_ = sptr<ScreenChangeListener>::MakeSptr(wptr(this));
 
-    // Move Resampling System Config
-    moveResampleConfig_ = MoveDragController::LoadMoveResampleSystemConfig();
-
-    // Moving Event Throttle System Config
-    movingEventThrottleIntervalUs_ = MoveDragController::LoadMovingEventThrottleSystemConfig();
+    // Snapshot once; moving events do not acquire this lock.
+    std::lock_guard<std::mutex> lock(moveDragConfigMutex_);
+    moveResampleConfig_ = moveDragConfig_.moveResampleConfig;
+    movingEventThrottleIntervalUs_ = moveDragConfig_.movingEventThrottleIntervalUs;
 }
 
 MoveDragController::~MoveDragController()
@@ -643,6 +635,10 @@ WSRect MoveDragController::GetFullScreenToFloatingRect(const WSRect& originalRec
 bool MoveDragController::IsValidMoveEvent(const std::shared_ptr<MMI::PointerEvent>& pointerEvent)
 {
     RETURN_IF_NULL(pointerEvent, false);
+    if (!IsSupportedMoveDragSource(pointerEvent->GetSourceType())) {
+        TLOGD(WmsLogTag::WMS_LAYOUT, "Invalid event: invalid source type: %{public}d", pointerEvent->GetSourceType());
+        return false;
+    }
 
     // Reject events if the window is currently being resized.
     if (GetStartDragFlag()) {
@@ -916,6 +912,10 @@ bool MoveDragController::RestoreToPreDragGravity(const std::shared_ptr<RSSurface
 bool MoveDragController::IsValidDragEvent(const std::shared_ptr<MMI::PointerEvent>& pointerEvent)
 {
     RETURN_IF_NULL(pointerEvent, false);
+    if (!IsSupportedMoveDragSource(pointerEvent->GetSourceType())) {
+        TLOGD(WmsLogTag::WMS_LAYOUT, "Invalid event: invalid source type: %{public}d", pointerEvent->GetSourceType());
+        return false;
+    }
 
     // Reject events if the window is currently being moved.
     if (GetStartMoveFlag()) {
@@ -2092,74 +2092,10 @@ void MoveDragController::OnMoveDragCallback(SizeChangeReason reason, TargetRectU
     CallSceneSessionVoid(&SceneSession::OnMoveDragCallback, reason, mode);
 }
 
-template<typename T>
-std::optional<T> GetOptionalNumericParameter(const char* key)
+void MoveDragController::SetMoveDragConfig(const MoveDragConfig& config)
 {
-    std::string valueStr = system::GetParameter(key, "");
-    if (valueStr.empty()) {
-        return std::nullopt;
-    }
-
-    T value{};
-    auto [_, ec] = std::from_chars(valueStr.data(), valueStr.data() + valueStr.size(), value);
-    if (ec != std::errc{}) {
-        return std::nullopt;
-    }
-    return value;
-}
-
-void MoveDragController::SaveMoveResampleSystemConfig(const MoveResampleConfig& config)
-{
-    system::SetParameter(MOVE_RESAMPLE_ENABLE_PARAM_KEY, config.enable ? "true" : "false");
-
-    std::string minFpsStr = config.minFps ? std::to_string(*config.minFps) : ""; // empty value means unlimited
-    system::SetParameter(MOVE_RESAMPLE_MIN_FPS_PARAM_KEY, minFpsStr);
-
-    std::string maxFpsStr = config.maxFps ? std::to_string(*config.maxFps) : "";
-    system::SetParameter(MOVE_RESAMPLE_MAX_FPS_PARAM_KEY, maxFpsStr);
-
-    std::string pointerTypesStr = StringUtil::JoinValueSet(config.pointerTypes);
-    system::SetParameter(MOVE_RESAMPLE_POINTER_TYPES_PARAM_KEY, pointerTypesStr);
-
-    system::SetParameter(MOVE_RESAMPLE_SECONDARY_PHASE_ENABLE_PARAM_KEY,
-                         config.secondaryPhaseEnable ? "true" : "false");
-    system::SetParameter(MOVE_RESAMPLE_SECONDARY_PHASE_LEAD_TIME_MS_PARAM_KEY,
-                         std::to_string(config.secondaryPhaseLeadTimeMs));
-
-    TLOGD(WmsLogTag::WMS_LAYOUT, "%{public}s", config.ToString().c_str());
-}
-
-MoveResampleConfig MoveDragController::LoadMoveResampleSystemConfig()
-{
-    MoveResampleConfig config;
-    config.enable = system::GetBoolParameter(MOVE_RESAMPLE_ENABLE_PARAM_KEY, false);
-    config.minFps = GetOptionalNumericParameter<uint32_t>(MOVE_RESAMPLE_MIN_FPS_PARAM_KEY);
-    config.maxFps = GetOptionalNumericParameter<uint32_t>(MOVE_RESAMPLE_MAX_FPS_PARAM_KEY);
-
-    std::string pointerTypesStr = system::GetParameter(MOVE_RESAMPLE_POINTER_TYPES_PARAM_KEY, "");
-    config.pointerTypes = StringUtil::ParseValueSet<int32_t>(pointerTypesStr);
-    config.secondaryPhaseEnable = system::GetBoolParameter(MOVE_RESAMPLE_SECONDARY_PHASE_ENABLE_PARAM_KEY, false);
-
-    config.secondaryPhaseLeadTimeMs =
-        GetOptionalNumericParameter<int32_t>(MOVE_RESAMPLE_SECONDARY_PHASE_LEAD_TIME_MS_PARAM_KEY)
-            .value_or(2); // 2: default lead time
-
-    TLOGD(WmsLogTag::WMS_LAYOUT, "%{public}s", config.ToString().c_str());
-    return config;
-}
-
-void MoveDragController::SaveMovingEventThrottleSystemConfig(uint32_t throttleIntervalUs)
-{
-    system::SetParameter(MOVING_EVENT_THROTTLE_INTERVAL_PARAM_KEY, std::to_string(throttleIntervalUs));
-    TLOGD(WmsLogTag::WMS_LAYOUT, "throttleIntervalUs: %{public}u", throttleIntervalUs);
-}
-
-uint32_t MoveDragController::LoadMovingEventThrottleSystemConfig()
-{
-    uint32_t throttleIntervalUs =
-        GetOptionalNumericParameter<uint32_t>(MOVING_EVENT_THROTTLE_INTERVAL_PARAM_KEY).value_or(0);
-    TLOGD(WmsLogTag::WMS_LAYOUT, "throttleIntervalUs: %{public}u", throttleIntervalUs);
-    return throttleIntervalUs;
+    std::lock_guard<std::mutex> lock(moveDragConfigMutex_);
+    moveDragConfig_ = config;
 }
 
 bool MoveDragController::IsInvalidMouseEvent(const std::shared_ptr<MMI::PointerEvent>& pointerEvent) const

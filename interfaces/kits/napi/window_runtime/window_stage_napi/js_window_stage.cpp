@@ -652,8 +652,8 @@ napi_value JsWindowStage::OnCreateSubWindow(napi_env env, napi_callback_info inf
         if (weakScene == nullptr) {
             TLOGNE(WmsLogTag::WMS_LIFE, "Window scene is null");
             task->Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
-                "[window][createSubWindow]msg: The main window is not created or destroyed. "
-                "Target subWindow name='" + windowName + "'"));
+                "[window][createSubWindow]msg: The main window is not created or destroyed, "
+                "window name='" + windowName + "'."));
             return;
         }
         sptr<Rosen::WindowOption> windowOption = new Rosen::WindowOption();
@@ -663,10 +663,12 @@ napi_value JsWindowStage::OnCreateSubWindow(napi_env env, napi_callback_info inf
         auto window = weakScene->CreateWindow(windowName, windowOption, errMsg);
         if (window == nullptr) {
             TLOGNE(WmsLogTag::WMS_LIFE, "Create window failed");
-            std::string jsErrMsg = "[window][createSubWindow]msg: Failed to create window, name='" + windowName + "'. ";
-            if (!errMsg.empty()) {
-                jsErrMsg += errMsg;
+            std::string jsErrMsg = "[window][createSubWindow]msg: " +
+                (errMsg.empty() ? "Create window failed with internal error" : errMsg);
+            if (!jsErrMsg.empty() && jsErrMsg.back() == '.') {
+                jsErrMsg.pop_back();
             }
+            jsErrMsg += ", window name='" + windowName + "'.";
             task->Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY, jsErrMsg));
             return;
         }
@@ -674,9 +676,8 @@ napi_value JsWindowStage::OnCreateSubWindow(napi_env env, napi_callback_info inf
         TLOGNI(WmsLogTag::WMS_LIFE, "Create sub window %{public}s end", windowName.c_str());
     };
     if (napi_send_event(env, asyncTask, napi_eprio_high, "OnCreateSubWindow") != napi_status::napi_ok) {
+        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.createSubWindowErr", WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
         TLOGE(WmsLogTag::WMS_LIFE, "napi send event failed, window state is abnormal");
-        napiAsyncTask->Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
-            "[window][createSubWindow]msg: send event failed"));
     }
     return result;
 }
@@ -1039,27 +1040,30 @@ napi_value JsWindowStage::OnCreateSubWindowWithOptions(napi_env env, napi_callba
     if (!ParseSubWindowOptions(env, argv[1], option)) {
         TLOGE(WmsLogTag::WMS_SUB, "Get invalid options param");
         napi_throw(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
-            "[window][createSubWindowWithOptions]msg: Failed to convert parameter to options."));
+            "[window][createSubWindowWithOptions]msg: Failed to convert parameter to options, window name='" +
+            windowName + "'."));
         return NapiGetUndefined(env);
     }
     if (windowScene->GetMainWindow() == nullptr) {
         TLOGE(WmsLogTag::WMS_SUB, "mainWindow is null");
         napi_throw(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
-            "[window][createSubWindowWithOptions]msg: mainWindow is nullptr."));
+            "[window][createSubWindowWithOptions]msg: mainWindow is nullptr, window name='" + windowName +
+            "'."));
         return NapiGetUndefined(env);
     }
     if ((option->GetWindowFlags() & static_cast<uint32_t>(WindowFlag::WINDOW_FLAG_IS_APPLICATION_MODAL)) &&
         !windowScene->GetMainWindow()->IsPcOrPadFreeMultiWindowMode()) {
         TLOGE(WmsLogTag::WMS_SUB, "device not support");
         napi_throw(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_DEVICE_NOT_SUPPORT,
-            "[window][createSubWindowWithOptions]msg: Device not support."));
+            "[window][createSubWindowWithOptions]msg: Device not support, window name='" + windowName + "'."));
         return NapiGetUndefined(env);
     }
 
     if (option->GetWindowTopmost() && !Permission::IsSystemCalling() && !Permission::IsStartByHdcd()) {
         TLOGE(WmsLogTag::WMS_SUB, "Modal subwindow has topmost, but no system permission");
         napi_throw(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_NOT_SYSTEM_APP,
-            "[window][createSubWindowWithOptions]msg: Insufficient system permissions."));
+            "[window][createSubWindowWithOptions]msg: Insufficient system permissions, window name='" +
+            windowName + "'."));
         return NapiGetUndefined(env);
     }
 
@@ -1083,8 +1087,12 @@ napi_value JsWindowStage::OnCreateSubWindowWithOptions(napi_env env, napi_callba
         auto window = weakScene->CreateWindow(windowName, option, errMsg);
         if (window == nullptr) {
             TLOGNE(WmsLogTag::WMS_SUB, "%{public}s Create window failed", where);
-            std::string jsErrMsg = "[window][createSubWindowWithOptions]msg:" +
-                (errMsg.empty() ? "The window is not created or destroyed." : errMsg);
+            std::string jsErrMsg = "[window][createSubWindowWithOptions]msg: " +
+                (errMsg.empty() ? "Create window failed with internal error" : errMsg);
+            if (!jsErrMsg.empty() && jsErrMsg.back() == '.') {
+                jsErrMsg.pop_back();
+            }
+            jsErrMsg += ", window name='" + windowName + "'.";
             task->Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY, jsErrMsg));
             return;
         }
@@ -1095,7 +1103,8 @@ napi_value JsWindowStage::OnCreateSubWindowWithOptions(napi_env env, napi_callba
     if (napi_send_event(env, asyncTask, napi_eprio_high, "OnCreateSubWindowWithOptions") != napi_status::napi_ok) {
         TLOGE(WmsLogTag::WMS_SUB, "napi send event failed, window state is abnormal");
         napiAsyncTask->Reject(env, JsErrUtils::CreateJsError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
-            "[window][createSubWindowWithOptions]msg: send event failed"));
+            "[window][createSubWindowWithOptions]msg: Internal system error, unable to process the request, "
+            "window name='" + windowName + "'."));
     }
     return result;
 }

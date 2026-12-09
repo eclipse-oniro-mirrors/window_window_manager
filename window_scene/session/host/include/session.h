@@ -266,6 +266,8 @@ public:
     virtual void NotifyCrossProcessChildrenLifecycle(ParentLifeCycleEvent event) {}
     virtual PreWindowProperty PreCalcWindowProperty() { return PreWindowProperty(); }
     bool IsSubWindowZLevelAboveParentLoosened() const;
+    bool IsSubWindowBindDock() const;
+    std::string GetSubWindowTitle() const;
     bool IsLoosenedWithFreeMultiMode() const;
 
     /*
@@ -331,6 +333,7 @@ public:
                                              std::optional<WSRect> updateRect,
                                              std::shared_ptr<RSTransaction> rsTransaction) { return WSError::WS_OK; }
 
+    std::atomic<bool> isTransferringBackPressed_ { false };
     WSError TransferBackPressedEventForConsumed(bool& isConsumed);
     WSError TransferKeyEventForConsumed(const std::shared_ptr<MMI::KeyEvent>& keyEvent, bool& isConsumed,
         bool isPreImeEvent = false);
@@ -389,7 +392,7 @@ public:
      * @return PixelMap of this window.
      */
     std::shared_ptr<Media::PixelMap> Snapshot() const;
-    std::shared_ptr<Media::PixelMap> Snapshot(const SnapshotOptions& options) const;
+    virtual std::shared_ptr<Media::PixelMap> Snapshot(const SnapshotOptions& options) const;
     virtual bool CheckAndGetRogScale(float& scale) const { return false; }
     void ResetSnapshot();
     void RenameSnapshotFromOldPersistentId(int32_t oldPersistentId);
@@ -466,6 +469,8 @@ public:
     void SetSessionInfoAffinity(std::string affinity);
     void GetCloseAbilityWantAndClean(AAFwk::Want& outWant);
     void SetSessionInfo(const SessionInfo& info);
+    void SetSessionInfoPositionZ(const std::shared_ptr<int32_t>& positionZ);
+    bool ConsumeStartToBottomPositionZ();
     void SetSessionInfoWindowInputType(uint32_t windowInputType);
     void SetSessionInfoExpandInputFlag(uint32_t expandInputFlag);
     uint32_t GetSessionInfoExpandInputFlag() const;
@@ -594,6 +599,7 @@ public:
     virtual WSError ProcessBackEvent(); // send back event to session_stage
 
     sptr<ScenePersistence> GetScenePersistence() const;
+    void InitScenePersistenceForBindDock();
     void SetParentSession(const sptr<Session>& session);
     sptr<Session> GetParentSession() const;
     void BindDialogToParentSession(const sptr<Session>& session);
@@ -970,6 +976,8 @@ public:
     float GetSurfaceNodeAlpha() const { return property_->GetSurfaceNodeAlpha(); }
 
     std::atomic<bool> isSkipSelfWhenShowOnVirtualScreen_ { false };
+    std::unordered_set<std::string> privacyWindowTags = {};
+    std::mutex privacyWindowTagsMutex;
 
     /*
      * Window Pattern

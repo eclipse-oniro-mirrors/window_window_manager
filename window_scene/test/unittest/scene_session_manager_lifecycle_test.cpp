@@ -594,6 +594,55 @@ HWTEST_F(SceneSessionManagerLifecycleTest, RequestSceneSession04, TestSize.Level
 }
 
 /**
+ * @tc.name: RequestSceneSession05
+ * @tc.desc: anco type RequestSceneSession with no exist session, skip anco logic
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerLifecycleTest, RequestSceneSession05, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "RequestSceneSession05";
+    info.bundleName_ = "RequestSceneSession05";
+    info.moduleName_ = "RequestSceneSession05";
+    info.persistentId_ = 9021;
+    info.collaboratorType_ = CollaboratorType::RESERVE_TYPE;
+    info.isSkipAncoNotifyPreStart = false;
+
+    sptr<SceneSession> sceneSession = ssm_->RequestSceneSession(info, nullptr);
+    ASSERT_NE(sceneSession, nullptr);
+    EXPECT_EQ(sceneSession->GetSessionInfo().ancoSceneState,
+        static_cast<int32_t>(AncoSceneState::DEFAULT_STATE));
+}
+
+/**
+ * @tc.name: RequestSceneSession06
+ * @tc.desc: anco type RequestSceneSession with exist singleton session, execute anco logic
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerLifecycleTest, RequestSceneSession06, TestSize.Level1)
+{
+    SessionInfo existInfo;
+    existInfo.abilityName_ = "RequestSceneSession06";
+    existInfo.bundleName_ = "RequestSceneSession06";
+    existInfo.moduleName_ = "RequestSceneSession06";
+    existInfo.collaboratorType_ = CollaboratorType::RESERVE_TYPE;
+    existInfo.abilityInfo = std::make_shared<AppExecFwk::AbilityInfo>();
+    existInfo.abilityInfo->launchMode = AppExecFwk::LaunchMode::SINGLETON;
+    sptr<SceneSession> existSession = sptr<MainSession>::MakeSptr(existInfo, nullptr);
+    ASSERT_NE(existSession, nullptr);
+    ssm_->sceneSessionMap_.insert({ existSession->GetPersistentId(), existSession });
+
+    SessionInfo info = existInfo;
+    info.persistentId_ = 0;
+    info.isSkipAncoNotifyPreStart = false;
+
+    sptr<SceneSession> sceneSession = ssm_->RequestSceneSession(info, nullptr);
+    ASSERT_NE(sceneSession, nullptr);
+    EXPECT_EQ(sceneSession->GetSessionInfo().ancoSceneState,
+        static_cast<int32_t>(AncoSceneState::NOTIFY_CREATE));
+}
+
+/**
  * @tc.name: RequestSceneSessionBackground01
  * @tc.desc: SceneSesionManager test RequestSceneSessionBackground
  * @tc.type: FUNC

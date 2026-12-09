@@ -1347,6 +1347,17 @@ FoldStatus DisplayManagerAdapter::GetFoldStatus()
     return FoldStatus::UNKNOWN;
 }
 
+TentMode DisplayManagerAdapter::GetTentModeStatus()
+{
+    INIT_PROXY_CHECK_RETURN(TentMode::UNKNOWN);
+
+    if (screenSessionManagerServiceProxy_) {
+        return screenSessionManagerServiceProxy_->GetTentModeStatus();
+    }
+
+    return TentMode::UNKNOWN;
+}
+
 FoldDisplayMode DisplayManagerAdapter::GetFoldDisplayMode()
 {
     INIT_PROXY_CHECK_RETURN(FoldDisplayMode::UNKNOWN);
@@ -1788,6 +1799,12 @@ bool ScreenManagerAdapter::SetVirtualScreenStatus(ScreenId screenId, VirtualScre
 }
 
 DMError DisplayManagerAdapter::SetVirtualScreenSecurityExemption(ScreenId screenId, uint32_t pid,
+    std::vector<uint64_t>& windowIdList)
+{
+    return SetVirtualScreenSecurityExemptionAll(screenId, pid, windowIdList, false);
+}
+
+DMError DisplayManagerAdapter::SetVirtualScreenSecurityExemptionAll(ScreenId screenId, uint32_t pid,
     std::vector<uint64_t>& windowIdList, bool exemptAll)
 {
     INIT_PROXY_CHECK_RETURN(DMError::DM_ERROR_INIT_DMS_PROXY_LOCKED);
@@ -1990,6 +2007,38 @@ DMError ScreenManagerAdapter::SetScreenPrivacyWindowTagSwitch(ScreenId screenId,
     if (screenSessionManagerServiceProxy_) {
         return screenSessionManagerServiceProxy_->SetScreenPrivacyWindowTagSwitch(screenId, privacyWindowTag, enable);
     }
+    return DMError::DM_ERROR_DEVICE_NOT_SUPPORT;
+}
+
+DMError ScreenManagerAdapter::MakeWindowMirror(ScreenId mainId, const std::vector<ScreenId>& screenIds,
+    const WindowMirrorOption& option)
+{
+    INIT_PROXY_CHECK_RETURN(DMError::DM_ERROR_INIT_DMS_PROXY_LOCKED);
+    if (screenSessionManagerServiceProxy_) {
+        return screenSessionManagerServiceProxy_->MakeWindowMirror(mainId, screenIds, option);
+    }
+
+    return DMError::DM_ERROR_DEVICE_NOT_SUPPORT;
+}
+
+DMError ScreenManagerAdapter::StopWindowMirror(const std::vector<ScreenId>& mirrorScreenIds)
+{
+    INIT_PROXY_CHECK_RETURN(DMError::DM_ERROR_INIT_DMS_PROXY_LOCKED);
+    if (screenSessionManagerServiceProxy_) {
+        return screenSessionManagerServiceProxy_->StopWindowMirror(mirrorScreenIds);
+    }
+
+    return DMError::DM_ERROR_DEVICE_NOT_SUPPORT;
+}
+
+DMError ScreenManagerAdapter::UpdateWindowMirror(ScreenId mainId, const std::vector<ScreenId>& screenIds,
+    const WindowMirrorOption& option)
+{
+    INIT_PROXY_CHECK_RETURN(DMError::DM_ERROR_INIT_DMS_PROXY_LOCKED);
+    if (screenSessionManagerServiceProxy_) {
+        return screenSessionManagerServiceProxy_->UpdateWindowMirror(mainId, screenIds, option);
+    }
+
     return DMError::DM_ERROR_DEVICE_NOT_SUPPORT;
 }
 } // namespace OHOS::Rosen

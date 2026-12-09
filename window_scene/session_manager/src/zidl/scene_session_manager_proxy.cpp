@@ -303,6 +303,50 @@ WMError SceneSessionManagerProxy::SetParentWindow(int32_t subWindowId, int32_t n
     return static_cast<WMError>(ret);
 }
 
+WMError SceneSessionManagerProxy::BindWindowCrossProcess(int32_t subWindowId, int32_t newParentWindowId,
+    int32_t& subWindowLevel, bool& isPcAppInPad, bool& isPcAppInpadCompatibleMode)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    if (!data.WriteInterfaceToken(GetDescriptor())) {
+        TLOGE(WmsLogTag::WMS_SUB, "Write interfaceToken failed");
+        return WMError::WM_ERROR_IPC_FAILED;
+    }
+    if (!data.WriteInt32(subWindowId)) {
+        TLOGE(WmsLogTag::WMS_SUB, "Write subWindowId failed");
+        return WMError::WM_ERROR_IPC_FAILED;
+    }
+    if (!data.WriteInt32(newParentWindowId)) {
+        TLOGE(WmsLogTag::WMS_SUB, "Write newParentWindowId failed");
+        return WMError::WM_ERROR_IPC_FAILED;
+    }
+    sptr<IRemoteObject> remote = Remote();
+    if (remote == nullptr) {
+        TLOGE(WmsLogTag::WMS_SUB, "remote is null");
+        return WMError::WM_ERROR_IPC_FAILED;
+    }
+    if (remote->SendRequest(static_cast<uint32_t>(SceneSessionManagerMessage::
+        TRANS_ID_BIND_WINDOW_CROSS_PROCESS), data, reply, option) != ERR_NONE) {
+        TLOGE(WmsLogTag::WMS_SUB, "SendRequest failed");
+        return WMError::WM_ERROR_IPC_FAILED;
+    }
+    uint32_t ret = 0;
+    if (!reply.ReadUint32(ret)) {
+        TLOGE(WmsLogTag::WMS_SUB, "Read ret failed");
+        return WMError::WM_ERROR_IPC_FAILED;
+    }
+    if (static_cast<WMError>(ret) != WMError::WM_OK) {
+        return static_cast<WMError>(ret);
+    }
+    if (!reply.ReadInt32(subWindowLevel) || !reply.ReadBool(isPcAppInPad) ||
+        !reply.ReadBool(isPcAppInpadCompatibleMode)) {
+        TLOGE(WmsLogTag::WMS_SUB, "Read sub window info failed");
+        return WMError::WM_ERROR_IPC_FAILED;
+    }
+    return static_cast<WMError>(ret);
+}
+
 WMError SceneSessionManagerProxy::GetSessionSnapshotById(int32_t persistentId, SessionSnapshot& snapshot,
     std::string& extraInfo)
 {
@@ -2612,30 +2656,33 @@ WMError SceneSessionManagerProxy::GetAllWindowLayoutInfo(DisplayId displayId,
 
 WMError SceneSessionManagerProxy::GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos)
 {
+    std::string errMsg;
+    return GetAllMainWindowInfo(infos, errMsg);
+}
+
+WMError SceneSessionManagerProxy::GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos, std::string& errMsg)
+{
+    errMsg.clear();
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
     if (!data.WriteInterfaceToken(GetDescriptor())) {
-        TLOGE(WmsLogTag::WMS_LIFE, "Write interfaceToken failed");
-        return WMError::WM_ERROR_IPC_FAILED;
+        return RETURN_IPC_ERR(errMsg, "Write interfaceToken failed");
     }
     sptr<IRemoteObject> remote = Remote();
     if (remote == nullptr) {
-        TLOGE(WmsLogTag::WMS_LIFE, "remote is null");
-        return WMError::WM_ERROR_IPC_FAILED;
+        return RETURN_IPC_ERR(errMsg, "remote is null");
     }
     if (remote->SendRequest(static_cast<uint32_t>(
         SceneSessionManagerMessage::TRANS_ID_GET_ALL_MAIN_WINDOW_INFO), data, reply, option) != ERR_NONE) {
-        return WMError::WM_ERROR_IPC_FAILED;
+        return RETURN_IPC_ERR(errMsg, "SendRequest failed");
     }
     if (!MarshallingHelper::UnmarshallingVectorParcelableObj<MainWindowInfo>(reply, infos)) {
-        TLOGE(WmsLogTag::WMS_LIFE, "read main window info failed");
-        return WMError::WM_ERROR_IPC_FAILED;
+        return RETURN_IPC_ERR(errMsg, "read main window info failed");
     }
     int32_t errCode = 0;
     if (!reply.ReadInt32(errCode)) {
-        TLOGE(WmsLogTag::WMS_LIFE, "read errcode failed");
-        return WMError::WM_ERROR_IPC_FAILED;
+        return RETURN_IPC_ERR(errMsg, "read errcode failed");
     }
     return static_cast<WMError>(errCode);
 }
@@ -2643,38 +2690,40 @@ WMError SceneSessionManagerProxy::GetAllMainWindowInfo(std::vector<sptr<MainWind
 WMError SceneSessionManagerProxy::GetMainWindowSnapshot(const std::vector<int32_t>& windowIds,
     const WindowSnapshotConfiguration& config, const sptr<IRemoteObject>& callback)
 {
+    std::string errMsg;
+    return GetMainWindowSnapshot(windowIds, config, callback, errMsg);
+}
+
+WMError SceneSessionManagerProxy::GetMainWindowSnapshot(const std::vector<int32_t>& windowIds,
+    const WindowSnapshotConfiguration& config, const sptr<IRemoteObject>& callback, std::string& errMsg)
+{
+    errMsg.clear();
     MessageParcel data;
     MessageParcel reply;
     MessageOption option;
     if (!data.WriteInterfaceToken(GetDescriptor())) {
-        TLOGE(WmsLogTag::WMS_LIFE, "Write interfaceToken failed");
-        return WMError::WM_ERROR_IPC_FAILED;
+        return RETURN_IPC_ERR(errMsg, "Write interfaceToken failed");
     }
     if (!data.WriteInt32Vector(windowIds)) {
-        TLOGE(WmsLogTag::WMS_LIFE, "Write windowIds failed");
-        return WMError::WM_ERROR_IPC_FAILED;
+        return RETURN_IPC_ERR(errMsg, "Write windowIds failed");
     }
     if (!data.WriteBool(config.useCache)) {
-        TLOGE(WmsLogTag::WMS_LIFE, "Write useCache failed!");
-        return WMError::WM_ERROR_IPC_FAILED;
+        return RETURN_IPC_ERR(errMsg, "Write useCache failed");
     }
     if (!data.WriteRemoteObject(callback)) {
-        TLOGE(WmsLogTag::WMS_LIFE, "Write callback failed!");
-        return WMError::WM_ERROR_IPC_FAILED;
+        return RETURN_IPC_ERR(errMsg, "Write callback failed");
     }
     sptr<IRemoteObject> remote = Remote();
     if (remote == nullptr) {
-        TLOGE(WmsLogTag::WMS_LIFE, "remote is null");
-        return WMError::WM_ERROR_IPC_FAILED;
+        return RETURN_IPC_ERR(errMsg, "remote is null");
     }
     if (remote->SendRequest(static_cast<uint32_t>(
         SceneSessionManagerMessage::TRANS_ID_GET_MAIN_WINDOW_SNAPSHOT), data, reply, option) != ERR_NONE) {
-        return WMError::WM_ERROR_IPC_FAILED;
+        return RETURN_IPC_ERR(errMsg, "SendRequest failed");
     }
     int32_t errCode = 0;
     if (!reply.ReadInt32(errCode)) {
-        TLOGE(WmsLogTag::WMS_LIFE, "read errcode failed");
-        return WMError::WM_ERROR_IPC_FAILED;
+        return RETURN_IPC_ERR(errMsg, "read errcode failed");
     }
     return static_cast<WMError>(errCode);
 }
@@ -5350,7 +5399,7 @@ WMError SceneSessionManagerProxy::SetGameAdaptiveResolutionForWindow(const GameA
     return static_cast<WMError>(ret);
 }
 
-WSErrorResult SceneSessionManagerProxy::MoveTargetWindow(int32_t windowId, int32_t posX, int32_t posY)
+WSErrorResult SceneSessionManagerProxy::MoveById(int32_t windowId, int32_t posX, int32_t posY)
 {
     MessageParcel data;
     MessageParcel reply;
@@ -5380,7 +5429,7 @@ WSErrorResult SceneSessionManagerProxy::MoveTargetWindow(int32_t windowId, int32
     int32_t errCode = ERR_NONE;
     std::string errMsg = "";
     if (remote->SendRequest(static_cast<uint32_t>(
-        SceneSessionManagerMessage::TRANS_ID_MOVE_TARGET_WINDOW),
+        SceneSessionManagerMessage::TRANS_ID_MOVE_BY_ID),
         data, reply, option) != ERR_NONE || !reply.ReadInt32(errCode) || !reply.ReadString(errMsg)) {
         TLOGE(WmsLogTag::WMS_LAYOUT, "SendRequest failed");
         return WSErrorResult{WSError::WS_ERROR_IPC_FAILED,
@@ -5389,7 +5438,7 @@ WSErrorResult SceneSessionManagerProxy::MoveTargetWindow(int32_t windowId, int32
     return WSErrorResult{static_cast<WSError>(errCode), errMsg};
 }
 
-WSErrorResult SceneSessionManagerProxy::ResizeWindow(int32_t windowId, int32_t width, int32_t height)
+WSErrorResult SceneSessionManagerProxy::ResizeById(int32_t windowId, int32_t width, int32_t height)
 {
     MessageParcel data;
     MessageParcel reply;
@@ -5419,7 +5468,7 @@ WSErrorResult SceneSessionManagerProxy::ResizeWindow(int32_t windowId, int32_t w
     int32_t errCode = ERR_NONE;
     std::string errMsg = "";
     if (remote->SendRequest(static_cast<uint32_t>(
-        SceneSessionManagerMessage::TRANS_ID_RESIZE_WINDOW),
+        SceneSessionManagerMessage::TRANS_ID_RESIZE_BY_ID),
         data, reply, option) != ERR_NONE || !reply.ReadInt32(errCode) || !reply.ReadString(errMsg)) {
         TLOGE(WmsLogTag::WMS_LAYOUT, "SendRequest failed");
         return WSErrorResult{WSError::WS_ERROR_IPC_FAILED,

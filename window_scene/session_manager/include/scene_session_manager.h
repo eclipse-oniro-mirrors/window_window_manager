@@ -62,6 +62,7 @@
 #include "zidl/session_lifecycle_listener_interface.h"
 #include "zidl/session_router_stack_listener.h"
 #include "zidl/pip_change_listener.h"
+#include "zidl/session_surface_listener_interface.h"
 #include "pip_controller.h"
 #include "nlohmann/json.hpp"
 
@@ -83,6 +84,7 @@ enum ColorMode;
 } // namespace OHOS::Global::Resource
 
 namespace OHOS::Rosen {
+struct MoveDragConfig;
 class RSNode;
 namespace AncoConsts {
     constexpr const char* ANCO_MISSION_ID = "ohos.anco.param.missionId";
@@ -214,6 +216,9 @@ public:
         bool isNeedForceCheck = false) override;
     void OnSetSurfaceNodeIds(DisplayId displayId, const std::vector<uint64_t>& surfaceNodeIds) override;
     void OnVirtualScreenDisconnected(DisplayId displayId) override;
+    WSError OnRegisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener,
+        const std::vector<int32_t>& persistentIdList) override;
+    WSError OnUnregisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener) override;
 
     /*
      * Fold Screen Status Change Report
@@ -287,6 +292,9 @@ public:
     void SetFindScenePanelRsNodeByZOrderFunc(FindScenePanelRsNodeByZOrderFunc&& func);
     const AppWindowSceneConfig& GetWindowSceneConfig() const;
     void ApplyFeatureConfig(const std::unordered_map<std::string, std::string>& configMap);
+    void UpdateFloatingWindowControlPolicy(const std::string& policyName, const std::string& policyValue);
+    bool IsFloatingWindowCreationBlocked(WindowType windowType, const std::string& bundleName) const;
+    bool IsFloatingBallAutoLaunchBlocked(const std::string& bundleName) const;
     WMError GetAllJsonProfile(AppExecFwk::ProfileType profileType, int32_t userId,
         std::vector<AppExecFwk::JsonProfileInfo>& jsonProfileInfos);
     WMError GetJsonProfile(AppExecFwk::ProfileType profileType, const std::string& bundleName,
@@ -492,6 +500,8 @@ public:
      * Sub Window
      */
     WMError SetParentWindow(int32_t subWindowId, int32_t newParentWindowId) override;
+    WMError BindWindowCrossProcess(int32_t subWindowId, int32_t newParentWindowId,
+        int32_t& subWindowLevel, bool& isPcAppInPad, bool& isPcAppInpadCompatibleMode) override;
 
     std::map<int32_t, sptr<SceneSession>>& GetSessionMapByScreenId(ScreenId id);
     void UpdatePrivateStateAndNotify(uint32_t persistentId);
@@ -630,6 +640,7 @@ public:
     void RemoveExtensionWindowStageFromSCB(const sptr<ISessionStage>& sessionStage,
         const sptr<IRemoteObject>& token, bool isConstrainedModal = false) override;
     void UpdateModalExtensionRect(const sptr<IRemoteObject>& token, Rect rect) override;
+    void UpdateModalExtensionRectInner(const sptr<IRemoteObject>& token, Rect rect, int32_t pid);
     void ProcessModalExtensionPointDown(const sptr<IRemoteObject>& token, int32_t posX, int32_t posY) override;
     WSError AddOrRemoveSecureSession(int32_t persistentId, bool shouldHide) override;
     WSError CheckExtWindowFlagsPermission(ExtensionWindowFlags& actions) const;
@@ -946,8 +957,8 @@ public:
     WSError PendingSessionToForeground(const sptr<IRemoteObject>& token,
         int32_t windowMode = DEFAULT_INVALID_WINDOW_MODE) override;
     WSErrorResult RestoreSessionToForeground(int32_t persistentId);
-    WSErrorResult MoveTargetWindow(int32_t windowId, int32_t posX, int32_t posY) override;
-    WSErrorResult ResizeWindow(int32_t windowId, int32_t width, int32_t height) override;
+    WSErrorResult MoveById(int32_t windowId, int32_t posX, int32_t posY) override;
+    WSErrorResult ResizeById(int32_t windowId, int32_t width, int32_t height) override;
     WSError PendingSessionToBackground(const sptr<IRemoteObject>& token, const BackgroundParams& params);
     WSError PendingSessionToBackgroundForDelegator(const sptr<IRemoteObject>& token,
         bool shouldBackToCaller = true, int32_t reason = 0) override;
@@ -984,6 +995,9 @@ public:
     WMError RegisterSessionLifecycleListener(const sptr<ISessionLifecycleListener>& listener,
         const std::string& bundleName, int32_t appIndex, const std::string& appInstanceKey = "");
     WMError UnregisterSessionLifecycleListener(const sptr<ISessionLifecycleListener>& listener);
+    WMError RegisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener,
+        const std::vector<int32_t>& persistentIdList);
+    WMError UnregisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener);
     bool IsMainWindowByPersistentId(int32_t persistentId);
     WMError MinimizeByWindowId(const std::vector<int32_t>& windowIds) override;
     void RegisterMinimizeByWindowIdCallback(MinimizeByWindowIdFunc&& func);
@@ -1187,9 +1201,10 @@ private:
      *   </windowLayout>
      *
      * @param moveResampleConfig The move-resample configuration item.
+     * @param moveDragConfig Output configuration; updated only when parsing succeeds.
      * @return Returns true if the config is valid and processed; returns false otherwise.
      */
-    bool ConfigMoveResample(const WindowSceneConfig::ConfigItem& moveResampleConfig);
+    bool ConfigMoveResample(const WindowSceneConfig::ConfigItem& moveResampleConfig, MoveDragConfig& moveDragConfig);
 
     /**
      * @brief Configure moving event throttling behavior.
@@ -1204,9 +1219,10 @@ private:
      *   </windowLayout>
      *
      * @param movingEventConfig The moving-event configuration item.
+     * @param moveDragConfig Output configuration; updated only when parsing succeeds.
      * @return Returns true if the config is valid and applied; returns false otherwise.
      */
-    bool ConfigMovingEvent(const WindowSceneConfig::ConfigItem& movingEventConfig);
+    bool ConfigMovingEvent(const WindowSceneConfig::ConfigItem& movingEventConfig, MoveDragConfig& moveDragConfig);
 
     /**
      * @brief Configure isolated displays for window operations.
@@ -1286,7 +1302,7 @@ private:
     std::mutex requestTaskInfoMapMutex_;
     int32_t currentScbRequestId_ = SCB_REQUEST_ID_START;
     std::mutex scbRequestIdMutex_;
-    sptr<SceneSession> GetSceneSessionBySessionInfo(const SessionInfo& sessionInfo);
+    sptr<SceneSession> GetSceneSessionBySessionInfo(const SessionInfo& sessionInfo, bool allowAncoReuse = false);
     void CreateRootSceneSession();
     void RegisterRootSceneSession();
     void InitSceneSession(sptr<SceneSession>& sceneSession, const SessionInfo& sessionInfo,
@@ -1438,6 +1454,13 @@ private:
      */
     WMError SetParentWindowInner(const sptr<SceneSession>& subSession,
         const sptr<SceneSession>& oldParentSession, const sptr<SceneSession>& newParentSession);
+    WMError CheckBindCrossProcessWindowParam(const sptr<SceneSession>& subSession,
+        const sptr<SceneSession>& oldParentSession, const sptr<SceneSession>& newParentSession);
+    WMError BindWindowCrossProcessInner(int32_t subWindowId, int32_t newParentWindowId, int32_t callingPid,
+        int32_t& subWindowLevel, bool& isPcAppInPad, bool& isPcAppInpadCompatibleMode);
+    void SyncSubSessionToNewParent(const sptr<SceneSession>& subSession, int32_t oldParentWindowId,
+        const sptr<SceneSession>& newParentSession, int32_t& subWindowLevel,
+        bool& isPcAppInPad, bool& isPcAppInpadCompatibleMode);
 
     /*
      * Window Immersive
@@ -1585,7 +1608,8 @@ private:
         const sptr<ISessionStage>& sessionStage);
     void ReportSubWindowCreationFailure(int32_t pid, const std::string& abilityName,
         const std::string& parentBundleName, const std::string& hostBundleName);
-    void ReportScbSystemSceneSubWindowCreate(const std::string& bundleName, const std::string& abilityName);
+    void ReportScbSystemSceneSubWindowCreate(const std::string& bundleName, const std::string& abilityName,
+        const std::string& parentWindowName, WindowType parentWindowType, bool isModal);
 
     /*
      * Multi User
@@ -1709,6 +1733,11 @@ private:
     std::shared_ptr<PipController> pipController_ = nullptr;
 
     SystemSessionConfig systemConfig_;
+    std::unordered_map<std::string, int64_t> floatWindowControlPolicy_;
+    std::unordered_map<std::string, int64_t> pipControlPolicy_;
+    std::unordered_map<std::string, int64_t> floatBallControlPolicy_;
+    std::unordered_map<std::string, int64_t> floatViewControlPolicy_;
+    mutable std::shared_mutex floatingWindowControlPolicyMutex_;
     float snapshotScale_ = 0.5;
     /*
      * app dpi scale clamp range, parsed from window_manager_config.xml appDpiScaleConfig
@@ -1925,6 +1954,7 @@ private:
         const sptr<SceneSession>& parentSession);
     WSError CheckCrossWindowControlCalling();
     WSError CheckWindowControlTarget(int32_t windowId, sptr<SceneSession>& sceneSession);
+    WSRect CalcResizeRectByLimits(const sptr<SceneSession>& sceneSession, int32_t width, int32_t height);
 
     /*
      * Window Snapshot

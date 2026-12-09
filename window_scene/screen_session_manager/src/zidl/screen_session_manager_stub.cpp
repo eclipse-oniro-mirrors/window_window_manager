@@ -1144,6 +1144,10 @@ int32_t ScreenSessionManagerStub::OnRemoteRequestInner(uint32_t code, MessagePar
             reply.WriteUint32(static_cast<uint32_t>(GetFoldStatus()));
             break;
         }
+        case DisplayManagerMessage::TRANS_ID_SCENE_BOARD_GET_TENT_MODE: {
+            reply.WriteUint32(static_cast<uint32_t>(GetTentModeStatus()));
+            break;
+        }
         case DisplayManagerMessage::TRANS_ID_SCENE_BOARD_GET_SUPER_FOLD_STATUS: {
             static_cast<void>(reply.WriteUint32(static_cast<uint32_t>(GetSuperFoldStatus())));
             break;
@@ -1854,6 +1858,57 @@ int32_t ScreenSessionManagerStub::OnRemoteRequestInner(uint32_t code, MessagePar
             if (!reply.WriteInt32(static_cast<int32_t>(ret))) {
                 TLOGE(WmsLogTag::DMS, "write ret failed!");
             }
+            break;
+        }
+        case DisplayManagerMessage::TRANS_ID_SCREEN_MAKE_WINDOW_MIRROR: {
+            ScreenId mainId = static_cast<ScreenId>(data.ReadUint64());
+            std::vector<uint64_t> screenIds;
+            if (!data.ReadUInt64Vector(&screenIds)) {
+                TLOGE(WmsLogTag::DMS, "fail to receive screenIds");
+                reply.WriteInt32(static_cast<int32_t>(DMError::DM_ERROR_INVALID_PARAM));
+                break;
+            }
+            WindowMirrorOption option;
+            if (!data.ReadUInt64Vector(&option.windowIds_)) {
+                TLOGE(WmsLogTag::DMS, "fail to receive windowIds");
+                reply.WriteInt32(static_cast<int32_t>(DMError::DM_ERROR_INVALID_PARAM));
+                break;
+            }
+            int32_t renderFit = data.ReadInt32();
+            option.renderFit_ = static_cast<WindowRecordFit>(renderFit);
+            DMError ret = MakeWindowMirror(mainId, screenIds, option);
+            reply.WriteInt32(static_cast<int32_t>(ret));
+            break;
+        }
+        case DisplayManagerMessage::TRANS_ID_SCREEN_STOP_WINDOW_MIRROR: {
+            std::vector<uint64_t> mirrorScreenIds;
+            if (!data.ReadUInt64Vector(&mirrorScreenIds)) {
+                TLOGE(WmsLogTag::DMS, "fail to receive mirrorScreenIds");
+                reply.WriteInt32(static_cast<int32_t>(DMError::DM_ERROR_INVALID_PARAM));
+                break;
+            }
+            DMError ret = StopWindowMirror(mirrorScreenIds);
+            reply.WriteInt32(static_cast<int32_t>(ret));
+            break;
+        }
+        case DisplayManagerMessage::TRANS_ID_SCREEN_UPDATE_WINDOW_MIRROR: {
+            ScreenId mainId = static_cast<ScreenId>(data.ReadUint64());
+            std::vector<uint64_t> screenIds;
+            if (!data.ReadUInt64Vector(&screenIds)) {
+                TLOGE(WmsLogTag::DMS, "fail to receive screenIds");
+                reply.WriteInt32(static_cast<int32_t>(DMError::DM_ERROR_INVALID_PARAM));
+                break;
+            }
+            WindowMirrorOption option;
+            if (!data.ReadUInt64Vector(&option.windowIds_)) {
+                TLOGE(WmsLogTag::DMS, "fail to receive windowIds");
+                reply.WriteInt32(static_cast<int32_t>(DMError::DM_ERROR_INVALID_PARAM));
+                break;
+            }
+            int32_t renderFit = data.ReadInt32();
+            option.renderFit_ = static_cast<WindowRecordFit>(renderFit);
+            DMError ret = UpdateWindowMirror(mainId, screenIds, option);
+            reply.WriteInt32(static_cast<int32_t>(ret));
             break;
         }
         default:

@@ -119,6 +119,9 @@ public:
     DMError UnregisterPrivateWindowListChangeListener(sptr<IPrivateWindowListChangeListener> listener);
     DMError RegisterFoldStatusListener(sptr<IFoldStatusListener> listener);
     DMError UnregisterFoldStatusListener(sptr<IFoldStatusListener> listener);
+    DMError RegisterTentModeListener(sptr<ITentModeChangeListener> listener);
+    DMError UnregisterTentModeListener(sptr<ITentModeChangeListener> listener);
+    TentMode GetTentModeStatus();
     DMError RegisterFoldAngleListener(sptr<IFoldAngleListener> listener);
     DMError UnregisterFoldAngleListener(sptr<IFoldAngleListener> listener);
     DMError RegisterCaptureStatusListener(sptr<ICaptureStatusListener> listener);
@@ -141,8 +144,9 @@ public:
     sptr<Display> GetDisplayByScreenId(ScreenId screenId);
     DMError ProxyForFreeze(const std::set<int32_t>& pidList, bool isProxy);
     DMError ResetAllFreezeStatus();
-    DMError SetVirtualScreenSecurityExemption(ScreenId screenId, uint32_t pid, std::vector<uint64_t>& windowIdList,
-        bool exemptAll = false);
+    DMError SetVirtualScreenSecurityExemption(ScreenId screenId, uint32_t pid, std::vector<uint64_t>& windowIdList);
+    DMError SetVirtualScreenSecurityExemptionAll(ScreenId screenId, uint32_t pid, std::vector<uint64_t>& windowIdList,
+        bool exemptAll);
     sptr<Display> GetPrimaryDisplaySync();
     DisplayId GetPrimaryDisplayId();
     void OnRemoteDied();
@@ -165,6 +169,7 @@ private:
     FoldDisplayMode FoldDisplayModeTrans(FoldDisplayMode displaymode);
     void ClearDisplayStateCallback();
     void ClearFoldStatusCallback();
+    void ClearTentModeCallback();
     void ClearFoldAngleCallback();
     void ClearCaptureStatusCallback();
     void ClearDisplayModeCallback();
@@ -180,6 +185,7 @@ private:
     void NotifyDisplayChange(sptr<DisplayInfo> displayInfo);
     bool UpdateDisplayInfoLocked(sptr<DisplayInfo>);
     void NotifyFoldStatusChanged(FoldStatus foldStatus);
+    void NotifyTentModeChanged(TentMode tentMode);
     void NotifyFoldAngleChanged(std::vector<float> foldAngles);
     void NotifyCaptureStatusChanged(bool isCapture);
     void NotifyDisplayChangeInfoChanged(const sptr<DisplayChangeInfo>& info);
@@ -202,6 +208,7 @@ private:
     std::set<sptr<IPrivateWindowListener>> privateWindowListeners_;
     std::set<sptr<IPrivateWindowListChangeListener>> privateWindowListChangeListeners_;
     std::set<sptr<IFoldStatusListener>> foldStatusListeners_;
+    std::set<sptr<ITentModeChangeListener>> tentModeListeners_;
     std::set<sptr<IFoldAngleListener>> foldAngleListeners_;
     std::set<sptr<ICaptureStatusListener>> captureStatusListeners_;
     std::set<sptr<IDisplayUpdateListener>> displayUpdateListeners_;
@@ -222,6 +229,8 @@ private:
     sptr<DisplayManagerPrivateWindowListAgent> privateWindowListChangeListenerAgent_;
     class DisplayManagerFoldStatusAgent;
     sptr<DisplayManagerFoldStatusAgent> foldStatusListenerAgent_;
+    class DisplayManagerTentModeAgent;
+    sptr<DisplayManagerTentModeAgent> tentModeListenerAgent_;
     class DisplayManagerFoldAngleAgent;
     sptr<DisplayManagerFoldAngleAgent> foldAngleListenerAgent_;
     class DisplayManagerCaptureStatusAgent;
@@ -402,6 +411,21 @@ public:
     virtual void NotifyFoldStatusChanged(FoldStatus foldStatus) override
     {
         pImpl_->NotifyFoldStatusChanged(foldStatus);
+    }
+private:
+    sptr<Impl> pImpl_;
+};
+
+class DisplayManager::Impl::DisplayManagerTentModeAgent : public DisplayManagerAgentDefault {
+public:
+    explicit DisplayManagerTentModeAgent(sptr<Impl> impl) : pImpl_(impl)
+    {
+    }
+    ~DisplayManagerTentModeAgent() = default;
+
+    virtual void NotifyTentModeChanged(TentMode tentMode) override
+    {
+        pImpl_->NotifyTentModeChanged(tentMode);
     }
 private:
     sptr<Impl> pImpl_;
@@ -632,6 +656,20 @@ void DisplayManager::Impl::ClearFoldStatusCallback()
     }
 }
 
+void DisplayManager::Impl::ClearTentModeCallback()
+{
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    if (tentModeListenerAgent_ != nullptr) {
+        DMError res = SingletonContainer::Get<DisplayManagerAdapter>().UnregisterDisplayManagerAgent(
+            tentModeListenerAgent_,
+            DisplayManagerAgentType::TENT_MODE_CHANGED_LISTENER);
+        if (res != DMError::DM_OK) {
+            TLOGW(WmsLogTag::DMS, "UnregisterDisplayManagerAgent TENT_MODE_CHANGED_LISTENER failed !");
+        }
+        tentModeListenerAgent_ = nullptr;
+    }
+}
+
 void DisplayManager::Impl::ClearFoldAngleCallback()
 {
     std::lock_guard<std::recursive_mutex> lock(mutex_);
@@ -703,6 +741,7 @@ void DisplayManager::Impl::Clear()
     }
     ClearDisplayStateCallback();
     ClearFoldStatusCallback();
+    ClearTentModeCallback();
     ClearFoldAngleCallback();
     ClearCaptureStatusCallback();
     ClearDisplayModeCallback();
@@ -1329,6 +1368,16 @@ FoldStatus DisplayManager::GetFoldStatus()
 FoldStatus DisplayManager::Impl::GetFoldStatus()
 {
     return SingletonContainer::Get<DisplayManagerAdapter>().GetFoldStatus();
+}
+
+TentMode DisplayManager::GetTentModeStatus()
+{
+    return pImpl_->GetTentModeStatus();
+}
+
+TentMode DisplayManager::Impl::GetTentModeStatus()
+{
+    return SingletonContainer::Get<DisplayManagerAdapter>().GetTentModeStatus();
 }
 
 FoldDisplayMode DisplayManager::GetFoldDisplayMode()
@@ -2014,6 +2063,75 @@ DMError DisplayManager::Impl::UnregisterFoldStatusListener(sptr<IFoldStatusListe
         foldStatusListenerAgent_ = nullptr;
     }
     return ret;
+}
+
+DMError DisplayManager::RegisterTentModeListener(sptr<ITentModeChangeListener> listener)
+{
+    if (listener == nullptr) {
+        TLOGE(WmsLogTag::DMS, "ITentModeChangeListener listener is nullptr.");
+        return DMError::DM_ERROR_NULLPTR;
+    }
+    return pImpl_->RegisterTentModeListener(listener);
+}
+
+DMError DisplayManager::Impl::RegisterTentModeListener(sptr<ITentModeChangeListener> listener)
+{
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    DMError ret = DMError::DM_OK;
+    if (tentModeListenerAgent_ == nullptr) {
+        tentModeListenerAgent_ = new DisplayManagerTentModeAgent(this);
+        ret = SingletonContainer::Get<DisplayManagerAdapter>().RegisterDisplayManagerAgent(
+            tentModeListenerAgent_,
+            DisplayManagerAgentType::TENT_MODE_CHANGED_LISTENER);
+    }
+    if (ret != DMError::DM_OK) {
+        TLOGW(WmsLogTag::DMS, "RegisterTentModeListener failed !");
+        tentModeListenerAgent_ = nullptr;
+    } else {
+        TLOGD(WmsLogTag::DMS, "ITentModeChangeListener register success");
+        tentModeListeners_.insert(listener);
+    }
+    return ret;
+}
+
+DMError DisplayManager::UnregisterTentModeListener(sptr<ITentModeChangeListener> listener)
+{
+    if (listener == nullptr) {
+        TLOGE(WmsLogTag::DMS, "UnregisterTentModeListener listener is nullptr.");
+        return DMError::DM_ERROR_NULLPTR;
+    }
+    return pImpl_->UnregisterTentModeListener(listener);
+}
+
+DMError DisplayManager::Impl::UnregisterTentModeListener(sptr<ITentModeChangeListener> listener)
+{
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    auto iter = std::find(tentModeListeners_.begin(), tentModeListeners_.end(), listener);
+    if (iter == tentModeListeners_.end()) {
+        TLOGE(WmsLogTag::DMS, "could not find this listener");
+        return DMError::DM_ERROR_NULLPTR;
+    }
+    tentModeListeners_.erase(iter);
+    DMError ret = DMError::DM_OK;
+    if (tentModeListeners_.empty() && tentModeListenerAgent_ != nullptr) {
+        ret = SingletonContainer::Get<DisplayManagerAdapter>().UnregisterDisplayManagerAgent(
+            tentModeListenerAgent_,
+            DisplayManagerAgentType::TENT_MODE_CHANGED_LISTENER);
+        tentModeListenerAgent_ = nullptr;
+    }
+    return ret;
+}
+
+void DisplayManager::Impl::NotifyTentModeChanged(TentMode tentMode)
+{
+    std::set<sptr<ITentModeChangeListener>> tentModeListeners;
+    {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        tentModeListeners = tentModeListeners_;
+    }
+    for (auto& listener : tentModeListeners) {
+        listener->OnTentModeChanged(tentMode);
+    }
 }
 
 void DisplayManager::Impl::NotifyDisplayChangeInfoChanged(const sptr<DisplayChangeInfo>& info)
@@ -2750,6 +2868,7 @@ void DisplayManager::Impl::OnRemoteDied()
     privateWindowListChangeListenerAgent_ = nullptr;
     foldStatusListenerAgent_ = nullptr;
     foldAngleListenerAgent_ = nullptr;
+    tentModeListenerAgent_ = nullptr;
     captureStatusListenerAgent_ = nullptr;
     brightnessInfoListenerAgent_ = nullptr;
 }
@@ -2832,17 +2951,30 @@ void DisplayManager::DisablePowerOffRenderControl(ScreenId screenId)
     SingletonContainer::Get<DisplayManagerAdapter>().DisablePowerOffRenderControl(screenId);
 }
 
-DMError DisplayManager::SetVirtualScreenSecurityExemption(ScreenId screenId, uint32_t pid,
-    std::vector<uint64_t>& windowIdList, bool exemptAll)
-{
-    return pImpl_->SetVirtualScreenSecurityExemption(screenId, pid, windowIdList, exemptAll);
-}
-
 DMError DisplayManager::Impl::SetVirtualScreenSecurityExemption(ScreenId screenId, uint32_t pid,
-    std::vector<uint64_t>& windowIdList, bool exemptAll)
+    std::vector<uint64_t>& windowIdList)
 {
     return SingletonContainer::Get<DisplayManagerAdapter>().SetVirtualScreenSecurityExemption(
+        screenId, pid, windowIdList);
+}
+
+DMError DisplayManager::Impl::SetVirtualScreenSecurityExemptionAll(ScreenId screenId, uint32_t pid,
+    std::vector<uint64_t>& windowIdList, bool exemptAll)
+{
+    return SingletonContainer::Get<DisplayManagerAdapter>().SetVirtualScreenSecurityExemptionAll(
         screenId, pid, windowIdList, exemptAll);
+}
+
+DMError DisplayManager::SetVirtualScreenSecurityExemption(ScreenId screenId, uint32_t pid,
+    std::vector<uint64_t>& windowIdList)
+{
+    return pImpl_->SetVirtualScreenSecurityExemption(screenId, pid, windowIdList);
+}
+
+DMError DisplayManager::SetVirtualScreenSecurityExemptionAll(ScreenId screenId, uint32_t pid,
+    std::vector<uint64_t>& windowIdList, bool exemptAll)
+{
+    return pImpl_->SetVirtualScreenSecurityExemptionAll(screenId, pid, windowIdList, exemptAll);
 }
 
 sptr<Display> DisplayManager::Impl::GetPrimaryDisplaySync()

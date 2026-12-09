@@ -414,6 +414,17 @@ WMError SceneSessionManagerLite::RegisterSessionLifecycleListenerByIds(const spt
     return SceneSessionManager::GetInstance().RegisterSessionLifecycleListener(listener, persistentIdList);
 }
 
+WMError SceneSessionManagerLite::RegisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener,
+    const std::vector<int32_t>& persistentIdList)
+{
+    return SceneSessionManager::GetInstance().RegisterSessionSurfaceListener(listener, persistentIdList);
+}
+
+WMError SceneSessionManagerLite::UnregisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener)
+{
+    return SceneSessionManager::GetInstance().UnregisterSessionSurfaceListener(listener);
+}
+
 WMError SceneSessionManagerLite::RegisterSessionLifecycleListenerByBundles(
     const sptr<ISessionLifecycleListener>& listener, const std::vector<std::string>& bundleNameList)
 {
@@ -596,15 +607,15 @@ WMError SceneSessionManagerLite::UpdateSessionsExcludeParam(
     return SceneSessionManager::GetInstance().UpdateSessionsExcludeParam(sessionsExcludeParam);
 }
 
-WSErrorResult SceneSessionManagerLite::MoveTargetWindow(int32_t windowId, int32_t posX, int32_t posY)
+WSErrorResult SceneSessionManagerLite::MoveById(int32_t windowId, int32_t posX, int32_t posY)
 {
     TLOGD(WmsLogTag::WMS_LAYOUT, "in");
-    return SceneSessionManager::GetInstance().MoveTargetWindow(windowId, posX, posY);
+    return SceneSessionManager::GetInstance().MoveById(windowId, posX, posY);
 }
 
-WSErrorResult SceneSessionManagerLite::ResizeWindow(int32_t windowId, int32_t width, int32_t height)
+WSErrorResult SceneSessionManagerLite::ResizeById(int32_t windowId, int32_t width, int32_t height)
 {
     TLOGD(WmsLogTag::WMS_LAYOUT, "in");
-    return SceneSessionManager::GetInstance().ResizeWindow(windowId, width, height);
+    return SceneSessionManager::GetInstance().ResizeById(windowId, width, height);
 }
 } // namespace OHOS::Rosen
