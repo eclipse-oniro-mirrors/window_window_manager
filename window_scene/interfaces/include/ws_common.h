@@ -567,7 +567,6 @@ struct SessionInfo {
      * UIExtension
      */
     int32_t realParentId_ = INVALID_SESSION_ID;
-    int32_t windowSceneId_ = INVALID_SESSION_ID;
     uint32_t uiExtensionUsage_ = 0;
     bool isAsyncModalBinding_ = false;
     uint32_t parentWindowType_ = 1; // WINDOW_TYPE_APP_MAIN_WINDOW
