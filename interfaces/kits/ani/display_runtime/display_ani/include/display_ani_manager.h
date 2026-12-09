@@ -56,7 +56,7 @@ public:
         ani_env* env, ani_object positionObj, ani_long nativeObj, ani_object relativePostionObj, ani_object displayId);
     static void ConvertRelativeToGlobalCoordinate(
         ani_env* env, ani_object relativePostionObj, ani_long nativeObj, ani_object positionObj);
-    static void CreateVirtualScreen(ani_env* env, ani_object virtualScreenConfig, ani_long nativeObj);
+    static ani_long CreateVirtualScreen(ani_env* env, ani_object virtualScreenConfig, ani_long nativeObj);
     static void DestroyVirtualScreen(ani_env* env, ani_long screenId, ani_long nativeObj);
     static void SetVirtualScreenSurface(ani_env* env, ani_long screenId, ani_string surfaceId, ani_long nativeObj);
     static void AddVirtualScreenSurface(ani_env* env, ani_long screenId, ani_string surfaceId,

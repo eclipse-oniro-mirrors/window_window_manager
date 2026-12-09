@@ -895,18 +895,19 @@ void DisplayManagerAni::OnConvertRelativeToGlobalCoordinate(
     }
 }
 
-void DisplayManagerAni::CreateVirtualScreen(ani_env* env, ani_object virtualScreenConfig, ani_long nativeObj)
+ani_long DisplayManagerAni::CreateVirtualScreen(ani_env* env, ani_object virtualScreenConfig, ani_long nativeObj)
 {
     TLOGI(WmsLogTag::DMS, "[ANI] begin");
     if (env == nullptr) {
         TLOGE(WmsLogTag::DMS, "[ANI] env is nullptr");
-        return;
+        return static_cast<ani_long>(SCREEN_ID_INVALID);
     }
     DisplayManagerAni* displayManagerAni = reinterpret_cast<DisplayManagerAni*>(nativeObj);
     if (displayManagerAni != nullptr) {
-        displayManagerAni->OnCreateVirtualScreen(env, virtualScreenConfig);
+        return displayManagerAni->OnCreateVirtualScreen(env, virtualScreenConfig);
     } else {
         TLOGI(WmsLogTag::DMS, "[ANI] null ptr");
+        return static_cast<ani_long>(SCREEN_ID_INVALID);
     }
 }
 
