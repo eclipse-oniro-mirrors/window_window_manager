@@ -1150,6 +1150,9 @@ void WindowExtensionSessionImpl::UpdateRectForRotation(const Rect& wmRect, const
             RSAdapterUtil::SetRSTransactionHandler(rsTransaction, rsUIContext);
             rsTransaction->Begin();
         }
+        int32_t transactionDuration = rsTransaction ? rsTransaction->GetDuration() : -100;
+        TLOGI(WmsLogTag::WMS_UIEXT, "Extension UpdateRectForRotation duration:%{public}d, "
+            "rsTransactionDuration:%{public}d", duration, transactionDuration);
         window->rotationAnimationCount_++;
         auto rotationAnimationCallBackExecuted = std::make_shared<std::atomic_bool>(false);
         auto handler = window->handler_;
@@ -1187,11 +1190,12 @@ void WindowExtensionSessionImpl::UpdateRectForRotation(const Rect& wmRect, const
 void WindowExtensionSessionImpl::UpdateRotateDuration(WindowSizeChangeReason& reason, int32_t& duration,
     const std::shared_ptr<RSTransaction>& rsTransaction)
 {
+    int32_t transactionDuration = rsTransaction->GetDuration();
     if (reason == WindowSizeChangeReason::SNAPSHOT_ROTATION) {
-        duration = rsTransaction->GetDuration();
+        duration = transactionDuration;
         reason = WindowSizeChangeReason::ROTATION;
     } else {
-        duration = rsTransaction->GetDuration() ? rsTransaction->GetDuration() : duration;
+        duration = transactionDuration ? transactionDuration : duration;
     }
 }
 
