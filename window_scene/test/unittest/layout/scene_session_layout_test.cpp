@@ -2465,6 +2465,51 @@ HWTEST_F(SceneSessionLayoutTest, ShouldProcessAttachStateChange08, TestSize.Leve
 }
 
 /**
+ * @tc.name: HandleMoveDragSurfaceBounds01
+ * @tc.desc: Notify drag start immediately while preserving the rect of a scaled window.
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionLayoutTest, HandleMoveDragSurfaceBounds01, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "HandleMoveDragSurfaceBounds01";
+    info.bundleName_ = "HandleMoveDragSurfaceBounds01";
+    sptr<SceneSession> session = sptr<SceneSession>::MakeSptr(info, nullptr);
+    session->handler_ = nullptr;
+    session->SetSessionState(SessionState::STATE_CONNECT);
+    session->moveDragController_ = sptr<MoveDragController>::MakeSptr(wptr(session));
+    auto stage = sptr<SessionStageMocker>::MakeSptr();
+    session->sessionStage_ = stage;
+    WSRect preRect = { 0, 0, 50, 50 };
+    WSRect rect = { 0, 0, 100, 100 };
+    WSRect globalRect = { 0, 0, 100, 100 };
+    const auto dragRectFlag = static_cast<uint32_t>(SessionUIDirtyFlag::DRAG_RECT);
+
+    auto mockVsyncStation = std::make_shared<MockVsyncStation>();
+    EXPECT_CALL(*mockVsyncStation, RequestVsync(_)).Times(0);
+    session->SetVsyncStation(mockVsyncStation);
+
+    session->SetSessionRect(preRect);
+    EXPECT_EQ(preRect, session->GetSessionRect());
+    session->keyFramePolicy_.running_ = false;
+
+    session->SetScale(0.5f, 0.5f, 0.5f, 0.5f);
+    EXPECT_CALL(*stage, UpdateRect(preRect, SizeChangeReason::DRAG_START, _, _)).WillOnce(Return(WSError::WS_OK));
+    session->HandleMoveDragSurfaceBounds(rect, globalRect, SizeChangeReason::DRAG_START);
+    EXPECT_EQ(preRect, session->GetSessionRect());
+    EXPECT_FALSE(session->dirtyFlags_ & dragRectFlag);
+    EXPECT_FALSE(session->notifyDragRectOnVsync_);
+    ASSERT_TRUE(Mock::VerifyAndClearExpectations(stage.GetRefPtr()));
+
+    session->SetScale(1.0f, 1.0f, 0.5f, 0.5f);
+    EXPECT_CALL(*stage, UpdateRect(rect, SizeChangeReason::DRAG_START, _, _)).WillOnce(Return(WSError::WS_OK));
+    session->HandleMoveDragSurfaceBounds(rect, globalRect, SizeChangeReason::DRAG_START);
+    EXPECT_EQ(rect, session->GetSessionRect());
+    EXPECT_TRUE(session->dirtyFlags_ & dragRectFlag);
+    EXPECT_FALSE(session->notifyDragRectOnVsync_);
+}
+
+/**
  * @tc.name: HandleMoveDragEnd
  * @tc.desc: HandleMoveDragEnd
  * @tc.type: FUNC

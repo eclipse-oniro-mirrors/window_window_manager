@@ -1484,6 +1484,7 @@ private:
     bool DragResizeWhenEndFilter(SizeChangeReason reason);
     void NotifyDragEventOnNextVsync(SizeChangeReason reason);
     bool IsDragResizeScale(SizeChangeReason reason);
+    bool IsScaledWindow() const;
     void InitializeCrossMoveDrag();
     WSError InitializeMoveInputBar();
     void HandleMoveDragSurfaceBounds(WSRect& rect, WSRect& globalRect, SizeChangeReason reason,
@@ -1686,7 +1687,7 @@ private:
      */
     GetSelectModeFunc getSelectModeFunc_ = nullptr;
     bool SaveAspectRatio(float ratio);
-    WSError UpdateRectForDrag(const WSRect& rect);
+    WSError UpdateRectForDrag(const WSRect& rect, SizeChangeReason reason, bool notifyDragRectOnVsync);
     void UpdateSessionRectPosYFromClient(SizeChangeReason reason, DisplayId& configDisplayId, WSRect& rect);
     void HandleSubSessionSurfaceNode(bool isAdd, DisplayId draggingOrMovingParentDisplayId);
     virtual void HandleSubSessionSurfaceNodeByWindowAnchor(SizeChangeReason reason, DisplayId displayId) {}
@@ -1859,7 +1860,7 @@ private:
     virtual void SetSubWindowBoundsDuringCross(const WSRect& parentRect, bool isGlobal, bool needFlush) {}
     void ApplySessionEventParam(SessionEvent event, const SessionEventParam& param);
     std::atomic<bool> shouldFollowParentWhenShow_ = true;
-    bool isDragging_ = false;
+    bool notifyDragRectOnVsync_ = false;
     std::atomic<bool> isCrossAxisOfLayout_ = false;
     std::atomic<uint32_t> crossAxisState_ = 0;
 
