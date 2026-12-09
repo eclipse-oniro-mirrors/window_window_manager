@@ -1806,10 +1806,28 @@ void MoveDragController::CalcFixedAspectRatioTranslateLimits(AreaType type)
 
 void MoveDragController::FixTranslateByLimits(int32_t& tranX, int32_t& tranY)
 {
-    tranX = std::clamp(tranX, minTranX_, maxTranX_);
-    tranY = std::clamp(tranY, minTranY_, maxTranY_);
+    auto minTranX = minTranX_;
+    auto maxTranX = maxTranX_;
+    auto minTranY = minTranY_;
+    auto maxTranY = maxTranY_;
+    float dpiScale = GetDpiForceScale();
+    if (GetIsDpiForceScale() && dpiScale > 0 && !MathHelper::NearZero(dpiScale - 1.0f)) {
+        auto scaleBound = [dpiScale](int32_t bound) {
+            if (bound == INT32_MAX || bound == INT32_MIN) {
+                return bound;
+            }
+            return static_cast<int32_t>(bound * dpiScale);
+        };
+        minTranX = scaleBound(minTranX);
+        maxTranX = scaleBound(maxTranX);
+        minTranY = scaleBound(minTranY);
+        maxTranY = scaleBound(maxTranY);
+        TLOGD(WmsLogTag::WMS_LAYOUT, "dpiForceScale:%{public}f scaled bounds", dpiScale);
+    }
+    tranX = std::clamp(tranX, minTranX, maxTranX);
+    tranY = std::clamp(tranY, minTranY, maxTranY);
     TLOGD(WmsLogTag::WMS_LAYOUT, "tranX:%{public}d, tranY:%{public}d, minTranX:%{public}d, maxTranX:%{public}d, "
-        "minTranY:%{public}d, maxTranY:%{public}d", tranX, tranY, minTranX_, maxTranX_, minTranY_, maxTranY_);
+        "minTranY:%{public}d, maxTranY:%{public}d", tranX, tranY, minTranX, maxTranX, minTranY, maxTranY);
 }
 
 bool MoveDragController::InitMainAxis(AreaType type, int32_t tranX, int32_t tranY)
