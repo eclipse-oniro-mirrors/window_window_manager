@@ -9630,6 +9630,15 @@ void SceneSession::SetDpiForceScaleChangeNotifyFunc(const NotifyDpiForceScaleCha
 
 void SceneSession::NotifyDpiForceScaleToClient()
 {
+    if (GetWindowStartDensity() <= 0.0f) {
+        // if app start in padmode， Record the start density on first sync，for restore in pcmode
+        auto property = GetSessionProperty();
+        float currScreenDensity = (property != nullptr) ?
+            GetScreenDensityById(property->GetDisplayId()) : 0.0f;
+        SetWindowStartDensity(currScreenDensity);
+        TLOGD(WmsLogTag::WMS_ATTRIBUTE, "[DpiForceScale] record start density, "
+            "pid=%{public}d, windowStartDensity=%{public}f", GetPersistentId(), currScreenDensity);
+    }
     if (sessionStage_ != nullptr) {
         TLOGI(WmsLogTag::WMS_ATTRIBUTE, "[DpiForceScale] sync to client, "
             "pid=%{public}d, newScale=%{public}f", GetPersistentId(), GetDpiForceScale());

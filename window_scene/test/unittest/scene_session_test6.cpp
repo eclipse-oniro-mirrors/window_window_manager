@@ -2490,6 +2490,32 @@ HWTEST_F(SceneSessionTest6, NotifyDpiForceScaleToClient02, Function | SmallTest 
 }
 
 /**
+ * @tc.name: NotifyDpiForceScaleToClient03
+ * @tc.desc: Test start density recorded from current screen density on first sync
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest6, NotifyDpiForceScaleToClient03, Function | SmallTest | Level1)
+{
+    auto display = DisplayManager::GetInstance().GetDefaultDisplay();
+    ASSERT_NE(display, nullptr);
+    float currDensity = display->GetVirtualPixelRatio();
+    ASSERT_GT(currDensity, 0.0f);
+
+    SessionInfo info;
+    sptr<SceneSession> session = sptr<SceneSession>::MakeSptr(info, nullptr);
+    auto sessionStageMocker = sptr<SessionStageMocker>::MakeSptr();
+    session->sessionStage_ = sessionStageMocker;
+    session->SetDpiForceScale(1.5f);
+    session->SetIsDpiForceScale(true);
+    // windowStartDensity defaults to 0.0f, valid display -> recorded as screen density
+    session->property_->SetDisplayId(display->GetId());
+    EXPECT_CALL(*sessionStageMocker, UpdateDpiForceScaleChange(1.5f, true, currDensity)).Times(1);
+    session->NotifyDpiForceScaleToClient();
+    // recorded with current screen density and passed to client as windowStartDensity
+    EXPECT_FLOAT_EQ(session->GetWindowStartDensity(), currDensity);
+}
+
+/**
  * @tc.name: NotifyDpiForceScaleToTs01
  * @tc.desc: Test NotifyDpiForceScaleToTs no-op when func not set
  * @tc.type: FUNC
