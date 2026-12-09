@@ -2409,7 +2409,16 @@ export enum WindowPostureMode {
  	 * @stagemodelonly
  	 * @since 26.0.0 dynamic&static
  	 */
- 	DESKTOP_MODE = 0
+ 	DESKTOP_MODE = 0,
+ 	/**
+ 	 * Tent mode. When the device is folded in tent posture (upside-down V shape) and
+ 	 * the window is fullscreen and in foreground.
+ 	 *
+ 	 * @syscap SystemCapability.Window.SessionManager
+ 	 * @stagemodelonly
+ 	 * @since 26.1.0 dynamic&static
+ 	 */
+ 	TENT_MODE = 1
 }
 
 /**
