@@ -65,7 +65,7 @@ void AnomalyDetectionTest::SetUp()
 void AnomalyDetectionTest::TearDown()
 {
     // Remove the delayed wallpaper z-order check task so it does not keep the
-    // SceneSession alive untill process exit
+    // SceneSession alive untill process exit.
     if (ssm_ != nullptr) {
         auto scheduler = ssm_->GetTaskScheduler();
         if (scheduler != nullptr) {
