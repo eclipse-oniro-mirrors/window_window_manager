@@ -1097,7 +1097,7 @@ protected:
     {
         Return ret;
         auto runner = handler_ != nullptr ? handler_->GetEventRunner() : nullptr;
-        if (runner == nullptr || runner->IsCurrentRunnerThread()) {}
+        if (runner == nullptr || runner->IsCurrentRunnerThread()) {
             StartTraceForSyncTask(name);
             ret = task();
             FinishTraceForSyncTask();
