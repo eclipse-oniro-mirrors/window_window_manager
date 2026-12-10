@@ -1096,8 +1096,7 @@ protected:
     Return PostSyncTask(SyncTask&& task, const std::string& name = "sessionTask")
     {
         Return ret;
-        auto runner = handler_ != nullptr ? handler_->GetEventRunner() : nullptr;
-        if (runner == nullptr || runner->IsCurrentRunnerThread()) {
+        if (!handler_ || handler_->GetEventRunner()->IsCurrentRunnerThread()) {
             StartTraceForSyncTask(name);
             ret = task();
             FinishTraceForSyncTask();
