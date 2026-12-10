@@ -1630,17 +1630,17 @@ HWTEST_F(SceneSessionTest3, OnSessionEvent_ModifyExcludeFromDock_ReplayAfterRegi
     EXPECT_EQ(ret, WSError::WS_OK);
     ASSERT_TRUE(sceneSession->hasPendingExcludeFromDockEvent_);
 
-    int32_t capturedEvent = -1;
-    bool captureIsExcludeFromDockInner = false;
+    int32_t capturedEventId = -1;
+    bool capturedIsExcludeFromDockInner = false;
     sceneSession->RegisterSessionEventCallback(
-        [&capturedEvent, &captureIsExcludeFromDockInner](int32_t eventId, const SessionEventParam& eventParam){
-            capturedEvent = eventId;
-            captureIsExcludeFromDockInner = eventParam.isExcludeFromDockInner;
+        [&capturedEventId, &capturedIsExcludeFromDockInner](int32_t eventId, const SessionEventParam& eventParam) {
+            capturedEventId = eventId;
+            capturedIsExcludeFromDockInner = eventParam.isExcludeFromDockInner;
         });
     usleep(SLEEP_TIME_US);
 
-    EXPECT_EQ(capturedEvent, 301);
-    EXPECT_TRUE(captureIsExcludeFromDockInner);
+    EXPECT_EQ(capturedEventId, 301);
+    EXPECT_TRUE(capturedIsExcludeFromDockInner);
     EXPECT_FALSE(sceneSession->hasPendingExcludeFromDockEvent_);
 }
 
@@ -1663,15 +1663,15 @@ HWTEST_F(SceneSessionTest3, OnSessionEvent_OtherEvent_NoReplayAfterRegister, Tes
     EXPECT_EQ(ret, WSError::WS_OK);
     EXPECT_FALSE(sceneSession->hasPendingExcludeFromDockEvent_);
 
-    int32_t capturedEvent = -1;
+    int32_t capturedEventId = -1;
     sceneSession->RegisterSessionEventCallback(
-        [&capturedEvent](int32_t eventId, const SessionEventParam& eventParam){
-            capturedEvent = eventId;
+        [&capturedEventId](int32_t eventId, const SessionEventParam& eventParam) {
+            capturedEventId = eventId;
         });
     usleep(SLEEP_TIME_US);
 
-    EXPECT_EQ(capturedEvent, -1);
-    EXPECT_TRUE(captureIsExcludeFromDockInner);
+    EXPECT_EQ(capturedEventId, -1);
+    EXPECT_FALSE(sceneSession->hasPendingExcludeFromDockEvent_);
 }
 } // namespace
 } // namespace Rosen

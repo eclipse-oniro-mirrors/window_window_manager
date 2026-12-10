@@ -1319,7 +1319,7 @@ WSError SceneSession::OnSessionEvent(SessionEvent event, const SessionEventParam
             session->onSessionEvent_(static_cast<uint32_t>(event), eventParam);
         } else if (event == SessionEvent::EVENT_MODIFY_EXCLUDE_FROM_DOCK) {
             session->hasPendingExcludeFromDockEvent_ = true;
-            session->pendingIsExcludeFromDockEvent_ = param.isExcludeFromDockInner;
+            session->pendingIsExcludeFromDockInner_ = param.isExcludeFromDockInner;
         }
         return WSError::WS_OK;
     }, std::string(__func__) + ":" + std::to_string(static_cast<uint32_t>(event)));
@@ -1608,7 +1608,7 @@ void SceneSession::RegisterSessionEventCallback(NotifySessionEventFunc&& callbac
         session->onSessionEvent_ = std::move(callback);
         if (session->hasPendingExcludeFromDockEvent_) {
             SessionEventParam pendingParam;
-            pendingParam.isExcludeFromDockInner = session->pendingIsExcludeFromDockEvent_;
+            pendingParam.isExcludeFromDockInner = session->pendingIsExcludeFromDockInner_;
             session->onSessionEvent_(
                 static_cast<uint32_t>(SessionEvent::EVENT_MODIFY_EXCLUDE_FROM_DOCK), pendingParam);
             session->hasPendingExcludeFromDockEvent_ = false;

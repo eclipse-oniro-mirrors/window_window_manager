@@ -1496,7 +1496,7 @@ private:
     void HandleSessionDragEvent(SessionEvent event);
     NotifySessionEventFunc onSessionEvent_;
     bool hasPendingExcludeFromDockEvent_ = false;
-    bool pendingIsExcludeFromDockEvent_ = false;
+    bool pendingIsExcludeFromDockInner_ = false;
     void ProcessWindowMoving(const std::shared_ptr<MMI::PointerEvent>& pointerEvent);
     void HandleSubSessionCrossNode(SizeChangeReason reason);
     bool IsAncoInFullScreen();
