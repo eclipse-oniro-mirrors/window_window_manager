@@ -540,7 +540,6 @@ HWTEST_F(WindowSceneSessionImplTest4, ResetSuperFoldDisplayY01, TestSize.Level1)
  */
 HWTEST_F(WindowSceneSessionImplTest4, ConsumePointerEventInner, TestSize.Level0)
 {
-    GTEST_LOG_(INFO) << "WindowSceneSessionImplTest4: ConsumePointerEventInner start";
     sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
     option->SetWindowName("ConsumePointerEventInner");
     sptr<WindowSceneSessionImpl> windowSceneSessionImpl = sptr<WindowSceneSessionImpl>::MakeSptr(option);
@@ -558,7 +557,6 @@ HWTEST_F(WindowSceneSessionImplTest4, ConsumePointerEventInner, TestSize.Level0)
     windowSceneSessionImpl->ConsumePointerEventInner(pointerEvent, pointerItem);
     pointerEvent->SetPointerAction(2);
     windowSceneSessionImpl->ConsumePointerEventInner(pointerEvent, pointerItem);
-    GTEST_LOG_(INFO) << "WindowSceneSessionImplTest4: ConsumePointerEventInner end";
 }
 
 /**

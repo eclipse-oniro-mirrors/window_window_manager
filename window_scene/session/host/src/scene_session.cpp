@@ -1317,6 +1317,9 @@ WSError SceneSession::OnSessionEvent(SessionEvent event, const SessionEventParam
                 eventParam.windowGlobalPosY_ = currentDragRect.posY_;
             }
             session->onSessionEvent_(static_cast<uint32_t>(event), eventParam);
+        } else if (event == SessionEvent::EVENT_MODIFY_EXCLUDE_FROM_DOCK) {
+            session->hasPendingExcludeFromDockEvent_ = true;
+            session->pendingIsExcludeFromDockEvent_ = param.isExcludeFromDockInner;
         }
         return WSError::WS_OK;
     }, std::string(__func__) + ":" + std::to_string(static_cast<uint32_t>(event)));
@@ -1603,6 +1606,13 @@ void SceneSession::RegisterSessionEventCallback(NotifySessionEventFunc&& callbac
             return;
         }
         session->onSessionEvent_ = std::move(callback);
+        if (session->hasPendingExcludeFromDockEvent_) {
+            SessionEventParam pendingParam;
+            pendingParam.isExcludeFromDockInner = session->pendingIsExcludeFromDockEvent_;
+            session->onSessionEvent_(
+                static_cast<uint32_t>(SessionEvent::EVENT_MODIFY_EXCLUDE_FROM_DOCK), pendingParam);
+            session->hasPendingExcludeFromDockEvent_ = false;
+        }
     }, __func__);
 }
 
