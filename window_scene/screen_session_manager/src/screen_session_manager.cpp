@@ -465,14 +465,7 @@ bool ScreenSessionManager::GetScreenSessionMngSystemAbility()
 #else
     ScreenSessionManager::LoadDmsExtension();
 #endif
-    auto& instance = ScreenSessionManager::GetInstance();
-    instance.RegisterBootFinishedCallback();
-    return SystemAbility::MakeAndRegisterAbility(&instance);
-}
-
-void ScreenSessionManager::RegisterBootFinishedCallback()
-{
-    WatchParameter(BOOTEVENT_BOOT_COMPLETED.c_str(), BootFinishedCallback, this);
+    return SystemAbility::MakeAndRegisterAbility(&ScreenSessionManager::GetInstance());
 }
 const bool REGISTER_RESULT = !SceneBoardJudgement::IsSceneBoardEnabled() ? false : ScreenSessionManager::GetScreenSessionMngSystemAbility();
 
@@ -513,6 +506,8 @@ ScreenSessionManager::ScreenSessionManager()
     SetFirstSCBConnect(true);
     SetOnBootAnimation(true);
     isBoot_ = ScreenSceneConfig::GetIsBoot();
+    WatchParameter(BOOTEVENT_BOOT_COMPLETED.c_str(), BootFinishedCallback, this);
+
     isSupportCapture_ = IsSupportCapture();
     if (SUPPORT_COMPATIBLE_MODE) {
         InitExtendScreenDpiOptions();
@@ -7794,9 +7789,6 @@ void ScreenSessionManager::UnregisterInHandlerSensorWithPowerOff(PowerStateChang
 
 void ScreenSessionManager::BootFinishedCallback(const char *key, const char *value, void *context)
 {
-    if (key == nullptr || value == nullptr || context == nullptr) {
-        return;
-    }
     if (strcmp(key, BOOTEVENT_BOOT_COMPLETED.c_str()) == 0 && strcmp(value, "true") == 0) {
         TLOGNFI(WmsLogTag::DMS, "boot animation completed");
         auto &that = *reinterpret_cast<ScreenSessionManager *>(context);
