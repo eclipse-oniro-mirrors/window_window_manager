@@ -149,7 +149,10 @@ Session::Session(const SessionInfo& info) : sessionInfo_(info)
 Session::~Session()
 {
     TLOGI(WmsLogTag::WMS_LIFE, "id:%{public}d", GetPersistentId());
-    if (mainHandler_) {
+    // During process exit the main EventRunner may already be destroyed, in which case
+    // PostTask throws std::bad_weak_ptr. Skip posting and release the nodes in place.
+    auto mainRunner = mainHandler_ != nullptr ? mainHandler_->GetEventRunner() : nullptr;
+    if (mainRunner != nullptr) {
         mainHandler_->PostTask([surfaceNode = std::move(surfaceNode_),
                                 shadowSurfaceNode = std::move(shadowSurfaceNode_),
                                 leashWinShadowSurfaceNode = std::move(leashWinShadowSurfaceNode_)]() {
@@ -174,7 +177,8 @@ void Session::SetEventHandler(const std::shared_ptr<AppExecFwk::EventHandler>& h
 
 void Session::PostTask(Task&& task, const std::string& name, int64_t delayTime)
 {
-    if (!handler_ || handler_->GetEventRunner()->IsCurrentRunnerThread()) {
+    auto runner = handler_ != nullptr ? handler_->GetEventRunner() : nullptr;
+    if (runner == nullptr || runner->IsCurrentRunnerThread()) {
         HITRACE_METER_FMT(HITRACE_TAG_WINDOW_MANAGER, "s:%s", name.c_str());
         return task();
     }
@@ -187,7 +191,8 @@ void Session::PostTask(Task&& task, const std::string& name, int64_t delayTime)
 
 void Session::PostExportTask(Task&& task, const std::string& name, int64_t delayTime)
 {
-    if (!exportHandler_ || exportHandler_->GetEventRunner()->IsCurrentRunnerThread()) {
+    auto runner = exportHandler_ != nullptr ? exportHandler_->GetEventRunner() : nullptr;
+    if (runner == nullptr || runner->IsCurrentRunnerThread()) {
         HITRACE_METER_FMT(HITRACE_TAG_WINDOW_MANAGER, "s:%s", name.c_str());
         return task();
     }
