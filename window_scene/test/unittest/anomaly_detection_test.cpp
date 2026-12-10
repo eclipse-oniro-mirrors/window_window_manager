@@ -64,6 +64,14 @@ void AnomalyDetectionTest::SetUp()
 
 void AnomalyDetectionTest::TearDown()
 {
+    // Remove the delayed wallpaper z-order check task so it does not keep the
+    // SceneSession alive untill process exit
+    if (ssm_ != nullptr) {
+        auto scheduler = ssm_->GetTaskScheduler();
+        if (scheduler != nullptr) {
+            scheduler->RemoveTask("SceneZOrderCheckProcessCheckWallpaper");
+        }
+    }
 }
 
 namespace {
@@ -414,10 +422,12 @@ HWTEST_F(AnomalyDetectionTest, CheckWallpaper_NormalNoHandler, TestSize.Level1)
     ssm_->sceneSessionMap_.insert({sceneSession->GetPersistentId(), sceneSession});
 
     ssm_->isScreenLocked_ = false;
+    auto savedScheduler = ssm_->taskScheduler_;
     ssm_->taskScheduler_ = nullptr;
 
     AnomalyDetection::CheckWallpaper(sceneSession);
 
+    ssm_->taskScheduler_ = savedScheduler;
     ssm_->sceneSessionMap_.clear();
 }
 }
