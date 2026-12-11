@@ -2358,6 +2358,18 @@ export interface SubWindowOptions {
    * @since 26.0.0 dynamic&static
    */
   zLevelAboveParentLoosened?: boolean;
+
+  /**
+   * Whether bind the dock icon and the hover thumbnail preview.
+   * If true, the current window will display its icon and hover thumbnail preview on the dock.
+   *
+   * @default false
+   * @type { ?boolean }
+   * @syscap SystemCapability.Window.SessionManager
+   * @stagemodelonly
+   * @since 26.1.0 dynamic&static
+   */
+  bindDock?: boolean;
 }
 
 /**
@@ -2639,6 +2651,7 @@ export class ExtConfigSubWindowOptions implements SubWindowOptions {
   zLevel?: int;
   outlineEnabled?: boolean;
   zLevelAboveParentLoosened?: boolean;
+  bindDock?: boolean;
 
   set title(value: string) {
     this.setTitle(this.nativeObj, value);
