@@ -2929,6 +2929,9 @@ void Session::SetParentSession(const sptr<Session>& session)
         std::unique_lock<std::shared_mutex> lock(parentSessionMutex_);
         parentSession_ = session;
     }
+    // A new or reparented child session takes the parent's bit here.
+    SetSessionInfoAdvancedFeatureFlag(ADVANCED_FEATURE_BIT_SKIP_POINTER_EVENT_INTERCEPT,
+        session->GetSessionInfoAdvancedFeatureFlag(ADVANCED_FEATURE_BIT_SKIP_POINTER_EVENT_INTERCEPT));
     TLOGD(WmsLogTag::WMS_SUB, "[WMSDialog][WMSSub]Set parent success, parentId: %{public}d, id: %{public}d",
         session->GetPersistentId(), GetPersistentId());
 }

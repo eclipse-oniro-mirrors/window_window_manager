@@ -1678,6 +1678,39 @@ bool AniWindow::OnIsSeparationTouchEnabled(ani_env* env)
     return windowToken_->IsSeparationTouchEnabled();
 }
 
+void AniWindow::SetPointerInterceptable(ani_env* env, ani_object obj, ani_long nativeObj, ani_boolean isInterceptable)
+{
+    TLOGI(WmsLogTag::WMS_EVENT, "[ANI]");
+    AniWindow* aniWindow = reinterpret_cast<AniWindow*>(nativeObj);
+    if (aniWindow == nullptr) {
+        TLOGE(WmsLogTag::WMS_EVENT, "[ANI] aniWindow is nullptr");
+        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.setPointerInterceptable",
+            WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
+        AniWindowUtils::AniThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
+        return;
+    }
+    aniWindow->OnSetPointerInterceptable(env, isInterceptable);
+}
+
+void AniWindow::OnSetPointerInterceptable(ani_env* env, ani_boolean isInterceptable)
+{
+    TLOGI(WmsLogTag::WMS_EVENT, "[ANI]");
+    auto window = GetWindow();
+    if (window == nullptr) {
+        TLOGE(WmsLogTag::WMS_EVENT, "[ANI] window is nullptr");
+        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.setPointerInterceptable",
+            WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
+        AniWindowUtils::AniThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
+        return;
+    }
+
+    WmErrorCode ret = AniWindowUtils::ToErrorCode(window->SetPointerInterceptable(isInterceptable));
+    if (ret != WmErrorCode::WM_OK) {
+        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.setPointerInterceptable", ret);
+        AniWindowUtils::AniThrowError(env, ret, "SetPointerInterceptable failed.");
+    }
+}
+
 void AniWindow::RaiseMainWindowAboveTarget(ani_env* env, ani_object obj, ani_long nativeObj, ani_int windowId)
 {
     AniWindow* aniWindow = reinterpret_cast<AniWindow*>(nativeObj);
@@ -8158,6 +8191,8 @@ ani_status OHOS::Rosen::ANI_Window_Constructor(ani_vm *vm, uint32_t *result)
             reinterpret_cast<void *>(AniWindow::SetSeparationTouchEnabled)},
         ani_native_function {"isSeparationTouchEnabled", "l:z",
             reinterpret_cast<void *>(AniWindow::IsSeparationTouchEnabled)},
+        ani_native_function {"setPointerInterceptable", "lz:",
+            reinterpret_cast<void *>(AniWindow::SetPointerInterceptable)},
         ani_native_function {"requestFocusSync", "lz:",
             reinterpret_cast<void *>(AniWindow::RequestFocus)},
         ani_native_function {"setSubWindowModal", "lz:",

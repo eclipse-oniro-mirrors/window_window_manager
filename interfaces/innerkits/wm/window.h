@@ -6567,6 +6567,19 @@ public:
     {
         return WMError::WM_OK;
     }
+
+    /**
+     * @brief Set whether the window allows its pointer events to be intercepted.
+     *
+     * @param isInterceptable - Whether the window allows pointer event interception.
+     *        True (default): - means the window's pointer events can be intercepted.
+     *        False: - means the window's pointer events can't be intercepted.
+     * @return Returns the status code of the execution.
+     */
+    virtual WMError SetPointerInterceptable(bool isInterceptable)
+    {
+        return WMError::WM_ERROR_DEVICE_NOT_SUPPORT;
+    }
 };
 }
 }

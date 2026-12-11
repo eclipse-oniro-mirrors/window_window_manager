@@ -103,6 +103,8 @@ private:
         MMI::WindowInfo& windowInfo) const;
     void UpdateWindowFlagsForWindowSeparation(const sptr<SceneSession>& sceneSession,
         MMI::WindowInfo& windowInfo) const;
+    void UpdateWindowFlagsForPointerInterceptable(const sptr<SceneSession>& sceneSession,
+        MMI::WindowInfo& windowInfo) const;
     void UpdateWindowFlagsForLockCursor(const sptr<SceneSession>& sceneSession, MMI::WindowInfo& windowInfo) const;
     void UpdateWindowFlagsForVirtualPad(const sptr<SceneSession>& sceneSession, MMI::WindowInfo& windowInfo) const;
 

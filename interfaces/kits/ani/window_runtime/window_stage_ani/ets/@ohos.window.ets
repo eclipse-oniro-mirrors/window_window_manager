@@ -3242,6 +3242,7 @@ export class WindowInternal implements Window {
     private native isReceiveDragEventEnabled(nativeObj: long): boolean;
     private native setSeparationTouchEnabled(nativeObj: long, enabled: boolean): void;
     private native isSeparationTouchEnabled(nativeObj: long): boolean;
+    private native setPointerInterceptable(nativeObj: long, isInterceptable: boolean): void;
     private native requestFocusSync(nativeObj: long, isFocused: boolean): void;
     private native setSubWindowModal(nativeObj: long, isModal: boolean): void;
     private native setSubWindowModalType(nativeObj: long, isModal: boolean, modalityType: int): void;
@@ -4562,6 +4563,18 @@ export class WindowInternal implements Window {
       return this.isReceiveDragEventEnabled(this.nativeObj);
     }
 
+    public setPointerInterceptable(isInterceptable: boolean): Promise<void> {
+      return new Promise<void>((resolve: (value: undefined) => void, reject: (error: BusinessError) => void): void => {
+        taskpool.execute((): void => {
+          this.setPointerInterceptable(this.nativeObj, isInterceptable);
+        }).then((ret: Any): void => {
+          resolve(undefined);
+        }).catch((err: Any): void => {
+          reject(err as BusinessError);
+        });
+      });
+    }
+
     public setSeparationTouchEnabled(enabled: boolean): Promise<void> {
       return new Promise<void>((resolve: (value: undefined) => void, reject: (error: BusinessError) => void): void => {
         taskpool.execute((): void => {
@@ -5730,6 +5743,7 @@ export interface Window {
     isReceiveDragEventEnabled(): boolean;
     setSeparationTouchEnabled(enabled: boolean): Promise<void>;
     isSeparationTouchEnabled(): boolean;
+    setPointerInterceptable(isInterceptable: boolean): Promise<void>;
     requestFocus(isFocused: boolean): Promise<void>;
     setSubWindowModal(isModal: boolean): Promise<void>;
     setSubWindowModal(isModal: boolean, modalityType: ModalityType): Promise<void>;
