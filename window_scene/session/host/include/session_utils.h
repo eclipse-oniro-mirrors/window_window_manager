@@ -26,7 +26,7 @@ constexpr const char* SESSION_NAME_SEPARATOR = ":";
 
 inline float ToLayoutWidth(const int32_t winWidth, float vpr)
 {
-    return winWidth - 2 * WINDOW_FRAME_WIDTH * vpr; // 2: left and right edge
+    return winWidth - WINDOW_FRAME_EDGE_COUNT * WINDOW_FRAME_WIDTH * vpr;
 }
 
 inline float ToLayoutHeight(const int32_t winHeight, float vpr)
@@ -36,7 +36,7 @@ inline float ToLayoutHeight(const int32_t winHeight, float vpr)
 
 inline float ToWinWidth(const int32_t layoutWidth, float vpr)
 {
-    return layoutWidth + 2 * WINDOW_FRAME_WIDTH * vpr; // 2: left and right edge
+    return layoutWidth + WINDOW_FRAME_EDGE_COUNT * WINDOW_FRAME_WIDTH * vpr;
 }
 
 inline float ToWinHeight(const int32_t layoutHeight, float vpr)
