@@ -23772,11 +23772,16 @@ void SceneSessionManager::PackWindowPropertyChangeInfo(const sptr<SceneSession>&
 WSError SceneSessionManager::UseImplicitAnimation(int32_t hostWindowId, bool useImplicit)
 {
     TLOGI(WmsLogTag::WMS_UIEXT, "hostWindowId:%{public}d, useImplicit:%{public}d", hostWindowId, useImplicit);
-    auto task = [this, hostWindowId, useImplicit]() {
+    const auto& callingPid = IPCSkeleton::GetCallingRealPid();
+    auto task = [this, hostWindowId, useImplicit, callingPid]() {
         auto sceneSession = GetSceneSession(hostWindowId);
         if (sceneSession == nullptr) {
             TLOGNE(WmsLogTag::WMS_UIEXT, "Session with persistentId %{public}d not found", hostWindowId);
             return WSError::WS_ERROR_INVALID_SESSION;
+        }
+        if (callingPid != sceneSession->GetCallingPid()) {
+            TLOGNE(WmsLogTag::WMS_UIEXT, "Permission denied, not destroy by the same process.");
+            return WSError::WS_ERROR_INVALID_PERMISSION;
         }
         return sceneSession->UseImplicitAnimation(useImplicit);
     };
