@@ -21,6 +21,7 @@
 #include <sstream>
 #include <unordered_map>
 #include <iremote_object.h>
+#include <vector>
 
 #include <parcel.h>
 
@@ -180,6 +181,16 @@ enum class DisplaySourceMode : uint32_t {
     EXTEND = 3,
     ALONE = 4,
     SECONDARY = 5,
+};
+
+/**
+ * @brief Options for display listener registration.
+ * Used by the client to filter event callbacks: when [modes] is not empty, the callback bound
+ * with these options is invoked only if the current display source mode is in [modes];
+ * otherwise all events are notified.
+ */
+struct DisplayListenerOptions {
+    std::vector<DisplaySourceMode> modes; // empty means no filter, all events are notified
 };
 
 /**

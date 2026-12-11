@@ -582,23 +582,49 @@ napi_value OnGetAllDisplayPhysicalResolution(napi_env env, napi_callback_info in
     return result;
 }
 
+DMError ParseGetAllDisplaysParams(napi_env env, napi_callback_info info,
+    DisplayListenerOptions& listenerOptions, napi_value& lastParam)
+{
+    size_t argc = 4;
+    napi_value argv[4] = {nullptr};
+    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+    if (argc < ARGC_ONE || argv[0] == nullptr) {
+        return DMError::DM_OK;
+    }
+    if (GetType(env, argv[0]) == napi_function) {
+        lastParam = argv[0];
+        if (argc >= ARGC_TWO && argv[ARGC_TWO - 1] != nullptr &&
+            GetType(env, argv[ARGC_TWO - 1]) == napi_object &&
+            !ParseDisplayListenerOptions(env, argv[1], listenerOptions)) {
+            TLOGE(WmsLogTag::DMS, "ParseDisplayListenerOptions failed");
+            return DMError::DM_ERROR_INVALID_PARAM;
+        }
+    } else if (GetType(env, argv[0]) == napi_object) {
+        if (!ParseDisplayListenerOptions(env, argv[0], listenerOptions)) {
+            TLOGE(WmsLogTag::DMS, "ParseDisplayListenerOptions failed");
+            return DMError::DM_ERROR_INVALID_PARAM;
+        }
+    }
+    return DMError::DM_OK;
+}
+
 napi_value OnGetAllDisplays(napi_env env, napi_callback_info info)
 {
     TLOGD(WmsLogTag::DMS, "called");
     HISTOGRAM_BOOLEAN("ArkUI.display.getAllDisplays.Count", HISTOGRAM_BOOLEAN_COUNTS);
     std::string functionName = "getAllDisplays";
-    size_t argc = 4;
-    napi_value argv[4] = {nullptr};
-    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+    DisplayListenerOptions listenerOptions;
     napi_value lastParam = nullptr;
-    if (argc >= ARGC_ONE && argv[ARGC_ONE - 1] != nullptr &&
-        GetType(env, argv[ARGC_ONE - 1]) == napi_function) {
-        lastParam = argv[0];
+    if (ParseGetAllDisplaysParams(env, info, listenerOptions, lastParam) != DMError::DM_OK) {
+        return JsErrUtils::CreateJsError(env, DmErrorCode::DM_ERROR_INVALID_PARAM,
+            GetFormatMsg(functionName, "Failed to parse listenerOptions"));
     }
+    SetDefaultDisplayListenerModes(listenerOptions);
     napi_value result = nullptr;
     std::unique_ptr<NapiAsyncTask> napiAsyncTask = CreateEmptyAsyncTask(env, lastParam, &result);
-    auto asyncTask = [this, env, task = napiAsyncTask.get(), functionName] {
-        std::vector<sptr<Display>> displays = SingletonContainer::Get<DisplayManager>().GetAllDisplays();
+    auto asyncTask = [this, env, task = napiAsyncTask.get(), functionName, listenerOptions] {
+        std::vector<sptr<Display>> displays =
+            SingletonContainer::Get<DisplayManager>().GetAllDisplays(listenerOptions);
         if (!displays.empty()) {
             task->Resolve(env, CreateJsDisplayArrayObject(env, displays));
             TLOGND(WmsLogTag::DMS, "GetAllDisplays success");
@@ -626,11 +652,27 @@ void TransReturnErrorToNew(DMError& ret)
     }
 }
 
-DMError RegisterDisplayListenerWithType(napi_env env, const std::string& type, napi_value value)
+DMError UpdateRegisteredListener(napi_env env, const std::string& type, napi_value value,
+    const DisplayListenerOptions& listenerOptions)
+{
+    if (type == EVENT_ADD || type == EVENT_REMOVE || type == EVENT_CHANGE) {
+        sptr<JsDisplayListener> existingListener = GetRegisteredDisplayListener(env, type, value);
+        if (existingListener != nullptr) {
+            DMError ret = SingletonContainer::Get<DisplayManager>().RegisterDisplayListener(
+                existingListener, listenerOptions);
+            TLOGE(WmsLogTag::DMS, "callback already registered, ret: %{public}u", ret);
+            return ret;
+        }
+    }
+    TLOGE(WmsLogTag::DMS, "RegisterDisplayListenerWithType callback already registered!");
+    return DMError::DM_OK;
+}
+
+DMError RegisterDisplayListenerWithType(napi_env env, const std::string& type, napi_value value,
+    const DisplayListenerOptions& listenerOptions)
 {
     if (IfCallbackRegistered(env, type, value)) {
-        TLOGE(WmsLogTag::DMS, "RegisterDisplayListenerWithType callback already registered!");
-        return DMError::DM_OK;
+        return UpdateRegisteredListener(env, type, value, listenerOptions);
     }
     std::unique_ptr<NativeReference> callbackRef;
     napi_ref result = nullptr;
@@ -643,7 +685,7 @@ DMError RegisterDisplayListenerWithType(napi_env env, const std::string& type, n
         return DMError::DM_ERROR_INVALID_PARAM;
     }
     if (type == EVENT_ADD || type == EVENT_REMOVE || type == EVENT_CHANGE) {
-        ret = SingletonContainer::Get<DisplayManager>().RegisterDisplayListener(displayListener);
+        ret = SingletonContainer::Get<DisplayManager>().RegisterDisplayListener(displayListener, listenerOptions);
     } else if (type == EVENT_PRIVATE_MODE_CHANGE) {
         ret = SingletonContainer::Get<DisplayManager>().RegisterPrivateWindowListener(displayListener);
     } else if (type == EVENT_FOLD_STATUS_CHANGED) {
@@ -762,6 +804,31 @@ bool IfCallbackRegistered(napi_env env, const std::string& type, napi_value jsLi
         }
     }
     return false;
+}
+
+sptr<JsDisplayListener> GetRegisteredDisplayListener(napi_env env, const std::string& type, napi_value value)
+{
+    auto typeIt = jsCbMap_.find(type);
+    if (typeIt == jsCbMap_.end()) {
+        return nullptr;
+    }
+    for (auto& iter : typeIt->second) {
+        bool isEquals = false;
+        napi_strict_equals(env, value, iter.first->GetNapiValue(), &isEquals);
+        if (isEquals) {
+            return iter.second;
+        }
+    }
+    return nullptr;
+}
+
+static void SetDefaultDisplayListenerModes(DisplayListenerOptions& options)
+{
+    if (!options.modes.empty()) {
+        return;
+    }
+    options.modes = { DisplaySourceMode::NONE, DisplaySourceMode::MAIN, DisplaySourceMode::MIRROR,
+        DisplaySourceMode::EXTEND, DisplaySourceMode::ALONE };
 }
 
 void UnRegisterAllAttributeListener()
@@ -915,6 +982,44 @@ bool NapiIsCallable(napi_env env, napi_value value)
     return result;
 }
 
+bool ParseDisplayListenerOptions(napi_env env, napi_value value, DisplayListenerOptions& options)
+{
+    napi_valuetype valueType = GetType(env, value);
+    if (value == nullptr || valueType == napi_undefined || valueType == napi_null) {
+        return true; // listenerOptions is optional, no filter
+    }
+    if (valueType != napi_object) {
+        TLOGE(WmsLogTag::DMS, "listenerOptions is not object");
+        return false;
+    }
+    napi_value modesValue = nullptr;
+    napi_get_named_property(env, value, "modes", &modesValue);
+    napi_valuetype modesType = GetType(env, modesValue);
+    if (modesValue == nullptr || modesType == napi_undefined || modesType == napi_null) {
+        return true; // modes is optional, no filter
+    }
+    bool isArray = false;
+    napi_is_array(env, modesValue, &isArray);
+    if (!isArray) {
+        TLOGE(WmsLogTag::DMS, "listenerOptions.modes is not array");
+        return false;
+    }
+    uint32_t length = 0;
+    napi_get_array_length(env, modesValue, &length);
+    for (uint32_t i = 0; i < length; ++i) {
+        napi_value element = nullptr;
+        napi_get_element(env, modesValue, i, &element);
+        uint32_t mode = 0;
+        if (element == nullptr || napi_get_value_uint32(env, element, &mode) != napi_ok ||
+            mode > static_cast<uint32_t>(DisplaySourceMode::SECONDARY)) {
+            TLOGE(WmsLogTag::DMS, "invalid DisplaySourceMode value at index %{public}u", i);
+            return false;
+        }
+        options.modes.push_back(static_cast<DisplaySourceMode>(mode));
+    }
+    return true;
+}
+
 std::string GetBrightnessInfoErrorMsg(DmErrorCode errCode)
 {
     auto it = brightnessInfoErrCodeMap.find(errCode);
@@ -925,6 +1030,60 @@ std::string GetBrightnessInfoErrorMsg(DmErrorCode errCode)
     }
 }
 
+bool CheckCallbackParams(napi_env env, size_t argc, napi_value* argv, const std::string& functionName,
+    std::string& cbType, napi_value& value)
+{
+    if (argc < ARGC_TWO) {
+        TLOGE(WmsLogTag::DMS, "JsDisplayManager Params not match: %{public}zu", argc);
+        napi_throw(env, JsErrUtils::CreateJsError(env, DmErrorCode::DM_ERROR_INVALID_PARAM,
+            GetFormatMsg(functionName, "Invalid args count, need 2 args")));
+        return false;
+    }
+    if (!ConvertFromJsValue(env, argv[0], cbType)) {
+        napi_throw(env, JsErrUtils::CreateJsError(env, DmErrorCode::DM_ERROR_INVALID_PARAM,
+            GetFormatMsg(functionName, "Failed to convert parameter to callbackType", cbType)));
+        TLOGE(WmsLogTag::DMS, "Failed to convert parameter to callbackType");
+        return false;
+    }
+    value = argv[INDEX_ONE];
+    if (value == nullptr) {
+        TLOGI(WmsLogTag::DMS, "OnRegisterDisplayManagerCallback info->argv[1] is nullptr");
+        napi_throw(env, JsErrUtils::CreateJsError(env, DmErrorCode::DM_ERROR_INVALID_PARAM,
+            GetFormatMsg(functionName, "OnRegisterDisplayManagerCallback is nullptr", cbType)));
+        return false;
+    }
+    if (!NapiIsCallable(env, value)) {
+        TLOGI(WmsLogTag::DMS, "OnRegisterDisplayManagerCallback info->argv[1] is not callable");
+        napi_throw(env, JsErrUtils::CreateJsError(env, DmErrorCode::DM_ERROR_INVALID_PARAM,
+            GetFormatMsg(functionName, "OnRegisterDisplayManagerCallback is not callable", cbType)));
+        return false;
+    }
+    return true;
+}
+
+bool ParseCallbackListenerOptions(napi_env env, size_t argc, napi_value* argv, const std::string& cbType,
+    const std::string& functionName, DisplayListenerOptions& listenerOptions)
+{
+    if (argc > ARGC_TWO) {
+        if (cbType == EVENT_ADD || cbType == EVENT_REMOVE || cbType == EVENT_CHANGE) {
+            if (!ParseDisplayListenerOptions(env, argv[ARGC_TWO], listenerOptions)) {
+                TLOGE(WmsLogTag::DMS, "ParseDisplayListenerOptions failed");
+                HISTOGRAM_ENUMERATION_DM_ERROR_CODE("ArkUI.display.on", DmErrorCode::DM_ERROR_INVALID_PARAM);
+                napi_throw(env, JsErrUtils::CreateJsError(env, DmErrorCode::DM_ERROR_INVALID_PARAM,
+                        GetFormatMsg(functionName, "Failed to parse listenerOptions", cbType)));
+                return false;
+            }
+        } else {
+            TLOGW(WmsLogTag::DMS, "listenerOptions is not supported for type: %{public}s, ignored",
+                cbType.c_str());
+        }
+    }
+    if (cbType == EVENT_ADD || cbType == EVENT_REMOVE || cbType == EVENT_CHANGE) {
+        SetDefaultDisplayListenerModes(listenerOptions);
+    }
+    return true;
+}
+
 napi_value OnRegisterDisplayManagerCallback(napi_env env, napi_callback_info info)
 {
     TLOGD(WmsLogTag::DMS, "OnRegisterDisplayManagerCallback is called");
@@ -933,34 +1092,18 @@ napi_value OnRegisterDisplayManagerCallback(napi_env env, napi_callback_info inf
     size_t argc = 4;
     napi_value argv[4] = {nullptr};
     napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-    if (argc < ARGC_TWO) {
-        TLOGE(WmsLogTag::DMS, "JsDisplayManager Params not match: %{public}zu", argc);
-        napi_throw(env, JsErrUtils::CreateJsError(env, DmErrorCode::DM_ERROR_INVALID_PARAM,
-            GetFormatMsg(functionName, "Invalid args count, need 2 args")));
-        return NapiGetUndefined(env);
-    }
     std::string cbType;
-    if (!ConvertFromJsValue(env, argv[0], cbType)) {
-        napi_throw(env, JsErrUtils::CreateJsError(env, DmErrorCode::DM_ERROR_INVALID_PARAM,
-            GetFormatMsg(functionName, "Failed to convert parameter to callbackType", cbType)));
-        TLOGE(WmsLogTag::DMS, "Failed to convert parameter to callbackType");
+    napi_value value = nullptr;
+    if (!CheckCallbackParams(env, argc, argv, functionName, cbType, value)) {
         return NapiGetUndefined(env);
     }
-    napi_value value = argv[INDEX_ONE];
-    if (value == nullptr) {
-        TLOGI(WmsLogTag::DMS, "OnRegisterDisplayManagerCallback info->argv[1] is nullptr");
-        napi_throw(env, JsErrUtils::CreateJsError(env, DmErrorCode::DM_ERROR_INVALID_PARAM,
-            GetFormatMsg(functionName, "OnRegisterDisplayManagerCallback is nullptr", cbType)));
+    DisplayListenerOptions listenerOptions;
+    if (!ParseCallbackListenerOptions(env, argc, argv, cbType, functionName, listenerOptions)) {
         return NapiGetUndefined(env);
     }
-    if (!NapiIsCallable(env, value)) {
-        TLOGI(WmsLogTag::DMS, "OnRegisterDisplayManagerCallback info->argv[1] is not callable");
-        napi_throw(env, JsErrUtils::CreateJsError(env, DmErrorCode::DM_ERROR_INVALID_PARAM,
-            GetFormatMsg(functionName, "OnRegisterDisplayManagerCallback is not callable", cbType)));
-        return NapiGetUndefined(env);
-    }
+
     std::lock_guard<std::mutex> lock(mtx_);
-    DmErrorCode ret = DM_JS_TO_ERROR_CODE_MAP.at(RegisterDisplayListenerWithType(env, cbType, value));
+    DmErrorCode ret = DM_JS_TO_ERROR_CODE_MAP.at(RegisterDisplayListenerWithType(env, cbType, value, listenerOptions));
     if (ret != DmErrorCode::DM_OK) {
         DmErrorCode errCode = DmErrorCode::DM_ERROR_INVALID_PARAM;
         std::string errMsg = "Failed to register display listener with type";
@@ -2499,6 +2642,8 @@ napi_value InitDisplaySourceMode(napi_env env)
         CreateJsValue(env, static_cast<uint32_t>(DisplaySourceMode::EXTEND)));
     napi_set_named_property(env, objValue, "ALONE",
         CreateJsValue(env, static_cast<uint32_t>(DisplaySourceMode::ALONE)));
+    napi_set_named_property(env, objValue, "SECONDARY",
+        CreateJsValue(env, static_cast<uint32_t>(DisplaySourceMode::SECONDARY)));
     return objValue;
 }
 

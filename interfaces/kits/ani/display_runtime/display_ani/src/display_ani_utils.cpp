@@ -413,6 +413,92 @@ ani_status DisplayAniUtils::GetAniArrayInt(ani_env* env, ani_object arrayObj, st
     return ret;
 }
 
+static bool GetAniSourceModeValue(ani_env* env, ani_ref modeRef, int32_t& value)
+{
+    ani_enum modeEnum;
+    if (env->FindEnum("@ohos.display.display.DisplaySourceMode", &modeEnum) != ANI_OK) {
+        TLOGE(WmsLogTag::DMS, "[ANI] FindEnum DisplaySourceMode failed");
+        return false;
+    }
+    for (ani_size idx = 0; idx <= static_cast<ani_size>(DisplaySourceMode::SECONDARY); idx++) {
+        ani_enum_item enumItem;
+        if (env->Enum_GetEnumItemByIndex(modeEnum, idx, &enumItem) != ANI_OK) {
+            TLOGE(WmsLogTag::DMS, "[ANI] Enum_GetEnumItemByIndex failed, idx: %{public}u",
+                static_cast<unsigned>(idx));
+            return false;
+        }
+        ani_boolean equals = ANI_FALSE;
+        if (env->Reference_Equals(modeRef, static_cast<ani_ref>(enumItem), &equals) != ANI_OK) {
+            TLOGE(WmsLogTag::DMS, "[ANI] Reference_Equals failed");
+            return false;
+        }
+        if (equals == ANI_TRUE) {
+            value = static_cast<int32_t>(idx);
+            return true;
+        }
+    }
+    TLOGE(WmsLogTag::DMS, "[ANI] mode item not matched to DisplaySourceMode");
+    return false;
+}
+
+bool DisplayAniUtils::ParseAniModesArray(ani_env* env, ani_ref modesRef, DisplayListenerOptions& options)
+{
+    ani_int length;
+    ani_status status = env->Object_GetPropertyByName_Int(static_cast<ani_object>(modesRef),
+        Builder::BuildPropertyName("length").c_str(), &length);
+    if (status != ANI_OK || length < 0) {
+        TLOGE(WmsLogTag::DMS, "[ANI] get modes length failed, ani_status = %{public}d", status);
+        return false;
+    }
+    for (ani_int i = 0; i < length; i++) {
+        ani_ref modeRef;
+        if (env->Array_Get(static_cast<ani_array>(modesRef), i, &modeRef) != ANI_OK) {
+            TLOGE(WmsLogTag::DMS, "[ANI] Array_Get modes failed, index: %{public}d", i);
+            return false;
+        }
+        ani_boolean modeUndefined = ANI_FALSE;
+        env->Reference_IsUndefined(modeRef, &modeUndefined);
+        if (modeUndefined) {
+            TLOGE(WmsLogTag::DMS, "[ANI] modes[%{public}d] is undefined", i);
+            return false;
+        }
+        int32_t mode = -1;
+        if (!GetAniSourceModeValue(env, modeRef, mode)) {
+            TLOGE(WmsLogTag::DMS, "[ANI] invalid DisplaySourceMode at index %{public}d", i);
+            return false;
+        }
+        options.modes.push_back(static_cast<DisplaySourceMode>(mode));
+    }
+    return true;
+}
+
+void DisplayAniUtils::SetDefaultDisplayListenerModes(DisplayListenerOptions& options)
+{
+    if (!options.modes.empty()) {
+        return;
+    }
+    options.modes = { DisplaySourceMode::NONE, DisplaySourceMode::MAIN, DisplaySourceMode::MIRROR,
+        DisplaySourceMode::EXTEND, DisplaySourceMode::ALONE };
+}
+
+bool DisplayAniUtils::ParseAniDisplayListenerOptions(ani_env* env, ani_ref listenerOptions,
+    DisplayListenerOptions& options)
+{
+    ani_boolean undefined = ANI_FALSE;
+    env->Reference_IsUndefined(listenerOptions, &undefined);
+    if (undefined) {
+        return true; // listenerOptions is optional, no filter
+    }
+    ani_ref modesRef{};
+    ani_status status = env->Object_GetFieldByName_Ref(static_cast<ani_object>(listenerOptions),
+        Builder::BuildPropertyName("modes").c_str(), &modesRef);
+    if (status != ANI_OK) {
+        TLOGW(WmsLogTag::DMS, "[ANI] get modes field failed, fail-open without filter");
+        return true;
+    }
+    return ParseAniModesArray(env, modesRef, options);
+}
+
 ani_status DisplayAniUtils::NewAniObject(ani_env* env, ani_class cls, const char *signature, ani_object* result, ...)
 {
     ani_method aniCtor;

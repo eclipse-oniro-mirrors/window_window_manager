@@ -39,19 +39,19 @@ public:
     static ani_ref CreateSecondaryDisplayControllerSync(ani_env* env);
     static void GetCurrentFoldCreaseRegion(ani_env* env, ani_object obj, ani_long nativeObj);
 
-    static void GetAllDisplaysAni(ani_env* env, ani_object arrayObj);
+    static void GetAllDisplaysAni(ani_env* env, ani_object arrayObj, ani_ref modesRef);
     static void GetPrimaryDisplaySyncAni(ani_env* env, ani_object obj);
     static void GetDisplayByIdSyncAni(ani_env* env, ani_object obj, ani_long displayId);
     static void GetDefaultDisplaySyncAni(ani_env* env, ani_object obj);
 
     static void RegisterCallback(ani_env* env, ani_string type,
-        ani_ref callback, ani_long nativeObj);
+        ani_ref callback, ani_long nativeObj, ani_ref listenerOptions = nullptr);
     static void UnRegisterCallback(ani_env* env, ani_string type,
         ani_long nativeObj, ani_ref callback);
     DMError UnRegisterDisplayListenerWithType(std::string type, ani_env* env, ani_ref callback);
     DMError UnregisterAllDisplayListenerWithType(std::string type);
     DmErrorCode ProcessRegisterCallback(ani_env* env, std::string& typeStr,
-        sptr<DisplayAniListener> displayAniListener);
+        sptr<DisplayAniListener> displayAniListener, ani_ref listenerOptions);
     static ani_boolean HasPrivateWindow(ani_env* env, ani_long displayId);
     static void GetAllDisplayPhysicalResolution(ani_env* env, ani_object arrayObj, ani_long nativeObj);
     static void ConvertGlobalToRelativeCoordinate(
@@ -72,7 +72,10 @@ public:
     static void RegisterDisplayAttributeListener(ani_env* env, ani_object displayAttributeOption, ani_ref callback,
         ani_long nativeObj);
 private:
-    void OnRegisterCallback(ani_env* env, ani_string type, ani_ref callback);
+    void OnRegisterCallback(ani_env* env, ani_string type, ani_ref callback, ani_ref listenerOptions = nullptr);
+    void UpdateRegisteredCallback(ani_env* env, const std::string& typeString, ani_ref cbRef,
+        ani_ref listenerOptions);
+    void RegisterNewCallback(ani_env* env, std::string& typeString, ani_ref cbRef, ani_ref listenerOptions);
     void OnUnRegisterCallback(ani_env* env, ani_string type, ani_ref callback);
     void OnSetFoldDisplayModeReasonAni(ani_env* env, ani_int mode, ani_string reason);
     void OnGetCurrentFoldCreaseRegion(ani_env* env, ani_object obj);
@@ -93,6 +96,7 @@ private:
     void OnRemoveVirtualScreenBlocklist(ani_env* env, ani_object windowIdsObj);
     void OnFinalizerDisplay(ani_env* env, ani_object displayObj);
     bool IsCallbackRegistered(ani_env* env, const std::string& type, ani_ref callback);
+    sptr<DisplayAniListener> GetRegisteredDisplayListener(ani_env* env, const std::string& type, ani_ref callback);
     ani_object OnGetBrightnessInfoAni(ani_env* env, ani_long displayId);
     void OnRegisterDisplayAttributeListener(ani_env* env, ani_object displayAttributeOption, ani_ref callback);
     void FilterRegisteredAttribute(ani_env* env, std::vector<std::string>& attributes,

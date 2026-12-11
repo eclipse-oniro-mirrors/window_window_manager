@@ -233,10 +233,20 @@ void DisplayManagerAni::OnGetCurrentFoldCreaseRegion(ani_env* env, ani_object ob
     }
 }
 
-void DisplayManagerAni::GetAllDisplaysAni(ani_env* env, ani_object arrayObj)
+void DisplayManagerAni::GetAllDisplaysAni(ani_env* env, ani_object arrayObj, ani_ref modesRef)
 {
     TLOGI(WmsLogTag::DMS, "[ANI] start");
-    std::vector<sptr<Display>> displays = SingletonContainer::Get<DisplayManager>().GetAllDisplays();
+
+    DisplayListenerOptions parsedListenerOptions;
+    if (!DisplayAniUtils::ParseAniModesArray(env, modesRef, parsedListenerOptions)) {
+        TLOGE(WmsLogTag::DMS, "[ANI] ParseAniModesArray failed");
+        AniErrUtils::ThrowBusinessError(env, DmErrorCode::DM_ERROR_INVALID_PARAM,
+            "Failed to parse listenerOptions.modes");
+        return;
+    }
+    DisplayAniUtils::SetDefaultDisplayListenerModes(parsedListenerOptions);
+    std::vector<sptr<Display>> displays =
+        SingletonContainer::Get<DisplayManager>().GetAllDisplays(parsedListenerOptions);
     if (displays.empty()) {
         AniErrUtils::ThrowBusinessError(env, DmErrorCode::DM_ERROR_INVALID_SCREEN, "");
     }
@@ -307,17 +317,17 @@ void DisplayManagerAni::GetDefaultDisplaySyncAni(ani_env* env, ani_object obj)
 }
 
 void DisplayManagerAni::RegisterCallback(ani_env* env, ani_string type,
-    ani_ref callback, ani_long nativeObj)
+    ani_ref callback, ani_long nativeObj, ani_ref listenerOptions)
 {
     DisplayManagerAni* displayManagerAni = reinterpret_cast<DisplayManagerAni*>(nativeObj);
     if (displayManagerAni != nullptr) {
-        displayManagerAni->OnRegisterCallback(env, type, callback);
+        displayManagerAni->OnRegisterCallback(env, type, callback, listenerOptions);
     } else {
         TLOGI(WmsLogTag::DMS, "[ANI] null ptr");
     }
 }
 
-void DisplayManagerAni::OnRegisterCallback(ani_env* env, ani_string type, ani_ref callback)
+void DisplayManagerAni::OnRegisterCallback(ani_env* env, ani_string type, ani_ref callback, ani_ref listenerOptions)
 {
     std::string typeString;
     DisplayAniUtils::GetStdString(env, type, typeString);
@@ -328,14 +338,43 @@ void DisplayManagerAni::OnRegisterCallback(ani_env* env, ani_string type, ani_re
     }
     std::lock_guard<std::mutex> lock(mtx_);
     if (IsCallbackRegistered(env, typeString, cbRef)) {
-        env->GlobalReference_Delete(cbRef);
-        TLOGE(WmsLogTag::DMS, "[ANI] type %{public}s callback already registered!", typeString.c_str());
+        UpdateRegisteredCallback(env, typeString, cbRef, listenerOptions);
         return;
     }
+    RegisterNewCallback(env, typeString, cbRef, listenerOptions);
+}
+
+void DisplayManagerAni::UpdateRegisteredCallback(ani_env* env, const std::string& typeString,
+    ani_ref cbRef, ani_ref listenerOptions)
+{
+    if (typeString == ANI_EVENT_ADD || typeString == ANI_EVENT_REMOVE || typeString == ANI_EVENT_CHANGE) {
+        sptr<DisplayAniListener> existingListener = GetRegisteredDisplayListener(env, typeString, cbRef);
+        if (existingListener != nullptr) {
+            DisplayListenerOptions listenerOptionsParsed;
+            if (!DisplayAniUtils::ParseAniDisplayListenerOptions(env, listenerOptions, listenerOptionsParsed)) {
+                TLOGE(WmsLogTag::DMS, "[ANI] ParseAniDisplayListenerOptions failed");
+                env->GlobalReference_Delete(cbRef);
+                AniErrUtils::ThrowBusinessError(env, DmErrorCode::DM_ERROR_INVALID_PARAM,
+                    "Failed to parse listenerOptions");
+                return;
+            }
+            DisplayAniUtils::SetDefaultDisplayListenerModes(listenerOptionsParsed);
+            DmErrorCode updateRet = DM_JS_TO_ERROR_CODE_MAP.at(
+                SingletonContainer::Get<DisplayManager>().RegisterDisplayListener(
+                    existingListener, listenerOptionsParsed));
+            TLOGI(WmsLogTag::DMS, "[ANI] type %{public}s callback already registered & listenerOptions updated,"
+                " ret: %{public}d", typeString.c_str(), updateRet);
+        }
+    }
+    env->GlobalReference_Delete(cbRef);
+}
+
+void DisplayManagerAni::RegisterNewCallback(ani_env* env, std::string& typeString,
+    ani_ref cbRef, ani_ref listenerOptions)
+{
     TLOGI(WmsLogTag::DMS, "[ANI] onRegisterCallback");
     ani_boolean callbackUndefined = 0;
     env->Reference_IsUndefined(cbRef, &callbackUndefined);
-    DmErrorCode ret;
     if (callbackUndefined) {
         TLOGE(WmsLogTag::DMS, "callback undefined");
         std::string errMsg = "[ANI] failed to register display listener with type, callback undefined";
@@ -360,7 +399,7 @@ void DisplayManagerAni::OnRegisterCallback(ani_env* env, ani_string type, ani_re
     displayAniListener->AddCallback(typeString, cbRef);
     displayAniListener->SetMainEventHandler();
 
-    ret = ProcessRegisterCallback(env, typeString, displayAniListener);
+    DmErrorCode ret = ProcessRegisterCallback(env, typeString, displayAniListener, listenerOptions);
     if (ret != DmErrorCode::DM_OK) {
         TLOGE(WmsLogTag::DMS, "[ANI] register display listener with type, errcode: %{public}d", ret);
         env->GlobalReference_Delete(cbRef);
@@ -373,13 +412,20 @@ void DisplayManagerAni::OnRegisterCallback(ani_env* env, ani_string type, ani_re
 }
 
 DmErrorCode DisplayManagerAni::ProcessRegisterCallback(ani_env* env, std::string& typeStr,
-    sptr<DisplayAniListener> displayAniListener)
+    sptr<DisplayAniListener> displayAniListener, ani_ref listenerOptions)
 {
     DmErrorCode ret = DmErrorCode::DM_ERROR_INVALID_PARAM;
     if (typeStr == ANI_EVENT_ADD || typeStr == ANI_EVENT_REMOVE || typeStr == ANI_EVENT_CHANGE) {
         TLOGI(WmsLogTag::DMS, "ProcessRegisterCallback %{public}s", typeStr.c_str());
+        DisplayListenerOptions parsedListenerOptions;
+        if (!DisplayAniUtils::ParseAniDisplayListenerOptions(env, listenerOptions, parsedListenerOptions)) {
+            TLOGE(WmsLogTag::DMS, "[ANI] ParseAniDisplayListenerOptions failed");
+            return DmErrorCode::DM_ERROR_INVALID_PARAM;
+        }
+        DisplayAniUtils::SetDefaultDisplayListenerModes(parsedListenerOptions);
         ret = DM_JS_TO_ERROR_CODE_MAP.at(
-            SingletonContainer::Get<DisplayManager>().RegisterDisplayListener(displayAniListener));
+            SingletonContainer::Get<DisplayManager>().RegisterDisplayListener(displayAniListener,
+                parsedListenerOptions));
     } else if (typeStr == ANI_EVENT_FOLD_STATUS_CHANGED) {
         ret = DM_JS_TO_ERROR_CODE_MAP.at(
             SingletonContainer::Get<DisplayManager>().RegisterFoldStatusListener(displayAniListener));
@@ -601,6 +647,23 @@ bool DisplayManagerAni::IsCallbackRegistered(ani_env* env, const std::string& ty
         }
     }
     return false;
+}
+
+sptr<DisplayAniListener> DisplayManagerAni::GetRegisteredDisplayListener(ani_env* env,
+    const std::string& type, ani_ref callback)
+{
+    auto typeIt = jsCbMap_.find(type);
+    if (typeIt == jsCbMap_.end()) {
+        return nullptr;
+    }
+    for (const auto& iter : typeIt->second) {
+        ani_boolean isEquals = false;
+        env->Reference_StrictEquals(callback, iter.first, &isEquals);
+        if (isEquals) {
+            return iter.second;
+        }
+    }
+    return nullptr;
 }
 
 void DisplayManagerAni::UnRegisterAttributeListener(ani_env* env, ani_ref callback)
