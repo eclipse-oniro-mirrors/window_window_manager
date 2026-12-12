@@ -322,7 +322,8 @@ HWTEST_F(WindowAdapterTest, GetSnapshotByWindowId, TestSize.Level1)
     int32_t persistentId = -1;
     std::shared_ptr<Media::PixelMap> pixelMap = nullptr;
     auto err = windowAdapter.GetSnapshotByWindowId(persistentId, pixelMap);
-    EXPECT_EQ(WMError::WM_ERROR_INVALID_PARAM, err);
+    EXPECT_EQ(WMError::WM_ERROR_INVALID_WINDOW, err);
+    EXPECT_EQ(nullptr, pixelMap);
     auto ret = windowAdapter.InitWMSProxy();
     ASSERT_EQ(true, ret);
 }
