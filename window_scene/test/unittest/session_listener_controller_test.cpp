@@ -1389,7 +1389,7 @@ HWTEST_F(SessionListenerControllerTest, NotifySessionSurfaceEvent_NoListener, Te
     ssm_->sceneSessionMap_[311] = sceneSession;
     ASSERT_NE(sceneSession, nullptr);
 
-    slController->NotifySessionSurfaceEvent(SessionSurfaceEvent::LAYER_CHANGE, sceneSession, {1, 2, 3});
+    slController->NotifySessionSurfaceEvent(SessionSurfaceEvent::LAYER_CHANGE, sceneSession);
     usleep(WAIT_SYNC_IN_NS);
 
     EXPECT_FALSE(myListener->IsSurfaceEventNotified());
@@ -1451,14 +1451,12 @@ HWTEST_F(SessionListenerControllerTest, NotifySessionSurfaceEvent_LayerChange, T
     WMError res = slController->RegisterSessionSurfaceListener(listener, persistentIdList);
     EXPECT_EQ(res, WMError::WM_OK);
 
-    std::vector<uint64_t> surfaceNodeIds = {10, 20, 30};
-    slController->NotifySessionSurfaceEvent(SessionSurfaceEvent::LAYER_CHANGE, sceneSession, surfaceNodeIds);
+    slController->NotifySessionSurfaceEvent(SessionSurfaceEvent::LAYER_CHANGE, sceneSession);
     usleep(WAIT_SYNC_IN_NS);
 
     EXPECT_TRUE(myListener->IsSurfaceEventNotified());
     EXPECT_EQ(myListener->GetSurfaceEvent(), SessionSurfaceEvent::LAYER_CHANGE);
     EXPECT_EQ(myListener->GetSurfacePayload().targetPersistentId_, info.persistentId_);
-    EXPECT_EQ(myListener->GetSurfacePayload().surfaceNodeIds_, surfaceNodeIds);
 
     ssm_->sceneSessionMap_.erase(sceneSession->GetPersistentId());
 }
@@ -1494,8 +1492,7 @@ HWTEST_F(SessionListenerControllerTest, NotifySessionSurfaceEvent_MultipleListen
     res = slController->RegisterSessionSurfaceListener(listener2, persistentIdList);
     EXPECT_EQ(res, WMError::WM_OK);
 
-    std::vector<uint64_t> surfaceNodeIds = {40, 50};
-    slController->NotifySessionSurfaceEvent(SessionSurfaceEvent::LAYER_CHANGE, sceneSession, surfaceNodeIds);
+    slController->NotifySessionSurfaceEvent(SessionSurfaceEvent::LAYER_CHANGE, sceneSession);
     usleep(WAIT_SYNC_IN_NS);
 
     EXPECT_TRUE(myListener1->IsSurfaceEventNotified());
@@ -1532,7 +1529,7 @@ HWTEST_F(SessionListenerControllerTest, NotifySessionSurfaceEvent_AfterUnregiste
     res = slController->UnregisterSessionSurfaceListener(listener);
     EXPECT_EQ(res, WMError::WM_OK);
 
-    slController->NotifySessionSurfaceEvent(SessionSurfaceEvent::LAYER_CHANGE, sceneSession, {60});
+    slController->NotifySessionSurfaceEvent(SessionSurfaceEvent::LAYER_CHANGE, sceneSession);
     usleep(WAIT_SYNC_IN_NS);
 
     EXPECT_FALSE(myListener->IsSurfaceEventNotified());

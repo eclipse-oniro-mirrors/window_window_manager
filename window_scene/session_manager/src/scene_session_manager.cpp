@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <regex>
+#include <set>
 #include <string>
 #include <sys/stat.h>
 
@@ -4585,7 +4586,8 @@ WSError SceneSessionManager::RequestSceneSessionActivationInner(
     if (WindowHelper::IsMainWindow(sceneSession->GetWindowType())) {
         sceneSession->SetIsStarting(true);
     }
-    if (WindowHelper::IsMainWindow(sceneSession->GetWindowType()) && sceneSession->IsFocusedOnShow()) {
+    if (WindowHelper::IsMainWindow(sceneSession->GetWindowType()) && sceneSession->IsFocusedOnShow() &&
+        !sceneSession->GetSessionInfo().isGamePrelaunch_) {
         if (Session::IsScbCoreEnabled()) {
             if (sceneSession->IsVisibleForeground() && !sceneSession->GetSessionInfo().isRestartApp_) {
                 RequestSessionFocusImmediately(persistentId);
@@ -17558,6 +17560,7 @@ void SceneSessionManager::FlushUIParams(ScreenId screenId, std::unordered_map<in
             nextFlushCompletedCV_.notify_all();
         }
         std::vector<std::pair<uint32_t, uint32_t>> appZOrderList;
+        std::set<int32_t> zOrderChangedMainSessionIds;
         processingFlushUIParams_.store(true);
         auto keyboardSession = GetKeyboardSession(screenId, false);
         {
@@ -17581,7 +17584,14 @@ void SceneSessionManager::FlushUIParams(ScreenId screenId, std::unordered_map<in
                         }
                         appZOrderList.push_back(std::make_pair(sceneSession->GetZOrder(), iter->second.zOrder_));
                     }
+                    uint32_t lastZOrder = sceneSession->GetZOrder();
                     sessionMapDirty_ |= sceneSession->UpdateUIParam(iter->second);
+                    if (sceneSession->GetZOrder() != lastZOrder) {
+                        auto mainSessionId = sceneSession->GetMainSessionId();
+                        if (mainSessionId != INVALID_SESSION_ID) {
+                            zOrderChangedMainSessionIds.insert(mainSessionId);
+                        }
+                    }
                 } else {
                     sessionMapDirty_ |= sceneSession->UpdateUIParam();
                 }
@@ -17608,6 +17618,7 @@ void SceneSessionManager::FlushUIParams(ScreenId screenId, std::unordered_map<in
             PostProcessProperty(sessionMapDirty_);
             NotifyAllAccessibilityInfo();
             AnomalyDetection::SceneZOrderCheckProcess();
+            NotifyZOrderChangedMainSessions(zOrderChangedMainSessionIds);
         } else if (sessionMapDirty_ == static_cast<uint32_t>(SessionUIDirtyFlag::AVOID_AREA)) {
             PostProcessProperty(sessionMapDirty_);
         }
@@ -21094,11 +21105,49 @@ WMError SceneSessionManager::GetCurrentPiPWindowInfo(std::string& bundleName)
     return WMError::WM_OK;
 }
 
+bool SceneSessionManager::RefreshSingleSessionZOrder(size_t index, int32_t persistentId, uint32_t startZOrder,
+    std::set<int32_t>& zOrderChangedMainSessionIds)
+{
+    auto sceneSession = GetSceneSession(persistentId);
+    if (sceneSession == nullptr) {
+        TLOGNE(WmsLogTag::WMS_LAYOUT, "sceneSession is nullptr persistentId=%{public}d", persistentId);
+        return true;
+    }
+    if (index > UINT32_MAX - startZOrder) {
+        TLOGNE(WmsLogTag::WMS_LAYOUT, "Z order overflow, stop refresh");
+        return false;
+    }
+    uint32_t lastZOrder = sceneSession->GetZOrder();
+    sceneSession->SetPcScenePanel(true);
+    sceneSession->UpdatePCZOrderAndMarkDirty(index + startZOrder);
+    if (sceneSession->GetZOrder() == lastZOrder) {
+        return true;
+    }
+    auto mainSessionId = sceneSession->GetMainSessionId();
+    if (mainSessionId != INVALID_SESSION_ID) {
+        zOrderChangedMainSessionIds.insert(mainSessionId);
+    }
+    return true;
+}
+
+void SceneSessionManager::NotifyZOrderChangedMainSessions(const std::set<int32_t>& zOrderChangedMainSessionIds)
+{
+    for (const auto& mainSessionId : zOrderChangedMainSessionIds) {
+        auto mainSceneSession = GetSceneSession(mainSessionId);
+        if (mainSceneSession == nullptr || listenerController_ == nullptr) {
+            continue;
+        }
+        TLOGD(WmsLogTag::WMS_HIERARCHY, "notify zorder change %{public}d.", mainSessionId);
+        listenerController_->NotifySessionSurfaceEvent(SessionSurfaceEvent::LAYER_CHANGE, mainSceneSession);
+    }
+}
+
 void SceneSessionManager::RefreshPcZOrderList(uint32_t startZOrder, std::vector<int32_t>&& persistentIds)
 {
     const char* const where = __func__;
     auto task = [this, startZOrder, persistentIds = std::move(persistentIds), where] {
         std::ostringstream oss;
+        std::set<int32_t> zOrderChangedMainSessionIds;
         oss << "[";
         for (size_t i = 0; i < persistentIds.size(); i++) {
             int32_t persistentId = persistentIds[i];
@@ -21106,20 +21155,13 @@ void SceneSessionManager::RefreshPcZOrderList(uint32_t startZOrder, std::vector<
             if (i < persistentIds.size() - 1) {
                 oss << ",";
             }
-            auto sceneSession = GetSceneSession(persistentId);
-            if (sceneSession == nullptr) {
-                TLOGNE(WmsLogTag::WMS_LAYOUT, "sceneSession is nullptr persistentId=%{public}d", persistentId);
-                continue;
-            }
-            if (i > UINT32_MAX - startZOrder) {
-                TLOGNE(WmsLogTag::WMS_LAYOUT, "Z order overflow, stop refresh");
+            if (!RefreshSingleSessionZOrder(i, persistentId, startZOrder, zOrderChangedMainSessionIds)) {
                 break;
             }
-            sceneSession->SetPcScenePanel(true);
-            sceneSession->UpdatePCZOrderAndMarkDirty(i + startZOrder);
         }
         oss << "]";
         TLOGND(WmsLogTag::WMS_LAYOUT, "%{public}s: %{public}s", where, oss.str().c_str());
+        NotifyZOrderChangedMainSessions(zOrderChangedMainSessionIds);
         return WSError::WS_OK;
     };
     taskScheduler_->PostTask(task, __func__);
