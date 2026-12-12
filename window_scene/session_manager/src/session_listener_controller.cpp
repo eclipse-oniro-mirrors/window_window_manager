@@ -802,7 +802,7 @@ void GetSurfaceNodeIds(const sptr<SceneSession>& sceneSession,
         }
         auto surfaceNode = subSession->GetSurfaceNode();
         if (surfaceNode != nullptr) {
-            zOrderToNodeId.emplace_back( subSession->GetZOrder(), surfaceNode->GetId());
+            zOrderToNodeId.emplace_back(subSession->GetZOrder(), surfaceNode->GetId());
         }
     }
 
