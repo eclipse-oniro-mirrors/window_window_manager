@@ -89,6 +89,7 @@ group("unittest") {
       ":wm_window_session_impl_test3",
       ":wm_window_session_impl_test4",
       ":wm_window_session_impl_test5",
+      ":wm_window_session_impl_test6",
       ":wm_window_test",
       "animation:wm_window_scene_session_impl_animation_test",
       "attribute:wm_window_scene_session_impl_attribute_test",
@@ -380,6 +381,19 @@ ohos_unittest("wm_window_session_impl_test5") {
   module_out_path = module_out_path
 
   sources = [ "window_session_impl_test5.cpp" ]
+
+  deps = [
+    ":wm_unittest_common",
+    "${window_base_path}/window_scene/interfaces/innerkits:libwsutils",
+  ]
+
+  external_deps = test_external_deps
+}
+
+ohos_unittest("wm_window_session_impl_test6") {
+  module_out_path = module_out_path
+
+  sources = [ "window_session_impl_test6.cpp" ]
 
   deps = [
     ":wm_unittest_common",
