@@ -14008,7 +14008,7 @@ void ScreenSessionManager::SwitchUser()
         if (ActiveUser(userId, oldUserId, newScbPid)) {
             TLOGNFI(WmsLogTag::DMS, "activeuser success, oldUserId: %{public}d", oldUserId);
         } else {
-            TLOGNFI(WmsLogTag::DMS, "use curreentUserId_: %{public}d", oldUserId);
+            TLOGNFI(WmsLogTag::DMS, "use currentUserId_: %{public}d", oldUserId);
         }
     }
     SwitchScbNodeHandle(userId, oldUserId, newScbPid, false);
@@ -14604,7 +14604,7 @@ void ScreenSessionManager::SetClient(const sptr<IScreenSessionManagerClient>& cl
         if (ActiveUser(userId, oldUserId, newScbPid)) {
             TLOGNFI(WmsLogTag::DMS, "activeuser success, oldUserId: %{public}d", oldUserId);
         } else {
-            TLOGNFI(WmsLogTag::DMS, "use curreentUserId_: %{public}d", oldUserId);
+            TLOGNFI(WmsLogTag::DMS, "use currentUserId_: %{public}d", oldUserId);
         }
     }
     SwitchUserDealUserDisplayNode(userId, oldUserId);
@@ -17118,6 +17118,12 @@ bool ScreenSessionManager::checkCaptureParam(const CaptureOption& captureOption,
         (captureOption.displayId_ == DISPLAY_ID_FAKE && !IsFakeDisplayExist())) {
         TLOGNFE(WmsLogTag::DMS, "display id invalid.");
         *errorCode = DmErrorCode::DM_ERROR_INVALID_PARAM;
+        return false;
+    }
+    if (GetUserIdByCallingUid() != currentUserId_) {
+        TLOGNFE(WmsLogTag::DMS, "not currentuser, callingUid:%{public}d, currentUserId:%{public}d",
+            GetUserIdByCallingUid(), currentUserId_);
+        *errorCode = DmErrorCode::DM_ERROR_NO_PERMISSION;
         return false;
     }
     return true;
