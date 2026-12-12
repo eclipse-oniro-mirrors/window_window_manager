@@ -810,7 +810,6 @@ public:
         std::set<int32_t>& zOrderChangedMainSessionIds);
     void NotifyZOrderChangedMainSessions(const std::set<int32_t>& zOrderChangedMainSessionIds);
 
-
     /*
      * Window Rotation
      */
