@@ -69,7 +69,9 @@ public:
     static void AutoStartPipWindow(uint32_t windowId);
     static void DoDestroy(uint32_t windowId);
     static bool GetPipEnabled();
-    static void SetMultiPipConfig(const PiPMultiConfig& config);
+    static void SetMultiPipConfig(const PiPMultiConfig& config,
+                                  WindowType windowType,
+                                  const std::string& windowName);
     static const PiPMultiConfig& GetMultiPipConfig();
     static bool IsTemplateTypeSupported(PiPTemplateType type);
     static bool IsPipGroupLimitReached(PiPTemplateType type);

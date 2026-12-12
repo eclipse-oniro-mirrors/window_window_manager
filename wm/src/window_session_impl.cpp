@@ -903,7 +903,8 @@ WMError WindowSessionImpl::Connect()
             token, identityToken_);
     }
 
-    PictureInPictureManager::SetMultiPipConfig(windowSystemConfig_.pipMultiConfig_);
+    PictureInPictureManager::SetMultiPipConfig(windowSystemConfig_.pipMultiConfig_,
+        GetType(), property_->GetWindowName());
 
     if (SysCapUtil::GetBundleName() != AppExecFwk::Constants::SCENE_BOARD_BUNDLE_NAME &&
         WindowHelper::IsMainWindow(GetType()) && !property_->GetMissionInfo().startupInvisibility_) {
@@ -939,8 +940,14 @@ WMError WindowSessionImpl::Connect()
     if (IsInCompatScaleMode() || WindowHelper::IsUIExtensionWindow(GetType())) {
         RegisterWindowScaleCallback();
     }
-    FloatViewManager::isSupportFloatView_ = windowSystemConfig_.supportCreateFloatView_;
-    FloatingBallManager::isSupportFloatingBall_ = windowSystemConfig_.supportCreateFloatingBall_;
+    if (WindowHelper::IsMainWindow(GetType())) {
+        FloatViewManager::isSupportFloatView_ = windowSystemConfig_.supportCreateFloatView_;
+        FloatingBallManager::isSupportFloatingBall_ = windowSystemConfig_.supportCreateFloatingBall_;
+        TLOGI(WmsLogTag::WMS_SYSTEM,
+            "Connect id:%{public}d, type:%{public}u, supportCreateFloatView:%{public}d, "
+            "supportCreateFloatingBall:%{public}d", GetPersistentId(), property_->GetWindowType(),
+            windowSystemConfig_.supportCreateFloatView_, windowSystemConfig_.supportCreateFloatingBall_);
+    }
     SetAppHookWindowInfo(property_->GetHookWindowInfo());
     return static_cast<WMError>(ret);
 }
