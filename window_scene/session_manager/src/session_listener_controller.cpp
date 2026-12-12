@@ -810,7 +810,7 @@ void GetSurfaceNodeIds(const sptr<SceneSession>& sceneSession,
         std::sort(zOrderToNodeId.begin(), zOrderToNodeId.end(),
             [](const std::pair<uint32_t, uint64_t>& left, const std::pair<uint32_t, uint64_t>& right) {
                 return left.first < right.first;
-            })
+            });
     }
     surfaceNodeIds.reserve(zOrderToNodeId.size() + 1);
     for (const auto& item : zOrderToNodeId) {
