@@ -24,6 +24,7 @@
 #include <sstream>
 #include <string>
 
+#include <securec.h>
 #include <iremote_broker.h>
 #include <want.h>
 #include "pixel_map.h"
@@ -1420,9 +1421,60 @@ struct SingleHandBackgroundLayoutConfig {
 };
 
 struct DeviceScreenConfig {
-    std::string rotationPolicy_ = "11"; // default use phone policy
-    std::string defaultRotationPolicy_ = "1"; // default unspecified policy
-    bool isRightPowerButton_ = true;
+    std::string rotationPolicy_;
+    std::string defaultRotationPolicy_;
+    bool isRightPowerButton_;
+
+    void Initial()
+    {
+        if (memset_s(this, sizeof(DeviceScreenConfig), 0, sizeof(DeviceScreenConfig)) != EOK) {
+            rotationPolicy_.clear();
+            defaultRotationPolicy_.clear();
+            isRightPowerButton_ = false;
+        }
+    }
+
+    DeviceScreenConfig()
+    {
+        Initial();
+        rotationPolicy_ = "11"; // default use phone policy
+        defaultRotationPolicy_ = "1"; // default unspecified policy
+        isRightPowerButton_ = true;
+    }
+    DeviceScreenConfig(const DeviceScreenConfig& other)
+    {
+        Initial();
+        rotationPolicy_ = other.rotationPolicy_;
+        defaultRotationPolicy_ = other.defaultRotationPolicy_;
+        isRightPowerButton_ = other.isRightPowerButton_;
+    }
+    DeviceScreenConfig(DeviceScreenConfig&& other) noexcept
+    {
+        Initial();
+        rotationPolicy_ = std::move(other.rotationPolicy_);
+        defaultRotationPolicy_ = std::move(other.defaultRotationPolicy_);
+        isRightPowerButton_ = other.isRightPowerButton_;
+    }
+    ~DeviceScreenConfig() = default;
+
+    DeviceScreenConfig& operator=(const DeviceScreenConfig& other)
+    {
+        if (this != &other) {
+            rotationPolicy_ = other.rotationPolicy_;
+            defaultRotationPolicy_ = other.defaultRotationPolicy_;
+            isRightPowerButton_ = other.isRightPowerButton_;
+        }
+        return *this;
+    }
+    DeviceScreenConfig& operator=(DeviceScreenConfig&& other) noexcept
+    {
+        if (this != &other) {
+            rotationPolicy_ = std::move(other.rotationPolicy_);
+            defaultRotationPolicy_ = std::move(other.defaultRotationPolicy_);
+            isRightPowerButton_ = other.isRightPowerButton_;
+        }
+        return *this;
+    }
 };
 
 struct SceneAnimationConfig : public Parcelable {
