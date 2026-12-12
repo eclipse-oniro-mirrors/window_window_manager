@@ -547,21 +547,21 @@ bool PictureInPictureManager::GetPipEnabled()
 }
 
 void PictureInPictureManager::SetMultiPipConfig(const PiPMultiConfig& config,
-                                                uint32_t windowType,
+                                                WindowType windowType,
                                                 const std::string& windowName)
 {
-    std::lock_guard<std::mutex> lock(controllerMapMutex_);
-    if (config.groups.size() < pipMultiConfig_.groups.size()) {
-        TLOGI(WmsLogTag::WMS_PIP, "pipMultiConfig not updated, groups.size: %{public}zu, current groups.size: "
-              "%{public}zu, windowType: %{public}u, windowName: %{public}s",
-              config.groups.size(), pipMultiConfig_.groups.size(), windowType, windowName.c_str());
+    if (!WindowHelper::IsMainWindow(windowType)) {
+        TLOGD(WmsLogTag::WMS_PIP, "not mainWindow, pipMultiConfig not updated, config groups.size: %{public}zu, "
+            "current groups.size: %{public}zu, windowType: %{public}u, windowName: %{public}s",
+            config.groups.size(), pipMultiConfig_.groups.size(), windowType, windowName.c_str());
         return;
     }
     pipMultiConfig_ = config;
-    TLOGI(WmsLogTag::WMS_PIP, "pipMultiConfig updated, groups.size: %{public}zu, "
-          "windowType: %{public}u, windowName: %{public}s",
-          pipMultiConfig_.groups.size(), windowType, windowName.c_str());
+    TLOGI(WmsLogTag::WMS_PIP, "pipMultiConfig updated, config groups.size: %{public}zu, "
+        "windowType: %{public}u, windowName: %{public}s",
+        pipMultiConfig_.groups.size(), windowType, windowName.c_str());
     pipMultiConfig_.ResetGroupCounts();
+    std::lock_guard<std::mutex> lock(controllerMapMutex_);
     for (const auto& pair : windowToControllerMap_) {
         UpdatePipGroupCountLocked(pair.second, true);
     }
