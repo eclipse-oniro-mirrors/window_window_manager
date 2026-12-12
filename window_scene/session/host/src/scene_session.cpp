@@ -1317,12 +1317,19 @@ WSError SceneSession::OnSessionEvent(SessionEvent event, const SessionEventParam
                 eventParam.windowGlobalPosY_ = currentDragRect.posY_;
             }
             session->onSessionEvent_(static_cast<uint32_t>(event), eventParam);
-        } else if (event == SessionEvent::EVENT_MODIFY_EXCLUDE_FROM_DOCK) {
-            session->needNotifyIsExcludeFromDockInner_ = param.isExcludeFromDockInner;
+        } else {
+            session->HandleSessionEventWithoutCallback(event, param);
         }
         return WSError::WS_OK;
     }, std::string(__func__) + ":" + std::to_string(static_cast<uint32_t>(event)));
     return WSError::WS_OK;
+}
+
+void SceneSession::HandleSessionEventWithoutCallback(SessionEvent event, const SessionEventParam& param)
+{
+    if (event == SessionEvent::EVENT_MODIFY_EXCLUDE_FROM_DOCK) {
+        needNotifyIsExcludeFromDockInner_ = param.isExcludeFromDockInner;
+    }
 }
 
 void SceneSession::HandleSessionDragEvent(SessionEvent event)
