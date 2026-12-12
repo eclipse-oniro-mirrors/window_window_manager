@@ -70,7 +70,7 @@ public:
     static void DoDestroy(uint32_t windowId);
     static bool GetPipEnabled();
     static void SetMultiPipConfig(const PiPMultiConfig& config,
-                                  uint32_t windowType,
+                                  WindowType windowType,
                                   const std::string& windowName);
     static const PiPMultiConfig& GetMultiPipConfig();
     static bool IsTemplateTypeSupported(PiPTemplateType type);
