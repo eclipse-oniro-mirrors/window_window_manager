@@ -266,11 +266,8 @@ void AniSecondaryDisplayAvailableListener::SetMainEventHandler()
     eventHandler_ = std::make_shared<AppExecFwk::EventHandler>(mainRunner);
 }
 
-ani_env* AniSecondaryDisplayAvailableListener::GetEnv()
+ani_env* AniSecondaryDisplayAvailableListener::GetBinderThreadEnv()
 {
-    if (env_ != nullptr) {
-        return env_;
-    }
     if (vm_ == nullptr) {
         return nullptr;
     }
@@ -279,20 +276,6 @@ ani_env* AniSecondaryDisplayAvailableListener::GetEnv()
         return nullptr;
     }
     return env;
-}
-
-void AniSecondaryDisplayAvailableListener::DispatchToCallback(ani_ref callback, bool isAvailable)
-{
-    if (callback == nullptr) {
-        return;
-    }
-    ani_env* env = GetEnv();
-    if (env == nullptr) {
-        return;
-    }
-    DisplayAniUtils::CallAniFunctionVoid(env, "@ohos.display.display",
-        "secondaryDisplayEventCallBack", nullptr, callback,
-        static_cast<ani_boolean>(isAvailable));
 }
 
 void AniSecondaryDisplayAvailableListener::DispatchCallbackAsync(
@@ -314,26 +297,31 @@ void AniSecondaryDisplayAvailableListener::DispatchCallbackAsync(
 void AniSecondaryDisplayAvailableListener::OnSecondaryDisplayAvailable(bool isAvailable)
 {
     TLOGI(WmsLogTag::DMS, "[ANI] OnSecondaryDisplayAvailable, isAvailable: %{public}d", isAvailable);
-    std::vector<ani_ref> snapshot;
-    {
-        std::lock_guard<std::mutex> lock(mtx_);
-        snapshot = callbacks_;
-    }
-    ani_env* env = GetEnv();
-    if (!eventHandler_ || env == nullptr) {
-        TLOGE(WmsLogTag::DMS, "[ANI] eventHandler or env is null, dispatch on current thread");
-        for (auto& callback : snapshot) {
-            DispatchToCallback(callback, isAvailable);
-        }
+    ani_env* binderEnv = GetBinderThreadEnv();
+    if (!eventHandler_ || binderEnv == nullptr) {
+        TLOGE(WmsLogTag::DMS, "[ANI] eventHandler or env is null");
         return;
     }
-    for (auto& callback : snapshot) {
-        ani_ref tempRef = nullptr;
-        if (env->GlobalReference_Create(callback, &tempRef) != ANI_OK) {
-            continue;
+    std::vector<ani_ref> tempRefs;
+    {
+        std::lock_guard<std::mutex> lock(mtx_);
+        for (auto& callback : callbacks_) {
+            ani_ref tempRef = nullptr;
+            if (binderEnv->GlobalReference_Create(callback, &tempRef) == ANI_OK) {
+                tempRefs.push_back(tempRef);
+            }
         }
-        auto task = [this, vm = vm_, callback = tempRef, isAvailable, binderEnv = env]() {
-            DispatchCallbackAsync(vm, callback, isAvailable, binderEnv);
+    }
+    for (ani_ref tempRef : tempRefs) {
+        auto task = [self = weakRef_, vm = vm_, callback = tempRef, isAvailable, binderEnv]() {
+            auto thisListener = self.promote();
+            if (thisListener == nullptr) {
+                if (binderEnv != nullptr) {
+                    binderEnv->GlobalReference_Delete(callback);
+                }
+                return;
+            }
+            thisListener->DispatchCallbackAsync(vm, callback, isAvailable, binderEnv);
         };
         eventHandler_->PostTask(std::move(task), "dms:AniSecondaryDisplayAvailable", 0,
             AppExecFwk::EventQueue::Priority::IMMEDIATE);
