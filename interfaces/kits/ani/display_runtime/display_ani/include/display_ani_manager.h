@@ -35,6 +35,8 @@ public:
     static ani_int GetFoldStatus(ani_env* env);
     static ani_boolean IsCaptured(ani_env* env);
     static ani_boolean IsCapturedByBundleNameList(ani_env* env, ani_object bundleNameListObj);
+    static ani_boolean IsSecondaryDisplaySupported(ani_env* env);
+    static ani_ref CreateSecondaryDisplayControllerSync(ani_env* env);
     static void GetCurrentFoldCreaseRegion(ani_env* env, ani_object obj, ani_long nativeObj);
 
     static void GetAllDisplaysAni(ani_env* env, ani_object arrayObj);
@@ -80,6 +82,7 @@ private:
     void OnConvertRelativeToGlobalCoordinate(
         ani_env* env, ani_object relativePostionObj, ani_object positionObj);
     void OnSetFoldStatusLockedAni(ani_env* env, ani_boolean locked);
+    void OnCreateSecondaryDisplayController(ani_env* env, ani_object promiseObj);
     ani_long OnCreateVirtualScreen(ani_env* env, ani_object virtualScreenConfig);
     void OnDestroyVirtualScreen(ani_env* env, ani_long screenId);
     void OnSetVirtualScreenSurface(ani_env* env, ani_long screenId, ani_string surfaceId);

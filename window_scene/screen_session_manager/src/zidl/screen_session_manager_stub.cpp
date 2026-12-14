@@ -1553,6 +1553,23 @@ int32_t ScreenSessionManagerStub::OnRemoteRequestInner(uint32_t code, MessagePar
             reply.WriteBool(IsDisplayHookedByUid(uid));
             break;
         }
+        case DisplayManagerMessage::TRANS_ID_GET_SECONDARY_DISPLAY_AVAILABLE: {
+            int32_t uid = 0;
+            if (!data.ReadInt32(uid)) {
+                TLOGE(WmsLogTag::DMS, "[GetSecondaryDisplayAvailable] read uid failed");
+                return ERR_INVALID_DATA;
+            }
+            reply.WriteBool(GetSecondaryDisplayAvailable(uid));
+            break;
+        }
+        case DisplayManagerMessage::TRANS_ID_START_SECONDARY_DISPLAY: {
+            reply.WriteInt32(static_cast<int32_t>(StartSecondaryDisplay()));
+            break;
+        }
+        case DisplayManagerMessage::TRANS_ID_STOP_SECONDARY_DISPLAY: {
+            reply.WriteInt32(static_cast<int32_t>(StopSecondaryDisplay()));
+            break;
+        }
         case DisplayManagerMessage::TRANS_ID_GET_ALL_PHYSICAL_DISPLAY_RESOLUTION: {
             ProcGetAllDisplayPhysicalResolution(data, reply);
             break;

@@ -2676,6 +2676,56 @@ HWTEST_F(ScreenSessionManagerTest, SaveScreenCapabilityToDB07, TestSize.Level1)
     ssm_->DestroyVirtualScreen(virtualScreenId);
     g_isPcDevice = originalPcDevice;
 }
+
+/**
+ * @tc.name: GetSecondaryDisplayAvailable01
+ * @tc.desc: SSM stub returns true for GetSecondaryDisplayAvailable
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, GetSecondaryDisplayAvailable01, TestSize.Level1)
+{
+    ASSERT_TRUE(ssm_ != nullptr);
+    bool res = ssm_->GetSecondaryDisplayAvailable(100);
+    ASSERT_TRUE(res); // stub always returns true
+}
+
+/**
+ * @tc.name: StartSecondaryDisplay01
+ * @tc.desc: SSM stub returns DM_OK for StartSecondaryDisplay
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, StartSecondaryDisplay01, TestSize.Level1)
+{
+    ASSERT_TRUE(ssm_ != nullptr);
+    DMError res = ssm_->StartSecondaryDisplay();
+    ASSERT_EQ(res, DMError::DM_OK);
+}
+
+/**
+ * @tc.name: StopSecondaryDisplay01
+ * @tc.desc: SSM stub returns DM_OK for StopSecondaryDisplay
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, StopSecondaryDisplay01, TestSize.Level1)
+{
+    ASSERT_TRUE(ssm_ != nullptr);
+    DMError res = ssm_->StopSecondaryDisplay();
+    ASSERT_EQ(res, DMError::DM_OK);
+}
+
+/**
+ * @tc.name: SecondaryDisplayAvailableTask01
+ * @tc.desc: SecondaryDisplayAvailableTask::Execute with default agent
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, SecondaryDisplayAvailableTask01, TestSize.Level1)
+{
+    sptr<DisplayManagerAgentDefault> agent = new DisplayManagerAgentDefault();
+    ASSERT_NE(agent, nullptr);
+    ScreenSessionManager::SecondaryDisplayAvailableTask task(agent, true);
+    task.Execute(); // DisplayManagerAgentDefault's Notify is a no-op; smoke test
+    ASSERT_TRUE(true);
+}
 } // namespace
 } // namespace Rosen
 } // namespace OHOS

@@ -15618,6 +15618,10 @@ void ScreenSessionManager::DisplayEventTask::Execute() { agent->OnDisplayChange(
 void ScreenSessionManager::DisplayModeTask::Execute() { agent->NotifyDisplayModeChanged(displayMode); }
 void ScreenSessionManager::FoldStatusTask::Execute() { agent->NotifyFoldStatusChanged(status); }
 void ScreenSessionManager::TentModeTask::Execute() { agent->NotifyTentModeChanged(tentMode); }
+void ScreenSessionManager::SecondaryDisplayAvailableTask::Execute()
+{
+    agent->NotifySecondaryDisplayAvailable(isAvailable);
+}
 void ScreenSessionManager::FoldAngleTask::Execute()  { agent->NotifyFoldAngleChanged(foldAngles); }
 void ScreenSessionManager::ScreenEventTask::Execute()  { agent->OnScreenChange(screenInfo, event); }
 void ScreenSessionManager::DisplayUpdateTask::Execute()  { agent->NotifyDisplayChangeInfoChanged(displayChangeInfo); }
@@ -15700,6 +15704,9 @@ void ScreenSessionManager::CollectUnfreezedAgentTasks(int32_t pid, DisplayManage
             tasks.push_back(std::make_unique<FoldStatusTask>(agent, ctx.mgr->GetFoldStatus()));
         } else if (agentType == DisplayManagerAgentType::TENT_MODE_CHANGED_LISTENER) {
             tasks.push_back(std::make_unique<TentModeTask>(agent, ctx.mgr->GetTentModeStatus()));
+        } else if (agentType == DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER) {
+            tasks.push_back(std::make_unique<SecondaryDisplayAvailableTask>(agent,
+                ctx.mgr->GetSecondaryDisplayAvailable(pid)));
         } else if (agentType == DisplayManagerAgentType::FOLD_ANGLE_CHANGED_LISTENER) {
             tasks.push_back(std::make_unique<FoldAngleTask>(agent, ctx.lastFoldAngles));
         } else if (agentType == DisplayManagerAgentType::SCREEN_EVENT_LISTENER) {
@@ -20332,4 +20339,22 @@ void ScreenSessionManager::ClearWindowMirrorConfig(const std::vector<ScreenId>& 
     TLOGNFI(WmsLogTag::DMS, "window mirror config cleared, screens: %{public}zu", screenIds.size());
 }
 // LCOV_EXCL_STOP
+
+bool ScreenSessionManager::GetSecondaryDisplayAvailable(int32_t uid)
+{
+    TLOGI(WmsLogTag::DMS, "[GetSecondaryDisplayAvailable] uid: %{public}d", uid);
+    return true;
+}
+
+DMError ScreenSessionManager::StartSecondaryDisplay()
+{
+    TLOGI(WmsLogTag::DMS, "[StartSecondaryDisplay] called");
+    return DMError::DM_OK;
+}
+
+DMError ScreenSessionManager::StopSecondaryDisplay()
+{
+    TLOGI(WmsLogTag::DMS, "[StopSecondaryDisplay] called");
+    return DMError::DM_OK;
+}
 } // namespace OHOS::Rosen

@@ -746,7 +746,6 @@ void DisplayManagerAgentProxy::NotifyTentModeChanged(TentMode tentMode)
         TLOGW(WmsLogTag::DMS, "remote is nullptr");
         return;
     }
-
     MessageParcel data;
     MessageParcel reply;
     MessageOption option(MessageOption::TF_ASYNC);
@@ -759,6 +758,29 @@ void DisplayManagerAgentProxy::NotifyTentModeChanged(TentMode tentMode)
         return;
     }
     if (remote->SendRequest(TRANS_ID_ON_TENT_MODE_CHANGED, data, reply, option) != ERR_NONE) {
+        TLOGE(WmsLogTag::DMS, "SendRequest failed");
+    }
+}
+
+void DisplayManagerAgentProxy::NotifySecondaryDisplayAvailable(bool isAvailable)
+{
+    sptr<IRemoteObject> remote = Remote();
+    if (remote == nullptr) {
+        TLOGW(WmsLogTag::DMS, "remote is nullptr");
+        return;
+    }
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option(MessageOption::TF_ASYNC);
+    if (!data.WriteInterfaceToken(GetDescriptor())) {
+        TLOGE(WmsLogTag::DMS, "WriteInterfaceToken failed");
+        return;
+    }
+    if (!data.WriteBool(isAvailable)) {
+        TLOGE(WmsLogTag::DMS, "Write isAvailable failed");
+        return;
+    }
+    if (remote->SendRequest(TRANS_ID_ON_SECONDARY_DISPLAY_AVAILABLE_CHANGED, data, reply, option) != ERR_NONE) {
         TLOGE(WmsLogTag::DMS, "SendRequest failed");
     }
 }

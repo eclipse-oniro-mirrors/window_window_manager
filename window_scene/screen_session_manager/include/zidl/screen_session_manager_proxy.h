@@ -176,6 +176,9 @@ public:
     void UpdateAdaptiveResolutionHook(int32_t uid, bool enable,
         const DMAdaptiveResolutionConfig& config) override;
     bool IsDisplayHookedByUid(int32_t uid) override;
+    bool GetSecondaryDisplayAvailable(int32_t uid) override;
+    DMError StartSecondaryDisplay() override;
+    DMError StopSecondaryDisplay() override;
 
     virtual void DumpAllScreensInfo(std::string& dumpInfo) override;
     virtual void DumpSpecialScreenInfo(ScreenId id, std::string& dumpInfo) override;

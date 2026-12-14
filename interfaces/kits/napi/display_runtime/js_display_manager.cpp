@@ -26,6 +26,7 @@
 #include "js_display_listener.h"
 #include "js_display.h"
 #include "js_display_manager.h"
+#include "js_secondary_display_controller.h"
 #include "display_histogram_management.h"
 #include "screen.h"
 #include "screen_manager.h"
@@ -48,6 +49,7 @@ constexpr size_t ARGC_FOUR = 4;
 constexpr int32_t INDEX_ONE = 1;
 constexpr size_t BUNDLE_NAME_LIST_MAX_SIZE = 100;
 constexpr int32_t HISTOGRAM_BOOLEAN_COUNTS = 1;
+
 class JsDisplayManager {
 public:
 explicit JsDisplayManager(napi_env env) {
@@ -59,6 +61,12 @@ static void Finalizer(napi_env env, void* data, void* hint)
 {
     TLOGD(WmsLogTag::DMS, "called");
     std::unique_ptr<JsDisplayManager>(static_cast<JsDisplayManager*>(data));
+}
+
+static napi_value CreateSecondaryDisplayController(napi_env env, napi_callback_info info)
+{
+    auto* me = CheckParamsAndGetThis<JsDisplayManager>(env, info);
+    return (me != nullptr) ? me->OnCreateSecondaryDisplayController(env, info) : nullptr;
 }
 
 static napi_value GetDefaultDisplay(napi_env env, napi_callback_info info)
@@ -131,6 +139,12 @@ static napi_value IsFoldable(napi_env env, napi_callback_info info)
 {
     auto* me = CheckParamsAndGetThis<JsDisplayManager>(env, info);
     return (me != nullptr) ? me->OnIsFoldable(env, info) : nullptr;
+}
+
+static napi_value IsSecondaryDisplaySupported(napi_env env, napi_callback_info info)
+{
+    auto* me = CheckParamsAndGetThis<JsDisplayManager>(env, info);
+    return (me != nullptr) ? me->OnIsSecondaryDisplaySupported(env, info) : nullptr;
 }
 
 static napi_value IsCaptured(napi_env env, napi_callback_info info)
@@ -239,6 +253,31 @@ private:
 std::map<std::string, std::map<std::unique_ptr<NativeReference>, sptr<JsDisplayListener>>> jsCbMap_;
 std::map<std::string, std::map<std::unique_ptr<NativeReference>, sptr<JsDisplayListener>>> jsAttributeCbMap_;
 std::mutex mtx_;
+
+napi_value OnCreateSecondaryDisplayController(napi_env env, napi_callback_info info)
+{
+    HISTOGRAM_BOOLEAN("ArkUI.display.createSecondaryDisplayController.Count", HISTOGRAM_BOOLEAN_COUNTS);
+    napi_deferred deferred = nullptr;
+    napi_value promise = nullptr;
+    napi_create_promise(env, &deferred, &promise);
+    auto controller = SingletonContainer::Get<DisplayManager>().CreateSecondaryDisplayController();
+    if (controller == nullptr) {
+        TLOGE(WmsLogTag::DMS, "CreateSecondaryDisplayController failed");
+        napi_reject_deferred(env, deferred, JsErrUtils::CreateJsError(env,
+            DmErrorCode::DM_ERROR_SYSTEM_INNORMAL,
+            "[display][createSecondaryDisplayController] create failed"));
+        return promise;
+    }
+    napi_value obj = CreateJsSecondaryDisplayControllerObject(env, controller);
+    if (obj == nullptr || obj == NapiGetUndefined(env)) {
+        napi_reject_deferred(env, deferred, JsErrUtils::CreateJsError(env,
+            DmErrorCode::DM_ERROR_SYSTEM_INNORMAL,
+            "[display][createSecondaryDisplayController] create object failed"));
+        return promise;
+    }
+    napi_resolve_deferred(env, deferred, obj);
+    return promise;
+}
 
 napi_value OnGetDefaultDisplay(napi_env env, napi_callback_info info)
 {
@@ -1065,6 +1104,23 @@ napi_value OnIsFoldable(napi_env env, napi_callback_info info)
     TLOGD(WmsLogTag::DMS, "[NAPI]foldable = %{public}u", foldable);
     napi_value result;
     napi_get_boolean(env, foldable, &result);
+    return result;
+}
+
+napi_value OnIsSecondaryDisplaySupported(napi_env env, napi_callback_info info)
+{
+    HISTOGRAM_BOOLEAN("ArkUI.display.isSecondaryDisplaySupported.Count", HISTOGRAM_BOOLEAN_COUNTS);
+    size_t argc = 0;
+    napi_get_cb_info(env, info, &argc, nullptr, nullptr, nullptr);
+    if (argc != 0) {
+        HISTOGRAM_ENUMERATION_DM_ERROR_CODE("ArkUI.display.isSecondaryDisplaySupported",
+            DmErrorCode::DM_ERROR_INVALID_PARAM);
+        napi_throw(env, JsErrUtils::CreateJsError(env, DmErrorCode::DM_ERROR_INVALID_PARAM,
+            GetFormatMsg("isSecondaryDisplaySupported", "Input parameter invalid")));
+        return NapiGetUndefined(env);
+    }
+    napi_value result;
+    napi_get_boolean(env, true, &result);
     return result;
 }
 
@@ -2515,6 +2571,10 @@ napi_value JsDisplayManagerInit(napi_env env, napi_value exportObj)
     BindNativeFunction(env, exportObj, "getAllDisplays", moduleName, JsDisplayManager::GetAllDisplays);
     BindNativeFunction(env, exportObj, "hasPrivateWindow", moduleName, JsDisplayManager::HasPrivateWindow);
     BindNativeFunction(env, exportObj, "isFoldable", moduleName, JsDisplayManager::IsFoldable);
+    BindNativeFunction(env, exportObj, "isSecondaryDisplaySupported", moduleName,
+        JsDisplayManager::IsSecondaryDisplaySupported);
+    BindNativeFunction(env, exportObj, "createSecondaryDisplayController", moduleName,
+        JsDisplayManager::CreateSecondaryDisplayController);
     BindNativeFunction(env, exportObj, "isCaptured", moduleName, JsDisplayManager::IsCaptured);
     BindNativeFunction(env, exportObj, "getFoldStatus", moduleName, JsDisplayManager::GetFoldStatus);
     BindNativeFunction(env, exportObj, "getFoldDisplayMode", moduleName, JsDisplayManager::GetFoldDisplayMode);

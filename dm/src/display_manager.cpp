@@ -571,6 +571,26 @@ private:
     sptr<Impl> pImpl_;
 };
 
+class DisplayManager::SecondaryDisplayController::DisplayManagerSecondaryDisplayAgent
+    : public DisplayManagerAgentDefault {
+public:
+    explicit DisplayManagerSecondaryDisplayAgent(
+        const wptr<SecondaryDisplayController>& controller) : controller_(controller)
+    {
+    }
+    ~DisplayManagerSecondaryDisplayAgent() override = default;
+
+    void NotifySecondaryDisplayAvailable(bool isAvailable) override
+    {
+        auto controller = controller_.promote();
+        if (controller != nullptr) {
+            controller->NotifySecondaryDisplayAvailable(isAvailable);
+        }
+    }
+private:
+    wptr<SecondaryDisplayController> controller_;
+};
+
 bool DisplayManager::Impl::CheckRectValid(const Media::Rect& rect, int32_t oriHeight, int32_t oriWidth) const
 {
     if (rect.left < 0 || rect.top < 0 || rect.width < 0 || rect.height < 0) {
@@ -1908,6 +1928,136 @@ DMError DisplayManager::UnregisterFoldAngleListener(sptr<IFoldAngleListener> lis
     return pImpl_->UnregisterFoldAngleListener(listener);
 }
 
+DisplayManager::SecondaryDisplayController::SecondaryDisplayController()
+{
+}
+
+DisplayManager::SecondaryDisplayController::~SecondaryDisplayController()
+{
+    std::lock_guard<std::recursive_mutex> lock(secondaryMutex_);
+    if (secondaryDisplayAvailableListenerAgent_ != nullptr &&
+        SingletonContainer::Get<DisplayManagerAdapter>().UnregisterDisplayManagerAgent(
+            secondaryDisplayAvailableListenerAgent_,
+            DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER) != DMError::DM_OK) {
+        TLOGW(WmsLogTag::DMS, "SecondaryDisplayController release unregister agent failed");
+    }
+    secondaryDisplayAvailableListenerAgent_ = nullptr;
+}
+
+bool DisplayManager::SecondaryDisplayController::IsSecondaryDisplayAvailable()
+{
+    if (g_dmIsDestroyed) {
+        return false;
+    }
+    return SingletonContainer::Get<DisplayManagerAdapter>().GetSecondaryDisplayAvailable(
+        IPCSkeleton::GetCallingUid());
+}
+
+DMError DisplayManager::SecondaryDisplayController::RegisterSecondaryDisplayAvailableListener(
+    sptr<ISecondaryDisplayAvailableListener> listener)
+{
+    if (g_dmIsDestroyed) {
+        return DMError::DM_ERROR_NULLPTR;
+    }
+    std::lock_guard<std::recursive_mutex> lock(secondaryMutex_);
+    DMError ret = DMError::DM_OK;
+    if (listener == nullptr) {
+        TLOGE(WmsLogTag::DMS, "ISecondaryDisplayAvailableListener listener is nullptr.");
+        return DMError::DM_ERROR_NULLPTR;
+    }
+    if (secondaryDisplayAvailableListenerAgent_ == nullptr) {
+        secondaryDisplayAvailableListenerAgent_ = new DisplayManagerSecondaryDisplayAgent(this);
+        ret = SingletonContainer::Get<DisplayManagerAdapter>().RegisterDisplayManagerAgent(
+            secondaryDisplayAvailableListenerAgent_,
+            DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER);
+    }
+    if (ret != DMError::DM_OK) {
+        TLOGW(WmsLogTag::DMS, "RegisterSecondaryDisplayAvailableListener failed !");
+        secondaryDisplayAvailableListenerAgent_ = nullptr;
+        return ret;
+    }
+    secondaryDisplayAvailableListeners_.insert(listener);
+    return DMError::DM_OK;
+}
+
+DMError DisplayManager::SecondaryDisplayController::UnregisterSecondaryDisplayAvailableListener(
+    sptr<ISecondaryDisplayAvailableListener> listener)
+{
+    if (g_dmIsDestroyed) {
+        return DMError::DM_ERROR_NULLPTR;
+    }
+    std::lock_guard<std::recursive_mutex> lock(secondaryMutex_);
+    if (listener == nullptr) {
+        TLOGE(WmsLogTag::DMS, "listener is nullptr.");
+        return DMError::DM_ERROR_NULLPTR;
+    }
+    auto iter = std::find(secondaryDisplayAvailableListeners_.begin(),
+        secondaryDisplayAvailableListeners_.end(), listener);
+    if (iter == secondaryDisplayAvailableListeners_.end()) {
+        TLOGE(WmsLogTag::DMS, "could not find this listener");
+        return DMError::DM_ERROR_NULLPTR;
+    }
+    secondaryDisplayAvailableListeners_.erase(iter);
+    DMError ret = DMError::DM_OK;
+    if (secondaryDisplayAvailableListeners_.empty() && secondaryDisplayAvailableListenerAgent_ != nullptr) {
+        ret = SingletonContainer::Get<DisplayManagerAdapter>().UnregisterDisplayManagerAgent(
+            secondaryDisplayAvailableListenerAgent_,
+            DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER);
+        secondaryDisplayAvailableListenerAgent_ = nullptr;
+    }
+    return ret;
+}
+
+DMError DisplayManager::SecondaryDisplayController::StartSecondaryDisplay()
+{
+    if (g_dmIsDestroyed) {
+        return DMError::DM_ERROR_NULLPTR;
+    }
+    return SingletonContainer::Get<DisplayManagerAdapter>().StartSecondaryDisplay();
+}
+
+DMError DisplayManager::SecondaryDisplayController::StopSecondaryDisplay()
+{
+    if (g_dmIsDestroyed) {
+        return DMError::DM_ERROR_NULLPTR;
+    }
+    return SingletonContainer::Get<DisplayManagerAdapter>().StopSecondaryDisplay();
+}
+
+void DisplayManager::SecondaryDisplayController::NotifySecondaryDisplayAvailable(bool isAvailable)
+{
+    std::vector<sptr<ISecondaryDisplayAvailableListener>> listeners;
+    {
+        std::lock_guard<std::recursive_mutex> lock(secondaryMutex_);
+        for (auto& listener : secondaryDisplayAvailableListeners_) {
+            listeners.push_back(listener);
+        }
+    }
+    for (auto& listener : listeners) {
+        if (listener != nullptr) {
+            listener->OnSecondaryDisplayAvailable(isAvailable);
+        }
+    }
+}
+
+void DisplayManager::SecondaryDisplayController::OnRemoteDied()
+{
+    std::lock_guard<std::recursive_mutex> lock(secondaryMutex_);
+    secondaryDisplayAvailableListenerAgent_ = nullptr;
+}
+
+sptr<DisplayManager::SecondaryDisplayController> DisplayManager::CreateSecondaryDisplayController()
+{
+    if (g_dmIsDestroyed) {
+        return nullptr;
+    }
+    std::lock_guard<std::mutex> lock(secondaryDisplayMutex_);
+    if (secondaryDisplayController_ == nullptr) {
+        secondaryDisplayController_ = new SecondaryDisplayController();
+    }
+    return secondaryDisplayController_;
+}
+
 DMError DisplayManager::Impl::UnregisterFoldAngleListener(sptr<IFoldAngleListener> listener)
 {
     std::lock_guard<std::recursive_mutex> lock(mutex_);
@@ -2880,6 +3030,10 @@ void DisplayManager::OnRemoteDied()
         return;
     }
     pImpl_->OnRemoteDied();
+    std::lock_guard<std::mutex> lock(secondaryDisplayMutex_);
+    if (secondaryDisplayController_ != nullptr) {
+        secondaryDisplayController_->OnRemoteDied();
+    }
 }
 
 bool DisplayManager::ConvertScreenIdToRsScreenId(ScreenId screenId, ScreenId& rsScreenId)

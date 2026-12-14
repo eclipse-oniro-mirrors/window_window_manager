@@ -57,6 +57,7 @@ public:
     virtual void NotifySpecifiedDisplayPowerEvent(DisplayId displayId,
         DisplayPowerEvent event, EventStatus status) override;
     virtual void NotifyTentModeChanged(TentMode tentMode) override;
+    virtual void NotifySecondaryDisplayAvailable(bool isAvailable) override;
 private:
     static inline BrokerDelegator<DisplayManagerAgentProxy> delegator_;
 };
