@@ -963,7 +963,7 @@ WSError SceneSession::UpdateActiveStatus(bool isActive)
     return WSError::WS_OK;
 }
 
-DMRect SceneSession::CalcRectForStatusBar()
+DMRect SceneSession::CalcRectForStatusBar(DisplayId displayId) const
 {
     DMRect statusBarRect = {0, 0, 0, 0};
     if (specificCallback_ == nullptr || specificCallback_->onGetSceneSessionVectorByTypeAndDisplayId_ == nullptr) {
@@ -971,7 +971,7 @@ DMRect SceneSession::CalcRectForStatusBar()
         return statusBarRect;
     }
     const auto& statusBarVector = specificCallback_->onGetSceneSessionVectorByTypeAndDisplayId_(
-        WindowType::WINDOW_TYPE_STATUS_BAR, GetSessionProperty()->GetDisplayId());
+        WindowType::WINDOW_TYPE_STATUS_BAR, displayId);
     for (auto& statusBar : statusBarVector) {
         if (statusBar == nullptr) {
             continue;
@@ -987,76 +987,6 @@ DMRect SceneSession::CalcRectForStatusBar()
     TLOGD(
         WmsLogTag::WMS_KEYBOARD, "width: %{public}d, height: %{public}d", statusBarRect.width_, statusBarRect.height_);
     return statusBarRect;
-}
-
-WSError SceneSession::SetMoveAvailableArea(DisplayId displayId)
-{
-    sptr<Display> display = DisplayManager::GetInstance().GetDisplayById(displayId);
-    if (display == nullptr) {
-        TLOGE(WmsLogTag::WMS_KEYBOARD, "fail to get display");
-        return WSError::WS_ERROR_INVALID_DISPLAY;
-    }
-
-    DMRect availableArea;
-    DMError ret = display->GetAvailableArea(availableArea);
-    if (ret != DMError::DM_OK) {
-        TLOGE(WmsLogTag::WMS_KEYBOARD, "Failed to get available area, ret: %{public}d", ret);
-        return WSError::WS_ERROR_INVALID_DISPLAY;
-    }
-
-    DMRect statusBarRect = CalcRectForStatusBar();
-    if (systemConfig_.IsPadWindow() || systemConfig_.IsPhoneWindow()) {
-        uint32_t statusBarHeight = statusBarRect.height_;
-        if (static_cast<int32_t>(statusBarHeight) > availableArea.posY_) {
-            availableArea.posY_ = static_cast<int32_t>(statusBarHeight);
-        }
-
-        sptr<ScreenSession> currentScreenSession =
-            ScreenSessionManagerClient::GetInstance().GetScreenSessionById(GetSessionProperty()->GetDisplayId());
-        if (currentScreenSession == nullptr) {
-            TLOGW(WmsLogTag::WMS_KEYBOARD, "Screen session is null");
-            return WSError::WS_ERROR_INVALID_DISPLAY;
-        }
-        uint32_t currentScreenHeight = currentScreenSession->GetScreenProperty().GetBounds().rect_.height_;
-        availableArea.height_ = currentScreenHeight - static_cast<uint32_t>(availableArea.posY_);
-    }
-
-    bool isFoldable = ScreenSessionManagerClient::GetInstance().IsFoldable();
-    if (systemConfig_.IsPhoneWindow() && isFoldable && statusBarRect.width_) {
-        availableArea.width_ = statusBarRect.width_;
-    }
-    if (PcFoldScreenManager::GetInstance().IsHalfFolded(GetScreenId()) &&
-        GetWindowType() == WindowType::WINDOW_TYPE_INPUT_METHOD_FLOAT) {
-        ret = DisplayManager::GetInstance().GetExpandAvailableArea(displayId, availableArea);
-        if (ret != DMError::DM_OK) {
-            TLOGE(WmsLogTag::WMS_KEYBOARD, "Failed to get available area, ret: %{public}d", ret);
-            return WSError::WS_ERROR_INVALID_DISPLAY;
-        }
-    }
-
-    TLOGD(WmsLogTag::WMS_KEYBOARD,
-          "the available area x is: %{public}d, y is: %{public}d, width is: %{public}d, height is: %{public}d",
-          availableArea.posX_, availableArea.posY_, availableArea.width_, availableArea.height_);
-    moveDragController_->SetMoveAvailableArea(availableArea);
-    return WSError::WS_OK;
-}
-
-WSError SceneSession::InitializeMoveInputBar()
-{
-    auto property = GetSessionProperty();
-    WindowType windowType = property->GetWindowType();
-    if (WindowHelper::IsInputWindow(windowType)) {
-        TLOGD(WmsLogTag::WMS_KEYBOARD, "Start init move input bar param");
-        DisplayId displayId = property->GetDisplayId();
-
-        WSError ret = SetMoveAvailableArea(displayId);
-        if (ret != WSError::WS_OK) {
-            TLOGD(WmsLogTag::WMS_KEYBOARD, "set move availableArea error");
-            return WSError::WS_ERROR_INVALID_OPERATION;
-        }
-        moveDragController_->SetMoveInputBarStartDisplayId(displayId);
-    }
-    return WSError::WS_OK;
 }
 
 bool SceneSession::IsNeedConvertToRelativeRect(SizeChangeReason reason) const
@@ -1256,10 +1186,6 @@ WSError SceneSession::HandleStartMoveEvent(const SessionEventParam& param)
         return WSError::WS_ERROR_REPEAT_OPERATION;
     }
     HITRACE_METER_FMT(HITRACE_TAG_WINDOW_MANAGER, "SceneSession::StartMove");
-    WSError ret = InitializeMoveInputBar();
-    if (ret != WSError::WS_OK) {
-        return ret;
-    }
     InitializeCrossMoveDrag();
     moveDragController_->InitMoveDragProperty();
     moveDragController_->SetMovingAvoidRect(param.avoidRect);
@@ -1458,11 +1384,40 @@ void SceneSession::ScaleStartMovingCoordinate(int32_t& offsetX, int32_t& offsetY
     }
 }
 
+SessionEventParam SceneSession::BuildDefaultStartMoveParam()
+{
+    SessionEventParam param;
+    if (WindowHelper::IsInputWindow(GetWindowType())) {
+        const WSRect rect = GetMoveRectForWindowDrag();
+        param.needFocused = false;
+        param.avoidRect = { 0, 0, rect.width_, rect.height_ };
+    }
+    return param;
+}
+
+WSError SceneSession::StartMoveWindow()
+{
+    return PostSyncTask([weakThis = wptr(this), where = __func__] {
+        auto session = weakThis.promote();
+        RETURN_IF_NULL(session, WSError::WS_ERROR_NULLPTR);
+        RETURN_IF_NULL(session->moveDragController_, WSError::WS_ERROR_NULLPTR);
+
+        if (session->moveDragController_->GetStartMoveFlag()) {
+            TLOGNW(WmsLogTag::WMS_LAYOUT, "%{public}s: Repeat operation, window is moving", where);
+            return WSError::WS_ERROR_REPEAT_OPERATION;
+        }
+
+        const auto param = session->BuildDefaultStartMoveParam();
+        session->OnSessionEvent(SessionEvent::EVENT_START_MOVE, param);
+        return WSError::WS_OK;
+    }, __func__);
+}
+
 WSError SceneSession::StartMovingWithCoordinate(int32_t offsetX, int32_t offsetY,
     int32_t pointerPosX, int32_t pointerPosY, DisplayId displayId)
 {
     return PostSyncTask([weakThis = wptr(this), offsetX, offsetY, pointerPosX, pointerPosY,
-        displayId, where = __func__]() mutable {
+                         displayId, where = __func__]() mutable {
         auto session = weakThis.promote();
         if (!session || !session->moveDragController_) {
             TLOGNW(WmsLogTag::WMS_LAYOUT_PC, "%{public}s: session or moveDragController is null", where);
@@ -1488,11 +1443,12 @@ WSError SceneSession::StartMovingWithCoordinate(int32_t offsetX, int32_t offsetY
         session->ScaleStartMovingCoordinate(offsetX, offsetY, pointerPosX, pointerY, winRect);
         session->InitializeCrossMoveDrag();
         session->moveDragController_->InitMoveDragProperty();
-        MoveDragController::MoveCoordinateProperty property = { offsetX, offsetY, pointerPosX,
-            pointerY, displayId, winRect };
-        session->moveDragController_->HandleStartMovingWithCoordinate(property, session->IsMovable());
+        MoveDragController::MoveCoordinateProperty property =
+            { offsetX, offsetY, pointerPosX, pointerY, displayId, winRect };
+        const auto param = session->BuildDefaultStartMoveParam();
+        session->moveDragController_->HandleStartMovingWithCoordinate(property, session->IsMovable(param.needFocused));
         session->moveDragController_->SetSpecifyMoveStartDisplay(displayId);
-        session->OnSessionEvent(SessionEvent::EVENT_START_MOVE);
+        session->OnSessionEvent(SessionEvent::EVENT_START_MOVE, param);
         return WSError::WS_OK;
     }, __func__);
 }
@@ -4684,18 +4640,6 @@ bool SceneSession::IsFullScreenMovable() const
 bool SceneSession::IsMovable(bool needFocused) const
 {
     RETURN_IF_NULL(moveDragController_, false);
-
-    const WindowType windowType = GetSessionProperty()->GetWindowType();
-    const bool isInputMethodWindow =
-        windowType == WindowType::WINDOW_TYPE_INPUT_METHOD_STATUS_BAR ||
-        windowType == WindowType::WINDOW_TYPE_INPUT_METHOD_FLOAT;
-
-    // Currently, input method windows are forced to move without focus.
-    // This temporary logic should be removed after input method windows
-    // adapt to the new startMovingWithOptions interface.
-    if (isInputMethodWindow) {
-        needFocused = false;
-    }
 
     bool isStartDrag = moveDragController_->GetStartDragFlag();
     bool isMovableWindowType = IsMovableWindowType();

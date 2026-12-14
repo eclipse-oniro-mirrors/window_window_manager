@@ -1591,67 +1591,6 @@ HWTEST_F(SceneSessionTest, NotifyPropertyWhenConnect, TestSize.Level1)
 }
 
 /**
- * @tc.name: CalcRectForStatusBar
- * @tc.desc: CalcRectForStatusBar
- * @tc.type: FUNC
- */
-HWTEST_F(SceneSessionTest, CalcRectForStatusBar, TestSize.Level1)
-{
-    SessionInfo info;
-    info.abilityName_ = "CalcRectForStatusBar";
-    info.bundleName_ = "CalcRectForStatusBar";
-    sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
-    DMRect statusBarRect = sceneSession->CalcRectForStatusBar();
-    ASSERT_EQ(statusBarRect.width_, 0);
-    ASSERT_EQ(statusBarRect.height_, 0);
-
-    sptr<SceneSession::SpecificSessionCallback> specificCallback_ =
-        sptr<SceneSession::SpecificSessionCallback>::MakeSptr();
-    sceneSession = sptr<SceneSession>::MakeSptr(info, specificCallback_);
-    statusBarRect = sceneSession->CalcRectForStatusBar();
-    ASSERT_EQ(statusBarRect.width_, 0);
-    ASSERT_EQ(statusBarRect.height_, 0);
-
-    WSRect rect({0, 0, 1, 1});
-    sceneSession->GetLayoutController()->SetSessionRect(rect);
-    sceneSession->specificCallback_->onGetSceneSessionVectorByTypeAndDisplayId_ =
-        [&](WindowType type, uint64_t displayId) -> std::vector<sptr<SceneSession>> {
-        std::vector<sptr<SceneSession>> vec;
-        vec.push_back(sceneSession);
-        return vec;
-    };
-
-    sceneSession->isVisible_ = false;
-    statusBarRect = sceneSession->CalcRectForStatusBar();
-    EXPECT_EQ(statusBarRect.width_, 1);
-    EXPECT_EQ(statusBarRect.height_, 0);
-
-    sceneSession->isVisible_ = true;
-    statusBarRect = sceneSession->CalcRectForStatusBar();
-    EXPECT_EQ(statusBarRect.width_, 1);
-    EXPECT_EQ(statusBarRect.height_, 1);
-}
-
-/**
- * @tc.name: InitializeMoveInputBar
- * @tc.desc: InitializeMoveInputBar
- * @tc.type: FUNC
- */
-HWTEST_F(SceneSessionTest, InitializeMoveInputBar, TestSize.Level1)
-{
-    SessionInfo info;
-    info.abilityName_ = "InitializeMoveInputBar";
-    info.bundleName_ = "InitializeMoveInputBar";
-    sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
-    auto property = sceneSession->GetSessionProperty();
-    property->SetWindowType(WindowType::WINDOW_TYPE_INPUT_METHOD_STATUS_BAR);
-    property->SetDisplayId(1);
-
-    auto result = sceneSession->InitializeMoveInputBar();
-    EXPECT_EQ(result, WSError::WS_ERROR_INVALID_OPERATION);
-}
-
-/**
  * @tc.name: OnSessionEvent
  * @tc.desc: normal function
  * @tc.type: FUNC

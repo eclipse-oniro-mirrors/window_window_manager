@@ -574,6 +574,13 @@ public:
         const std::vector<AppExecFwk::SupportWindowMode>& supportedWindowModes) { return WSError::WS_OK; }
 
     /**
+     * @brief Start moving window.
+     *
+     * @return WSError::WS_OK on success, or appropriate error code on failure.
+     */
+    virtual WSError StartMoveWindow() { return WSError::WS_OK; }
+
+    /**
      * @brief Start moving window with options.
      *
      * @param options Options to control focus request and avoid region during this movement.

@@ -41,19 +41,12 @@ class PointerEvent;
 
 namespace OHOS::Rosen {
 class SceneSession;
+class ScreenProperty;
 
 using NotifyWindowDragHotAreaFunc = std::function<void(DisplayId displayId, uint32_t type, SizeChangeReason reason)>;
 using NotifyWindowPidChangeCallback = std::function<void(int32_t windowId, bool startMoving)>;
 
 const uint32_t WINDOW_HOT_AREA_TYPE_UNDEFINED = 0;
-
-enum class MoveDirection : uint32_t {
-    UNKNOWN,
-    LEFT_TO_RIGHT,
-    RIGHT_TO_LEFT,
-    UP_TO_BOTTOM,
-    BOTTOM_TO_UP,
-};
 
 /**
  * @brief Defines how the targetRect (in MoveDragProperty) should be updated
@@ -367,8 +360,6 @@ public:
 
     void InitCrossDisplayProperty(DisplayId displayId);
     void ResetCrossMoveDragProperty();
-    void SetMoveAvailableArea(const DMRect& area);
-    void SetMoveInputBarStartDisplayId(DisplayId displayId);
     void SetOriginalPositionZ(float originalPositionZ) { originalPositionZ_ = originalPositionZ; }
     float GetOriginalPositionZ() const { return originalPositionZ_; }
 
@@ -546,46 +537,6 @@ private:
         }
     };
 
-    struct ScreenSizeProperty {
-        uint32_t currentDisplayStartX = 0;
-        uint32_t currentDisplayStartY = 0;
-        int32_t currentDisplayLeft = 0;
-        int32_t currentDisplayTop = 0;
-        int32_t width = 0;
-        int32_t height = 0;
-
-        bool IsEmpty() const
-        {
-            return (currentDisplayStartX == 0 && currentDisplayStartY == 0 && currentDisplayLeft == 0 &&
-                    currentDisplayTop == 0 && width == 0 && height == 0);
-        }
-
-        void Reset()
-        {
-            currentDisplayStartX = 0;
-            currentDisplayStartY = 0;
-            currentDisplayLeft = 0;
-            currentDisplayTop = 0;
-            width = 0;
-            height = 0;
-        }
-
-        std::string ToString() const
-        {
-            if (IsEmpty()) {
-                return "empty";
-            }
-
-            std::ostringstream ss;
-            ss << "currentDisplayStartX: " << currentDisplayStartX << ","
-               << "currentDisplayStartY: " << currentDisplayStartY << ","
-               << "currentDisplayLeft: " << currentDisplayLeft << ","
-               << "currentDisplayTop: " << currentDisplayTop << ","
-               << "width: " << width << "," << "height: " << height;
-            return ss.str();
-        }
-    };
-
     enum AxisType { UNDEFINED, X_AXIS, Y_AXIS };
 
     /**
@@ -652,26 +603,10 @@ private:
     bool EventDownInit(const std::shared_ptr<MMI::PointerEvent>& pointerEvent);
     float GetVirtualPixelRatio(const std::shared_ptr<MMI::PointerEvent>& pointerEvent) const;
     WSRect CalcFirstOriginalRectPos(const WSRect& windowRect) const;
-    bool CalcMoveInputBarRect(
-        const std::shared_ptr<MMI::PointerEvent>& pointerEvent, const WSRect& originalRect, SizeChangeReason reason);
     void ModifyWindowCoordinates(const std::shared_ptr<MMI::PointerEvent>& pointerEvent);
-    void AdjustTargetPositionByAvailableArea(int32_t& moveDragFinalX, int32_t& moveDragFinalY);
-    MoveDirection CalcMoveDirection(DisplayId lastDisplayId, DisplayId currentDisplayId);
 
     void InitializeMoveDragPropertyNotValid(const std::shared_ptr<MMI::PointerEvent>& pointerEvent,
                                             const WSRect& originalRect);
-    bool CheckAndInitializeMoveDragProperty(const std::shared_ptr<MMI::PointerEvent>& pointerEvent,
-                                            const WSRect& originalRect);
-    void HandleLeftToRightCross(DisplayId targetDisplayId, int32_t pointerDisplayX, int32_t pointerDisplayY,
-            int32_t& moveDragFinalX, int32_t& moveDragFinalY);
-    void HandleRightToLeftCross(DisplayId targetDisplayId, int32_t pointerDisplayX, int32_t pointerDisplayY,
-            int32_t& moveDragFinalX, int32_t& moveDragFinalY);
-    void HandleUpToBottomCross(DisplayId targetDisplayId, int32_t pointerDisplayX, int32_t pointerDisplayY,
-            int32_t& moveDragFinalX, int32_t& moveDragFinalY);
-    void HandleBottomToUpCross(DisplayId targetDisplayId, int32_t pointerDisplayX, int32_t pointerDisplayY,
-            int32_t& moveDragFinalX, int32_t& moveDragFinalY);
-    void CalcMoveForSameDisplay(const std::shared_ptr<MMI::PointerEvent>& pointerEvent,
-                                int32_t& moveDragFinalX, int32_t& moveDragFinalY);
     AreaType GetAreaType(int32_t pointWinX, int32_t pointWinY, int32_t sourceType, const WSRect& rect);
     WSRect CalcFreeformTargetRect(AreaType type, int32_t tranX, int32_t tranY, WSRect originalRect);
     WSRect CalcFixedAspectRatioTargetRect(AreaType type, int32_t tranX, int32_t tranY, float aspectRatio,
@@ -901,9 +836,30 @@ private:
                                 int32_t pointerPosY, int32_t pointerWindowX, int32_t pointerWindowY,
                                 const WSRect& winRect);
     WSRect GetScreenRectById(DisplayId displayId);
-    void UpdateMoveAvailableArea(DisplayId targetDisplayId);
-    void SetCurrentScreenProperty(DisplayId targetDisplayId);
-    void SetInputBarCrossAttr(MoveDirection moveDirection, DisplayId targetDisplayId);
+
+    bool ShouldUseExpandedAvailableArea(ScreenId screenId) const;
+
+    /**
+     * @brief Query DMS for the screen-local available area, falling back to the cached ScreenProperty on failure.
+     */
+    DMRect ResolveScreenAvailableArea(ScreenId screenId, const ScreenProperty& prop) const;
+
+    /**
+     * @brief Apply phone and pad status bar avoidance in screen-local coordinates.
+     * On phones and pads, the available area reported by DMS still includes the system status bar,
+     * so drag bounds must exclude the overlapping portion separately.
+     */
+    void AdjustAvailableAreaForStatusBar(ScreenId screenId, DMRect& area) const;
+
+    /**
+     * @brief Get the available screen rectangle used by moving avoidance.
+     *
+     * @param screenId The target screen id.
+     * @param prop The cached screen property.
+     * @return The available rectangle in the legacy global coordinate system.
+     */
+    WSRect GetScreenAvailableRect(ScreenId screenId, const ScreenProperty& screenProperty) const;
+
     void ClearSpecifyMoveStartDisplay();
 
     // Weak reference to the owning SceneSession.
@@ -997,10 +953,6 @@ private:
     mutable std::mutex overlappedDisplayIdsMutex_;
     std::set<DisplayId> overlappedDisplayIds_;
     // Above guarded by overlappedDisplayIdsMutex_
-
-    DMRect moveAvailableArea_ = {0, 0, 0, 0};
-    DisplayId moveInputBarStartDisplayId_ = DISPLAY_ID_INVALID;
-    ScreenSizeProperty screenSizeProperty_;
 
     std::mutex specifyMoveStartMutex_;
     DisplayId specifyMoveStartDisplayId_ = DISPLAY_ID_INVALID;

@@ -3371,6 +3371,22 @@ HWTEST_F(SessionStubTest, TestHandleSessionEventSwitchCompatibleRoundtrip01, Tes
 }
 
 /**
+ * @tc.name: StartMoveWindowDispatchesSuccessfully
+ * @tc.desc: Verify the stub dispatches a successful start-move request.
+ * @tc.type: FUNC
+ */
+HWTEST_F(SessionStubTest, StartMoveWindowDispatchesSuccessfully, TestSize.Level1)
+{
+    auto session = sptr<SessionStubMocker>::MakeSptr();
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option(MessageOption::TF_SYNC);
+    const auto code = static_cast<uint32_t>(SessionInterfaceCode::TRANS_ID_START_MOVE_WINDOW);
+    EXPECT_CALL(*session, StartMoveWindow()).WillOnce(Return(WSError::WS_OK));
+    EXPECT_EQ(session->ProcessRemoteRequest(code, data, reply, option), ERR_NONE);
+}
+
+/**
  * @tc.name: StartMovingWithOptionsRejectsIncompletePayload
  * @tc.desc: Verify the stub rejects missing focus and rect fields for StartMovingWithOptions
  * @tc.type: FUNC
