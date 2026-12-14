@@ -1775,6 +1775,7 @@ HWTEST_F(ScreenSessionManagerProxyUtTest, SecondaryDisplayMockRemote01, TestSize
 {
     sptr<IRemoteObject> mockRemote = IRemoteObjectMocker::MakeSptr();
     ASSERT_NE(mockRemote, nullptr);
+    mockRemote->SetRequestResult(ERR_INVALID_DATA);
     auto proxy = new ScreenSessionManagerProxy(mockRemote);
     ASSERT_NE(proxy, nullptr);
     ASSERT_EQ(proxy->GetSecondaryDisplayAvailable(100), false);

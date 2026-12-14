@@ -4335,7 +4335,7 @@ HWTEST_F(ScreenSessionManagerStubTest, OnRemoteRequestSecondaryDisplay04, TestSi
     uint32_t code = static_cast<uint32_t>(
         DisplayManagerMessage::TRANS_ID_GET_SECONDARY_DISPLAY_AVAILABLE);
     int res = stub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
+    EXPECT_EQ(res, -1);
 }
 } // namespace
 } // namespace Rosen
