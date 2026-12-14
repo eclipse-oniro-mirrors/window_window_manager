@@ -21,6 +21,7 @@
 #include "display_manager_adapter.h"
 #include "display_manager_agent_default.h"
 #include "fold_screen_state_internel.h"
+#include "iremote_object_mocker.h"
 #include "scene_board_judgement.h"
 #include "screen_session_manager/include/screen_session_manager.h"
 #include "session_manager/include/scene_session_manager.h"
@@ -1773,7 +1774,7 @@ HWTEST_F(ScreenSessionManagerProxyUtTest, SecondaryDisplayNullRemote01, TestSize
  */
 HWTEST_F(ScreenSessionManagerProxyUtTest, SecondaryDisplayMockRemote01, TestSize.Level1)
 {
-    sptr<IRemoteObject> mockRemote = IRemoteObjectMocker::MakeSptr();
+    sptr<MockIRemoteObject> mockRemote = sptr<MockIRemoteObject>::MakeSptr();
     ASSERT_NE(mockRemote, nullptr);
     mockRemote->SetRequestResult(ERR_INVALID_DATA);
     auto proxy = new ScreenSessionManagerProxy(mockRemote);
