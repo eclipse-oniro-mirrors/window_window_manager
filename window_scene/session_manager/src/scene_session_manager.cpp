@@ -24699,7 +24699,7 @@ WSError SceneSessionManager::CheckWindowControlTarget(int32_t windowId,
     sceneSession = GetSceneSession(windowId);
     if (sceneSession == nullptr || sceneSession->IsTerminated()) {
         TLOGE(WmsLogTag::WMS_LAYOUT, "Session is null or destroying, windowId: %{public}d", windowId);
-        return WSError::WS_ERROR_INVALID_PARAM;
+        return WSError::WS_ERROR_INVALID_WINDOW;
     }
     if (!WindowHelper::IsMainWindow(sceneSession->GetWindowType())) {
         TLOGE(WmsLogTag::WMS_LAYOUT, "Window is not main window, windowId: %{public}d", windowId);

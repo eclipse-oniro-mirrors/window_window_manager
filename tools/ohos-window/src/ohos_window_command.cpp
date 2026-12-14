@@ -46,6 +46,8 @@ const std::string IPC_FAILED_SOLUTION =
     "Try restarting the device and executing again.";
 const std::string INVALID_OPERATION_SOLUTION =
     "Check the current device state and try again.";
+const std::string WINDOW_NOT_FOUND_SOLUTION =
+    "Run 'ohos-window list-windows' to check available windowIds.";
 
 const size_t RESTORE_WINDOW_PARAM_COUNT = 2;
 const size_t HELP_PARAM_COUNT = 1;
@@ -145,6 +147,10 @@ int32_t ClawWindowShellCommand::CreateErrorInfoMap()
     errorInfoMap_[static_cast<int32_t>(WSError::WS_ERROR_INVALID_PARAM)] = {
         "ERR_INVALID_INPUT", "Invalid input parameters.",
         "The passed parameters are invalid.", {INVALID_PARAM_SOLUTION}};
+
+    errorInfoMap_[static_cast<int32_t>(WSError::WS_ERROR_INVALID_WINDOW)] = {
+        "ERR_WINDOW_NOT_FOUND", "Operation failed.",
+        "Failed to find the window specified by windowId.", {WINDOW_NOT_FOUND_SOLUTION}};
 
     errorInfoMap_[static_cast<int32_t>(WSError::WS_ERROR_IPC_FAILED)] = {
         "ERR_IPC_FAILED", "IPC communication failed.",

@@ -150,7 +150,7 @@ HWTEST_F(SceneSessionManagerMoveResizeTest, MoveByIdDeviceNotSupport, TestSize.L
 
 /**
  * @tc.name: MoveByIdSessionNotFound
- * @tc.desc: Session not found
+ * @tc.desc: Session not found, returns 1300002 mapped error
  * @tc.type: FUNC
  */
 HWTEST_F(SceneSessionManagerMoveResizeTest, MoveByIdSessionNotFound, TestSize.Level1)
@@ -161,12 +161,12 @@ HWTEST_F(SceneSessionManagerMoveResizeTest, MoveByIdSessionNotFound, TestSize.Le
     ssm_->systemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
     ssm_->sceneSessionMap_.erase(MOVE_TEST_WINDOW_ID);
     ASSERT_EQ(ssm_->MoveById(MOVE_TEST_WINDOW_ID, MOVE_TEST_POS_X, MOVE_TEST_POS_Y).errCode,
-        WSError::WS_ERROR_INVALID_PARAM);
+        WSError::WS_ERROR_INVALID_WINDOW);
 }
 
 /**
  * @tc.name: MoveByIdSessionTerminated
- * @tc.desc: Session is terminating (disconnected)
+ * @tc.desc: Session is terminating (disconnected), returns 1300002 mapped error
  * @tc.type: FUNC
  */
 HWTEST_F(SceneSessionManagerMoveResizeTest, MoveByIdSessionTerminated, TestSize.Level1)
@@ -184,7 +184,7 @@ HWTEST_F(SceneSessionManagerMoveResizeTest, MoveByIdSessionTerminated, TestSize.
     int32_t persistentId = sceneSession->GetPersistentId();
     ssm_->sceneSessionMap_.insert({ persistentId, sceneSession });
     ASSERT_EQ(ssm_->MoveById(persistentId, MOVE_TEST_POS_X, MOVE_TEST_POS_Y).errCode,
-        WSError::WS_ERROR_INVALID_PARAM);
+        WSError::WS_ERROR_INVALID_WINDOW);
     ssm_->sceneSessionMap_.erase(persistentId);
 }
 
@@ -324,7 +324,7 @@ HWTEST_F(SceneSessionManagerMoveResizeTest, ResizeByIdInvalidSize, TestSize.Leve
 
 /**
  * @tc.name: ResizeByIdSessionNotFound
- * @tc.desc: Session not found
+ * @tc.desc: Session not found, returns 1300002 mapped error
  * @tc.type: FUNC
  */
 HWTEST_F(SceneSessionManagerMoveResizeTest, ResizeByIdSessionNotFound, TestSize.Level1)
@@ -335,7 +335,7 @@ HWTEST_F(SceneSessionManagerMoveResizeTest, ResizeByIdSessionNotFound, TestSize.
     ssm_->systemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
     ssm_->sceneSessionMap_.erase(MOVE_TEST_WINDOW_ID);
     ASSERT_EQ(ssm_->ResizeById(MOVE_TEST_WINDOW_ID, MOVE_TEST_WIDTH, MOVE_TEST_HEIGHT).errCode,
-        WSError::WS_ERROR_INVALID_PARAM);
+        WSError::WS_ERROR_INVALID_WINDOW);
 }
 
 /**
