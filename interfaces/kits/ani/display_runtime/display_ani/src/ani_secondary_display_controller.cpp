@@ -241,12 +241,16 @@ void AniSecondaryDisplayAvailableListener::RemoveCallback(ani_ref callback)
 
 void AniSecondaryDisplayAvailableListener::RemoveAllCallbacks()
 {
-    if (env_ == nullptr) {
+    if (vm_ == nullptr) {
+        return;
+    }
+    ani_env* env = nullptr;
+    if (vm_->GetEnv(ANI_VERSION_1, &env) != ANI_OK || env == nullptr) {
         return;
     }
     std::lock_guard<std::mutex> lock(mtx_);
     for (auto& cb : callbacks_) {
-        env_->GlobalReference_Delete(cb);
+        env->GlobalReference_Delete(cb);
     }
     callbacks_.clear();
 }
@@ -279,13 +283,10 @@ ani_env* AniSecondaryDisplayAvailableListener::GetBinderThreadEnv()
 }
 
 void AniSecondaryDisplayAvailableListener::DispatchCallbackAsync(
-    ani_vm* vm, ani_ref callback, bool isAvailable, ani_env* binderEnv)
+    ani_vm* vm, ani_ref callback, bool isAvailable)
 {
     ani_env* taskEnv = nullptr;
     if (vm == nullptr || vm->GetEnv(ANI_VERSION_1, &taskEnv) != ANI_OK || taskEnv == nullptr) {
-        if (binderEnv != nullptr) {
-            binderEnv->GlobalReference_Delete(callback);
-        }
         return;
     }
     DisplayAniUtils::CallAniFunctionVoid(taskEnv, "@ohos.display.display",
@@ -313,15 +314,16 @@ void AniSecondaryDisplayAvailableListener::OnSecondaryDisplayAvailable(bool isAv
         }
     }
     for (ani_ref tempRef : tempRefs) {
-        auto task = [self = weakRef_, vm = vm_, callback = tempRef, isAvailable, binderEnv]() {
+        auto task = [self = weakRef_, vm = vm_, callback = tempRef, isAvailable]() {
             auto thisListener = self.promote();
             if (thisListener == nullptr) {
-                if (binderEnv != nullptr) {
-                    binderEnv->GlobalReference_Delete(callback);
+                ani_env* env = nullptr;
+                if (vm != nullptr && vm->GetEnv(ANI_VERSION_1, &env) == ANI_OK && env != nullptr) {
+                    env->GlobalReference_Delete(callback);
                 }
                 return;
             }
-            thisListener->DispatchCallbackAsync(vm, callback, isAvailable, binderEnv);
+            thisListener->DispatchCallbackAsync(vm, callback, isAvailable);
         };
         eventHandler_->PostTask(std::move(task), "dms:AniSecondaryDisplayAvailable", 0,
             AppExecFwk::EventQueue::Priority::IMMEDIATE);
