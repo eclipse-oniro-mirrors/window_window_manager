@@ -22,7 +22,7 @@
 #include "iremote_session_manager_mocker.h"
 #include "parameters.h"
 #include "session_manager.h"
-#include "session_manager/include/zidl/scene_session_manager_lite_proxy.h"
+#include "session_manager/include/zidl/scene_session_manager_proxy.h"
 #include "session_manager_lite.h"
 
 using namespace testing;
