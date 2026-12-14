@@ -316,9 +316,12 @@ void AniSecondaryDisplayAvailableListener::OnSecondaryDisplayAvailable(bool isAv
         if (env->GlobalReference_Create(callback, &tempRef) != ANI_OK) {
             continue;
         }
-        auto task = [vm = vm_, callback = tempRef, isAvailable]() {
+        auto task = [vm = vm_, callback = tempRef, isAvailable, binderEnv = env]() {
             ani_env* taskEnv = nullptr;
             if (vm == nullptr || vm->GetEnv(ANI_VERSION_1, &taskEnv) != ANI_OK || taskEnv == nullptr) {
+                if (binderEnv != nullptr) {
+                    binderEnv->GlobalReference_Delete(callback);
+                }
                 return;
             }
             DisplayAniUtils::CallAniFunctionVoid(taskEnv, "@ohos.display.display",
