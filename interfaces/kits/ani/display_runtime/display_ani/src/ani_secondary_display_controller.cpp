@@ -295,6 +295,15 @@ void AniSecondaryDisplayAvailableListener::DispatchCallbackAsync(
     taskEnv->GlobalReference_Delete(callback);
 }
 
+void AniSecondaryDisplayAvailableListener::DeleteCallbackRef(ani_vm* vm, ani_ref callback)
+{
+    ani_env* env = nullptr;
+    if (vm == nullptr || vm->GetEnv(ANI_VERSION_1, &env) != ANI_OK || env == nullptr) {
+        return;
+    }
+    env->GlobalReference_Delete(callback);
+}
+
 void AniSecondaryDisplayAvailableListener::OnSecondaryDisplayAvailable(bool isAvailable)
 {
     TLOGI(WmsLogTag::DMS, "[ANI] OnSecondaryDisplayAvailable, isAvailable: %{public}d", isAvailable);
@@ -317,10 +326,7 @@ void AniSecondaryDisplayAvailableListener::OnSecondaryDisplayAvailable(bool isAv
         auto task = [self = weakRef_, vm = vm_, callback = tempRef, isAvailable]() {
             auto thisListener = self.promote();
             if (thisListener == nullptr) {
-                ani_env* env = nullptr;
-                if (vm != nullptr && vm->GetEnv(ANI_VERSION_1, &env) == ANI_OK && env != nullptr) {
-                    env->GlobalReference_Delete(callback);
-                }
+                DeleteCallbackRef(vm, callback);
                 return;
             }
             thisListener->DispatchCallbackAsync(vm, callback, isAvailable);

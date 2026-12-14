@@ -44,6 +44,7 @@ public:
     void OnSecondaryDisplayAvailable(bool isAvailable) override;
 private:
     void DispatchCallbackAsync(ani_vm* vm, ani_ref callback, bool isAvailable);
+    static void DeleteCallbackRef(ani_vm* vm, ani_ref callback);
     bool IsCallbackEquals(ani_ref a, ani_ref b);
     ani_env* GetBinderThreadEnv();
     ani_env* env_ = nullptr;
