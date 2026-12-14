@@ -268,7 +268,7 @@ public:
     private:
         class DisplayManagerSecondaryDisplayAgent;
         void NotifySecondaryDisplayAvailable(bool isAvailable);
-        std::mutex secondaryMutex_;
+        std::recursive_mutex secondaryMutex_;
         std::set<sptr<ISecondaryDisplayAvailableListener>> secondaryDisplayAvailableListeners_;
         sptr<DisplayManagerSecondaryDisplayAgent> secondaryDisplayAvailableListenerAgent_;
     };

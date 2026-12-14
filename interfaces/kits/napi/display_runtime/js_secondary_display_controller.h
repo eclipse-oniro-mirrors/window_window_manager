@@ -45,7 +45,7 @@ private:
     bool IsCallbackRegistered(napi_value callback);
     std::mutex mtx_;
     napi_env env_ = nullptr;
-    std::map<std::unique_ptr<NativeReference>, sptr<JsSecondaryDisplayAvailableListener>> callbacks_;
+    std::vector<std::unique_ptr<NativeReference>> callbacks_;
 };
 
 class JsSecondaryDisplayController {

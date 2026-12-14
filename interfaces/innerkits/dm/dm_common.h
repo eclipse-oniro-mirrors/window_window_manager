@@ -179,7 +179,7 @@ enum class DisplaySourceMode : uint32_t {
     MIRROR = 2,
     EXTEND = 3,
     ALONE = 4,
-    Secondary = 5,
+    SECONDARY = 5,
 };
 
 /**

@@ -1934,7 +1934,7 @@ DisplayManager::SecondaryDisplayController::SecondaryDisplayController()
 
 DisplayManager::SecondaryDisplayController::~SecondaryDisplayController()
 {
-    std::lock_guard<std::mutex> lock(secondaryMutex_);
+    std::lock_guard<std::recursive_mutex> lock(secondaryMutex_);
     if (secondaryDisplayAvailableListenerAgent_ != nullptr &&
         SingletonContainer::Get<DisplayManagerAdapter>().UnregisterDisplayManagerAgent(
             secondaryDisplayAvailableListenerAgent_,
@@ -1959,7 +1959,7 @@ DMError DisplayManager::SecondaryDisplayController::RegisterSecondaryDisplayAvai
     if (g_dmIsDestroyed) {
         return DMError::DM_ERROR_NULLPTR;
     }
-    std::lock_guard<std::mutex> lock(secondaryMutex_);
+    std::lock_guard<std::recursive_mutex> lock(secondaryMutex_);
     DMError ret = DMError::DM_OK;
     if (listener == nullptr) {
         TLOGE(WmsLogTag::DMS, "ISecondaryDisplayAvailableListener listener is nullptr.");
@@ -1986,7 +1986,7 @@ DMError DisplayManager::SecondaryDisplayController::UnregisterSecondaryDisplayAv
     if (g_dmIsDestroyed) {
         return DMError::DM_ERROR_NULLPTR;
     }
-    std::lock_guard<std::mutex> lock(secondaryMutex_);
+    std::lock_guard<std::recursive_mutex> lock(secondaryMutex_);
     if (listener == nullptr) {
         TLOGE(WmsLogTag::DMS, "listener is nullptr.");
         return DMError::DM_ERROR_NULLPTR;
@@ -2028,7 +2028,7 @@ void DisplayManager::SecondaryDisplayController::NotifySecondaryDisplayAvailable
 {
     std::vector<sptr<ISecondaryDisplayAvailableListener>> listeners;
     {
-        std::lock_guard<std::mutex> lock(secondaryMutex_);
+        std::lock_guard<std::recursive_mutex> lock(secondaryMutex_);
         for (auto& listener : secondaryDisplayAvailableListeners_) {
             listeners.push_back(listener);
         }
@@ -2042,7 +2042,7 @@ void DisplayManager::SecondaryDisplayController::NotifySecondaryDisplayAvailable
 
 void DisplayManager::SecondaryDisplayController::OnRemoteDied()
 {
-    std::lock_guard<std::mutex> lock(secondaryMutex_);
+    std::lock_guard<std::recursive_mutex> lock(secondaryMutex_);
     secondaryDisplayAvailableListenerAgent_ = nullptr;
 }
 

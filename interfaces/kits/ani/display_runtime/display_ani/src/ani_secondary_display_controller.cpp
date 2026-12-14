@@ -31,6 +31,7 @@ AniSecondaryDisplayController::AniSecondaryDisplayController(
 AniSecondaryDisplayController::~AniSecondaryDisplayController()
 {
     TLOGI(WmsLogTag::DMS, "[ANI] AniSecondaryDisplayController release");
+    std::lock_guard<std::mutex> lock(listenerMutex_);
     if (controller_ != nullptr && sharedListener_ != nullptr) {
         controller_->UnregisterSecondaryDisplayAvailableListener(sharedListener_);
         sharedListener_ = nullptr;
@@ -76,11 +77,12 @@ ani_ref CreateAniSecondaryDisplayControllerObject(ani_env* env,
     std::unique_ptr<AniSecondaryDisplayController> aniController =
         std::make_unique<AniSecondaryDisplayController>(controller);
     ret = env->Object_CallMethod_Void(obj, setObjFunc,
-        reinterpret_cast<ani_long>(aniController.release()));
+        reinterpret_cast<ani_long>(aniController.get()));
     if (ret != ANI_OK) {
         TLOGE(WmsLogTag::DMS, "[ANI] set nativeObj failed, ret: %{public}u", ret);
         return nullptr;
     }
+    aniController.release();
     return obj;
 }
 
@@ -130,6 +132,11 @@ void AniSecondaryDisplayController::OnSecondaryDisplayAvailableAni(
     auto aniController = reinterpret_cast<AniSecondaryDisplayController*>(nativeObj);
     if (aniController == nullptr || aniController->GetController() == nullptr) {
         AniErrUtils::ThrowBusinessError(env, DmErrorCode::DM_ERROR_SYSTEM_INNORMAL, "");
+        return;
+    }
+    if (callback == nullptr) {
+        AniErrUtils::ThrowBusinessError(env, DmErrorCode::DM_ERROR_INVALID_PARAM,
+            "callback is invalid");
         return;
     }
     std::lock_guard<std::mutex> lock(aniController->listenerMutex_);

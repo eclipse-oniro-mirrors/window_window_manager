@@ -53,7 +53,7 @@ static DmErrorCode GetJsDmErrorCode(DMError error)
 
 bool JsSecondaryDisplayAvailableListener::IsCallbackRegistered(napi_value callback)
 {
-    for (auto& [ref, listener] : callbacks_) {
+    for (auto& ref : callbacks_) {
         if (ref == nullptr) {
             continue;
         }
@@ -77,17 +77,17 @@ void JsSecondaryDisplayAvailableListener::AddCallback(napi_value callback)
     napi_create_reference(env_, callback, 1, &result);
     auto callbackRef = std::unique_ptr<NativeReference>(
         reinterpret_cast<NativeReference*>(result));
-    callbacks_[std::move(callbackRef)] = this;
+    callbacks_.push_back(std::move(callbackRef));
 }
 
 void JsSecondaryDisplayAvailableListener::RemoveCallback(napi_value callback)
 {
     std::lock_guard<std::mutex> lock(mtx_);
     for (auto iter = callbacks_.begin(); iter != callbacks_.end(); ++iter) {
-        if (iter->first == nullptr) {
+        if (*iter == nullptr) {
             continue;
         }
-        napi_value value = iter->first->Get();
+        napi_value value = (*iter)->Get();
         bool isEquals = false;
         napi_strict_equals(env_, value, callback, &isEquals);
         if (isEquals) {
@@ -114,7 +114,7 @@ void JsSecondaryDisplayAvailableListener::OnSecondaryDisplayAvailable(bool isAva
     std::vector<napi_value> callbackList;
     {
         std::lock_guard<std::mutex> lock(mtx_);
-        for (auto& [ref, listener] : callbacks_) {
+        for (auto& ref : callbacks_) {
             if (ref == nullptr) {
                 continue;
             }
