@@ -32,13 +32,10 @@ AniSecondaryDisplayController::~AniSecondaryDisplayController()
 {
     TLOGI(WmsLogTag::DMS, "[ANI] AniSecondaryDisplayController release");
     std::lock_guard<std::mutex> lock(listenerMutex_);
-    if (sharedListener_ != nullptr) {
-        sptr<AniSecondaryDisplayAvailableListener> listener = sharedListener_;
+    if (controller_ != nullptr && sharedListener_ != nullptr) {
+        controller_->UnregisterSecondaryDisplayAvailableListener(sharedListener_);
+        sharedListener_->RemoveAllCallbacks();
         sharedListener_ = nullptr;
-        if (controller_ != nullptr) {
-            controller_->UnregisterSecondaryDisplayAvailableListener(listener);
-        }
-        listener->RemoveAllCallbacks();
     }
 }
 

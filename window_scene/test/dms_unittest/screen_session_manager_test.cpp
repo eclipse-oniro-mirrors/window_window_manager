@@ -2679,14 +2679,37 @@ HWTEST_F(ScreenSessionManagerTest, SaveScreenCapabilityToDB07, TestSize.Level1)
 
 /**
  * @tc.name: GetSecondaryDisplayAvailable01
- * @tc.desc: SSM stub returns true for GetSecondaryDisplayAvailable
+ * @tc.desc: SSM stub reads cached flag for GetSecondaryDisplayAvailable
  * @tc.type: FUNC
  */
 HWTEST_F(ScreenSessionManagerTest, GetSecondaryDisplayAvailable01, TestSize.Level1)
 {
     ASSERT_TRUE(ssm_ != nullptr);
-    bool res = ssm_->GetSecondaryDisplayAvailable(100);
-    ASSERT_TRUE(res); // stub always returns true
+    ASSERT_EQ(ssm_->GetSecondaryDisplayAvailable(100), true);
+    ssm_->isSecondaryDisplayAvailable_ = false;
+    ASSERT_EQ(ssm_->GetSecondaryDisplayAvailable(100), false);
+    ssm_->isSecondaryDisplayAvailable_ = true;
+    ASSERT_EQ(ssm_->GetSecondaryDisplayAvailable(100), true);
+}
+
+/**
+ * @tc.name: UpdateSecondaryDisplayAvailable01
+ * @tc.desc: UpdateSecondaryDisplayAvailable: flag change, no-change, restore
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, UpdateSecondaryDisplayAvailable01, TestSize.Level1)
+{
+    ASSERT_TRUE(ssm_ != nullptr);
+    ASSERT_EQ(ssm_->isSecondaryDisplayAvailable_.load(), true);
+
+    ssm_->UpdateSecondaryDisplayAvailable(false);
+    ASSERT_EQ(ssm_->isSecondaryDisplayAvailable_.load(), false);
+
+    ssm_->UpdateSecondaryDisplayAvailable(true);
+    ASSERT_EQ(ssm_->isSecondaryDisplayAvailable_.load(), true);
+
+    ssm_->UpdateSecondaryDisplayAvailable(true);
+    ASSERT_EQ(ssm_->isSecondaryDisplayAvailable_.load(), true);
 }
 
 /**
@@ -2723,7 +2746,31 @@ HWTEST_F(ScreenSessionManagerTest, SecondaryDisplayAvailableTask01, TestSize.Lev
     sptr<DisplayManagerAgentDefault> agent = new DisplayManagerAgentDefault();
     ASSERT_NE(agent, nullptr);
     ScreenSessionManager::SecondaryDisplayAvailableTask task(agent, true);
-    task.Execute(); // DisplayManagerAgentDefault's Notify is a no-op; smoke test
+    task.Execute();
+    ASSERT_TRUE(true);
+}
+
+/**
+ * @tc.name: SecondaryDisplayAvailableTask02
+ * @tc.desc: Unfreeze task reads cached flag value (true and false branches)
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, SecondaryDisplayAvailableTask02, TestSize.Level1)
+{
+    ASSERT_TRUE(ssm_ != nullptr);
+    sptr<DisplayManagerAgentDefault> agent = new DisplayManagerAgentDefault();
+    ASSERT_NE(agent, nullptr);
+
+    ScreenSessionManager::SecondaryDisplayAvailableTask taskTrue(agent,
+        ssm_->isSecondaryDisplayAvailable_.load());
+    taskTrue.Execute();
+
+    ssm_->isSecondaryDisplayAvailable_ = false;
+    ScreenSessionManager::SecondaryDisplayAvailableTask taskFalse(agent,
+        ssm_->isSecondaryDisplayAvailable_.load());
+    taskFalse.Execute();
+
+    ssm_->isSecondaryDisplayAvailable_ = true;
     ASSERT_TRUE(true);
 }
 } // namespace
