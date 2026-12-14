@@ -22,6 +22,7 @@
 #include "ani.h"
 #include "ani_err_utils.h"
 #include <ani_signature_builder.h>
+#include "ani_secondary_display_controller.h"
 #include "display.h"
 #include "display_ani_manager.h"
 #include "display_ani_utils.h"
@@ -613,6 +614,12 @@ ani_status DisplayAni::NspBindNativeFunctions(ani_env* env, ani_namespace nsp)
             reinterpret_cast<void *>(DisplayAni::CleanDisplayInfoMap)},
         ani_native_function {"isCapturedByBundleNameList", nullptr,
             reinterpret_cast<void *>(DisplayManagerAni::IsCapturedByBundleNameList)},
+        ani_native_function {"isSecondaryDisplaySupportedNative", ":z",
+            reinterpret_cast<void *>(DisplayManagerAni::IsSecondaryDisplaySupported)},
+        ani_native_function {"createSecondaryDisplayControllerSync", ":",
+            reinterpret_cast<void *>(DisplayManagerAni::CreateSecondaryDisplayControllerSync)},
+        ani_native_function {"secondaryDisplayControllerFinalizerCallback", "l:",
+            reinterpret_cast<void *>(AniSecondaryDisplayController::Finalizer)},
     };
     auto ret = env->Namespace_BindNativeFunctions(nsp, funcs.data(), funcs.size());
     if (ret != ANI_OK) {
@@ -682,6 +689,11 @@ ANI_EXPORT ani_status ANI_Constructor(ani_vm* vm, uint32_t* result)
     ret = DisplayAni::NspBindNativeFunctions(env, nsp);
     if (ret != ANI_OK) {
         TLOGE(WmsLogTag::DMS, "[ANI] bind namespace fail %{public}u", ret);
+        return ret;
+    }
+    ret = ANI_SecondaryDisplayController_Constructor(vm, result);
+    if (ret != ANI_OK) {
+        TLOGE(WmsLogTag::DMS, "[ANI] secondary controller constructor fail %{public}u", ret);
         return ret;
     }
 

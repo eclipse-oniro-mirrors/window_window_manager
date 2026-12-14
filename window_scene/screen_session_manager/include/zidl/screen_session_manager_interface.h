@@ -53,6 +53,9 @@ public:
     virtual void UpdateAdaptiveResolutionHook(int32_t uid, bool enable,
         const DMAdaptiveResolutionConfig& config) {}
     virtual bool IsDisplayHookedByUid(int32_t uid) { return false; }
+    virtual bool GetSecondaryDisplayAvailable(int32_t uid) { return false; }
+    virtual DMError StartSecondaryDisplay() { return DMError::DM_ERROR_DEVICE_NOT_SUPPORT; }
+    virtual DMError StopSecondaryDisplay() { return DMError::DM_ERROR_DEVICE_NOT_SUPPORT; }
 
     virtual ScreenId CreateVirtualScreen(VirtualScreenOption option, const sptr<IRemoteObject>& displayManagerAgent,
         DMError* errorCode = nullptr) { return SCREEN_ID_INVALID; }

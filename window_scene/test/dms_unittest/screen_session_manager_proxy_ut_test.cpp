@@ -1701,5 +1701,86 @@ HWTEST_F(ScreenSessionManagerProxyUtTest, GetDisplayCapability, TestSize.Level1)
                 screenSessionManagerProxy->GetDisplayCapability(capabilitInfo));
     }
 }
+
+/**
+ * @tc.name: GetSecondaryDisplayAvailable01
+ * @tc.desc: GetSecondaryDisplayAvailable via proxy
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerProxyUtTest, GetSecondaryDisplayAvailable01, TestSize.Level1)
+{
+    ASSERT_TRUE(screenSessionManagerProxy != nullptr);
+    bool res = screenSessionManagerProxy->GetSecondaryDisplayAvailable(100);
+    if (SceneBoardJudgement::IsSceneBoardEnabled()) {
+        ASSERT_TRUE(res == true || res == false);
+    } else {
+        ASSERT_EQ(res, false);
+    }
+}
+
+/**
+ * @tc.name: StartSecondaryDisplay01
+ * @tc.desc: StartSecondaryDisplay via proxy
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerProxyUtTest, StartSecondaryDisplay01, TestSize.Level1)
+{
+    ASSERT_TRUE(screenSessionManagerProxy != nullptr);
+    DMError res = screenSessionManagerProxy->StartSecondaryDisplay();
+    if (SceneBoardJudgement::IsSceneBoardEnabled()) {
+        ASSERT_NE(res, DMError::DM_ERROR_IPC_FAILED);
+    } else {
+        ASSERT_EQ(res, DMError::DM_ERROR_IPC_FAILED);
+    }
+}
+
+/**
+ * @tc.name: StopSecondaryDisplay01
+ * @tc.desc: StopSecondaryDisplay via proxy
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerProxyUtTest, StopSecondaryDisplay01, TestSize.Level1)
+{
+    ASSERT_TRUE(screenSessionManagerProxy != nullptr);
+    DMError res = screenSessionManagerProxy->StopSecondaryDisplay();
+    if (SceneBoardJudgement::IsSceneBoardEnabled()) {
+        ASSERT_NE(res, DMError::DM_ERROR_IPC_FAILED);
+    } else {
+        ASSERT_EQ(res, DMError::DM_ERROR_IPC_FAILED);
+    }
+}
+
+/**
+ * @tc.name: SecondaryDisplayNullRemote01
+ * @tc.desc: proxy methods with null remote
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerProxyUtTest, SecondaryDisplayNullRemote01, TestSize.Level1)
+{
+    sptr<IRemoteObject> nullRemote = nullptr;
+    auto proxy = new ScreenSessionManagerProxy(nullRemote);
+    ASSERT_NE(proxy, nullptr);
+    ASSERT_EQ(proxy->GetSecondaryDisplayAvailable(100), false);
+    ASSERT_EQ(proxy->StartSecondaryDisplay(), DMError::DM_ERROR_NULLPTR);
+    ASSERT_EQ(proxy->StopSecondaryDisplay(), DMError::DM_ERROR_NULLPTR);
+    delete proxy;
+}
+
+/**
+ * @tc.name: SecondaryDisplayMockRemote01
+ * @tc.desc: proxy methods with mock remote
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerProxyUtTest, SecondaryDisplayMockRemote01, TestSize.Level1)
+{
+    sptr<IRemoteObject> mockRemote = IRemoteObjectMocker::MakeSptr();
+    ASSERT_NE(mockRemote, nullptr);
+    auto proxy = new ScreenSessionManagerProxy(mockRemote);
+    ASSERT_NE(proxy, nullptr);
+    ASSERT_EQ(proxy->GetSecondaryDisplayAvailable(100), false);
+    ASSERT_NE(proxy->StartSecondaryDisplay(), DMError::DM_OK);
+    ASSERT_NE(proxy->StopSecondaryDisplay(), DMError::DM_OK);
+    delete proxy;
+}
 }
 }

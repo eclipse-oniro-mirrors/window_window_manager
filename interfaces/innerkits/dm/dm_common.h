@@ -179,6 +179,7 @@ enum class DisplaySourceMode : uint32_t {
     MIRROR = 2,
     EXTEND = 3,
     ALONE = 4,
+    Secondary = 5,
 };
 
 /**
@@ -1038,6 +1039,7 @@ enum class DisplayModeChangeReason : uint32_t {
     SETMODE,
     FORCE_SET,
     RECOVER_FROM_CACHE_MODE,
+    SECONDARY_DISPLAY,
 };
 
 enum class ScreenClosedState : uint32_t {

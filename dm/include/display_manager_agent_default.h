@@ -56,6 +56,7 @@ public:
     void NotifyDisplayStateChangedById(DisplayId displayId, DisplayState state) override {};
     void NotifySpecifiedDisplayPowerEvent(DisplayId displayId, DisplayPowerEvent event, EventStatus status) override {};
     void NotifyTentModeChanged(TentMode tentMode) override {};
+    void NotifySecondaryDisplayAvailable(bool isAvailable) override {};
 };
 }
 }

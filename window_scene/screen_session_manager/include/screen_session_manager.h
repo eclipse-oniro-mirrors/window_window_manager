@@ -389,6 +389,9 @@ public:
     float GetSuperRotation() override;
     void SetLandscapeLockStatus(bool isLocked) override;
     TentMode GetTentModeStatus() override;
+    bool GetSecondaryDisplayAvailable(int32_t uid) override;
+    DMError StartSecondaryDisplay() override;
+    DMError StopSecondaryDisplay() override;
     bool GetTentMode();
     bool GetCameraMode();
     ExtendScreenConnectStatus GetExtendScreenConnectStatus() override;
@@ -1102,6 +1105,15 @@ private:
         void Execute() override;
     private:
         TentMode tentMode;
+    };
+
+    class SecondaryDisplayAvailableTask : public UnfreezeTask {
+    public:
+        SecondaryDisplayAvailableTask(sptr<IDisplayManagerAgent> ag, bool available)
+            : UnfreezeTask(ag), isAvailable(available) {}
+        void Execute() override;
+    private:
+        bool isAvailable;
     };
 
     class FoldAngleTask : public UnfreezeTask {

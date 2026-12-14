@@ -133,6 +133,16 @@ public:
         virtual void OnFoldAngleChanged([[maybe_unused]]std::vector<float> foldAngles) {}
     };
 
+    class ISecondaryDisplayAvailableListener : public virtual RefBase {
+    public:
+        /**
+         * @brief Notify listeners when secondary screen availability changed.
+         *
+         * @param isAvailable Secondary screen availability.
+         */
+        virtual void OnSecondaryDisplayAvailable([[maybe_unused]]bool isAvailable) {}
+    };
+
     class ICaptureStatusListener : public virtual RefBase {
     public:
         /**
@@ -210,6 +220,57 @@ public:
          * @param DisplayId displayId.
          */
         virtual void OnAvailableAreaChangedByDisplayId(const DMRect& area, DisplayId displayId) {}
+    };
+
+    class SecondaryDisplayController : public RefBase {
+    public:
+        SecondaryDisplayController();
+        ~SecondaryDisplayController() override;
+
+        /**
+         * @brief Query whether the secondary display is currently available for the caller.
+         *
+         * @return True means the secondary display is available.
+         */
+        bool IsSecondaryDisplayAvailable();
+
+        /**
+         * @brief Register a listener for the event of secondary display availability changed.
+         *
+         * @param listener ISecondaryDisplayAvailableListener.
+         * @return DM_OK means register success, others means register failed.
+         */
+        DMError RegisterSecondaryDisplayAvailableListener(sptr<ISecondaryDisplayAvailableListener> listener);
+
+        /**
+         * @brief Unregister an existed listener for the event of secondary display
+         * availability changed.
+         *
+         * @param listener ISecondaryDisplayAvailableListener.
+         * @return DM_OK means unregister success, others means unregister failed.
+         */
+        DMError UnregisterSecondaryDisplayAvailableListener(sptr<ISecondaryDisplayAvailableListener> listener);
+
+        /**
+         * @brief Start the secondary display.
+         *
+         * @return DM_OK means start success, others means start failed.
+         */
+        DMError StartSecondaryDisplay();
+
+        /**
+         * @brief Stop the secondary display.
+         *
+         * @return DM_OK means stop success, others means stop failed.
+         */
+        DMError StopSecondaryDisplay();
+        void OnRemoteDied();
+    private:
+        class DisplayManagerSecondaryDisplayAgent;
+        void NotifySecondaryDisplayAvailable(bool isAvailable);
+        std::mutex secondaryMutex_;
+        std::set<sptr<ISecondaryDisplayAvailableListener>> secondaryDisplayAvailableListeners_;
+        sptr<DisplayManagerSecondaryDisplayAgent> secondaryDisplayAvailableListenerAgent_;
     };
 
     /**
@@ -634,6 +695,14 @@ public:
      * @return DM_OK means unregister success, others means unregister failed.
      */
     DMError UnregisterFoldAngleListener(sptr<IFoldAngleListener> listener);
+
+    /**
+     * @brief Create a controller for the secondary display feature. The controller provides
+     * availability query/listener and start/stop of the secondary display.
+     *
+     * @return The controller instance, nullptr means creation failed.
+     */
+    sptr<SecondaryDisplayController> CreateSecondaryDisplayController();
 
     /**
      * @brief Register a listener for the event of screen capture status changed.
@@ -1177,6 +1246,8 @@ private:
     class Impl;
     std::recursive_mutex mutex_;
     sptr<Impl> pImpl_;
+    std::mutex secondaryDisplayMutex_;
+    sptr<SecondaryDisplayController> secondaryDisplayController_ = nullptr;
 };
 } // namespace OHOS::Rosen
 

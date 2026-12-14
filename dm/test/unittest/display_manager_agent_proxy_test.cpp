@@ -981,6 +981,36 @@ HWTEST_F(DisplayManagerAgentProxyTest, NotifySpecifiedDisplayPowerEvent_SendRequ
 }
 
 /**
+ * @tc.name: NotifySecondaryDisplayAvailable01
+ * @tc.desc: NotifySecondaryDisplayAvailable with mock remote
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerAgentProxyTest, NotifySecondaryDisplayAvailable01, TestSize.Level1)
+{
+    sptr<IRemoteObject> mockRemote = sptr<IRemoteObjectMocker>::MakeSptr();
+    ASSERT_NE(mockRemote, nullptr);
+    auto proxy = sptr<DisplayManagerAgentProxy>::MakeSptr(mockRemote);
+    ASSERT_NE(proxy, nullptr);
+    proxy->NotifySecondaryDisplayAvailable(true);
+    ASSERT_TRUE(true);
+}
+
+/**
+ * @tc.name: NotifySecondaryDisplayAvailable02
+ * @tc.desc: NotifySecondaryDisplayAvailable with null remote
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerAgentProxyTest, NotifySecondaryDisplayAvailable02, TestSize.Level1)
+{
+    sptr<IRemoteObject> nullRemote = nullptr;
+    auto proxy = new DisplayManagerAgentProxy(nullRemote);
+    ASSERT_NE(proxy, nullptr);
+    proxy->NotifySecondaryDisplayAvailable(false);
+    ASSERT_TRUE(true);
+    delete proxy;
+}
+
+/**
  * @tc.name: NotifySpecifiedDisplayPowerEvent_Success
  * @tc.desc: NotifySpecifiedDisplayPowerEvent success
  * @tc.type: FUNC
