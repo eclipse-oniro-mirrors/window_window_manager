@@ -71,7 +71,7 @@ void ExtensionSessionManager::UpdateAbilitySessionInfo(sptr<AAFwk::SessionInfo> 
     abilitySessionInfo->displayId = sessionInfo.config_.displayId_;
     abilitySessionInfo->density = sessionInfo.config_.density_;
     abilitySessionInfo->orientation = sessionInfo.config_.orientation_;
-    abilitySessionInfo->dpiFollowStrategy = static_cast<uint32_t>(sessionInfo.config_.dpiFollowStrategy_);
+    abilitySessionInfo->dpiFollowStrategy = static_cast<int32_t>(sessionInfo.config_.dpiFollowStrategy_);
     abilitySessionInfo->brandColorStr = sessionInfo.brandColorStr_;
     abilitySessionInfo->callerPersistentId = sessionInfo.callerPersistentId_;
     if (sessionInfo.want != nullptr) {

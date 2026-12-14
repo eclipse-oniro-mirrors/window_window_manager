@@ -3188,7 +3188,7 @@ WMError WindowExtensionSessionImpl::UpdateExtensionParent(const sptr<WindowOptio
         TLOGE(WmsLogTag::WMS_UIEXT, "option is nullptr");
         return WMError::WM_ERROR_NULLPTR;
     }
-    auto newHostWindowId = option->GetParentId();
+    auto newHostWindowId = static_cast<int32_t>(option->GetParentId());
     if (newHostWindowId == property_->GetParentId()) {
         TLOGI(WmsLogTag::WMS_UIEXT, "parentId not changed");
         return WMError::WM_OK;
@@ -3226,7 +3226,8 @@ WMError WindowExtensionSessionImpl::UpdateExtensionParent(const sptr<WindowOptio
     UpdateSubWindowInfoForExtension(subWindows, newSubWindowLevel);
     NotifyHostOnParentChanged(oldCallerId);
     if (auto uiContent = GetUIContentSharedPtr()) {
-        uiContent->UpdateHostWindowInfo(option->GetRealParentId(), newHostWindowId);
+        uiContent->UpdateHostWindowInfo(static_cast<uint32_t>(option->GetRealParentId()),
+            static_cast<uint32_t>(newHostWindowId));
     }
 
     return WMError::WM_OK;
