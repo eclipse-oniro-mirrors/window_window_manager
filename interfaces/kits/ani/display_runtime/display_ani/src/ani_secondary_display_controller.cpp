@@ -32,9 +32,13 @@ AniSecondaryDisplayController::~AniSecondaryDisplayController()
 {
     TLOGI(WmsLogTag::DMS, "[ANI] AniSecondaryDisplayController release");
     std::lock_guard<std::mutex> lock(listenerMutex_);
-    if (controller_ != nullptr && sharedListener_ != nullptr) {
-        controller_->UnregisterSecondaryDisplayAvailableListener(sharedListener_);
+    if (sharedListener_ != nullptr) {
+        sptr<AniSecondaryDisplayAvailableListener> listener = sharedListener_;
         sharedListener_ = nullptr;
+        if (controller_ != nullptr) {
+            controller_->UnregisterSecondaryDisplayAvailableListener(listener);
+        }
+        listener->RemoveAllCallbacks();
     }
 }
 
@@ -141,7 +145,10 @@ void AniSecondaryDisplayController::OnSecondaryDisplayAvailableAni(
     }
     std::lock_guard<std::mutex> lock(aniController->listenerMutex_);
     if (aniController->sharedListener_ == nullptr) {
-        aniController->sharedListener_ = new AniSecondaryDisplayAvailableListener(env);
+        ani_vm* vm = nullptr;
+        env->GetVM(&vm);
+        aniController->sharedListener_ = new AniSecondaryDisplayAvailableListener(env, vm);
+        aniController->sharedListener_->SetMainEventHandler();
     }
     if (aniController->sharedListener_->IsEmpty()) {
         DMError ret = aniController->GetController()->RegisterSecondaryDisplayAvailableListener(
@@ -250,12 +257,40 @@ bool AniSecondaryDisplayAvailableListener::IsEmpty()
     return callbacks_.empty();
 }
 
-void AniSecondaryDisplayAvailableListener::DispatchToCallback(ani_ref callback, bool isAvailable)
+void AniSecondaryDisplayAvailableListener::SetMainEventHandler()
 {
-    if (callback == nullptr || env_ == nullptr) {
+    auto mainRunner = AppExecFwk::EventRunner::GetMainEventRunner();
+    if (mainRunner == nullptr) {
         return;
     }
-    DisplayAniUtils::CallAniFunctionVoid(env_, "@ohos.display.display",
+    eventHandler_ = std::make_shared<AppExecFwk::EventHandler>(mainRunner);
+}
+
+ani_env* AniSecondaryDisplayAvailableListener::GetEnv()
+{
+    if (env_ != nullptr) {
+        return env_;
+    }
+    if (vm_ == nullptr) {
+        return nullptr;
+    }
+    ani_env* env = nullptr;
+    if (vm_->GetEnv(ANI_VERSION_1, &env) != ANI_OK || env == nullptr) {
+        return nullptr;
+    }
+    return env;
+}
+
+void AniSecondaryDisplayAvailableListener::DispatchToCallback(ani_ref callback, bool isAvailable)
+{
+    if (callback == nullptr) {
+        return;
+    }
+    ani_env* env = GetEnv();
+    if (env == nullptr) {
+        return;
+    }
+    DisplayAniUtils::CallAniFunctionVoid(env, "@ohos.display.display",
         "secondaryDisplayEventCallBack", nullptr, callback,
         static_cast<ani_boolean>(isAvailable));
 }
@@ -268,8 +303,25 @@ void AniSecondaryDisplayAvailableListener::OnSecondaryDisplayAvailable(bool isAv
         std::lock_guard<std::mutex> lock(mtx_);
         snapshot = callbacks_;
     }
+    if (!eventHandler_) {
+        TLOGE(WmsLogTag::DMS, "[ANI] eventHandler is null, dispatch on current thread");
+        for (auto& callback : snapshot) {
+            DispatchToCallback(callback, isAvailable);
+        }
+        return;
+    }
     for (auto& callback : snapshot) {
-        DispatchToCallback(callback, isAvailable);
+        auto task = [vm = vm_, callback, isAvailable]() {
+            ani_env* env = nullptr;
+            if (vm == nullptr || vm->GetEnv(ANI_VERSION_1, &env) != ANI_OK || env == nullptr) {
+                return;
+            }
+            DisplayAniUtils::CallAniFunctionVoid(env, "@ohos.display.display",
+                "secondaryDisplayEventCallBack", nullptr, callback,
+                static_cast<ani_boolean>(isAvailable));
+        };
+        eventHandler_->PostTask(std::move(task), "dms:AniSecondaryDisplayAvailable", 0,
+            AppExecFwk::EventQueue::Priority::IMMEDIATE);
     }
 }
 
