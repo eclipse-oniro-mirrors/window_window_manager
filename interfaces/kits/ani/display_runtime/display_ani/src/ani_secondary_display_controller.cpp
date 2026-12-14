@@ -295,6 +295,22 @@ void AniSecondaryDisplayAvailableListener::DispatchToCallback(ani_ref callback, 
         static_cast<ani_boolean>(isAvailable));
 }
 
+void AniSecondaryDisplayAvailableListener::DispatchCallbackAsync(
+    ani_vm* vm, ani_ref callback, bool isAvailable, ani_env* binderEnv)
+{
+    ani_env* taskEnv = nullptr;
+    if (vm == nullptr || vm->GetEnv(ANI_VERSION_1, &taskEnv) != ANI_OK || taskEnv == nullptr) {
+        if (binderEnv != nullptr) {
+            binderEnv->GlobalReference_Delete(callback);
+        }
+        return;
+    }
+    DisplayAniUtils::CallAniFunctionVoid(taskEnv, "@ohos.display.display",
+        "secondaryDisplayEventCallBack", nullptr, callback,
+        static_cast<ani_boolean>(isAvailable));
+    taskEnv->GlobalReference_Delete(callback);
+}
+
 void AniSecondaryDisplayAvailableListener::OnSecondaryDisplayAvailable(bool isAvailable)
 {
     TLOGI(WmsLogTag::DMS, "[ANI] OnSecondaryDisplayAvailable, isAvailable: %{public}d", isAvailable);
@@ -316,18 +332,8 @@ void AniSecondaryDisplayAvailableListener::OnSecondaryDisplayAvailable(bool isAv
         if (env->GlobalReference_Create(callback, &tempRef) != ANI_OK) {
             continue;
         }
-        auto task = [vm = vm_, callback = tempRef, isAvailable, binderEnv = env]() {
-            ani_env* taskEnv = nullptr;
-            if (vm == nullptr || vm->GetEnv(ANI_VERSION_1, &taskEnv) != ANI_OK || taskEnv == nullptr) {
-                if (binderEnv != nullptr) {
-                    binderEnv->GlobalReference_Delete(callback);
-                }
-                return;
-            }
-            DisplayAniUtils::CallAniFunctionVoid(taskEnv, "@ohos.display.display",
-                "secondaryDisplayEventCallBack", nullptr, callback,
-                static_cast<ani_boolean>(isAvailable));
-            taskEnv->GlobalReference_Delete(callback);
+        auto task = [this, vm = vm_, callback = tempRef, isAvailable, binderEnv = env]() {
+            DispatchCallbackAsync(vm, callback, isAvailable, binderEnv);
         };
         eventHandler_->PostTask(std::move(task), "dms:AniSecondaryDisplayAvailable", 0,
             AppExecFwk::EventQueue::Priority::IMMEDIATE);
