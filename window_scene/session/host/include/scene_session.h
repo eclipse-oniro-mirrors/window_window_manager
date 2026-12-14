@@ -1504,7 +1504,9 @@ private:
     DragResizeType GetDragResizeTypeDuringDrag() const { return dragResizeTypeDuringDrag_; }
     WSError HandleStartMoveEvent(const SessionEventParam& param);
     void HandleSessionDragEvent(SessionEvent event);
+    void HandleSessionEventWithoutCallback(SessionEvent event, const SessionEventParam& param);
     NotifySessionEventFunc onSessionEvent_;
+    bool needNotifyIsExcludeFromDockInner_ = false;
     void ProcessWindowMoving(const std::shared_ptr<MMI::PointerEvent>& pointerEvent);
     void HandleSubSessionCrossNode(SizeChangeReason reason);
     bool IsAncoInFullScreen();
