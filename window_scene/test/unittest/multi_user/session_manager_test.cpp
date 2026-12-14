@@ -22,6 +22,7 @@
 #include "iremote_session_manager_mocker.h"
 #include "parameters.h"
 #include "session_manager.h"
+#include "session_manager/include/zidl/scene_session_manager_lite_proxy.h"
 #include "session_manager_lite.h"
 
 using namespace testing;
@@ -142,12 +143,15 @@ HWTEST_F(SessionManagerTest, OnUserSwitch, Function | SmallTest | Level2)
     EXPECT_FALSE(funInvoked);
 
     // branch 2: valid service -> scene session manager proxy is created -> callback invoked.
-    // Use a mocked service instead of the real SessionManagerLite proxy so this test does not
-    // depend on a running WMS service and stays deterministic.
     auto service = sptr<IRemoteSessionManagerMocker>::MakeSptr();
     ASSERT_NE(nullptr, service);
     auto remote = sptr<IRemoteObjectMocker>::MakeSptr();
     ASSERT_NE(nullptr, remote);
+    // Reference SceneSessionManagerProxy so its object file is linked into this test binary and its
+    // BrokerDelegator is registered. Otherwise iface_cast<ISceneSessionManager> returns nullptr here
+    // (the proxy is pulled from the static lib on demand) and the callback never fires.
+    auto sceneProxy = sptr<SceneSessionManagerProxy>::MakeSptr(remote);
+    ASSERT_NE(nullptr, sceneProxy);
     EXPECT_CALL(*service, GetSceneSessionManager()).Times(AtLeast(1)).WillRepeatedly(Return(remote));
     sm->OnUserSwitch(service);
     EXPECT_TRUE(funInvoked);
