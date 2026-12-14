@@ -106,9 +106,6 @@ WMErrorResult PictureInPictureController::PreparePiPWindowCreation(StartPipType 
         TLOGW(WmsLogTag::WMS_PIP, "Window create failed, reason: %{public}d", errCode);
         SingletonContainer::Get<PiPReporter>().ReportPiPStartWindow(static_cast<int32_t>(startType),
             pipOption_->GetPipTemplate(), PipConst::FAILED, "Window create failed");
-        if (errCode == WMError::WM_ERROR_FEATURE_DISABLED) {
-            return WMErrorResult{errCode, FLOATING_WINDOW_CONTROL_MSG};
-        }
         if (errCode == WMError::WM_ERROR_FLOAT_CONFLICT_WITH_OTHERS) {
             return WMErrorResult{errCode, "App has already started float view."};
         }

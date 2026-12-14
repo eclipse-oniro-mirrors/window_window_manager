@@ -195,7 +195,6 @@ constexpr float DEFAULT_BLUR_RADIUS = 200.0f;
 
 // Floating window control policy.
 constexpr const char* FLOAT_WINDOW_CONTROL_POLICY = "wms_floatwindow";
-constexpr const char* PIP_CONTROL_POLICY = "wms_pictureinpicture";
 constexpr const char* FLOAT_BALL_CONTROL_POLICY = "wms_floatball";
 constexpr const char* FLOAT_VIEW_CONTROL_POLICY = "wms_floatview";
 constexpr int64_t FLOATING_WINDOW_DISABLE_BIT = 1;
@@ -5657,7 +5656,7 @@ WSErrorResult SceneSessionManager::CreateAndConnectSpecificSession(const sptr<IS
         if (IsFloatingWindowCreationBlocked(type, bundleName)) {
             TLOGNE(WmsLogTag::WMS_LIFE, "floating window creation restricted by policy, type:%{public}d, "
                 "bundle:%{public}s", type, bundleName.c_str());
-            return WSErrorResult{WSError::WS_ERROR_FEATURE_DISABLED, FLOATING_WINDOW_CONTROL_MSG};
+            return WSErrorResult{WSError::WS_ERROR_INVALID_PERMISSION, ""};
         }
         bool isFbAutoLaunchBlocked = type == WindowType::WINDOW_TYPE_FB && IsFloatingBallAutoLaunchBlocked(bundleName);
         // create specific session
@@ -14527,8 +14526,6 @@ void SceneSessionManager::ApplyFeatureConfig(const std::unordered_map<std::strin
                     &systemConfig_, std::placeholders::_1)},
                 {FLOAT_WINDOW_CONTROL_POLICY, std::bind(&SceneSessionManager::UpdateFloatingWindowControlPolicy,
                     this, FLOAT_WINDOW_CONTROL_POLICY, std::placeholders::_1)},
-                {PIP_CONTROL_POLICY, std::bind(&SceneSessionManager::UpdateFloatingWindowControlPolicy,
-                    this, PIP_CONTROL_POLICY, std::placeholders::_1)},
                 {FLOAT_BALL_CONTROL_POLICY, std::bind(&SceneSessionManager::UpdateFloatingWindowControlPolicy,
                     this, FLOAT_BALL_CONTROL_POLICY, std::placeholders::_1)},
                 {FLOAT_VIEW_CONTROL_POLICY, std::bind(&SceneSessionManager::UpdateFloatingWindowControlPolicy,
@@ -14568,8 +14565,6 @@ void SceneSessionManager::UpdateFloatingWindowControlPolicy(const std::string& p
     std::unique_lock<std::shared_mutex> lock(floatingWindowControlPolicyMutex_);
     if (policyName == FLOAT_WINDOW_CONTROL_POLICY) {
         floatWindowControlPolicy_ = std::move(policy);
-    } else if (policyName == PIP_CONTROL_POLICY) {
-        pipControlPolicy_ = std::move(policy);
     } else if (policyName == FLOAT_BALL_CONTROL_POLICY) {
         floatBallControlPolicy_ = std::move(policy);
     } else if (policyName == FLOAT_VIEW_CONTROL_POLICY) {
@@ -14587,8 +14582,6 @@ bool SceneSessionManager::IsFloatingWindowCreationBlocked(WindowType windowType,
     const std::unordered_map<std::string, int64_t>* policy = nullptr;
     if (WindowHelper::IsAppFloatingWindow(windowType)) {
         policy = &floatWindowControlPolicy_;
-    } else if (WindowHelper::IsPipWindow(windowType)) {
-        policy = &pipControlPolicy_;
     } else if (WindowHelper::IsFbWindow(windowType)) {
         policy = &floatBallControlPolicy_;
     } else if (WindowHelper::IsFvWindow(windowType)) {

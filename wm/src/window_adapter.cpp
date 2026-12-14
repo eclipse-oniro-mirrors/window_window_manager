@@ -1368,9 +1368,7 @@ WMErrorResult WindowAdapter::CreateAndConnectSpecificSession(const sptr<ISession
     CHECK_PROXY_RETURN_ERROR_IF_NULL(wmsProxy, result);
     WSErrorResult wsResult = wmsProxy->CreateAndConnectSpecificSession(sessionStage, eventChannel, nodeId,
         property, persistentId, session, systemConfig, renderSession, surfaceNode, token);
-    WMError errCode = wsResult.errCode == WSError::WS_ERROR_FEATURE_DISABLED ?
-        WMError::WM_ERROR_FEATURE_DISABLED : static_cast<WMError>(wsResult.errCode);
-    return WMErrorResult{errCode, wsResult.errMsg};
+    return WMErrorResult{static_cast<WMError>(wsResult.errCode), wsResult.errMsg};
 }
 
 void WindowAdapter::RecoverAndConnectSpecificSession(const sptr<ISessionStage>& sessionStage,
