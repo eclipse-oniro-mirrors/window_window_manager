@@ -326,40 +326,33 @@ napi_value JsSecondaryDisplayController::Start(napi_env env, napi_callback_info 
 napi_value JsSecondaryDisplayController::OnStart(napi_env env, napi_callback_info info)
 {
     HISTOGRAM_BOOLEAN("ArkUI.display.startSecondaryDisplay.Count", HISTOGRAM_BOOLEAN_COUNTS);
-    napi_deferred deferred = nullptr;
-    napi_value promise = nullptr;
-    napi_create_promise(env, &deferred, &promise);
-    size_t argc = 0;
-    napi_get_cb_info(env, info, &argc, nullptr, nullptr, nullptr);
-    if (argc != 0) {
-        napi_reject_deferred(env, deferred, JsErrUtils::CreateJsError(env,
-            DmErrorCode::DM_ERROR_INVALID_PARAM,
-            "[controller][startSecondaryDisplay] no parameter is expected"));
-        return promise;
-    }
-    if (controller_ == nullptr) {
-        napi_reject_deferred(env, deferred, JsErrUtils::CreateJsError(env,
-            DmErrorCode::DM_ERROR_SYSTEM_INNORMAL,
-            "[controller][startSecondaryDisplay] controller is invalid"));
-        return promise;
-    }
-    auto controller = controller_;
-    auto asyncTask = [controller, env, deferred]() {
-        DMError ret = controller->StartSecondaryDisplay();
-        if (ret != DMError::DM_OK) {
-            TLOGE(WmsLogTag::DMS, "[controller][startSecondaryDisplay] failed, ret: %{public}u", ret);
-            napi_reject_deferred(env, deferred, JsErrUtils::CreateJsError(env,
-                GetJsDmErrorCode(ret), "[controller][startSecondaryDisplay] start failed"));
+    wptr<DisplayManager::SecondaryDisplayController> weakController(controller_);
+    std::shared_ptr<DMError> errCodePtr = std::make_shared<DMError>(DMError::DM_OK);
+    NapiAsyncTask::ExecuteCallback execute = [weakController, errCodePtr] {
+        auto controller = weakController.promote();
+        if (controller == nullptr) {
+            *errCodePtr = DMError::DM_ERROR_NULLPTR;
             return;
         }
-        napi_resolve_deferred(env, deferred, NapiGetUndefined(env));
+        *errCodePtr = controller->StartSecondaryDisplay();
     };
-    napi_send_event(env, asyncTask, napi_eprio_high, "StartSecondaryDisplayTask");
-    return promise;
+    NapiAsyncTask::CompleteCallback complete =
+        [errCodePtr](napi_env env, NapiAsyncTask& task, int32_t status) {
+            if (*errCodePtr != DMError::DM_OK) {
+                TLOGE(WmsLogTag::DMS, "[controller][startSecondaryDisplay] failed, ret: %{public}u", *errCodePtr);
+                task.Reject(env, JsErrUtils::CreateJsError(env,
+                    GetJsDmErrorCode(*errCodePtr), "[controller][startSecondaryDisplay] start failed"));
+                return;
+            }
+            task.Resolve(env, NapiGetUndefined(env));
+        };
+    napi_value result = nullptr;
+    NapiAsyncTask::Schedule("JsSecondaryDisplayController::OnStart", env,
+        CreateAsyncTaskWithLastParam(env, nullptr, std::move(execute), std::move(complete), &result));
+    return result;
 }
 
-napi_value JsSecondaryDisplayController::Stop(napi_env env, napi_callback_info info)
-{
+napi_value JsSecondaryDisplayController::Stop(napi_env env, napi_callback_info info){
     JsSecondaryDisplayController* me = CheckParamsAndGetThis<JsSecondaryDisplayController>(env, info);
     return (me != nullptr) ? me->OnStop(env, info) : nullptr;
 }
@@ -367,36 +360,30 @@ napi_value JsSecondaryDisplayController::Stop(napi_env env, napi_callback_info i
 napi_value JsSecondaryDisplayController::OnStop(napi_env env, napi_callback_info info)
 {
     HISTOGRAM_BOOLEAN("ArkUI.display.stopSecondaryDisplay.Count", HISTOGRAM_BOOLEAN_COUNTS);
-    napi_deferred deferred = nullptr;
-    napi_value promise = nullptr;
-    napi_create_promise(env, &deferred, &promise);
-    size_t argc = 0;
-    napi_get_cb_info(env, info, &argc, nullptr, nullptr, nullptr);
-    if (argc != 0) {
-        napi_reject_deferred(env, deferred, JsErrUtils::CreateJsError(env,
-            DmErrorCode::DM_ERROR_INVALID_PARAM,
-            "[controller][stopSecondaryDisplay] no parameter is expected"));
-        return promise;
-    }
-    if (controller_ == nullptr) {
-        napi_reject_deferred(env, deferred, JsErrUtils::CreateJsError(env,
-            DmErrorCode::DM_ERROR_SYSTEM_INNORMAL,
-            "[controller][stopSecondaryDisplay] controller is invalid"));
-        return promise;
-    }
-    auto controller = controller_;
-    auto asyncTask = [controller, env, deferred]() {
-        DMError ret = controller->StopSecondaryDisplay();
-        if (ret != DMError::DM_OK) {
-            TLOGE(WmsLogTag::DMS, "[controller][stopSecondaryDisplay] failed, ret: %{public}u", ret);
-            napi_reject_deferred(env, deferred, JsErrUtils::CreateJsError(env,
-                GetJsDmErrorCode(ret), "[controller][stopSecondaryDisplay] stop failed"));
+    wptr<DisplayManager::SecondaryDisplayController> weakController(controller_);
+    std::shared_ptr<DMError> errCodePtr = std::make_shared<DMError>(DMError::DM_OK);
+    NapiAsyncTask::ExecuteCallback execute = [weakController, errCodePtr] {
+        auto controller = weakController.promote();
+        if (controller == nullptr) {
+            *errCodePtr = DMError::DM_ERROR_NULLPTR;
             return;
         }
-        napi_resolve_deferred(env, deferred, NapiGetUndefined(env));
+        *errCodePtr = controller->StopSecondaryDisplay();
     };
-    napi_send_event(env, asyncTask, napi_eprio_high, "StopSecondaryDisplayTask");
-    return promise;
+    NapiAsyncTask::CompleteCallback complete =
+        [errCodePtr](napi_env env, NapiAsyncTask& task, int32_t status) {
+            if (*errCodePtr != DMError::DM_OK) {
+                TLOGE(WmsLogTag::DMS, "[controller][stopSecondaryDisplay] failed, ret: %{public}u", *errCodePtr);
+                task.Reject(env, JsErrUtils::CreateJsError(env,
+                    GetJsDmErrorCode(*errCodePtr), "[controller][stopSecondaryDisplay] stop failed"));
+                return;
+            }
+            task.Resolve(env, NapiGetUndefined(env));
+        };
+    napi_value result = nullptr;
+    NapiAsyncTask::Schedule("JsSecondaryDisplayController::OnStop", env,
+        CreateAsyncTaskWithLastParam(env, nullptr, std::move(execute), std::move(complete), &result));
+    return result;
 }
 }  // namespace Rosen
 }  // namespace OHOS
