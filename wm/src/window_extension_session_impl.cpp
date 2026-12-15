@@ -3229,7 +3229,6 @@ WMError WindowExtensionSessionImpl::UpdateExtensionParent(const sptr<WindowOptio
         uiContent->UpdateHostWindowInfo(static_cast<uint32_t>(option->GetRealParentId()),
             static_cast<uint32_t>(newHostWindowId));
     }
-
     return WMError::WM_OK;
 }
 
