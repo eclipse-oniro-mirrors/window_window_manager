@@ -1266,7 +1266,6 @@ HWTEST_F(SceneSessionTest5, KeyFrameNotifyFilter, Function | SmallTest | Level2)
     EXPECT_EQ(session->KeyFrameNotifyFilter(rectNew, reason), false);
     session->keyFramePolicy_.running_ = true;
     // other reason
-    EXPECT_EQ(session->KeyFrameNotifyFilter(rectNew, SizeChangeReason::DRAG_START), true);
     EXPECT_EQ(session->KeyFrameNotifyFilter(rectNew, SizeChangeReason::DRAG_END), false);
     session->keyFrameAnimating_ = true;
     EXPECT_EQ(session->KeyFrameNotifyFilter(rectNew, reason), true);
@@ -2935,25 +2934,45 @@ HWTEST_F(SceneSessionTest5, HandleMoveDragSurfaceBounds03, TestSize.Level1)
 }
 
 /**
- * @tc.name: OnNextVsyncReceivedWhenDrag
- * @tc.desc: OnNextVsyncReceivedWhenDrag
+ * @tc.name: NotifyDragStartWithoutWaitingForVsync
+ * @tc.desc: Send drag start once with the target rect in both resize modes.
  * @tc.type: FUNC
  */
-HWTEST_F(SceneSessionTest5, OnNextVsyncReceivedWhenDrag, TestSize.Level1)
+HWTEST_F(SceneSessionTest5, NotifyDragStartWithoutWaitingForVsync, TestSize.Level1)
 {
-    SessionInfo info;
-    info.abilityName_ = "OnNextVsyncReceivedWhenDrag";
-    info.bundleName_ = "OnNextVsyncReceivedWhenDrag";
-    LOG_SetCallback(MyLogCallback);
-    sptr<SceneSession> session = sptr<SceneSession>::MakeSptr(info, nullptr);
-    session->moveDragController_ = nullptr;
-    WSRect globalRect = { 0, 0, 100, 100 };
-    bool isGlobal = true;
-    bool needFlush = true;
-    bool needSetBoundsNextVsync = true;
-    session->UpdateRectForDrag(globalRect);
-    session->OnNextVsyncReceivedWhenDrag(globalRect, isGlobal, needFlush, needSetBoundsNextVsync);
-    EXPECT_TRUE(g_errLog.find("session moveDragController is null") != std::string::npos);
+    const WSRect initialRect = {0, 0, 100, 100};
+    const WSRect adjustedRect = {0, 0, 120, 120};
+    const struct {
+        bool keyFrameRunning;
+        WSRect targetRect;
+    } cases[] = {
+        {false, initialRect},
+        {false, adjustedRect},
+        {true, adjustedRect},
+    };
+    for (const auto& testCase : cases) {
+        SCOPED_TRACE(testCase.targetRect.ToString());
+        SCOPED_TRACE(testCase.keyFrameRunning);
+        auto session = sptr<SceneSession>::MakeSptr(SessionInfo{}, nullptr);
+        session->handler_ = nullptr;
+        session->SetSessionState(SessionState::STATE_CONNECT);
+        session->SetSessionRect(initialRect);
+        session->keyFramePolicy_.running_ = testCase.keyFrameRunning;
+        session->moveDragController_ = sptr<MoveDragController>::MakeSptr(wptr(session));
+        auto stage = sptr<SessionStageMocker>::MakeSptr();
+        session->sessionStage_ = stage;
+        auto vsyncStation = std::make_shared<MockVsyncStation>();
+        session->SetVsyncStation(vsyncStation);
+        EXPECT_CALL(*vsyncStation, RequestVsync(_)).Times(0);
+        EXPECT_CALL(*stage, UpdateRect(testCase.targetRect, SizeChangeReason::DRAG_START, _, _))
+            .WillOnce(Return(WSError::WS_OK));
+
+        session->moveDragController_->UpdateTargetRect(SizeChangeReason::DRAG_START, testCase.targetRect);
+        session->OnMoveDragCallback(SizeChangeReason::DRAG_START);
+        EXPECT_EQ(session->GetSessionRect(), testCase.targetRect);
+        EXPECT_TRUE(session->IsDirtyDragWindow());
+        EXPECT_FALSE(session->notifyDragRectOnVsync_);
+    }
 }
 
 /**

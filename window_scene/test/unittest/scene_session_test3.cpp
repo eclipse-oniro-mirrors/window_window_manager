@@ -1056,10 +1056,24 @@ HWTEST_F(SceneSessionTest3, IsDirtyDragWindow, TestSize.Level1)
     sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
     sceneSession->dirtyFlags_ = 0;
 
-    auto res = sceneSession->IsDirtyDragWindow();
-    EXPECT_EQ(res,
-              sceneSession->dirtyFlags_ & static_cast<uint32_t>(SessionUIDirtyFlag::DRAG_RECT) ||
-                  sceneSession->isDragging_);
+    const WSRect rect = {0, 0, 100, 100};
+    sceneSession->UpdateRectForDrag(rect, SizeChangeReason::DRAG, false);
+    EXPECT_TRUE(sceneSession->IsDirtyDragWindow());
+    sceneSession->ResetDirtyFlags();
+    EXPECT_FALSE(sceneSession->IsDirtyDragWindow());
+
+    sceneSession->UpdateRectForDrag(rect, SizeChangeReason::DRAG, true);
+    sceneSession->ResetDirtyFlags();
+    EXPECT_TRUE(sceneSession->IsDirtyDragWindow());
+
+    sceneSession->UpdateRectForDrag(rect, SizeChangeReason::DRAG, false);
+    EXPECT_TRUE(sceneSession->IsDirtyDragWindow());
+    sceneSession->ResetDirtyFlags();
+    EXPECT_FALSE(sceneSession->IsDirtyDragWindow());
+
+    sceneSession->UpdateRectForDrag(rect, SizeChangeReason::DRAG, true);
+    sceneSession->ResetDirtyDragFlags();
+    EXPECT_FALSE(sceneSession->IsDirtyDragWindow());
 }
 
 /**
