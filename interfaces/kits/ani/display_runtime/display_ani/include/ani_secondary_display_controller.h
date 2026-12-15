@@ -43,7 +43,7 @@ public:
     bool IsEmpty();
     void OnSecondaryDisplayAvailable(bool isAvailable) override;
 private:
-    void DispatchCallbackAsync(ani_vm* vm, ani_ref callback, bool isAvailable);
+    void DispatchCallbackAsync(ani_vm* vm, ani_ref callback, bool isAvailable, ani_env* binderEnv);
     static void DeleteCallbackRef(ani_vm* vm, ani_ref callback);
     bool IsCallbackEquals(ani_ref a, ani_ref b);
     ani_env* GetBinderThreadEnv();
