@@ -130,6 +130,7 @@ public:
     void OnAvoidAreaChanged(const AvoidArea avoidArea, AvoidAreaType type,
         const sptr<OccupiedAreaChangeInfo>& info = nullptr) override;
     void AfterForeground() override;
+    void AfterForeground(LifecycleListenerParam param) override;
     void AfterBackground() override;
     void AfterFocused() override;
     void AfterUnfocused() override;

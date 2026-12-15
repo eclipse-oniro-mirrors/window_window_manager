@@ -19,6 +19,7 @@
 #include "display_info.h"
 #include "mock_session.h"
 #include "mock_uicontent.h"
+#include "mock_window.h"
 #include "mock_window_adapter.h"
 #include "singleton_mocker.h"
 #include "window_scene_session_impl.h"
@@ -1643,8 +1644,9 @@ HWTEST_F(WindowSceneSessionImplTest3, Show02, TestSize.Level1)
 }
 
 /**
- * @tc.name: Show02
- * @tc.desc: Show  withFocus params
+ * @tc.name: Show03
+ * @tc.desc: Consecutive multi user switches without a real show in between: the second switch consumes
+ *           the force flag left by the first one, so its foreground notification is forced.
  * @tc.type: FUNC
  */
 HWTEST_F(WindowSceneSessionImplTest3, Show03, TestSize.Level1)
@@ -1659,9 +1661,74 @@ HWTEST_F(WindowSceneSessionImplTest3, Show03, TestSize.Level1)
     windowSceneSessionImpl->hostSession_ = session;
     windowSceneSessionImpl->property_->SetWindowState(WindowState::STATE_SHOWN);
     windowSceneSessionImpl->property_->SetWindowType(WindowType::APP_MAIN_WINDOW_END);
+
+    sptr<MockForceNotifyLifeCycleListener> listener = sptr<MockForceNotifyLifeCycleListener>::MakeSptr();
+    ASSERT_NE(nullptr, listener);
+    ASSERT_EQ(WMError::WM_OK, windowSceneSessionImpl->RegisterLifeCycleListener(listener));
+
     auto reason = static_cast<uint32_t>(WindowStateChangeReason::USER_SWITCH);
     auto ret = windowSceneSessionImpl->Show(reason, false, true);
     EXPECT_EQ(WMError::WM_OK, ret);
+    EXPECT_EQ(1, listener->foregroundCount_);
+    EXPECT_FALSE(listener->lastForceNotifyForeground_);
+
+    // The force flag left by the first switch is consumed by the second switch, so the second switch
+    // notification is forced even if no real show happened in between.
+    ret = windowSceneSessionImpl->Show(reason, false, true);
+    EXPECT_EQ(WMError::WM_OK, ret);
+    EXPECT_EQ(2, listener->foregroundCount_);
+    EXPECT_FALSE(listener->lastForceNotifyForeground_);
+}
+
+/**
+ * @tc.name: MultiUserSwitchShowNotify
+ * @tc.desc: The foreground notification of the multi user switch is not forced, and the next foreground
+ *           notification is forced to be dispatched with the multi user switch flag.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplTest3, MultiUserSwitchShowNotify, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("MultiUserSwitchShowNotify");
+    sptr<WindowSceneSessionImpl> windowSceneSessionImpl = sptr<WindowSceneSessionImpl>::MakeSptr(option);
+
+    SessionInfo sessionInfo = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
+    sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
+    windowSceneSessionImpl->property_->SetPersistentId(1);
+    windowSceneSessionImpl->hostSession_ = session;
+    windowSceneSessionImpl->property_->SetWindowType(WindowType::APP_MAIN_WINDOW_END);
+
+    sptr<MockForceNotifyLifeCycleListener> listener = sptr<MockForceNotifyLifeCycleListener>::MakeSptr();
+    ASSERT_NE(nullptr, listener);
+    ASSERT_EQ(WMError::WM_OK, windowSceneSessionImpl->RegisterLifeCycleListener(listener));
+
+    auto reason = static_cast<uint32_t>(WindowStateChangeReason::USER_SWITCH);
+    auto ret = windowSceneSessionImpl->Show(reason, false, true);
+    EXPECT_EQ(WMError::WM_OK, ret);
+    // The window is not really shown in the switch-in notification, so it is not forced.
+    EXPECT_EQ(1, listener->foregroundCount_);
+    EXPECT_FALSE(listener->lastForceNotifyForeground_);
+
+    // The next foreground notification is forced to be dispatched.
+    windowSceneSessionImpl->NotifyAfterForeground(true, false);
+    EXPECT_EQ(2, listener->foregroundCount_);
+    EXPECT_TRUE(listener->lastForceNotifyForeground_);
+
+    // The flag is consumed, the following foreground notification is a normal one.
+    windowSceneSessionImpl->NotifyAfterForeground(true, false);
+    EXPECT_EQ(3, listener->foregroundCount_);
+    EXPECT_FALSE(listener->lastForceNotifyForeground_);
+
+    // A second user switch without a real show in between must not be forced either.
+    ret = windowSceneSessionImpl->Show(reason, false, true);
+    EXPECT_EQ(WMError::WM_OK, ret);
+    EXPECT_EQ(4, listener->foregroundCount_);
+    EXPECT_FALSE(listener->lastForceNotifyForeground_);
+
+    // The next foreground notification is forced to be dispatched again.
+    windowSceneSessionImpl->NotifyAfterForeground(true, false);
+    EXPECT_EQ(5, listener->foregroundCount_);
+    EXPECT_TRUE(listener->lastForceNotifyForeground_);
 }
 
 /**

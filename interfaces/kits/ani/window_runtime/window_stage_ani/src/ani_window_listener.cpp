@@ -232,7 +232,12 @@ void AniWindowListener::WindowStageLifecycleCallback(WindowStageLifecycleEventTy
 
 void AniWindowListener::AfterForeground()
 {
-    if (state_ == WindowState::STATE_INITIAL || state_ == WindowState::STATE_HIDDEN) {
+    AfterForeground(LifecycleListenerParam{});
+}
+
+void AniWindowListener::AfterForeground(LifecycleListenerParam param)
+{
+    if (state_ == WindowState::STATE_INITIAL || state_ == WindowState::STATE_HIDDEN || param.forceNotifyForeground_) {
         LifeCycleCallback(LifeCycleEventType::FOREGROUND);
         state_ = WindowState::STATE_SHOWN;
     } else {

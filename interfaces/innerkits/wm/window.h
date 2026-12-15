@@ -111,6 +111,21 @@ class ISession;
 class Window;
 enum class ImageFit;
 
+struct LifecycleListenerParam {
+    bool isGamePreLaunch_ = false;
+    bool forceNotifyForeground_ = false;
+    LifecycleListenerParam setIsGamePrelaunch(bool isGamePrelaunch)
+    {
+        isGamePreLaunch_ = isGamePrelaunch;
+        return *this;
+    }
+    LifecycleListenerParam setForceNotifyForeground(bool forceNotifyForeground)
+    {
+        forceNotifyForeground_ = forceNotifyForeground;
+        return *this;
+    }
+};
+
 /**
  * @class IWindowLifeCycle
  *
@@ -186,6 +201,18 @@ public:
      * @brief Notify caller that window is already background.
      */
     virtual void AfterDidBackground() {}
+
+    /**
+     * @brief Notify caller that window is on the foreground with the listener params.
+     *
+     * @param param The lifecycle listener params, the callback can take the value it needs.
+     * @note This virtual function is append after all existing virtual functions, so that the vtable
+     *       slots of existing virtual functions keep unchanged and the ABI is not broken.
+     */
+    virtual void AfterForeground(LifecycleListenerParam)
+    {
+        AfterForeground();
+    }
 
     /**
      * @brief Set is window scene listener.

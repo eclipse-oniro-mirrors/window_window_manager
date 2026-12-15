@@ -283,7 +283,12 @@ void JsWindowListener::WindowStageLifecycleCallback(WindowStageLifeCycleEventTyp
 
 void JsWindowListener::AfterForeground()
 {
-    if (state_ == WindowState::STATE_INITIAL || state_ == WindowState::STATE_HIDDEN) {
+    AfterForeground(LifecycleListenerParam{});
+}
+
+void JsWindowListener::AfterForeground(LifecycleListenerParam param)
+{
+    if (state_ == WindowState::STATE_INITIAL || state_ == WindowState::STATE_HIDDEN || param.forceNotifyForeground_) {
         LifeCycleCallBack(LifeCycleEventType::FOREGROUND);
         state_ = WindowState::STATE_SHOWN;
     } else {

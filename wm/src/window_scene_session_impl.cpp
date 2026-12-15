@@ -2461,6 +2461,9 @@ bool WindowSceneSessionImpl::isNeedWindowShow(uint32_t reason)
     if (reason == static_cast<uint32_t>(WindowStateChangeReason::USER_SWITCH)) {
         TLOGI(WmsLogTag::WMS_MULTI_USER, "Switch to current user, NotifyAfterForeground");
         NotifyAfterForeground(true, false);
+        // The window is not really shown in this notification, mark it so that the next foreground
+        // notification is dispatched to the listeners even if the window state is already shown.
+        forceNotifyForeground_.store(true);
         NotifyAfterDidForeground(reason);
         return true;
     }
