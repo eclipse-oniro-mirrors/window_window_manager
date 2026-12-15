@@ -352,7 +352,8 @@ napi_value JsSecondaryDisplayController::OnStart(napi_env env, napi_callback_inf
     return result;
 }
 
-napi_value JsSecondaryDisplayController::Stop(napi_env env, napi_callback_info info){
+napi_value JsSecondaryDisplayController::Stop(napi_env env, napi_callback_info info)
+{
     JsSecondaryDisplayController* me = CheckParamsAndGetThis<JsSecondaryDisplayController>(env, info);
     return (me != nullptr) ? me->OnStop(env, info) : nullptr;
 }
