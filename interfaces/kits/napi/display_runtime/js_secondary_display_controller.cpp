@@ -338,19 +338,23 @@ napi_value JsSecondaryDisplayController::OnStart(napi_env env, napi_callback_inf
         return promise;
     }
     if (controller_ == nullptr) {
-        napi_throw(env, JsErrUtils::CreateJsError(env, DmErrorCode::DM_ERROR_SYSTEM_INNORMAL,
+        napi_reject_deferred(env, deferred, JsErrUtils::CreateJsError(env,
+            DmErrorCode::DM_ERROR_SYSTEM_INNORMAL,
             "[controller][startSecondaryDisplay] controller is invalid"));
         return promise;
     }
-    DMError ret = controller_->StartSecondaryDisplay();
-    if (ret != DMError::DM_OK) {
-        TLOGE(WmsLogTag::DMS, "[controller][startSecondaryDisplay] failed, ret: %{public}u", ret);
-        napi_reject_deferred(env, deferred, JsErrUtils::CreateJsError(env,
-            GetJsDmErrorCode(ret), "[controller][startSecondaryDisplay] start failed"));
-        return promise;
-    }
-    napi_value undefined = NapiGetUndefined(env);
-    napi_resolve_deferred(env, deferred, undefined);
+    auto controller = controller_;
+    auto asyncTask = [controller, env, deferred]() {
+        DMError ret = controller->StartSecondaryDisplay();
+        if (ret != DMError::DM_OK) {
+            TLOGE(WmsLogTag::DMS, "[controller][startSecondaryDisplay] failed, ret: %{public}u", ret);
+            napi_reject_deferred(env, deferred, JsErrUtils::CreateJsError(env,
+                GetJsDmErrorCode(ret), "[controller][startSecondaryDisplay] start failed"));
+            return;
+        }
+        napi_resolve_deferred(env, deferred, NapiGetUndefined(env));
+    };
+    napi_send_event(env, asyncTask, napi_eprio_high, "StartSecondaryDisplayTask");
     return promise;
 }
 
@@ -375,19 +379,23 @@ napi_value JsSecondaryDisplayController::OnStop(napi_env env, napi_callback_info
         return promise;
     }
     if (controller_ == nullptr) {
-        napi_throw(env, JsErrUtils::CreateJsError(env, DmErrorCode::DM_ERROR_SYSTEM_INNORMAL,
+        napi_reject_deferred(env, deferred, JsErrUtils::CreateJsError(env,
+            DmErrorCode::DM_ERROR_SYSTEM_INNORMAL,
             "[controller][stopSecondaryDisplay] controller is invalid"));
         return promise;
     }
-    DMError ret = controller_->StopSecondaryDisplay();
-    if (ret != DMError::DM_OK) {
-        TLOGE(WmsLogTag::DMS, "[controller][stopSecondaryDisplay] failed, ret: %{public}u", ret);
-        napi_reject_deferred(env, deferred, JsErrUtils::CreateJsError(env,
-            GetJsDmErrorCode(ret), "[controller][stopSecondaryDisplay] stop failed"));
-        return promise;
-    }
-    napi_value undefined = NapiGetUndefined(env);
-    napi_resolve_deferred(env, deferred, undefined);
+    auto controller = controller_;
+    auto asyncTask = [controller, env, deferred]() {
+        DMError ret = controller->StopSecondaryDisplay();
+        if (ret != DMError::DM_OK) {
+            TLOGE(WmsLogTag::DMS, "[controller][stopSecondaryDisplay] failed, ret: %{public}u", ret);
+            napi_reject_deferred(env, deferred, JsErrUtils::CreateJsError(env,
+                GetJsDmErrorCode(ret), "[controller][stopSecondaryDisplay] stop failed"));
+            return;
+        }
+        napi_resolve_deferred(env, deferred, NapiGetUndefined(env));
+    };
+    napi_send_event(env, asyncTask, napi_eprio_high, "StopSecondaryDisplayTask");
     return promise;
 }
 }  // namespace Rosen
