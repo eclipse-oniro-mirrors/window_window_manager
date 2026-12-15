@@ -15706,7 +15706,7 @@ void ScreenSessionManager::CollectUnfreezedAgentTasks(int32_t pid, DisplayManage
             tasks.push_back(std::make_unique<TentModeTask>(agent, ctx.mgr->GetTentModeStatus()));
         } else if (agentType == DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER) {
             tasks.push_back(std::make_unique<SecondaryDisplayAvailableTask>(agent,
-                ctx.mgr->GetSecondaryDisplayAvailable(pid)));
+                ctx.mgr->isSecondaryDisplayAvailable_.load()));
         } else if (agentType == DisplayManagerAgentType::FOLD_ANGLE_CHANGED_LISTENER) {
             tasks.push_back(std::make_unique<FoldAngleTask>(agent, ctx.lastFoldAngles));
         } else if (agentType == DisplayManagerAgentType::SCREEN_EVENT_LISTENER) {
@@ -20343,7 +20343,15 @@ void ScreenSessionManager::ClearWindowMirrorConfig(const std::vector<ScreenId>& 
 bool ScreenSessionManager::GetSecondaryDisplayAvailable(int32_t uid)
 {
     TLOGI(WmsLogTag::DMS, "[GetSecondaryDisplayAvailable] uid: %{public}d", uid);
-    return true;
+    return isSecondaryDisplayAvailable_.load();
+}
+
+void ScreenSessionManager::UpdateSecondaryDisplayAvailable(bool available)
+{
+    bool old = isSecondaryDisplayAvailable_.exchange(available);
+    if (old != available) {
+        ScreenSessionManagerAdapter::GetInstance().NotifySecondaryDisplayAvailable(available);
+    }
 }
 
 DMError ScreenSessionManager::StartSecondaryDisplay()

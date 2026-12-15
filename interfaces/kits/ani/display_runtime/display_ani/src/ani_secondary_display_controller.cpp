@@ -34,6 +34,7 @@ AniSecondaryDisplayController::~AniSecondaryDisplayController()
     std::lock_guard<std::mutex> lock(listenerMutex_);
     if (controller_ != nullptr && sharedListener_ != nullptr) {
         controller_->UnregisterSecondaryDisplayAvailableListener(sharedListener_);
+        sharedListener_->RemoveAllCallbacks();
         sharedListener_ = nullptr;
     }
 }
@@ -141,7 +142,13 @@ void AniSecondaryDisplayController::OnSecondaryDisplayAvailableAni(
     }
     std::lock_guard<std::mutex> lock(aniController->listenerMutex_);
     if (aniController->sharedListener_ == nullptr) {
-        aniController->sharedListener_ = new AniSecondaryDisplayAvailableListener(env);
+        ani_vm* vm = nullptr;
+        if (env->GetVM(&vm) != ANI_OK || vm == nullptr) {
+            AniErrUtils::ThrowBusinessError(env, DmErrorCode::DM_ERROR_SYSTEM_INNORMAL, "");
+            return;
+        }
+        aniController->sharedListener_ = new AniSecondaryDisplayAvailableListener(env, vm);
+        aniController->sharedListener_->SetMainEventHandler();
     }
     if (aniController->sharedListener_->IsEmpty()) {
         DMError ret = aniController->GetController()->RegisterSecondaryDisplayAvailableListener(
@@ -234,12 +241,16 @@ void AniSecondaryDisplayAvailableListener::RemoveCallback(ani_ref callback)
 
 void AniSecondaryDisplayAvailableListener::RemoveAllCallbacks()
 {
-    if (env_ == nullptr) {
+    if (vm_ == nullptr) {
+        return;
+    }
+    ani_env* env = nullptr;
+    if (vm_->GetEnv(ANI_VERSION_1, &env) != ANI_OK || env == nullptr) {
         return;
     }
     std::lock_guard<std::mutex> lock(mtx_);
     for (auto& cb : callbacks_) {
-        env_->GlobalReference_Delete(cb);
+        env->GlobalReference_Delete(cb);
     }
     callbacks_.clear();
 }
@@ -250,26 +261,81 @@ bool AniSecondaryDisplayAvailableListener::IsEmpty()
     return callbacks_.empty();
 }
 
-void AniSecondaryDisplayAvailableListener::DispatchToCallback(ani_ref callback, bool isAvailable)
+void AniSecondaryDisplayAvailableListener::SetMainEventHandler()
 {
-    if (callback == nullptr || env_ == nullptr) {
+    auto mainRunner = AppExecFwk::EventRunner::GetMainEventRunner();
+    if (mainRunner == nullptr) {
         return;
     }
-    DisplayAniUtils::CallAniFunctionVoid(env_, "@ohos.display.display",
+    eventHandler_ = std::make_shared<AppExecFwk::EventHandler>(mainRunner);
+}
+
+ani_env* AniSecondaryDisplayAvailableListener::GetBinderThreadEnv()
+{
+    if (vm_ == nullptr) {
+        return nullptr;
+    }
+    ani_env* env = nullptr;
+    if (vm_->GetEnv(ANI_VERSION_1, &env) != ANI_OK || env == nullptr) {
+        return nullptr;
+    }
+    return env;
+}
+
+void AniSecondaryDisplayAvailableListener::DispatchCallbackAsync(
+    ani_vm* vm, ani_ref callback, bool isAvailable, ani_env* binderEnv)
+{
+    ani_env* taskEnv = nullptr;
+    if (vm == nullptr || vm->GetEnv(ANI_VERSION_1, &taskEnv) != ANI_OK || taskEnv == nullptr) {
+        if (binderEnv != nullptr) {
+            binderEnv->GlobalReference_Delete(callback);
+        }
+        return;
+    }
+    DisplayAniUtils::CallAniFunctionVoid(taskEnv, "@ohos.display.display",
         "secondaryDisplayEventCallBack", nullptr, callback,
         static_cast<ani_boolean>(isAvailable));
+    taskEnv->GlobalReference_Delete(callback);
+}
+
+void AniSecondaryDisplayAvailableListener::DeleteCallbackRef(ani_vm* vm, ani_ref callback)
+{
+    ani_env* env = nullptr;
+    if (vm == nullptr || vm->GetEnv(ANI_VERSION_1, &env) != ANI_OK || env == nullptr) {
+        return;
+    }
+    env->GlobalReference_Delete(callback);
 }
 
 void AniSecondaryDisplayAvailableListener::OnSecondaryDisplayAvailable(bool isAvailable)
 {
     TLOGI(WmsLogTag::DMS, "[ANI] OnSecondaryDisplayAvailable, isAvailable: %{public}d", isAvailable);
-    std::vector<ani_ref> snapshot;
+    ani_env* binderEnv = GetBinderThreadEnv();
+    if (!eventHandler_ || binderEnv == nullptr) {
+        TLOGE(WmsLogTag::DMS, "[ANI] eventHandler or env is null");
+        return;
+    }
+    std::vector<ani_ref> tempRefs;
     {
         std::lock_guard<std::mutex> lock(mtx_);
-        snapshot = callbacks_;
+        for (auto& callback : callbacks_) {
+            ani_ref tempRef = nullptr;
+            if (binderEnv->GlobalReference_Create(callback, &tempRef) == ANI_OK) {
+                tempRefs.push_back(tempRef);
+            }
+        }
     }
-    for (auto& callback : snapshot) {
-        DispatchToCallback(callback, isAvailable);
+    for (ani_ref tempRef : tempRefs) {
+        auto task = [self = weakRef_, vm = vm_, callback = tempRef, isAvailable, binderEnv]() {
+            auto thisListener = self.promote();
+            if (thisListener == nullptr) {
+                DeleteCallbackRef(vm, callback);
+                return;
+            }
+            thisListener->DispatchCallbackAsync(vm, callback, isAvailable, binderEnv);
+        };
+        eventHandler_->PostTask(std::move(task), "dms:AniSecondaryDisplayAvailable", 0,
+            AppExecFwk::EventQueue::Priority::IMMEDIATE);
     }
 }
 

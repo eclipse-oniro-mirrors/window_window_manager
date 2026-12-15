@@ -616,7 +616,7 @@ ani_status DisplayAni::NspBindNativeFunctions(ani_env* env, ani_namespace nsp)
             reinterpret_cast<void *>(DisplayManagerAni::IsCapturedByBundleNameList)},
         ani_native_function {"isSecondaryDisplaySupportedNative", ":z",
             reinterpret_cast<void *>(DisplayManagerAni::IsSecondaryDisplaySupported)},
-        ani_native_function {"createSecondaryDisplayControllerSync", ":",
+        ani_native_function {"createSecondaryDisplayControllerSync", nullptr,
             reinterpret_cast<void *>(DisplayManagerAni::CreateSecondaryDisplayControllerSync)},
         ani_native_function {"secondaryDisplayControllerFinalizerCallback", "l:",
             reinterpret_cast<void *>(AniSecondaryDisplayController::Finalizer)},

@@ -547,6 +547,43 @@ namespace {
         int res = stub_->OnRemoteRequest(code, data, reply, option);
         EXPECT_EQ(res, -1);
     }
+
+    /**
+     * @tc.name: OnRemoteRequestSecondaryDisplay01
+     * @tc.desc: TRANS_ID_ON_SECONDARY_DISPLAY_AVAILABLE_CHANGED with valid bool
+     * @tc.type: FUNC
+     */
+    HWTEST_F(DisplayManagerAgentStubTest, OnRemoteRequestSecondaryDisplay01, TestSize.Level1)
+    {
+        MessageParcel data;
+        MessageParcel reply;
+        MessageOption option;
+
+        data.WriteInterfaceToken(DisplayManagerAgentStub::GetDescriptor());
+        data.WriteBool(true);
+        uint32_t code = static_cast<uint32_t>(
+            IDisplayManagerAgent::TRANS_ID_ON_SECONDARY_DISPLAY_AVAILABLE_CHANGED);
+        int res = stub_->OnRemoteRequest(code, data, reply, option);
+        EXPECT_EQ(res, 0);
+    }
+
+    /**
+     * @tc.name: OnRemoteRequestSecondaryDisplay02
+     * @tc.desc: TRANS_ID_ON_SECONDARY_DISPLAY_AVAILABLE_CHANGED with invalid parcel
+     * @tc.type: FUNC
+     */
+    HWTEST_F(DisplayManagerAgentStubTest, OnRemoteRequestSecondaryDisplay02, TestSize.Level1)
+    {
+        MessageParcel data;
+        MessageParcel reply;
+        MessageOption option;
+
+        data.WriteInterfaceToken(DisplayManagerAgentStub::GetDescriptor());
+        uint32_t code = static_cast<uint32_t>(
+            IDisplayManagerAgent::TRANS_ID_ON_SECONDARY_DISPLAY_AVAILABLE_CHANGED);
+        int res = stub_->OnRemoteRequest(code, data, reply, option);
+        EXPECT_EQ(res, -1);
+    }
 }
 } // namespace Rosen
 } // namespace OHOS
