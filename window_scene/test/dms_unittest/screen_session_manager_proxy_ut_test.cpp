@@ -22,6 +22,7 @@
 #include "display_manager_agent_default.h"
 #include "fold_screen_state_internel.h"
 #include "iremote_object_mocker.h"
+#include "mock/mock_message_parcel.h"
 #include "scene_board_judgement.h"
 #include "screen_session_manager/include/screen_session_manager.h"
 #include "session_manager/include/scene_session_manager.h"
@@ -1769,19 +1770,43 @@ HWTEST_F(ScreenSessionManagerProxyUtTest, SecondaryDisplayNullRemote01, TestSize
 
 /**
  * @tc.name: SecondaryDisplayMockRemote01
- * @tc.desc: proxy methods with mock remote
+ * @tc.desc: proxy methods all failure branches: SendRequest, Write, Read
  * @tc.type: FUNC
  */
 HWTEST_F(ScreenSessionManagerProxyUtTest, SecondaryDisplayMockRemote01, TestSize.Level1)
 {
     sptr<MockIRemoteObject> mockRemote = sptr<MockIRemoteObject>::MakeSptr();
     ASSERT_NE(mockRemote, nullptr);
-    mockRemote->SetRequestResult(ERR_INVALID_DATA);
     auto proxy = new ScreenSessionManagerProxy(mockRemote);
     ASSERT_NE(proxy, nullptr);
+
+    MockMessageParcel::ClearAllErrorFlag();
+    mockRemote->SetRequestResult(ERR_INVALID_DATA);
     ASSERT_EQ(proxy->GetSecondaryDisplayAvailable(100), false);
-    ASSERT_NE(proxy->StartSecondaryDisplay(), DMError::DM_OK);
-    ASSERT_NE(proxy->StopSecondaryDisplay(), DMError::DM_OK);
+    ASSERT_EQ(proxy->StartSecondaryDisplay(), DMError::DM_ERROR_IPC_FAILED);
+    ASSERT_EQ(proxy->StopSecondaryDisplay(), DMError::DM_ERROR_IPC_FAILED);
+
+    MockMessageParcel::ClearAllErrorFlag();
+    mockRemote->SetRequestResult(ERR_NONE);
+    MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
+    ASSERT_EQ(proxy->GetSecondaryDisplayAvailable(100), false);
+    ASSERT_EQ(proxy->StartSecondaryDisplay(), DMError::DM_ERROR_NULLPTR);
+    ASSERT_EQ(proxy->StopSecondaryDisplay(), DMError::DM_ERROR_NULLPTR);
+
+    MockMessageParcel::ClearAllErrorFlag();
+    MockMessageParcel::SetWriteInt32ErrorFlag(true);
+    ASSERT_EQ(proxy->GetSecondaryDisplayAvailable(100), false);
+
+    MockMessageParcel::ClearAllErrorFlag();
+    MockMessageParcel::SetReadBoolErrorFlag(true);
+    ASSERT_EQ(proxy->GetSecondaryDisplayAvailable(100), false);
+
+    MockMessageParcel::ClearAllErrorFlag();
+    MockMessageParcel::SetReadInt32ErrorFlag(true);
+    ASSERT_EQ(proxy->StartSecondaryDisplay(), DMError::DM_ERROR_IPC_FAILED);
+    ASSERT_EQ(proxy->StopSecondaryDisplay(), DMError::DM_ERROR_IPC_FAILED);
+
+    MockMessageParcel::ClearAllErrorFlag();
     delete proxy;
 }
 }
