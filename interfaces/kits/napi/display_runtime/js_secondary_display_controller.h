@@ -46,6 +46,7 @@ private:
     std::mutex mtx_;
     napi_env env_ = nullptr;
     std::vector<std::unique_ptr<NativeReference>> callbacks_;
+    wptr<JsSecondaryDisplayAvailableListener> weakRef_ = this;
 };
 
 class JsSecondaryDisplayController {

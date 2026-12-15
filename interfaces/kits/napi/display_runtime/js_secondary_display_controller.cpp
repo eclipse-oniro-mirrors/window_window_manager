@@ -111,26 +111,41 @@ void JsSecondaryDisplayAvailableListener::RemoveAllCallbacks()
 
 void JsSecondaryDisplayAvailableListener::OnSecondaryDisplayAvailable(bool isAvailable)
 {
-    std::vector<napi_value> callbackList;
-    {
-        std::lock_guard<std::mutex> lock(mtx_);
-        for (auto& ref : callbacks_) {
-            if (ref == nullptr) {
-                continue;
-            }
-            napi_value callback = ref->Get();
-            if (callback != nullptr) {
-                callbackList.push_back(callback);
+    auto napiTask = [self = weakRef_, isAvailable, env = env_]() {
+        auto thisListener = self.promote();
+        if (thisListener == nullptr || env == nullptr) {
+            return;
+        }
+        std::vector<napi_value> callbackList;
+        {
+            std::lock_guard<std::mutex> lock(thisListener->mtx_);
+            for (auto& ref : thisListener->callbacks_) {
+                if (ref == nullptr) {
+                    continue;
+                }
+                napi_value callback = ref->Get();
+                if (callback != nullptr) {
+                    callbackList.push_back(callback);
+                }
             }
         }
-    }
-    for (auto& callback : callbackList) {
-        napi_value event = nullptr;
-        napi_create_object(env_, &event);
-        napi_value value = nullptr;
-        napi_get_boolean(env_, isAvailable, &value);
-        napi_set_named_property(env_, event, "isAvailable", value);
-        napi_call_function(env_, nullptr, callback, 1, &event, nullptr);
+        for (auto& callback : callbackList) {
+            napi_value event = nullptr;
+            napi_create_object(env, &event);
+            napi_value value = nullptr;
+            napi_get_boolean(env, isAvailable, &value);
+            napi_set_named_property(env, event, "isAvailable", value);
+            napi_call_function(env, nullptr, callback, 1, &event, nullptr);
+        }
+    };
+    if (env_ != nullptr) {
+        napi_status ret = napi_send_event(env_, napiTask, napi_eprio_immediate,
+            "OnSecondaryDisplayAvailable");
+        if (ret != napi_status::napi_ok) {
+            TLOGE(WmsLogTag::DMS, "[controller] napi_send_event failed");
+        }
+    } else {
+        TLOGE(WmsLogTag::DMS, "[controller] env is nullptr");
     }
 }
 
