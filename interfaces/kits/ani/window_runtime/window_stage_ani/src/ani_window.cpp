@@ -2870,6 +2870,16 @@ void AniWindow::OnUnregisterWindowCallback(ani_env* env, ani_string type, ani_re
     TLOGI(WmsLogTag::DEFAULT, "[ANI] type:%{public}s", cbType.c_str());
     std::string errMsgPrefix = "[window][off('" + cbType + "')]msg: ";
     std::string errMsg;
+    if (cbType == AVOID_AREA_INSETS_CHANGE_CB) {
+        ani_boolean isNull = ANI_FALSE;
+        env->Reference_IsNull(callback, &isNull);
+        if (isNull == ANI_TRUE) {
+            TLOGE(WmsLogTag::WMS_IMMS, "[ANI] Callback is null");
+            AniWindowUtils::AniThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
+                errMsgPrefix + "Callback is null.");
+            return;
+        }
+    }
     WmErrorCode ret = registerManager_->UnregisterListener(window, cbType, CaseType::CASE_WINDOW, env, callback,
         errMsg);
     if (ret != WmErrorCode::WM_OK) {
