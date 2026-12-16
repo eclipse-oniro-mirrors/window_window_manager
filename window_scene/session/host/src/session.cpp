@@ -1875,7 +1875,10 @@ void Session::InitSessionPropertyWhenConnect(const sptr<WindowSessionProperty>& 
     if (SessionHelper::IsMainWindow(GetWindowType())) {
         property->SetIsPcAppInPad(GetSessionProperty()->GetIsPcAppInPad());
         property->SetForceSplitEnable(GetSessionProperty()->GetForceSplitEnable());
+        property->SetSelectMode(GetSessionProperty()->GetSelectMode());
         property->SetHookWindowInfo(GetSessionProperty()->GetHookWindowInfo());
+        auto [wideSplitRatio, squareSplitRatio] = GetSessionProperty()->GetSplitRatios();
+        property->SetSplitRatios(wideSplitRatio, squareSplitRatio);
     }
     property->SetSkipSelfWhenShowOnVirtualScreen(GetSessionProperty()->GetSkipSelfWhenShowOnVirtualScreen());
     property->SetSkipEventOnCastPlus(GetSessionProperty()->GetSkipEventOnCastPlus());

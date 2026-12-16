@@ -14,6 +14,7 @@
  */
 
 #include <gtest/gtest.h>
+#include <message_parcel.h>
 #include "window_session_property.h"
 
 using namespace testing;
@@ -2555,6 +2556,32 @@ HWTEST_F(WindowSessionPropertyTest, IsSameForceSplitConfig07, TestSize.Level1)
 }
 
 /**
+ * @tc.name: AppForceLandscapeConfigMarshalling01
+ * @tc.desc: Marshalling and Unmarshalling carry lastWideDragRatio_ and lastSquareDragRatio_
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionPropertyTest, AppForceLandscapeConfigMarshalling01, TestSize.Level1)
+{
+    AppForceLandscapeConfig config;
+    config.configJsonStr_ = "{\"split\": \"half\"}";
+    config.isRouter_ = true;
+    config.containsConfig_ = true;
+    config.lastWideDragRatio_ = 0.5f;
+    config.lastSquareDragRatio_ = 0.75f;
+
+    MessageParcel parcel;
+    ASSERT_TRUE(config.Marshalling(parcel));
+
+    std::unique_ptr<AppForceLandscapeConfig> unmarshalled(AppForceLandscapeConfig::Unmarshalling(parcel));
+    ASSERT_NE(unmarshalled, nullptr);
+    EXPECT_EQ(unmarshalled->configJsonStr_, config.configJsonStr_);
+    EXPECT_EQ(unmarshalled->isRouter_, config.isRouter_);
+    EXPECT_EQ(unmarshalled->containsConfig_, config.containsConfig_);
+    EXPECT_FLOAT_EQ(unmarshalled->lastWideDragRatio_, 0.5f);
+    EXPECT_FLOAT_EQ(unmarshalled->lastSquareDragRatio_, 0.75f);
+}
+
+/**
  * @tc.name: SetAppBufferReady
  * @tc.desc: SetAppBufferReady
  * @tc.type: FUNC
@@ -3065,6 +3092,35 @@ HWTEST_F(WindowSessionPropertyTest, UnmarshallingSupportWindowModes004, TestSize
     std::vector<AppExecFwk::SupportWindowMode> supportModeResult;
     property->GetSupportedWindowModes(supportModeResult);
     EXPECT_EQ(supportModeResult.size(), 1);
+}
+
+/**
+ * @tc.name: SplitRatios001
+ * @tc.desc: SetLastDragRatio dispatch, SetSplitRatios and GetSplitRatios
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionPropertyTest, SplitRatios001, TestSize.Level1)
+{
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(nullptr, property);
+
+    auto [initWideRatio, initSquareRatio] = property->GetSplitRatios();
+    EXPECT_FLOAT_EQ(initWideRatio, INVALID_SPLIT_RATIO);
+    EXPECT_FLOAT_EQ(initSquareRatio, INVALID_SPLIT_RATIO);
+
+    property->SetLastDragRatio(SelectMode::WIDE_MODE, 0.4f);
+    property->SetLastDragRatio(SelectMode::SQUARE_MODE, 0.6f);
+    property->SetLastDragRatio(SelectMode::WIDE_MODE, 0.5f);
+    // INVALID_MODE is not storable: the write must be a no-op
+    property->SetLastDragRatio(SelectMode::INVALID_MODE, 0.9f);
+    auto [wideRatio, squareRatio] = property->GetSplitRatios();
+    EXPECT_FLOAT_EQ(wideRatio, 0.5f);
+    EXPECT_FLOAT_EQ(squareRatio, 0.6f);
+
+    property->SetSplitRatios(0.4f, INVALID_SPLIT_RATIO);
+    auto [resetWideRatio, resetSquareRatio] = property->GetSplitRatios();
+    EXPECT_FLOAT_EQ(resetWideRatio, 0.4f);
+    EXPECT_FLOAT_EQ(resetSquareRatio, INVALID_SPLIT_RATIO);
 }
 
 /**

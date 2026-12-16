@@ -2554,9 +2554,6 @@ void WindowSessionImpl::UpdateViewportConfig(const Rect& rect, WindowSizeChangeR
     if (property) {
         selectMode = property->GetSelectMode();
         forceSplitEnable = property->GetForceSplitEnable();
-        if (selectMode == SelectMode::INVALID_MODE && GetSelectMode(selectMode) != WMError::WM_OK) {
- 	         TLOGE(WmsLogTag::WMS_COMPAT, "get selectMode failed, windowId: %{public}d", GetPersistentId());
- 	     }
     }
     auto config = FillViewportConfig(viewportRect, density, orientation, transformHint, GetDisplayId());
     FillForceSplitConfig(config, selectMode, forceSplitEnable);
@@ -3085,9 +3082,22 @@ void WindowSessionImpl::SetForceSplitConfig(const AppForceLandscapeConfig& confi
     if (config.containsConfig_) {
         forceSplitConfig.isRouter = config.isRouter_;
         forceSplitConfig.configJsonStr = config.configJsonStr_;
+        forceSplitConfig.lastWideDragRatio = config.lastWideDragRatio_;
+        forceSplitConfig.lastSquareDragRatio = config.lastSquareDragRatio_;
+        if (property_ != nullptr) {
+            auto [wideSplitRatio, squareSplitRatio] = property_->GetSplitRatios();
+            if (wideSplitRatio != INVALID_SPLIT_RATIO) {
+                forceSplitConfig.lastWideDragRatio = wideSplitRatio;
+            }
+            if (squareSplitRatio != INVALID_SPLIT_RATIO) {
+                forceSplitConfig.lastSquareDragRatio = squareSplitRatio;
+            }
+        }
     }
-    TLOGI(WmsLogTag::WMS_COMPAT, "containsConfig:%{public}u isRouter:[%{public}u] size:[%{public}zu]",
-        config.containsConfig_, forceSplitConfig.isRouter, forceSplitConfig.configJsonStr.size());
+    TLOGI(WmsLogTag::WMS_COMPAT, "containsConfig:%{public}u isRouter:[%{public}u] size:[%{public}zu] "
+        "lastWideDragRatio:[%{public}f] lastSquareDragRatio:[%{public}f]",
+        config.containsConfig_, forceSplitConfig.isRouter, forceSplitConfig.configJsonStr.size(),
+        forceSplitConfig.lastWideDragRatio, forceSplitConfig.lastSquareDragRatio);
     uiContent->SetForceSplitConfig(
         config.containsConfig_ ? std::make_optional(forceSplitConfig) : std::nullopt);
 }

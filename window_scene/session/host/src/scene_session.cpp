@@ -4863,6 +4863,12 @@ void SceneSession::InitializeCrossMoveDrag()
     moveDragController_->InitCrossDisplayProperty(GetSessionProperty()->GetDisplayId());
 }
 
+/** @note @window.layout */
+bool SceneSession::IsScaledWindow() const
+{
+    return !NearEqual(GetScaleX(), 1.0f) || !NearEqual(GetScaleY(), 1.0f);
+}
+
 /** @note @window.drag */
 void SceneSession::HandleMoveDragSurfaceBounds(
     WSRect& rect, WSRect& globalRect, SizeChangeReason reason, TargetRectUpdateMode mode)
@@ -4889,6 +4895,10 @@ void SceneSession::HandleMoveDragSurfaceBounds(
         pcFoldScreenController_->RecordMoveRects(rect);
     } else if (reason == SizeChangeReason::DRAG_START) {
         TLOGD(WmsLogTag::WMS_LAYOUT, "Drag-start event doesn't set surface bounds");
+        UpdateRectForDrag(rect, reason, false);
+        // Send drag start before later drag updates can replace the reason.
+        NotifyClientToUpdateRect("OnMoveDragCallback", std::nullopt, nullptr);
+        return;
     } else {
         if (mode != TargetRectUpdateMode::RESAMPLE_SCHEDULED &&
             (reason != SizeChangeReason::DRAG || GetKeyFramePolicy().running_)) {
@@ -4899,7 +4909,7 @@ void SceneSession::HandleMoveDragSurfaceBounds(
     }
 
     if (reason != SizeChangeReason::DRAG_MOVE && !KeyFrameNotifyFilter(rect, reason)) {
-        UpdateRectForDrag(rect);
+        UpdateRectForDrag(rect, reason, true);
         RequestNextVsyncWhenDrag(targetRect, isGlobal, needFlush, needSetBoundsNextVsync);
     }
 
@@ -5659,10 +5669,6 @@ bool SceneSession::KeyFrameNotifyFilter(const WSRect& rect, SizeChangeReason rea
         TLOGD(WmsLogTag::WMS_LAYOUT_PC, "skip filter for not running");
         return false;
     }
-    if (reason == SizeChangeReason::DRAG_START) {
-        NotifyClientToUpdateRect("OnMoveDragCallback", std::nullopt, nullptr);
-        return true;
-    }
     if (reason != SizeChangeReason::DRAG) {
         return false;
     }
@@ -5899,17 +5905,26 @@ void SceneSession::HandleSubSessionSurfaceNode(bool isAdd, DisplayId draggingOrM
 }
 
 /** @note @window.drag */
-WSError SceneSession::UpdateRectForDrag(const WSRect& rect)
+WSError SceneSession::UpdateRectForDrag(const WSRect& rect, SizeChangeReason reason, bool notifyDragRectOnVsync)
 {
-    return PostSyncTask([weakThis = wptr(this), rect, where = __func__] {
+    return PostSyncTask([weakThis = wptr(this), rect, reason, notifyDragRectOnVsync, where = __func__] {
         auto sceneSession = weakThis.promote();
         if (!sceneSession) {
             TLOGNE(WmsLogTag::WMS_LAYOUT, "%{public}s: session is null", where);
             return WSError::WS_ERROR_DESTROYED_OBJECT;
         }
-        sceneSession->GetLayoutController()->SetSessionRect(rect);
-        sceneSession->dirtyFlags_ |= static_cast<uint32_t>(SessionUIDirtyFlag::DRAG_RECT);
-        sceneSession->isDragging_ = true; // isDrag only reset by Vsync, not flushuiparam
+        // Fix coordinates growing infinitely when dragging a scaled window: the drag-start rect is
+        // not scale-transferred, so applying it to the session rect gives later drag-move
+        // calculations a wrongly-scaled base that compounds on every move. Keep the session rect
+        // and the DRAG_RECT dirty flag unchanged on drag start for scaled windows.
+        if (reason == SizeChangeReason::DRAG_START && sceneSession->IsScaledWindow()) {
+            TLOGI(WmsLogTag::WMS_LAYOUT,
+                "%{public}s: scaled window keeps session rect and drag dirty flags on drag start", where);
+        } else {
+            sceneSession->GetLayoutController()->SetSessionRect(rect);
+            sceneSession->dirtyFlags_ |= static_cast<uint32_t>(SessionUIDirtyFlag::DRAG_RECT);
+        }
+        sceneSession->notifyDragRectOnVsync_ = notifyDragRectOnVsync;
         return WSError::WS_OK;
     }, __func__);
 }
@@ -8894,13 +8909,13 @@ bool SceneSession::IsDirtyWindow()
 
 bool SceneSession::IsDirtyDragWindow()
 {
-    return dirtyFlags_ & static_cast<uint32_t>(SessionUIDirtyFlag::DRAG_RECT) || isDragging_;
+    return dirtyFlags_ & static_cast<uint32_t>(SessionUIDirtyFlag::DRAG_RECT) || notifyDragRectOnVsync_;
 }
 
 void SceneSession::ResetDirtyDragFlags()
 {
     dirtyFlags_ &= ~static_cast<uint32_t>(SessionUIDirtyFlag::DRAG_RECT);
-    isDragging_ = false;
+    notifyDragRectOnVsync_ = false;
 }
 
 bool SceneSession::IsNeedNotifyDragEventOnNextVsync() const
@@ -9454,15 +9469,6 @@ void SceneSession::RegisterForceSplitListener(const NotifyForceSplitFunc& func)
     forceSplitFunc_ = func;
 }
 
-void SceneSession::RegisterSelectModeFunc(GetSelectModeFunc&& func)
-{
-    if (!func) {
-        TLOGW(WmsLogTag::WMS_LAYOUT, "Id:%{public}d, func is null", GetPersistentId());
-        return;
-    }
-    getSelectModeFunc_ = std::move(func);
-}
-
 void SceneSession::RegisterRequestedOrientationChangeCallback(NotifyReqOrientationChangeFunc&& callback)
 {
     PostTask([weakThis = wptr(this), callback = std::move(callback), where = __func__] {
@@ -9541,19 +9547,13 @@ WMError SceneSession::GetForceSplitEnable(bool& enable)
 
 WMError SceneSession::GetSelectMode(SelectMode& selectMode)
 {
-    return PostSyncTask([weakThis = wptr(this), &selectMode, where = __func__]() -> WMError {
-        auto session = weakThis.promote();
-        if (!session) {
-            TLOGNE(WmsLogTag::WMS_LAYOUT, "%{public}s session is null", where);
-            return WMError::WM_ERROR_INVALID_SESSION;
-        }
-        if (!session->getSelectModeFunc_) {
-            TLOGW(WmsLogTag::WMS_LAYOUT, "Id:%{public}d, func is null", session->GetPersistentId());
-            return WMError::WM_ERROR_NULLPTR;
-        }
-        selectMode = session->getSelectModeFunc_();
-        return WMError::WM_OK;
-    }, __func__);
+    auto property = GetSessionProperty();
+    if (property == nullptr) {
+        TLOGE(WmsLogTag::WMS_COMPAT, "persistentId: %{public}d property is null", persistentId_);
+        return WMError::WM_ERROR_NULLPTR;
+    }
+    selectMode = property->GetSelectMode();
+    return WMError::WM_OK;
 }
 
 void SceneSession::NotifyWindowStatusDidChangeAfterShowWindow()

@@ -10216,20 +10216,22 @@ void JsSceneSession::ProcessSplitRatioChangeRegister()
         TLOGE(WmsLogTag::WMS_COMPAT, "session is nullptr, id:%{public}d", persistentId_);
         return;
     }
-    session->RegisterSplitRatioChangeCallback([weakThis = wptr(this)](float newRatio) {
+    session->RegisterSplitRatioChangeCallback([weakThis = wptr(this)](float wideRatio, float squareRatio) {
         auto jsSceneSession = weakThis.promote();
         if (!jsSceneSession) {
             TLOGNE(WmsLogTag::WMS_COMPAT, "jsSceneSession is null");
             return;
         }
-        jsSceneSession->OnSplitRatioChange(newRatio);
+        jsSceneSession->OnSplitRatioChange(wideRatio, squareRatio);
     });
     auto property = session->GetSessionProperty();
     if (property != nullptr) {
-        auto ratio = property->GetHookWindowInfo().widthHookRatio;
-        TLOGI(WmsLogTag::WMS_COMPAT, "windowId: %{public}d, ratio: %{public}f", persistentId_, ratio);
-        if (!MathHelper::NearEqual(ratio, HookWindowInfo::DEFAULT_WINDOW_SIZE_HOOK_RATIO)) {
-            session->NotifySplitRatioChanged(ratio);
+        auto [wideRatio, squareRatio] = property->GetSplitRatios();
+        TLOGI(WmsLogTag::WMS_COMPAT, "windowId: %{public}d, wideSplitRatio: %{public}f, "
+            "squareSplitRatio: %{public}f", persistentId_, wideRatio, squareRatio);
+        // Read-only resync for TS reconnect (e.g. sceneboard crash): push the persisted per-mode ratios directly
+        if (wideRatio != INVALID_SPLIT_RATIO || squareRatio != INVALID_SPLIT_RATIO) {
+            OnSplitRatioChange(wideRatio, squareRatio);
         }
     }
 }
@@ -10253,10 +10255,12 @@ void JsSceneSession::OnCompatibleModeChange(CompatibleStyleMode mode)
     }, __func__);
 }
 
-void JsSceneSession::OnSplitRatioChange(float newRatio)
+void JsSceneSession::OnSplitRatioChange(float wideRatio, float squareRatio)
 {
-    TLOGI(WmsLogTag::WMS_COMPAT, "split ratio change to: %{public}f", newRatio);
-    taskScheduler_->PostMainThreadTask([weakThis = wptr(this), persistentId = persistentId_, newRatio, env = env_] {
+    TLOGI(WmsLogTag::WMS_COMPAT, "split ratio change, wideRatio: %{public}f, squareRatio: %{public}f",
+        wideRatio, squareRatio);
+    taskScheduler_->PostMainThreadTask([weakThis = wptr(this), persistentId = persistentId_, wideRatio, squareRatio,
+        env = env_] {
         auto jsSceneSession = weakThis.promote();
         if (!jsSceneSession || jsSceneSessionMap_.find(persistentId) == jsSceneSessionMap_.end()) {
             TLOGNE(WmsLogTag::WMS_COMPAT, "jsSceneSession id:%{public}d has been destroyed", persistentId);
@@ -10267,7 +10271,7 @@ void JsSceneSession::OnSplitRatioChange(float newRatio)
             TLOGNE(WmsLogTag::WMS_COMPAT, "jsCallBack is nullptr");
             return;
         }
-        napi_value argv[] = { CreateJsValue(env, newRatio) };
+        napi_value argv[] = { CreateJsValue(env, wideRatio), CreateJsValue(env, squareRatio) };
         napi_call_function(env, NapiGetUndefined(env), jsCallBack->GetNapiValue(), ArraySize(argv), argv, nullptr);
     }, __func__);
 }

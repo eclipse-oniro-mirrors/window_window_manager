@@ -1378,7 +1378,8 @@ HWTEST_F(MainSessionTest, UpdateHookWindowInfo04, TestSize.Level1)
 
 /**
  * @tc.name: SetForceSplitEnable01
- * @tc.desc: Test SetForceSplitEnable when setSelectModeCallback_ is nullptr
+ * @tc.desc: Test SetForceSplitEnable when property is nullptr: the guard runs inside the
+ *          posted task, the call itself returns WS_OK without crashing
  * @tc.type: FUNC
  */
 HWTEST_F(MainSessionTest, SetForceSplitEnable01, TestSize.Level1)
@@ -1388,15 +1389,18 @@ HWTEST_F(MainSessionTest, SetForceSplitEnable01, TestSize.Level1)
     info.abilityName_ = "SetForceSplitEnable01";
     sptr<MainSession> session = sptr<MainSession>::MakeSptr(info, nullptr);
     ASSERT_NE(session, nullptr);
-    session->setSelectModeCallback_ = nullptr;
+    session->property_ = nullptr;
 
+    // handler_ is null in unit tests, so PostTask runs the task inline; the nullptr
+    // property guard trips inside the task and the call still returns WS_OK
     auto ret = session->SetForceSplitEnable(true, false, SelectMode::WIDE_MODE);
     EXPECT_EQ(ret, WSError::WS_OK);
 }
 
 /**
  * @tc.name: SetForceSplitEnable02
- * @tc.desc: Test SetForceSplitEnable with callback registered and property nullptr
+ * @tc.desc: Test SetForceSplitEnable returns WS_OK when property is nullptr (guard moved
+ *          into the posted task), and updates property when sessionStage is nullptr
  * @tc.type: FUNC
  */
 HWTEST_F(MainSessionTest, SetForceSplitEnable02, TestSize.Level1)
@@ -1407,20 +1411,29 @@ HWTEST_F(MainSessionTest, SetForceSplitEnable02, TestSize.Level1)
     sptr<MainSession> session = sptr<MainSession>::MakeSptr(info, nullptr);
     ASSERT_NE(session, nullptr);
 
-    SelectMode receivedSelectMode = SelectMode::WIDE_MODE;
-    session->RegisterSetSelectModeCallback([&receivedSelectMode](SelectMode selectMode) {
-        receivedSelectMode = selectMode;
-    });
+    // property is nullptr: the task (inline in unit tests) skips the update and logs,
+    // the call itself no longer returns WS_ERROR_NULLPTR synchronously
     session->property_ = nullptr;
-
-    auto ret = session->SetForceSplitEnable(true, false, SelectMode::WIDE_MODE);
-    EXPECT_EQ(receivedSelectMode, SelectMode::WIDE_MODE);
+    auto ret = session->SetForceSplitEnable(true, false, SelectMode::SQUARE_MODE);
     EXPECT_EQ(ret, WSError::WS_OK);
+
+    // valid property with null sessionStage: property updated by the inline task,
+    // async stage call skipped
+    // NOTE: assign property_ directly; SetSessionProperty does property_->CopyFrom(...)
+    // which dereferences the nulled property_ above and crashes
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    session->property_ = property;
+    session->sessionStage_ = nullptr;
+
+    ret = session->SetForceSplitEnable(true, false, SelectMode::SQUARE_MODE);
+    EXPECT_EQ(ret, WSError::WS_OK);
+    EXPECT_EQ(session->GetSessionProperty()->GetSelectMode(), SelectMode::SQUARE_MODE);
+    EXPECT_EQ(session->GetSessionProperty()->GetForceSplitEnable(), true);
 }
 
 /**
  * @tc.name: SetForceSplitEnable03
- * @tc.desc: Test SetForceSplitEnable with callback and sessionStage nullptr
+ * @tc.desc: Test SetForceSplitEnable success
  * @tc.type: FUNC
  */
 HWTEST_F(MainSessionTest, SetForceSplitEnable03, TestSize.Level1)
@@ -1433,21 +1446,17 @@ HWTEST_F(MainSessionTest, SetForceSplitEnable03, TestSize.Level1)
 
     sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
     session->SetSessionProperty(property);
+    session->sessionStage_ = sptr<SessionStageMocker>::MakeSptr();
 
-    SelectMode receivedSelectMode = SelectMode::WIDE_MODE;
-    session->RegisterSetSelectModeCallback([&receivedSelectMode](SelectMode selectMode) {
-        receivedSelectMode = selectMode;
-    });
-    session->sessionStage_ = nullptr;
-
-    auto ret = session->SetForceSplitEnable(true, false, SelectMode::SQUARE_MODE);
-    EXPECT_EQ(receivedSelectMode, SelectMode::SQUARE_MODE);
+    auto ret = session->SetForceSplitEnable(true, true, SelectMode::SQUARE_MODE);
     EXPECT_EQ(ret, WSError::WS_OK);
+    EXPECT_EQ(session->GetSessionProperty()->GetForceSplitEnable(), true);
+    EXPECT_EQ(session->GetSessionProperty()->GetSelectMode(), SelectMode::SQUARE_MODE);
 }
 
 /**
  * @tc.name: SetForceSplitEnable04
- * @tc.desc: Test SetForceSplitEnable success with callback
+ * @tc.desc: Test SetForceSplitEnable when sessionStage SetForceSplitEnable fails
  * @tc.type: FUNC
  */
 HWTEST_F(MainSessionTest, SetForceSplitEnable04, TestSize.Level1)
@@ -1460,75 +1469,17 @@ HWTEST_F(MainSessionTest, SetForceSplitEnable04, TestSize.Level1)
 
     sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
     session->SetSessionProperty(property);
-    session->sessionStage_ = sptr<SessionStageMocker>::MakeSptr();
-
-    SelectMode receivedSelectMode = SelectMode::WIDE_MODE;
-    session->RegisterSetSelectModeCallback([&receivedSelectMode](SelectMode selectMode) {
-        receivedSelectMode = selectMode;
-    });
-
-    auto ret = session->SetForceSplitEnable(true, true, SelectMode::SQUARE_MODE);
-    EXPECT_EQ(receivedSelectMode, SelectMode::SQUARE_MODE);
-    EXPECT_EQ(ret, WSError::WS_OK);
-    EXPECT_EQ(session->GetSessionProperty()->GetForceSplitEnable(), true);
-}
-
-/**
- * @tc.name: SetForceSplitEnable05
- * @tc.desc: Test SetForceSplitEnable when sessionStage SetForceSplitEnable fails
- * @tc.type: FUNC
- */
-HWTEST_F(MainSessionTest, SetForceSplitEnable05, TestSize.Level1)
-{
-    SessionInfo info;
-    info.bundleName_ = "SetForceSplitEnable05";
-    info.abilityName_ = "SetForceSplitEnable05";
-    sptr<MainSession> session = sptr<MainSession>::MakeSptr(info, nullptr);
-    ASSERT_NE(session, nullptr);
-
-    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
-    session->SetSessionProperty(property);
 
     auto sessionStageMock = sptr<SessionStageMocker>::MakeSptr();
     session->sessionStage_ = sessionStageMock;
-
-    SelectMode receivedSelectMode = SelectMode::WIDE_MODE;
-    session->RegisterSetSelectModeCallback([&receivedSelectMode](SelectMode selectMode) {
-        receivedSelectMode = selectMode;
-    });
 
     // Mock sessionStage SetForceSplitEnable to return error
     EXPECT_CALL(*sessionStageMock, SetForceSplitEnable(true, false, SelectMode::WIDE_MODE))
         .WillOnce(::testing::Return(WSError::WS_ERROR_IPC_FAILED));
 
     auto ret = session->SetForceSplitEnable(true, false, SelectMode::WIDE_MODE);
-    EXPECT_EQ(receivedSelectMode, SelectMode::WIDE_MODE);
     EXPECT_EQ(ret, WSError::WS_OK);
-}
-
-/**
- * @tc.name: RegisterSetSelectModeCallback01
- * @tc.desc: Test RegisterSetSelectModeCallback
- * @tc.type: FUNC
- */
-HWTEST_F(MainSessionTest, RegisterSetSelectModeCallback01, TestSize.Level1)
-{
-    SessionInfo info;
-    info.bundleName_ = "RegisterSetSelectModeCallback01";
-    info.abilityName_ = "RegisterSetSelectModeCallback01";
-    sptr<MainSession> session = sptr<MainSession>::MakeSptr(info, nullptr);
-    ASSERT_NE(session, nullptr);
-
-    EXPECT_EQ(session->setSelectModeCallback_, nullptr);
-
-    bool callbackCalled = false;
-    session->RegisterSetSelectModeCallback([&callbackCalled](SelectMode selectMode) {
-        callbackCalled = true;
-    });
-
-    EXPECT_NE(session->setSelectModeCallback_, nullptr);
-    session->setSelectModeCallback_(SelectMode::WIDE_MODE);
-    EXPECT_TRUE(callbackCalled);
+    EXPECT_EQ(session->GetSessionProperty()->GetSelectMode(), SelectMode::WIDE_MODE);
 }
 
 /**
@@ -1584,17 +1535,22 @@ HWTEST_F(MainSessionTest, NotifySplitRatioChanged03, TestSize.Level1)
     ASSERT_NE(session, nullptr);
 
     sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    property->SetSelectMode(SelectMode::WIDE_MODE);
     session->SetSessionProperty(property);
 
-    float receivedRatio = 0.0f;
-    session->RegisterSplitRatioChangeCallback([&receivedRatio](float newRatio) {
-        receivedRatio = newRatio;
+    float receivedWideRatio = 0.0f;
+    float receivedSquareRatio = 0.0f;
+    session->RegisterSplitRatioChangeCallback([&receivedWideRatio, &receivedSquareRatio](
+        float wideRatio, float squareRatio) {
+        receivedWideRatio = wideRatio;
+        receivedSquareRatio = squareRatio;
     });
 
     float testRatio = 1.0f / 3.0f;
     auto ret = session->NotifySplitRatioChanged(testRatio);
     EXPECT_EQ(ret, WMError::WM_OK);
-    EXPECT_FLOAT_EQ(receivedRatio, testRatio);
+    EXPECT_FLOAT_EQ(receivedWideRatio, testRatio);
+    EXPECT_FLOAT_EQ(receivedSquareRatio, INVALID_SPLIT_RATIO);
 }
 
 /**
@@ -1611,23 +1567,28 @@ HWTEST_F(MainSessionTest, NotifySplitRatioChanged04, TestSize.Level1)
     ASSERT_NE(session, nullptr);
 
     sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    property->SetSelectMode(SelectMode::WIDE_MODE);
     session->SetSessionProperty(property);
 
-    float receivedRatio = 0.0f;
-    session->RegisterSplitRatioChangeCallback([&receivedRatio](float newRatio) {
-        receivedRatio = newRatio;
+    float receivedWideRatio = 0.0f;
+    float receivedSquareRatio = 0.0f;
+    session->RegisterSplitRatioChangeCallback([&receivedWideRatio, &receivedSquareRatio](
+        float wideRatio, float squareRatio) {
+        receivedWideRatio = wideRatio;
+        receivedSquareRatio = squareRatio;
     });
 
     float testRatio = 2.0f / 3.0f;
     auto ret = session->NotifySplitRatioChanged(testRatio);
     EXPECT_EQ(ret, WMError::WM_OK);
     EXPECT_FLOAT_EQ(session->GetSessionProperty()->GetHookWindowInfo().widthHookRatio, testRatio);
-    EXPECT_FLOAT_EQ(receivedRatio, testRatio);
+    EXPECT_FLOAT_EQ(receivedWideRatio, testRatio);
+    EXPECT_FLOAT_EQ(receivedSquareRatio, INVALID_SPLIT_RATIO);
 }
 
 /**
  * @tc.name: NotifySplitRatioChanged05
- * @tc.desc: Test NotifySplitRatioChanged with multiple ratio values
+ * @tc.desc: Test NotifySplitRatioChanged reports per-mode ratios when selectMode switches
  * @tc.type: FUNC
  */
 HWTEST_F(MainSessionTest, NotifySplitRatioChanged05, TestSize.Level1)
@@ -1639,22 +1600,39 @@ HWTEST_F(MainSessionTest, NotifySplitRatioChanged05, TestSize.Level1)
     ASSERT_NE(session, nullptr);
 
     sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    property->SetSelectMode(SelectMode::WIDE_MODE);
     session->SetSessionProperty(property);
+    // SetSessionProperty deep-copies into the session's own property (CopyFrom),
+    // so mode switches below must mutate that one instead of the local instance
+    auto sessionProperty = session->GetSessionProperty();
+    ASSERT_NE(sessionProperty, nullptr);
+    ASSERT_EQ(sessionProperty->GetSelectMode(), SelectMode::WIDE_MODE);
 
-    std::vector<float> receivedRatios;
-    session->RegisterSplitRatioChangeCallback([&receivedRatios](float newRatio) {
-        receivedRatios.push_back(newRatio);
+    std::vector<float> receivedWideRatios;
+    std::vector<float> receivedSquareRatios;
+    session->RegisterSplitRatioChangeCallback([&receivedWideRatios, &receivedSquareRatios](
+        float wideRatio, float squareRatio) {
+        receivedWideRatios.push_back(wideRatio);
+        receivedSquareRatios.push_back(squareRatio);
     });
 
-    std::vector<float> testRatios = { 1.0f / 3.0f, 1.0f / 2.0f, 2.0f / 3.0f };
-    for (auto ratio : testRatios) {
-        auto ret = session->NotifySplitRatioChanged(ratio);
-        EXPECT_EQ(ret, WMError::WM_OK);
-    }
+    // drag in wide mode, then square mode, then wide mode again
+    auto ret = session->NotifySplitRatioChanged(1.0f / 3.0f);
+    EXPECT_EQ(ret, WMError::WM_OK);
+    sessionProperty->SetSelectMode(SelectMode::SQUARE_MODE);
+    ret = session->NotifySplitRatioChanged(0.6f);
+    EXPECT_EQ(ret, WMError::WM_OK);
+    sessionProperty->SetSelectMode(SelectMode::WIDE_MODE);
+    ret = session->NotifySplitRatioChanged(2.0f / 3.0f);
+    EXPECT_EQ(ret, WMError::WM_OK);
 
-    EXPECT_EQ(receivedRatios.size(), testRatios.size());
-    for (size_t i = 0; i < testRatios.size(); ++i) {
-        EXPECT_FLOAT_EQ(receivedRatios[i], testRatios[i]);
+    std::vector<float> expectedWideRatios = { 1.0f / 3.0f, 1.0f / 3.0f, 2.0f / 3.0f };
+    std::vector<float> expectedSquareRatios = { INVALID_SPLIT_RATIO, 0.6f, 0.6f };
+    ASSERT_EQ(receivedWideRatios.size(), expectedWideRatios.size());
+    ASSERT_EQ(receivedSquareRatios.size(), expectedSquareRatios.size());
+    for (size_t i = 0; i < expectedWideRatios.size(); ++i) {
+        EXPECT_FLOAT_EQ(receivedWideRatios[i], expectedWideRatios[i]);
+        EXPECT_FLOAT_EQ(receivedSquareRatios[i], expectedSquareRatios[i]);
     }
 }
 
@@ -1674,12 +1652,12 @@ HWTEST_F(MainSessionTest, RegisterSplitRatioChangeCallback01, TestSize.Level1)
     EXPECT_EQ(session->splitRatioChangeCallback_, nullptr);
 
     bool callbackCalled = false;
-    session->RegisterSplitRatioChangeCallback([&callbackCalled](float newRatio) {
+    session->RegisterSplitRatioChangeCallback([&callbackCalled](float wideRatio, float squareRatio) {
         callbackCalled = true;
     });
 
     EXPECT_NE(session->splitRatioChangeCallback_, nullptr);
-    session->splitRatioChangeCallback_(0.5f);
+    session->splitRatioChangeCallback_(0.5f, 0.5f);
     EXPECT_TRUE(callbackCalled);
 }
 } // namespace

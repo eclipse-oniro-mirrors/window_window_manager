@@ -320,6 +320,7 @@ struct AbilityInfo {
 };
 
 namespace {
+    constexpr float INVALID_SPLIT_RATIO = 0.0f;
     constexpr float DEFAULT_SPLIT_RATIO = 0.5;
     constexpr float SMALL_SPLIT_RATIO = 1.0f / 3.0f;
     constexpr float MIDDLE_SPLIT_RATIO = 1.0f / 2.0f;

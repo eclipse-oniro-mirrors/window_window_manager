@@ -16,6 +16,7 @@
 #include "session/host/include/zidl/session_proxy.h"
 
 #include "ability_start_setting.h"
+#include <cmath>
 #include <ipc_types.h>
 #include <message_option.h>
 #include <transaction/rs_transaction.h>
@@ -32,7 +33,9 @@
 #include "rate_limited_logger.h"
 #include "session/host/include/zidl/session_ipc_interface_code.h"
 #include "window_manager_hilog.h"
+#include "wm_math.h"
 #include "wm_animation_common.h"
+
 namespace OHOS::Rosen {
 namespace {
 constexpr HiviewDFX::HiLogLabel LABEL = { LOG_CORE, HILOG_DOMAIN_WINDOW, "SessionProxy" };
@@ -447,6 +450,9 @@ WSError SessionProxy::Connect(const sptr<ISessionStage>& sessionStage, const spt
             return WSError::WS_ERROR_IPC_FAILED;
         }
         property->SetHookWindowInfo(*hookWindowInfo);
+        // Connect reply carries the split ratios in the same fixed two-float layout as
+        // WindowSessionProperty::Marshalling, so reuse the shared defensive reader
+        WindowSessionProperty::UnmarshallingSplitRatios(reply, property);
         property->SetCompatibleModeProperty(reply.ReadParcelable<CompatibleModeProperty>());
         property->SetUseControlState(reply.ReadBool());
         property->SetAncoRealBundleName(reply.ReadString());

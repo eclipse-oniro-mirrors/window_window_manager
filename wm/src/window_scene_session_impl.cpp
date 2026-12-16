@@ -7767,8 +7767,13 @@ void WindowSceneSessionImpl::NotifyIsFullScreenInForceSplitMode(bool isFullScree
 
 WMError WindowSceneSessionImpl::NotifySplitRatioChanged(float newRatio)
 {
+    const auto& property = GetProperty();
+    if (property == nullptr) {
+        TLOGE(WmsLogTag::WMS_COMPAT, "property is null, new ratio is: %{public}f", newRatio);
+        return WMError::WM_ERROR_NULLPTR;
+    }
     TLOGI(WmsLogTag::WMS_COMPAT, "windowId: %{public}u, new ratio is: %{public}f", GetWindowId(), newRatio);
-    auto hookWindowInfo = GetProperty()->GetHookWindowInfo();
+    auto hookWindowInfo = property->GetHookWindowInfo();
     if (!hookWindowInfo.enableHookWindow || !WindowHelper::IsMainWindow(GetType())
         || MathHelper::NearEqual(hookWindowInfo.widthHookRatio, newRatio)) {
         TLOGW(WmsLogTag::WMS_COMPAT, "windowId: %{public}u, enableHookWindow: %{public}u, widthHookRatio: %{public}f, "
@@ -7796,6 +7801,9 @@ WMError WindowSceneSessionImpl::NotifySplitRatioChanged(float newRatio)
         // update window hook info
         hookWindowInfo.widthHookRatio = newRatio;
         SetAppHookWindowInfo(hookWindowInfo);
+        // keep the session-local split ratios in sync with the host side, so that
+        // SetForceSplitConfig sees the latest per-mode ratio during this process's lifetime
+        property->SetLastDragRatio(property->GetSelectMode(), newRatio);
     }
     return ret;
 }

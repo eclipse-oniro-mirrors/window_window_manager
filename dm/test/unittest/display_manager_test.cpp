@@ -4282,7 +4282,7 @@ HWTEST_F(DisplayManagerTest, SecondaryDisplayListener02, TestSize.Level1)
 
 /**
  * @tc.name: SecondaryDisplayNotify01
- * @tc.desc: NotifySecondaryDisplayAvailable delivers to all registered listeners
+ * @tc.desc: Controller Notify + Agent forward (promote alive/null) all branches
  * @tc.type: FUNC
  */
 HWTEST_F(DisplayManagerTest, SecondaryDisplayNotify01, TestSize.Level1)
@@ -4290,7 +4290,6 @@ HWTEST_F(DisplayManagerTest, SecondaryDisplayNotify01, TestSize.Level1)
     auto controller = DisplayManager::GetInstance().CreateSecondaryDisplayController();
     ASSERT_NE(controller, nullptr);
     controller->secondaryDisplayAvailableListeners_.clear();
-
     sptr<DmMockSecondaryDisplayListener> listener1 = new DmMockSecondaryDisplayListener();
     sptr<DmMockSecondaryDisplayListener> listener2 = new DmMockSecondaryDisplayListener();
     controller->secondaryDisplayAvailableListeners_.insert(listener1);
@@ -4309,23 +4308,21 @@ HWTEST_F(DisplayManagerTest, SecondaryDisplayNotify01, TestSize.Level1)
     EXPECT_EQ(listener2->lastIsAvailable, false);
 
     controller->secondaryDisplayAvailableListeners_.clear();
-    DisplayManager::GetInstance().secondaryDisplayController_ = nullptr;
-}
-
-/**
- * @tc.name: SecondaryDisplayNotify02
- * @tc.desc: NotifySecondaryDisplayAvailable with no listeners: no crash
- * @tc.type: FUNC
- */
-HWTEST_F(DisplayManagerTest, SecondaryDisplayNotify02, TestSize.Level1)
-{
-    auto controller = DisplayManager::GetInstance().CreateSecondaryDisplayController();
-    ASSERT_NE(controller, nullptr);
-    controller->secondaryDisplayAvailableListeners_.clear();
     controller->NotifySecondaryDisplayAvailable(true);
     controller->NotifySecondaryDisplayAvailable(false);
     EXPECT_EQ(controller->secondaryDisplayAvailableListeners_.size(), 0);
+
+    auto agent = new DisplayManager::SecondaryDisplayController::DisplayManagerSecondaryDisplayAgent(
+        controller);
+    ASSERT_NE(agent, nullptr);
+    controller->secondaryDisplayAvailableListeners_.insert(listener1);
+    agent->NotifySecondaryDisplayAvailable(true);
+    EXPECT_EQ(listener1->count, 3);
+
     DisplayManager::GetInstance().secondaryDisplayController_ = nullptr;
+    controller = nullptr;
+    agent->NotifySecondaryDisplayAvailable(false);
+    ASSERT_TRUE(true);
 }
 }
 } // namespace Rosen

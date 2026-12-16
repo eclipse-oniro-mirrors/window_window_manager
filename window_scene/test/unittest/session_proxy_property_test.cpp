@@ -116,6 +116,51 @@ HWTEST_F(SessionProxyPropertyTest, UpdateSessionPropertyByAction, TestSize.Level
         sessionProxy->UpdateSessionPropertyByAction(nullptr, WSPropertyChangeAction::ACTION_UPDATE_KEEP_SCREEN_ON));
     MockMessageParcel::ClearAllErrorFlag();
 }
+
+// NOTE: the Connect reply path in session_proxy.cpp delegates split-ratio deserialization to
+// WindowSessionProperty::UnmarshallingSplitRatios. This target links mock_message_parcel.cpp,
+// whose Parcel::Write* are no-ops, so no real bytes can be fed here; data-driven cases
+// (valid pairs, ratio range/NaN filtering, boundary values) live in
+// window_session_property_test2.cpp (target ws_window_session_property_test2, real Parcel).
+// The cases below exercise the read-failure guard of the delegated reader: the parcel is
+// effectively empty, both float reads fail and the property must stay untouched.
+
+/**
+ * @tc.name: ReadSplitRatios03
+ * @tc.desc: read failure drops both ratios and keeps existing property untouched
+ * @tc.type: FUNC
+ */
+HWTEST_F(SessionProxyPropertyTest, ReadSplitRatios03, TestSize.Level1)
+{
+    MessageParcel reply; // mocked writes are no-ops: parcel stays empty, float reads fail
+
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(property, nullptr);
+    property->SetSplitRatios(INVALID_SPLIT_RATIO, 0.6f);
+    WindowSessionProperty::UnmarshallingSplitRatios(reply, property);
+
+    // read failure: no partial write, existing ratios kept as is
+    auto [wideRatio, squareRatio] = property->GetSplitRatios();
+    EXPECT_FLOAT_EQ(wideRatio, INVALID_SPLIT_RATIO);
+    EXPECT_FLOAT_EQ(squareRatio, 0.6f);
+}
+
+/**
+ * @tc.name: ReadSplitRatios04
+ * @tc.desc: read failure on empty parcel skips writing, fresh property stays invalid
+ * @tc.type: FUNC
+ */
+HWTEST_F(SessionProxyPropertyTest, ReadSplitRatios04, TestSize.Level1)
+{
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(property, nullptr);
+
+    MessageParcel emptyParcel;
+    WindowSessionProperty::UnmarshallingSplitRatios(emptyParcel, property);
+    auto [wideRatio, squareRatio] = property->GetSplitRatios();
+    EXPECT_FLOAT_EQ(wideRatio, INVALID_SPLIT_RATIO);
+    EXPECT_FLOAT_EQ(squareRatio, INVALID_SPLIT_RATIO);
+}
 } // namespace
 } // namespace Rosen
 } // namespace OHOS

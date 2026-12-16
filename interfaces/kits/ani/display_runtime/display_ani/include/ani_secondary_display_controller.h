@@ -22,6 +22,7 @@
 #include "display_manager.h"
 
 #include "ani.h"
+#include "event_handler.h"
 
 namespace OHOS {
 namespace Rosen {
@@ -31,21 +32,27 @@ ani_ref CreateAniSecondaryDisplayControllerObject(ani_env* env,
 
 class AniSecondaryDisplayAvailableListener : public DisplayManager::ISecondaryDisplayAvailableListener {
 public:
-    AniSecondaryDisplayAvailableListener(ani_env* env)
-        : env_(env) {}
+    AniSecondaryDisplayAvailableListener(ani_env* env, ani_vm* vm)
+        : env_(env), vm_(vm), weakRef_(this) {}
     ~AniSecondaryDisplayAvailableListener() override = default;
 
+    void SetMainEventHandler();
     void AddCallback(ani_ref callback);
     void RemoveCallback(ani_ref callback);
     void RemoveAllCallbacks();
     bool IsEmpty();
     void OnSecondaryDisplayAvailable(bool isAvailable) override;
 private:
-    void DispatchToCallback(ani_ref callback, bool isAvailable);
+    void DispatchCallbackAsync(ani_vm* vm, ani_ref callback, bool isAvailable, ani_env* binderEnv);
+    static void DeleteCallbackRef(ani_vm* vm, ani_ref callback);
     bool IsCallbackEquals(ani_ref a, ani_ref b);
+    ani_env* GetBinderThreadEnv();
     ani_env* env_ = nullptr;
+    ani_vm* vm_ = nullptr;
     std::mutex mtx_;
     std::vector<ani_ref> callbacks_;
+    std::shared_ptr<AppExecFwk::EventHandler> eventHandler_ = nullptr;
+    wptr<AniSecondaryDisplayAvailableListener> weakRef_;
 };
 
 class AniSecondaryDisplayController {
