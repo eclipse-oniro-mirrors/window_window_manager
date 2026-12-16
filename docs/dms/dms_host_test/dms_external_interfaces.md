@@ -3,7 +3,7 @@
 本文列出合一架构下 DMS（`ScreenSessionManager`）与其他模块之间的接口，作为安排主机侧用例的依据：用例按清单逐项编写，“用例”一栏记录每个接口是否已经有用例。测试框架的设计见 `dms_host_test.md`。
 
 - 基线：提交 `35efa23e57`。
-- 标有“自动生成”的表格由 `window_scene/test/dms_host_test/tools/gen_external_interfaces.py` 从产品代码和测试代码中提取，不要手工修改。新增用例或接口变化后，在仓库根目录运行 `python3 window_scene/test/dms_host_test/tools/gen_external_interfaces.py`；加上 `--check` 时只检查、不修改文件。
+- 标有“自动生成”的表格，以及写在 `<!-- GEN -->` 与 `<!-- /GEN -->` 之间的数字，由 `window_scene/test/dms_host_test/tools/gen_external_interfaces.py` 从产品代码和测试代码中提取，不要手工修改。`./run.sh --report` 在编译和运行之后运行这个脚本。也可以在仓库根目录运行 `python3 window_scene/test/dms_host_test/tools/gen_external_interfaces.py`：加上 `--check` 时只检查、不修改文件；加上 `--report` 时列出需要处理的事项。
 - 本文描述代码的现状，不构成接口承诺。
 
 ## 1. 范围
@@ -12,10 +12,10 @@ DMS 与其他模块之间的往来有下面四类，各对应一张表。
 
 | 类别 | 接口 | 方向 | 规模 | 所在节 |
 | --- | --- | --- | --- | --- |
-| 请求 | `IScreenSessionManager` | 其他模块 → DMS | 204 个声明，方法名 194 个 | 第 4 节 |
+| 请求 | `IScreenSessionManager` | 其他模块 → DMS | <!-- GEN:interface:declarations -->207<!-- /GEN --> 个声明，方法名 <!-- GEN:interface:names -->197<!-- /GEN --> 个 | 第 4 节 |
 | 转发请求 | `IScreenSessionManagerLite` | 窗口服务进程 → DMS，由 `ScreenSessionManagerLite` 转给 `IScreenSessionManager` 的同名方法 | 9 个请求码 | 第 6 节 |
-| 通知 | `IDisplayManagerAgent` | DMS → 登记了 agent 的客户端 | 27 个方法 | 第 7 节 |
-| 回调 | `IScreenSessionManagerClient` | DMS → SceneBoard | 41 个方法 | 第 8 节 |
+| 通知 | `IDisplayManagerAgent` | DMS → 登记了 agent 的客户端 | <!-- GEN:agent:methods -->28<!-- /GEN --> 个方法 | 第 7 节 |
+| 回调 | `IScreenSessionManagerClient` | DMS → SceneBoard | <!-- GEN:client:methods -->41<!-- /GEN --> 个方法 | 第 8 节 |
 
 其他组件还有不经过以上接口、直接调用 DMS 的入口，见第 9 节。
 
@@ -34,20 +34,20 @@ DMS 与其他模块之间的往来有下面四类，各对应一张表。
 <!-- GEN:stats -->
 | 项目 | 数量 |
 | --- | --- |
-| `IScreenSessionManager` 声明的方法 | 204 个声明，方法名共 194 个 |
-| 请求码 `DisplayManagerMessage` | 208 个，其中 4 个是编号区间的起点 |
-| 主接口的 stub 处理的请求码 | 198 |
+| `IScreenSessionManager` 声明的方法 | 207 个声明，方法名共 197 个 |
+| 请求码 `DisplayManagerMessage` | 211 个，其中 4 个是编号区间的起点 |
+| 主接口的 stub 处理的请求码 | 201 |
 | 主接口的 stub 没有处理的请求码 | 6 |
 | 没有请求码的声明 | 6 个 |
-| 在本仓库中找到调用方的声明 | 196 个 |
+| 在本仓库中找到调用方的声明 | 199 个 |
 | 　其中调用方包括SceneBoard 使用的 JS 和 ANI 接口 | 32 |
 | 　其中调用方包括窗口管理服务 | 12 |
 | 　其中调用方包括`wm/` 中的客户端代码 | 1 |
-| 　其中调用方包括`DisplayManager` 客户端 | 146 |
+| 　其中调用方包括`DisplayManager` 客户端 | 149 |
 | 　其中调用方包括Lite 客户端 | 48 |
 | 有用例的声明 | 204 个，另有 0 个只有测试基类调用 |
 | Lite 接口转发的请求码 | 9 |
-| `IDisplayManagerAgent` 的通知 | 27 个方法，其中有用例的是 20 个 |
+| `IDisplayManagerAgent` 的通知 | 28 个方法，其中有用例的是 20 个 |
 | `IScreenSessionManagerClient` 的回调 | 41 个方法，其中有用例的是 24 个 |
 <!-- /GEN -->
 
@@ -73,7 +73,7 @@ DMS 与其他模块之间的往来有下面四类，各对应一张表。
 
 ## 4. 请求：`IScreenSessionManager` 的方法
 
-接口共 204 个声明，下表按用途分成 16 组。分组是为了安排用例，不是接口定义的一部分，与接口头文件中的顺序和请求码的编号区间也不同。接口新增方法时，脚本会停止并提示把它归入某一组。
+接口共 <!-- GEN:interface:declarations -->207<!-- /GEN --> 个声明，下表按用途分成 <!-- GEN:interface:groups -->16<!-- /GEN --> 组。分组是为了安排用例，不是接口定义的一部分，与接口头文件中的顺序和请求码的编号区间也不同。其中 <!-- GEN:interface:tested -->204<!-- /GEN --> 条声明已经有用例，<!-- GEN:interface:untested -->3<!-- /GEN --> 条还没有。接口新增、还没有归入任何一组的声明列在第 4.17 节，`./run.sh --report` 会报告它们，见设计文档第 15 节。
 
 ### 4.1 显示信息查询
 
@@ -324,6 +324,9 @@ DMS 与其他模块之间的往来有下面四类，各对应一张表。
 | `MakeWindowMirror` | `ScreenId mainId, const std::vector<ScreenId>& screenIds, const WindowMirrorOption& option` | `DMError` | `TRANS_ID_SCREEN_MAKE_WINDOW_MIRROR` | DM | 有 |
 | `StopWindowMirror` | `const std::vector<ScreenId>& mirrorScreenIds` | `DMError` | `TRANS_ID_SCREEN_STOP_WINDOW_MIRROR` | DM | 有 |
 | `UpdateWindowMirror` | `ScreenId mainId, const std::vector<ScreenId>& screenIds, const WindowMirrorOption& option` | `DMError` | `TRANS_ID_SCREEN_UPDATE_WINDOW_MIRROR` | DM | 有 |
+| `GetSecondaryDisplayAvailable` | `int32_t uid` | `bool` | `TRANS_ID_GET_SECONDARY_DISPLAY_AVAILABLE` | DM |  |
+| `StartSecondaryDisplay` | `无` | `DMError` | `TRANS_ID_START_SECONDARY_DISPLAY` | DM |  |
+| `StopSecondaryDisplay` | `无` | `DMError` | `TRANS_ID_STOP_SECONDARY_DISPLAY` | DM |  |
 <!-- /GEN -->
 
 ### 4.11 隐私与窗口状态
@@ -423,11 +426,19 @@ DMS 与其他模块之间的往来有下面四类，各对应一张表。
 | `DumpSpecialScreenInfo` | `ScreenId id, std::string& dumpInfo` | `void` | `TRANS_ID_SCENE_BOARD_DUMP_SPECIAL_SCREEN` | — | 有 |
 <!-- /GEN -->
 
+### 4.17 没有归组的声明
+
+自动生成。接口新增、还没有归入以上各组的声明列在这里，把方法名写进 `gen_external_interfaces.py` 的 `GROUPS` 之后就出现在所在组的表中。目前<!-- GEN:interface:ungrouped-sentence -->没有<!-- /GEN -->。
+
+<!-- GEN:ungrouped -->
+
+<!-- /GEN -->
+
 ## 5. 主接口的 stub 没有处理的请求码和没有请求码的声明
 
 ### 5.1 stub 没有处理的请求码
 
-`DisplayManagerMessage` 共 208 个值：198 个由合一架构的 stub 处理，4 个是编号区间的起点，其余 6 个在 `ScreenSessionManagerStub::OnRemoteRequestInner()` 中没有对应的分支。带有这 6 个请求码的请求进入 `default` 分支，交给 `IPCObjectStub::OnRemoteRequest()` 处理，并记录一条 `unknown transaction code` 日志。
+`DisplayManagerMessage` 共 <!-- GEN:requests:all -->211<!-- /GEN --> 个值：<!-- GEN:requests:handled -->201<!-- /GEN --> 个由合一架构的 stub 处理，<!-- GEN:requests:markers -->4<!-- /GEN --> 个是编号区间的起点，其余 <!-- GEN:requests:unhandled -->6<!-- /GEN --> 个在 `ScreenSessionManagerStub::OnRemoteRequestInner()` 中没有对应的分支。带有这 6 个请求码的请求进入 `default` 分支，交给 `IPCObjectStub::OnRemoteRequest()` 处理，并记录一条 `unknown transaction code` 日志。
 
 自动生成。
 
@@ -488,7 +499,9 @@ DMS 与其他模块之间的往来有下面四类，各对应一张表。
 
 ## 7. 通知：`IDisplayManagerAgent`
 
-客户端通过 `RegisterDisplayManagerAgent(agent, type)` 登记 agent，`DisplayManagerAgentType` 共 19 种。DMS 通知客户端时，按通知的内容只发给登记了相应类型的 agent。“接收的 agent 类型”一栏由脚本从 `screen_session_manager_adapter.cpp` 和 `screen_session_manager.cpp` 中提取。其中 `NotifyBrightnessInfoChanged` 和 `NotifyRecordingDisplayChanged` 不经过适配层，由 `ScreenSessionManager` 直接发送。
+客户端通过 `RegisterDisplayManagerAgent(agent, type)` 登记 agent，`DisplayManagerAgentType` 共 <!-- GEN:agent:kinds -->20<!-- /GEN --> 种。DMS 通知客户端时，按通知的内容只发给登记了相应类型的 agent。“接收的 agent 类型”一栏由脚本从 `screen_session_manager_adapter.cpp` 和 `screen_session_manager.cpp` 中提取。其中 `NotifyBrightnessInfoChanged` 和 `NotifyRecordingDisplayChanged` 不经过适配层，由 `ScreenSessionManager` 直接发送。
+
+<!-- GEN:agent:methods -->28<!-- /GEN --> 条通知中，<!-- GEN:agent:tested -->20<!-- /GEN --> 条有用例，<!-- GEN:agent:untested -->8<!-- /GEN --> 条还没有：<!-- GEN:agent:untested-names -->`OnDisplayCreate()`、`NotifyScreenMagneticStateChanged()`、`NotifyAbnormalScreenConnectChange()`、`NotifyBrightnessInfoChanged()`、`OnDisplayAttributeChange()`、`NotifyRecordingDisplayChanged()`、`NotifyTentModeChanged()` 和 `NotifySecondaryDisplayAvailable()`<!-- /GEN -->。
 
 自动生成。
 
@@ -522,11 +535,12 @@ DMS 与其他模块之间的往来有下面四类，各对应一张表。
 | `NotifyDisplayStateChangedById` | `ScreenId screenId, DisplayState state` | `DISPLAY_STATE_LISTENER` | 有 |
 | `NotifySpecifiedDisplayPowerEvent` | `DisplayId displayId, DisplayPowerEvent event, EventStatus status` | `DISPLAY_POWER_EVENT_LISTENER` | 有 |
 | `NotifyTentModeChanged` | `TentMode tentMode` | `TENT_MODE_CHANGED_LISTENER` |  |
+| `NotifySecondaryDisplayAvailable` | `bool isAvailable` | `SECONDARY_DISPLAY_AVAILABLE_LISTENER` |  |
 <!-- /GEN -->
 
 ## 8. 回调：`IScreenSessionManagerClient`
 
-SceneBoard 通过 `SetClient()` 把自己的 `ScreenSessionManagerClient` 登记到 DMS，DMS 通过这个接口的方法把屏幕、折叠、电源等变化通知 SceneBoard。主机侧用例用 `ScreenSessionManagerClientMock` 接收回调并断言。
+SceneBoard 通过 `SetClient()` 把自己的 `ScreenSessionManagerClient` 登记到 DMS，DMS 通过这个接口的方法把屏幕、折叠、电源等变化通知 SceneBoard。主机侧用例用 `ScreenSessionManagerClientMock` 接收回调并断言。<!-- GEN:client:methods -->41<!-- /GEN --> 条回调中，<!-- GEN:client:tested -->24<!-- /GEN --> 条有用例，<!-- GEN:client:untested -->17<!-- /GEN --> 条还没有。接口新增、还没有归入以下各组的方法列在第 8.9 节。
 
 ### 8.1 屏幕
 
@@ -641,6 +655,14 @@ SceneBoard 通过 `SetClient()` 把自己的 `ScreenSessionManagerClient` 登记
 | `OnDumperClientScreenSessions` | `无` | `std::string` |  |
 <!-- /GEN -->
 
+### 8.9 没有归组的方法
+
+自动生成。接口新增、还没有归入以上各组的方法列在这里，把方法名写进 `gen_external_interfaces.py` 的 `CLIENT_GROUPS` 之后就出现在所在组的表中。目前<!-- GEN:client:ungrouped-sentence -->没有<!-- /GEN -->。
+
+<!-- GEN:client:ungrouped -->
+
+<!-- /GEN -->
+
 ## 9. 不经过以上接口的入口
 
 其他组件也会直接调用 DMS，这些调用不经过请求码。它们同样是 DMS 对外提供的行为，用例需要通过替身触发。下表列出 DMS 登记这些回调的位置，均在 `window_scene/screen_session_manager/src/` 下。
@@ -660,5 +682,5 @@ SceneBoard 通过 `SetClient()` 把自己的 `ScreenSessionManagerClient` 登记
 
 ## 10. 待确认
 
-1. 第 4 节的分组是按方法名和请求码归类的，用于安排用例的顺序，可以调整。脚本要求每个方法恰好属于一个组。
+1. 第 4 节的分组是按方法名和请求码归类的，用于安排用例的顺序，可以调整。一个方法最多属于一个组；还没有归组的声明列在第 4.17 节。
 2. 先为哪一组请求编写用例。

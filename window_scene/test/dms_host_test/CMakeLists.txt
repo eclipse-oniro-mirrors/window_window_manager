@@ -18,7 +18,7 @@
 #     window_scene/test/dms_host_test/run.sh
 #
 # The build has four parts:
-# 1. googletest of the OpenHarmony source tree.
+# 1. googletest and securec of the OpenHarmony source tree.
 # 2. stubs/: the replacements of the libraries that DMS calls on a device.
 # 3. The product code: the sources of DMS, compiled against the replacements.
 # 4. framework/ and test/: the base of the tests and the tests themselves.
@@ -31,23 +31,34 @@ get_filename_component(DMS_HOST_TEST_DIR "${CMAKE_CURRENT_SOURCE_DIR}" ABSOLUTE)
 get_filename_component(DMS_REPO_ROOT "${DMS_HOST_TEST_DIR}/../../.." ABSOLUTE)
 get_filename_component(OHOS_SOURCE_ROOT_DEFAULT "${DMS_REPO_ROOT}/../../.." ABSOLUTE)
 set(OHOS_SOURCE_ROOT "${OHOS_SOURCE_ROOT_DEFAULT}" CACHE PATH
-    "The root of the OpenHarmony source tree, which has the compiler and googletest.")
+    "The root of the OpenHarmony source tree, which has the compiler, googletest and securec.")
 
-# The compiler: the clang of the OpenHarmony source tree when it exists, else the compiler of the
-# host. DMS_HOST_TEST_CXX names another one, for example -DDMS_HOST_TEST_CXX=g++.
+# The compilers: the clang of the OpenHarmony source tree when it exists, else the compiler of the
+# host. DMS_HOST_TEST_CXX and DMS_HOST_TEST_CC name other ones, for example -DDMS_HOST_TEST_CXX=g++.
+# C compiles securec only.
 set(DMS_HOST_TEST_CXX "" CACHE STRING
-    "The compiler of the host test. Empty: the clang of the OpenHarmony source tree when it exists, else the compiler of the host.")
+    "The compiler of the host test. Empty: the clang of the OpenHarmony source tree when it exists, "
+    "else the compiler of the host.")
+set(DMS_HOST_TEST_CC "" CACHE STRING
+    "The compiler of C for securec. Empty: the clang of the OpenHarmony source tree when it exists, "
+    "else the compiler of the host.")
 if(NOT DMS_HOST_TEST_CXX)
     set(ohos_clang "${OHOS_SOURCE_ROOT}/prebuilts/clang/ohos/linux-x86_64/llvm/bin/clang++")
     if(EXISTS "${ohos_clang}")
         set(DMS_HOST_TEST_CXX "${ohos_clang}")
     endif()
 endif()
+if(DMS_HOST_TEST_CC STREQUAL "" AND DMS_HOST_TEST_CXX MATCHES "/clang\\+\\+$")
+    string(REPLACE "clang++" "clang" DMS_HOST_TEST_CC "${DMS_HOST_TEST_CXX}")
+endif()
 if(DMS_HOST_TEST_CXX)
     set(CMAKE_CXX_COMPILER "${DMS_HOST_TEST_CXX}")
 endif()
+if(DMS_HOST_TEST_CC)
+    set(CMAKE_C_COMPILER "${DMS_HOST_TEST_CC}")
+endif()
 
-project(dms_host_test LANGUAGES CXX)
+project(dms_host_test LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -94,6 +105,26 @@ target_include_directories(dms_host_test_gtest PUBLIC
     "${DMS_HOST_TEST_GOOGLETEST_DIR}/googlemock")
 target_compile_options(dms_host_test_gtest PRIVATE -w)
 
+# securec: the product code calls its functions (<securec.h>). The host build compiles the library
+# of the source tree, with the options of its product build, so that it behaves as on a device and
+# a function that the product code starts to use needs nothing here.
+
+set(DMS_HOST_TEST_SECUREC_DIR "${OHOS_SOURCE_ROOT}/third_party/bounds_checking_function" CACHE PATH
+    "The directory of securec (bounds_checking_function) in the source tree.")
+if(NOT EXISTS "${DMS_HOST_TEST_SECUREC_DIR}/include/securec.h")
+    message(FATAL_ERROR "securec is not at ${DMS_HOST_TEST_SECUREC_DIR}: "
+        "set OHOS_SOURCE_ROOT or DMS_HOST_TEST_SECUREC_DIR")
+endif()
+file(GLOB dms_securec_sources "${DMS_HOST_TEST_SECUREC_DIR}/src/*.c")
+list(LENGTH dms_securec_sources dms_securec_count)
+add_library(dms_host_test_securec STATIC ${dms_securec_sources})
+target_include_directories(dms_host_test_securec PUBLIC "${DMS_HOST_TEST_SECUREC_DIR}/include")
+# The options of the targets of the library in its BUILD.gn.
+target_compile_options(dms_host_test_securec PRIVATE -w
+    -D_INC_STRING_S -D_INC_WCHAR_S "-D_SECIMP=//" -D_STDIO_S_DEFINED
+    -D_INC_STDIO_S -D_INC_STDLIB_S -D_INC_MEMORY_S)
+message(STATUS "DMS host test: securec ${DMS_HOST_TEST_SECUREC_DIR}, ${dms_securec_count} sources")
+
 # ---------------------------------------------------------------------------------------------------
 # 2. What a target needs to compile against the replacements
 #
@@ -130,6 +161,26 @@ foreach(line IN LISTS generated_lines)
     endif()
 endforeach()
 
+# The methods of the two listener mocks, written by tools/gen_listener_mocks.py from the interfaces
+# of the product at configure time: a method that the product adds to an interface needs no change
+# in the framework.
+set(DMS_HOST_TEST_GENERATED_MOCKS_DIR "${CMAKE_BINARY_DIR}/generated_mocks")
+set(dms_listener_interfaces
+    "${DMS_REPO_ROOT}/dm/include/zidl/idisplay_manager_agent.h"
+    "${DMS_REPO_ROOT}/window_scene/screen_session_manager_client/include/zidl/"
+        "screen_session_manager_client_interface.h")
+execute_process(
+    COMMAND "${Python3_EXECUTABLE}" "${DMS_HOST_TEST_DIR}/tools/gen_listener_mocks.py"
+        "${DMS_HOST_TEST_GENERATED_MOCKS_DIR}/dms_listener_mocks_generated.h"
+    RESULT_VARIABLE mocks_result OUTPUT_VARIABLE mocks_output ERROR_VARIABLE mocks_output)
+if(NOT mocks_result EQUAL 0)
+    message(FATAL_ERROR "tools/gen_listener_mocks.py failed:\n${mocks_output}")
+endif()
+message(STATUS "DMS host test: ${mocks_output}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${DMS_HOST_TEST_DIR}/tools/gen_listener_mocks.py" "${DMS_HOST_TEST_DIR}/tools/gen_external_interfaces.py"
+    ${dms_listener_interfaces})
+
 # What the product code defines on the device for the build configuration of the host test. They
 # select the features that DMS compiles in.
 set(DMS_PRODUCT_DEFINES
@@ -153,8 +204,11 @@ set(DMS_PRODUCT_DEFINES
     IMF_ENABLE)
 
 add_library(dms_host_test_build INTERFACE)
+# The consumers find <securec.h> and link the library through this target.
+target_link_libraries(dms_host_test_build INTERFACE dms_host_test_securec)
 target_include_directories(dms_host_test_build INTERFACE
     ${DMS_HOST_STUB_INCLUDE_DIRS}
+    "${DMS_HOST_TEST_GENERATED_MOCKS_DIR}"
     "${DMS_HOST_TEST_GENERATED_DIR}/window_scene"
     "${DMS_HOST_TEST_GENERATED_DIR}/window_scene/interfaces/include"
     "${DMS_HOST_TEST_GENERATED_DIR}/interfaces/innerkits/wm"

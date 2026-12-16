@@ -2,8 +2,8 @@
 
 本文记录 DMS 主机侧测试框架的需求、讨论结论、实现方式和当前状态，供评审和维护使用。第一次接触框架的读者可以先读第 14 节：它按学习的顺序逐步讲解框架，并以一个接口为例说明怎样写一组用例。
 
-- 状态：工程、替身、测试基类和用例已经实现，可以在主机上编译和运行，当前 695 个用例全部通过（DMS 的用例 678 个，框架自检用例 17 个），见第 9 节。接口清单第 4 节的 16 组都有了用例，接口的 204 条声明（194 个方法名）都已经被用例调用。各组中还没有用例的分支见第 9.2 节。用例通过接口 `IScreenSessionManager` 访问 DMS，见第 13.4 节。
-- 基线：提交 `35efa23e57`。
+- 状态：工程、替身、测试基类和用例已经实现，可以在主机上编译和运行，当前 <!-- GEN:tests:total -->695<!-- /GEN --> 个用例全部通过（DMS 的用例 <!-- GEN:tests:dms -->678<!-- /GEN --> 个，框架自检用例 <!-- GEN:tests:self -->17<!-- /GEN --> 个），见第 9 节。接口清单第 4 节的 <!-- GEN:interface:groups-sentence -->16 组都有了用例<!-- /GEN -->，接口的 <!-- GEN:interface:declarations -->207<!-- /GEN --> 条声明（<!-- GEN:interface:names -->197<!-- /GEN --> 个方法名）中 <!-- GEN:interface:tested -->204<!-- /GEN --> 条已经被用例调用，<!-- GEN:interface:untested-clause -->3 条声明还没有用例：`GetSecondaryDisplayAvailable()`、`StartSecondaryDisplay()` 和 `StopSecondaryDisplay()`，见第 9.2 节的“镜像与扩展”<!-- /GEN -->。各组中还没有用例的分支见第 9.2 节。用例通过接口 `IScreenSessionManager` 访问 DMS，见第 13.4 节。
+- 基线：提交 `35efa23e57`，2026-12-16 合并了上游 master（`b064a15cfe`）。合并上游之后怎样保持一致，见第 15 节。
 - 代码：`window_scene/test/dms_host_test/`。产品代码没有改动，与产品代码的差别都登记在第 5.3 节。
 - 本文描述当前实现，不构成接口承诺。
 
@@ -43,13 +43,14 @@
 | 设备形态 | 每个进程是一种设备。折叠屏设备的用例每个用例独占一个进程 | 设备形态由启动参数决定，产品代码在一个进程中只读取一次，见第 7.5 节 |
 | 交付顺序 | 先合一架构服务端，再接入另外两部分 | 首批用例覆盖屏幕接入和断开，之后按接口清单的分组补充 |
 | 用例的入口 | 接口 `IScreenSessionManager` | 用例通过基类的 `Dms()` 调用接口上的方法，不使用具体类，也不经过 proxy 和 stub 的参数读写。断言只写从外部能看到的结果，见第 13.4 节 |
+| 跟随上游 | 产品代码的事实只写在一处，由脚本生成其余的副本；拉取或合并上游之后先运行 `./run.sh --report` | securec 取自源码树，监听者 mock 的方法和文档中的数字由脚本生成；不使用 git hook，靠约定执行，见第 15 节 |
 
 ## 3. 目录与分层
 
 ```
 window_scene/test/dms_host_test/
 ├── CMakeLists.txt              构建入口
-├── run.sh                      配置、编译、运行
+├── run.sh                      配置、编译、运行；加 --report 时检查并报告框架与产品代码、文档是否一致
 ├── stubs/                      替身：外部接口在主机上的实现，按来源的库分目录
 │   └── replaced/               DMS 内 5 个只负责调用外部库的源文件，在主机上的替代实现
 ├── framework/                  测试基类、调用方身份、替身复位、监听者的 mock、程序入口、框架自检用例
@@ -59,7 +60,8 @@ window_scene/test/dms_host_test/
 ├── test/                       DMS 的用例，每个 *_test.cpp 自动参与编译
 └── tools/
     ├── gen_replaced.py         生成产品文件的补丁副本
-    └── gen_external_interfaces.py   生成接口清单中标有“自动生成”的表格
+    ├── gen_listener_mocks.py   从产品接口生成两个监听者 mock 的方法
+    └── gen_external_interfaces.py   生成接口清单中标有“自动生成”的表格和三份文档中的数字，并报告需要注意的事项
 ```
 
 分层关系：
@@ -83,6 +85,7 @@ CMake 中的目标：
 | 目标 | 内容 |
 | --- | --- |
 | `dms_host_test_gtest` | 静态库，googletest |
+| `dms_host_test_securec` | 静态库，源码树中的 securec（`third_party/bounds_checking_function`），与产品构建使用相同的编译选项 |
 | `dms_host_test_build` | INTERFACE 目标，提供 include 目录、编译宏和编译选项 |
 | `dms_product` | OBJECT 库，产品源码。DMS 目录下的源文件由构建自动收集，见第 4 节 |
 | `dms_host_stubs` | OBJECT 库，`stubs/` 下的全部 `.cpp` |
@@ -94,10 +97,11 @@ CMake 中的目标：
 | 项目 | 方案 |
 | --- | --- |
 | 构建系统 | CMake 3.16 及以上 |
-| 编译器 | 默认 `<源码根>/prebuilts/clang/ohos/linux-x86_64/llvm/bin/clang++`（本机为 15.0.4）；源码树中没有这个文件时使用主机的默认编译器。`-DDMS_HOST_TEST_CXX=<编译器>` 指定其他编译器 |
+| 编译器 | 默认 `<源码根>/prebuilts/clang/ohos/linux-x86_64/llvm/bin/clang++`（本机为 15.0.4）；源码树中没有这个文件时使用主机的默认编译器。`-DDMS_HOST_TEST_CXX=<编译器>` 指定其他编译器；C 代码（只有 securec）在编译器是 `clang++` 时使用同一目录下的 `clang`，否则使用主机的默认 C 编译器，也可以由 `-DDMS_HOST_TEST_CC=<编译器>` 指定 |
 | C++ 标准 | C++17，与 `window_scene/screen_session_manager/BUILD.gn` 一致 |
 | 测试库 | gtest 和 gmock，从 `<源码根>/third_party/googletest` 编译 |
-| 其他依赖 | python3（配置阶段生成补丁副本）、`third_party/json` 中的 `nlohmann/json.hpp` |
+| 产品代码用到的库 | securec 从 `<源码根>/third_party/bounds_checking_function` 编译，使用它的 `BUILD.gn` 中的编译选项，行为与设备上相同。产品代码开始使用它的新函数时，框架不需要改动 |
+| 其他依赖 | python3（配置阶段生成补丁副本和监听者 mock 的方法；运行后填写文档中的生成内容）、`third_party/json` 中的 `nlohmann/json.hpp` |
 | 入口 | `window_scene/test/dms_host_test/run.sh` |
 
 `run.sh` 的用法：
@@ -105,6 +109,7 @@ CMake 中的目标：
 | 命令 | 作用 |
 | --- | --- |
 | `./run.sh` | 配置、编译并运行全部用例 |
+| `./run.sh --report` | 在此之后检查框架与产品代码、文档是否一致：更新文档中的数字，列出需要处理的事项，见第 15 节 |
 | `./run.sh -f <pattern>` | 只运行名字匹配的用例，写法与 `--gtest_filter` 相同，例如 `"ScreenSessionTest.*"` |
 | `./run.sh --isolate` | 每个用例在独立的进程中运行，见第 7.4 节 |
 | `./run.sh -j <n>` | 同时运行的编译器数量。默认为 4：数量越多编译越快，占用的内存也越多，主机内存充足时可以调大 |
@@ -115,7 +120,7 @@ CMake 中的目标：
 本机的实测结果（使用 `-j 8`，测量时主机负载较高）：
 
 - 从零开始构建并运行，`-j 8` 约 50 秒。之后 `./run.sh` 只编译有改动的文件：没有改动时约 0.3 秒，不编译也不链接；只修改了一个用例文件时约 4 秒；修改 `stubs/hilog/log.h` 这类被广泛包含的头文件后，默认的 `-j 4` 约 30 秒。
-- 695 个用例的运行时间不到 1 秒，其中折叠屏设备的 33 个用例各在一个进程中运行，合计约 0.1 秒。
+- <!-- GEN:tests:total -->695<!-- /GEN --> 个用例的运行时间不到 1 秒，其中折叠屏设备的 <!-- GEN:tests:devices -->33<!-- /GEN --> 个用例各在一个进程中运行，合计约 0.1 秒。
 
 环境变量：
 
@@ -128,7 +133,7 @@ CMake 中的目标：
 
 1. 源码树中的 googletest 有一个问题：命令行里有它不认识的参数时（例如 `--gmock_verbose=info`），它不选择任何用例，并报告通过。因此入口程序 `framework/test_main.cpp` 遇到不以 `--gtest_` 或 `--gtest-` 开头的参数时输出错误并以退出码 2 结束。过滤条件没有匹配到任何用例时，同样以退出码 2 结束，避免把拼写错误当成通过。
    测试程序按照测试套的名字区分手机的用例和其他设备的用例：其他设备的用例各在一个带设备启动参数的进程中运行，见第 7.5 节。
-2. CMake 选项 `-DDMS_HOST_TEST_SANITIZE=address` 或 `undefined` 打开 sanitizer。源码树自带的 clang 不带主机侧的 sanitizer 运行库，打开后链接失败。sanitizer 需要与 `-DDMS_HOST_TEST_CXX=g++` 一起使用：g++ 13.3 加 AddressSanitizer 下 695 个用例通过（同一进程 662 个，用时约 2.5 秒），没有报告内存错误。`undefined` 没有验证。
+2. CMake 选项 `-DDMS_HOST_TEST_SANITIZE=address` 或 `undefined` 打开 sanitizer。源码树自带的 clang 不带主机侧的 sanitizer 运行库，打开后链接失败。sanitizer 需要与 `-DDMS_HOST_TEST_CXX=g++` 一起使用：g++ 13.3 加 AddressSanitizer 下 <!-- GEN:tests:total -->695<!-- /GEN --> 个用例通过（同一进程 <!-- GEN:tests:phone -->662<!-- /GEN --> 个，用时约 2.5 秒），没有报告内存错误。`undefined` 没有验证。
 
 **产品源文件的收集。** 产品源文件由构建自动收集，`CMakeLists.txt` 不逐个列出 DMS 的源文件：
 
@@ -155,7 +160,7 @@ CMake 中的目标：
 
 ### 5.2 替身清单
 
-替身位于 `stubs/`，共 26 个目录。每个目录对应一个系统库或一组相关的头文件，目录名是来源的库名。
+替身位于 `stubs/`，共 <!-- GEN:stubs:directories -->25<!-- /GEN --> 个目录。每个目录对应一个系统库或一组相关的头文件，目录名是来源的库名。securec 不在其中：主机侧直接编译源码树里的 `third_party/bounds_checking_function`，与使用 googletest 的方式相同，见第 4 节。
 
 | 目录 | 替代的接口 | 在测试中的行为 |
 | --- | --- | --- |
@@ -165,7 +170,6 @@ CMake 中的目标：
 | `fake_queue/`、`eventhandler/`、`ffrt/` | `EventHandler`、`EventRunner`、`ffrt::queue`、`ffrt::timer` | 假队列和假时钟，见第 6 节 |
 | `hilog/` | HiLog | 日志默认不输出，由 `DMS_LL` 打开 |
 | `init/` | 系统参数 | 测试没有设置的参数返回默认值。设置参数会通知产品代码注册的监听者。进程启动时的设备参数来自环境变量 `DMS_HOST_TEST_PARAMETERS`，见第 7.5 节。每个进程都有启动参数 `const.product.devicetype=phone`，产品代码用它判断设备的类型 |
-| `libsecurec/` | `memcpy_s`、`strcpy_s` 等安全函数 | 按参数检查的规则实现，不依赖 libsecurec |
 | `hitrace/`、`hisysevent/`、`xcollie/` | 跟踪、系统事件写入、看门狗 | 空实现 |
 | `access_token/` | `AccessTokenKit`、`TokenIdKit`、`PrivacyKit` | 令牌的类型、是否属于系统应用、权限校验的结果由 `AccessTokenStub` 设置 |
 | `account/`、`bundle_framework/`、`ability_runtime/`、`common_event/`、`data_share/`、`res_sched/`、`sensor/`、`power_manager/`、`multimodal_input/`、`inputmethod/` | 账号、包管理、Ability 运行时、公共事件、数据共享、资源调度、传感器、电源、多模输入、输入法的客户端接口 | 每个目录有一个 `*Stub` 类（如 `PowerStub`、`SensorStub`）。测试用它写入服务应当返回的内容和状态，并读取产品代码发起的调用。订阅类的接口保存产品代码注册的回调，由测试触发事件 |
@@ -230,7 +234,7 @@ WM_SCREENLOCK_MANAGER_ENABLED  IMF_ENABLE
 - 前 15 个来自 `window_scene/screen_session_manager/BUILD.gn`，按 `windowmanager_aafwk.gni` 的默认值和源码树包含的部件确定。
 - `IMF_ENABLE` 来自 `window_scene/common/BUILD.gn`，对 `session_permission.cpp` 生效。
 - `WM_SUBSCRIBE_MOTION_ENABLE` 和 `TP_FEATURE_ENABLE` 在默认配置下不定义，主机侧也不定义。
-- 产品构建新增宏时，需要同步 `CMakeLists.txt` 中的 `DMS_PRODUCT_DEFINES`。
+- 产品构建新增宏时，`./run.sh --report` 的报告会列出主机侧没有定义的宏，见第 15 节。确认它在默认配置下是否启用：启用的加进 `CMakeLists.txt` 的 `DMS_PRODUCT_DEFINES`；不启用的加进 `tools/gen_external_interfaces.py` 的 `PRODUCT_DEFINES_NOT_ON_HOST`，并写进上面一行。
 
 ## 6. 异步任务与时间
 
@@ -398,7 +402,7 @@ HWTEST_F(ScreenSessionTest, ReportsConnectToSceneBoard, TestSize.Level1)
 - 测试类继承 `OHOS::DmsHostTest::DmsHostTestBase`，测试代码放在 `namespace OHOS::Rosen` 中，与产品的类型在同一个命名空间。
 - 调用 DMS 只用 `Dms()`，它返回接口 `IScreenSessionManager` 的引用，接口上的方法按原名调用。不要在用例中包含产品的头文件，不要使用 `ScreenSessionManager` 这个具体类，也不要调用只在具体类上才有的进程内访问方法，例如 `GetScreenSession()` 和 `GetAllScreenIds()`。检查一块屏幕有没有 display，用 `GetDisplayInfoByScreen(screenId)` 或 `GetAllDisplayIds()`。
 - 断言只写从外部能看到的结果：接口方法的返回值，发给 `SceneBoardClient()` 和 `DisplayAgent()` 的报告，DMS 发给其他服务的调用（通过替身查询），以及之后调用接口方法得到的回答。不要断言 DMS 内部由哪个类或函数处理、私有成员的值和内部函数的调用顺序。重构会改变这些内容，而用例的用途是在重构之后继续使用。
-- 对 DMS 的报告设期望时，使用 `EXPECT_CALL(SceneBoardClient(), ...)` 或 `EXPECT_CALL(DisplayAgent(), ...)`。两个监听者上的全部方法都是 gmock 方法，见 `framework/dms_listener_mocks.h`。
+- 对 DMS 的报告设期望时，使用 `EXPECT_CALL(SceneBoardClient(), ...)` 或 `EXPECT_CALL(DisplayAgent(), ...)`。两个监听者上的全部方法都是 gmock 方法，见 `framework/dms_listener_mocks.h`；方法由 `tools/gen_listener_mocks.py` 在配置时从产品接口生成，产品给接口新增方法后可以直接设期望。
 - 用 `ConnectScreen()`、`DisconnectScreen()` 触发屏幕的接入和断开，方法返回时 DMS 投递的任务已经执行完。用其他方式触发事件后，调用 `RunPendingTasks()` 执行 DMS 投递的任务。用 `AdvanceTime(ms)` 推进时间。不在用例中使用 sleep。
 - 需要以另一个调用方的身份调用 DMS 时，在用例体内定义一个 `CallerScope` 对象（`framework/caller_identity.h`）。它存在期间，调用方是一个非系统应用（`CallerKind::NON_SYSTEM_APP`）、一个系统服务（`CallerKind::NATIVE_PROCESS`）调试连接的守护进程 hdcd（`CallerKind::HDCD`，即 `hdc shell` 中运行的进程）或者另一个用户的系统应用（`CallerKind::SYSTEM_APP_OF_ANOTHER_USER`），它析构时恢复默认调用方。第二个参数是调用方持有的权限，例如 `CallerScope(CallerKind::NON_SYSTEM_APP, { "ohos.permission.CAPTURE_SCREEN" })`；用 `TokenId()` 得到这个调用方的令牌。不要把它放进测试类的成员：基类在 `TearDown()` 中以默认调用方的身份停止 DMS，而测试类的成员在 `TearDown()` 之后才析构，那时 DMS 注销监听者会因为调用方的身份不符而失败。
 - 让 RenderService 的某个调用失败：`RsStub::Instance().SetResult("<RSInterfaces 的方法名>", 结果)`，例如 `SetResult("SetScreenColorGamut", StatusCode::SCREEN_NOT_FOUND)`。此后 RenderService 对这个方法的每次调用都返回这个结果，下一个用例开始前由 `ResetStubs()` 恢复。
@@ -469,7 +473,7 @@ HWTEST_F(ScreenSessionTest, ReportsConnectToSceneBoard, TestSize.Level1)
 
 ### 9.1 框架自检用例
 
-替身本身也需要验证。`framework/framework_self_test.cpp` 中有 17 个用例：
+替身本身也需要验证。`framework/framework_self_test.cpp` 中有 <!-- GEN:tests:self -->17<!-- /GEN --> 个用例：
 
 | 测试套 | 用例 | 验证内容 |
 | --- | --- | --- |
@@ -493,8 +497,9 @@ HWTEST_F(ScreenSessionTest, ReportsConnectToSceneBoard, TestSize.Level1)
 
 ### 9.2 DMS 的用例
 
-DMS 的用例共 678 个，都只通过接口 `IScreenSessionManager` 和两个监听者与 DMS 交互，见第 13.4 节。接口清单第 4 节的 204 条声明（194 个方法名）都已经被用例调用，分为 16 组，下表列出每组的用例数。本节按组说明：先是最初写的几组，再按接口清单的顺序说明后来补齐的各组。每组的开头写用例所在的文件和数量，表中一行为一条或者几条相关的声明；表后写这一组中还没有用例的分支。
+DMS 的用例共 <!-- GEN:tests:dms -->678<!-- /GEN --> 个，都只通过接口 `IScreenSessionManager` 和两个监听者与 DMS 交互，见第 13.4 节。接口清单第 4 节的 <!-- GEN:interface:declarations -->207<!-- /GEN --> 条声明（<!-- GEN:interface:names -->197<!-- /GEN --> 个方法名）中 <!-- GEN:interface:tested -->204<!-- /GEN --> 条已经被用例调用；<!-- GEN:interface:untested-clause -->3 条声明还没有用例：`GetSecondaryDisplayAvailable()`、`StartSecondaryDisplay()` 和 `StopSecondaryDisplay()`，见第 9.2 节的“镜像与扩展”<!-- /GEN -->。这些声明共分为 <!-- GEN:interface:groups -->16<!-- /GEN --> 组，下表列出每组的用例数。本节按组说明：先是最初写的几组，再按接口清单的顺序说明后来补齐的各组。每组的开头写用例所在的文件和数量，表中一行为一条或者几条相关的声明；表后写这一组中还没有用例的分支。
 
+<!-- GEN:tests:sections -->
 | 接口清单的分组 | 本节中的说明 | 用例数 |
 | --- | --- | --- |
 | 第 4.1 节 显示信息查询 | 显示的信息、显示信息的其余查询 | 11 + 30 = 41 |
@@ -513,8 +518,9 @@ DMS 的用例共 678 个，都只通过接口 `IScreenSessionManager` 和两个�
 | 第 4.14 节 屏幕属性查询 | 屏幕属性查询 | 20 |
 | 第 4.15 节 登记监听者与切换用户 | 登记监听者与切换用户 | 23 |
 | 第 4.16 节 信息导出 | 信息导出 | 7 |
+<!-- /GEN -->
 
-屏幕的接入和断开，共 8 个。这批用例最初用来验证替身是否够用：
+屏幕的接入和断开，<!-- GEN:tests:of:screen-session -->共 8 个，位于 `test/dms_startup_test.cpp`（2 个）和 `test/screen_session_test.cpp`（6 个）<!-- /GEN -->。这批用例最初用来验证替身是否够用：
 
 | 用例 | 验证内容 | 代码依据 |
 | --- | --- | --- |
@@ -529,7 +535,7 @@ DMS 的用例共 678 个，都只通过接口 `IScreenSessionManager` 和两个�
 
 `ScreenSessionTest` 的设备没有内置屏幕，用例自己接入屏幕，以便断言接入前的状态。`DmsBootTest` 验证的是 DMS 启动过程中的行为。
 
-显示的信息，共 11 个，位于 `test/display_info_test.cpp`。查询接口有四个：默认 display、按 display 号查询（`isGetActualInfo` 为 true 时查询实际信息）、按屏幕号查询和 display 列表。显示 hook（`UpdateDisplayHookInfo()`）是客户端让 DMS 对它回答不同于实际值的接口，用例通过它区分这几个查询接口：
+显示的信息，<!-- GEN:tests:of:display-info -->共 11 个，位于 `test/display_info_test.cpp`<!-- /GEN -->。查询接口有四个：默认 display、按 display 号查询（`isGetActualInfo` 为 true 时查询实际信息）、按屏幕号查询和 display 列表。显示 hook（`UpdateDisplayHookInfo()`）是客户端让 DMS 对它回答不同于实际值的接口，用例通过它区分这几个查询接口：
 
 | 用例 | 验证内容 | 代码依据 |
 | --- | --- | --- |
@@ -551,7 +557,7 @@ DMS 的用例共 678 个，都只通过接口 `IScreenSessionManager` 和两个�
 
 验证这批用例能发现回归：在产品代码中临时植入两处错误，一处让显示 hook 不生效，一处让支持的刷新率按模式的顺序返回并保留重复。每处错误都使对应的两个用例失败，其余用例不受影响。验证后产品代码已恢复原样。
 
-屏幕的信息和屏幕参数，共 84 个，位于 `test/screen_info_test.cpp`（30 个）、`test/screen_parameter_test.cpp`（45 个）和 `test/device_screen_test.cpp`（9 个）。这批用例对应接口清单第 4.2 节“屏幕信息查询与参数设置”，该组的 23 条声明（22 个方法名）都已经被用例调用。下表按接口汇总，用例一栏写的是测试类和用例名。
+屏幕的信息和屏幕参数，<!-- GEN:tests:of:screen-info -->共 84 个，位于 `test/screen_info_test.cpp`（30 个）、`test/screen_parameter_test.cpp`（45 个）和 `test/device_screen_test.cpp`（9 个）<!-- /GEN -->。这批用例对应接口清单第 4.2 节“屏幕信息查询与参数设置”，该组的 23 条声明（22 个方法名）都已经被用例调用。下表按接口汇总，用例一栏写的是测试类和用例名。
 
 屏幕的信息，位于 `test/screen_info_test.cpp`：
 
@@ -621,7 +627,7 @@ DMS 的用例共 678 个，都只通过接口 `IScreenSessionManager` 和两个�
 
 同一个调用链上的多处错误要分开植入，否则先起作用的一处会使后面的错误看不到，这是第二次编译的原因。验证后产品代码都已恢复原样，用 `git diff` 确认。
 
-色彩与像素格式（接口清单第 4.5 节），共 62 个，位于 `test/screen_color_test.cpp`（54 个）和 `test/hdr_test.cpp`（8 个）。这一组的 16 条声明都已经有用例。色域、像素格式、HDR 格式和色彩空间由 RenderService 掌握，它知道一块屏幕支持哪些、正在用哪一个。用例向 `RsStub` 写入屏幕支持的内容，检查 DMS 的回答和 DMS 传给 RenderService 的调用。
+色彩与像素格式（接口清单第 4.5 节），<!-- GEN:tests:of:color -->共 62 个，位于 `test/screen_color_test.cpp`（54 个）和 `test/hdr_test.cpp`（8 个）<!-- /GEN -->。这一组的 16 条声明都已经有用例。色域、像素格式、HDR 格式和色彩空间由 RenderService 掌握，它知道一块屏幕支持哪些、正在用哪一个。用例向 `RsStub` 写入屏幕支持的内容，检查 DMS 的回答和 DMS 传给 RenderService 的调用。
 
 | 接口 | 用例 | 验证内容 | 代码依据 |
 | --- | --- | --- | --- |
@@ -633,14 +639,14 @@ DMS 的用例共 678 个，都只通过接口 `IScreenSessionManager` 和两个�
 | `SetSkipColorSpaceConversion()` | `SkipColorSpaceConversionTest`：`AsksRenderServiceToSkipTheConversion`、`AsksRenderServiceToConvertTheColoursAgain`、`AnswersErrorForUnknownDisplay`、`AnswersErrorToNonSystemCaller`、`SkipsTheConversionForTheDebugDaemon` | 设置后返回 `DM_OK`，DMS 把 display 号和开关的值传给 RenderService。display 不存在时返回 `DM_ERROR_ILLEGAL_PARAM`。非系统应用调用时返回 `DM_ERROR_NOT_SYSTEM_APP`；hdcd 调用返回 `DM_OK` | `SetSkipColorSpaceConversion()` |
 | `SetForceCloseHdr()` | `ForceCloseHdrTest`，8 个：`TurnsHdrOffWithTheBrightnessFactorOfTheDisplay`、`TellsTheDisplayNothingWhenHdrIsAlreadyOff`、`TurnsHdrOnAgainAtOnceWhenTheScreenShowsNoHdrContent`、`TurnsHdrOnAgainOverASecondWhenTheScreenShowsHdrContent`、`TurnsHdrOnAgainOverASecondWhenRenderServiceDoesNotAnswer`、`TellsTheDisplayNothingWhenHdrIsAlreadyOn`、`TakesNoRequestFromAClientThatIsNotASystemApplication`、`TellsNothingForAScreenThatDoesNotExist` | 调用方要求关闭屏幕的 HDR 之后，DMS 让屏幕的 display 不再提高亮部的亮度：它把 HDR 亮度系数设为 0，用一个时长为 0 的隐式动画交给 RenderService（`SetHDRBrightnessFactor`）。已经关闭时再请求关闭，DMS 不告诉 display。要求重新打开时，DMS 先向 RenderService 询问屏幕是否正在显示 HDR 内容（`GetScreenHDRStatus`）：没有显示时立即恢复系数（时长 0）；正在显示时，或者 RenderService 不能回答时，用一秒钟逐渐恢复（时长 1000 毫秒）。已经打开时再请求打开，DMS 不告诉 display，也不询问 RenderService。非系统应用调用时没有作用，之后系统应用的请求照常生效。屏幕不存在时没有作用 | `SetForceCloseHdr()`、`ScreenSession::SetForceCloseHdr()` |
 
-旋转与旋转锁（接口清单第 4.6 节），共 8 个，位于 `test/rotation_lock_test.cpp`。这一组的 4 条声明都已经有用例。
+旋转与旋转锁（接口清单第 4.6 节），<!-- GEN:tests:of:rotation -->共 8 个，位于 `test/rotation_lock_test.cpp`<!-- /GEN -->。这一组的 4 条声明都已经有用例。
 
 | 接口 | 用例 | 验证内容 | 代码依据 |
 | --- | --- | --- | --- |
 | `IsScreenRotationLocked()`、`SetScreenRotationLocked()`、`SetScreenRotationLockedFromJs()` | `RotationLockTest`：`AnswersThatTheRotationIsLockedAtFirst`、`UnlocksAndLocksTheRotation`、`UnlocksTheRotationFromJs`、`AnswersErrorToNonSystemCaller`、`LeavesTheRotationLockedAfterItRefusedACaller`、`UnlocksTheRotationForTheDebugDaemon`；`RotationLockWithoutScreenTest`：`AnswersErrorWithoutScreen` | DMS 启动后旋转是锁定的。`SetScreenRotationLocked(false)` 之后 `IsScreenRotationLocked()` 返回 false，再设为 true 之后又是锁定的；来自 JS 的接口 `SetScreenRotationLockedFromJs()` 结果相同。设备没有屏幕时三个接口都返回 `DM_ERROR_INVALID_PARAM`。非系统应用调用时返回 `DM_ERROR_NOT_SYSTEM_APP`，旋转保持原来的状态；hdcd 调用返回 `DM_OK` | `SetScreenRotationLocked()`、`SetScreenRotationLockedFromJs()`、`IsScreenRotationLocked()`、`ScreenSession::SetScreenRotationLocked()` |
 | `GetSuperRotation()` | `RotationLockTest`：`AnswersNoRotationOnAPhone` | 手机上返回 -1，即没有外屏的旋转角度 | `GetSuperRotation()` |
 
-屏幕属性查询（接口清单第 4.14 节），共 20 个，位于 `test/screen_property_test.cpp`。这一组的 7 条声明都已经有用例。
+屏幕属性查询（接口清单第 4.14 节），<!-- GEN:tests:of:screen-property -->共 20 个，位于 `test/screen_property_test.cpp`<!-- /GEN -->。这一组的 7 条声明都已经有用例。
 
 | 接口 | 用例 | 验证内容 | 代码依据 |
 | --- | --- | --- | --- |
@@ -652,7 +658,7 @@ DMS 的用例共 678 个，都只通过接口 `IScreenSessionManager` 和两个�
 | `GetKeyboardState()` | `KeyboardStateTest`：`AnswersThatNoKeyboardIsAttachedOnAPhone` | 手机上返回 false | `GetKeyboardState()` |
 | `GetCurvedCompressionArea()` | `CurvedCompressionAreaTest`：`AnswersNoCompressionForAFlatScreen`；`CurvedCompressionAreaOfWaterfallScreenTest`：`AnswersTheCompressedAreaOfAWaterfallScreen` | 屏幕是平面时返回 0。产品配置了瀑布屏的压缩区域时返回配置的值 | `GetCurvedCompressionArea()` |
 
-虚拟屏（接口清单第 4.9 节），共 94 个，位于 `test/virtual_screen_test.cpp`（42 个）、`test/virtual_screen_setting_test.cpp`（45 个）和 `test/virtual_screen_display_test.cpp`（7 个）。这一组的 25 条声明都已经有用例。创建虚拟屏的调用方需要持有截屏权限，用例继承 `VirtualScreenTestBase`。
+虚拟屏（接口清单第 4.9 节），<!-- GEN:tests:of:virtual-screen -->共 94 个，位于 `test/virtual_screen_test.cpp`（42 个）、`test/virtual_screen_setting_test.cpp`（45 个）和 `test/virtual_screen_display_test.cpp`（7 个）<!-- /GEN -->。这一组的 25 条声明都已经有用例。创建虚拟屏的调用方需要持有截屏权限，用例继承 `VirtualScreenTestBase`。
 
 创建、销毁和属性，位于 `test/virtual_screen_test.cpp`：
 
@@ -685,7 +691,7 @@ display 的静音标志和 Surface node，位于 `test/virtual_screen_display_te
 | `SetVirtualDisplayMuteFlag()` | `VirtualDisplayMuteTest`：`TurnsTheSoundOfAVirtualScreenOff`、`TakesTheFlagFromTheShellTool`、`TakesNoFlagFromAClientThatIsNotASystemApplication`、`TellsNothingForAVirtualScreenThatNoDisplayShows`、`TellsNothingForAScreenThatDoesNotExist` | 这个接口没有返回值。对有 display 的虚拟屏（放进屏幕组中的镜像虚拟屏），DMS 把静音标志传给 RenderService（`SetVirtualScreenMuteStatus`），用屏幕在 RenderService 中的编号称呼它。hdcd 与系统应用相同。非系统应用调用时没有作用。虚拟屏没有放进屏幕组时没有 display node，DMS 不告诉 RenderService；屏幕不存在时相同 | `SetVirtualDisplayMuteFlag()`、`RSDisplayNode::SetVirtualScreenMuteStatus()` |
 | `AddSurfaceNodeToDisplay()`、`RemoveSurfaceNodeFromDisplay()` | `DisplaySurfaceNodeTest`：`AnswersOkForASurfaceNode`、`AnswersOkWhenNoSurfaceNodeIsGiven` | 两个接口都返回 `DM_OK`，DMS 不做任何事情：`ScreenSessionManager` 没有实现它们，回答来自接口中的默认实现（`screen_session_manager_interface.h`）。传入空的 Surface node 也是 `DM_OK`。用例固定这个结果 | 接口的默认实现 |
 
-镜像与扩展（接口清单第 4.10 节），共 77 个，位于 `test/screen_mirror_test.cpp`（27 个）、`test/multi_screen_mode_test.cpp`（28 个）和 `test/window_mirror_test.cpp`（22 个）。这一组的 16 条声明都已经有用例。
+镜像与扩展（接口清单第 4.10 节），<!-- GEN:tests:of:mirror-expand -->共 77 个，位于 `test/screen_mirror_test.cpp`（27 个）、`test/multi_screen_mode_test.cpp`（28 个）和 `test/window_mirror_test.cpp`（22 个）<!-- /GEN -->。这一组原有 16 条声明，都已经有用例。合并上游 master 后接口新增了 3 条声明，目前还没有用例：`GetSecondaryDisplayAvailable()` 回答第二块屏幕是否可用，标志位的初值是 true；`StartSecondaryDisplay()` 和 `StopSecondaryDisplay()` 目前只返回 `DM_OK`。代码中，登记 `SECONDARY_DISPLAY_AVAILABLE_LISTENER` 类型的 agent 时，DMS 排入一个向它发送 `NotifySecondaryDisplayAvailable` 的任务，这条通知也还没有用例。
 
 屏幕的镜像和布局，位于 `test/screen_mirror_test.cpp`。设备是有两块屏幕的手机，第二块屏幕是用户外接的：
 
@@ -715,7 +721,7 @@ display 的静音标志和 Surface node，位于 `test/virtual_screen_display_te
 | `UpdateWindowMirror()` | `WindowMirrorTest`：`PassesTheNewWindowsOfAMirrorToRenderService`、`ListensForTheNewWindowsOfAMirror`、`AnswersErrorForAnUpdateWithoutAWindowOrWithoutAScreen` | 改变虚拟屏显示的窗口后返回 `DM_OK`，DMS 向 RenderService 传新的录制配置，并请 SceneBoard 客户端通知新窗口的 Surface 的变化。没有窗口或者没有屏幕时返回 `DM_ERROR_INVALID_PARAM`，屏幕不存在时返回 `DM_ERROR_NULLPTR` | `UpdateWindowMirror()` |
 | `StopWindowMirror()` | `WindowMirrorTest`：`TakesTheRecordOffTheScreenWhenAMirrorEnds`、`StopsListeningForTheWindowsWhenTheLastMirrorEnds`、`KeepsListeningForTheWindowsOfTheMirrorsThatRemain`、`AnswersErrorForTheEndOfAMirrorThatNamesNoScreen`、`AnswersSuccessForTheEndOfAMirrorOfAScreenThatShowsNoWindows`、`AnswersErrorToACallerThatIsNotASystemApplication` | 结束镜像后返回 `DM_OK`，DMS 向 RenderService 传一份没有窗口的录制配置。最后一个镜像结束时，DMS 请 SceneBoard 客户端停止通知；还有其他镜像时，只通知剩余镜像的窗口。屏幕号为空时返回 `DM_ERROR_INVALID_PARAM`。结束一个不显示窗口的屏幕或者不存在的屏幕的镜像时返回 `DM_OK`，不与 SceneBoard 客户端联系。非系统应用返回 `DM_ERROR_NOT_SYSTEM_APP` | `StopWindowMirror()` |
 
-折叠（接口清单第 4.8 节），共 53 个，位于 `test/fold_screen_test.cpp`。这一组的 19 条声明都已经有用例。其中 21 个用例在手机的进程中运行，32 个在折叠屏设备的进程中运行，见第 7.5 节。折叠屏设备是只有一个 display 的折叠屏；DMS 在这台设备上不使用 `FoldScreenController`，而使用 `FoldScreenBaseController` 和进程级的策略 `FoldScreenBasePolicy`。
+折叠（接口清单第 4.8 节），<!-- GEN:tests:of:fold -->共 53 个，位于 `test/fold_screen_test.cpp`<!-- /GEN -->。这一组的 19 条声明都已经有用例。<!-- GEN:tests:processes:fold -->其中 21 个用例在手机的进程中运行，32 个在折叠屏设备的进程中运行<!-- /GEN -->，见第 7.5 节。折叠屏设备是只有一个 display 的折叠屏；DMS 在这台设备上不使用 `FoldScreenController`，而使用 `FoldScreenBaseController` 和进程级的策略 `FoldScreenBasePolicy`。
 
 | 接口 | 用例 | 验证内容 | 代码依据 |
 | --- | --- | --- | --- |
@@ -742,7 +748,7 @@ display 的静音标志和 Surface node，位于 `test/virtual_screen_display_te
 - 帐篷模式（`DM_ERROR_NOT_SUPPORT_COOR_WHEN_TENTMODE`）。
 - 双 display 的折叠屏、外屏折叠的折叠屏和超级折叠屏这三种设备。测试程序的设备表目前只有单 display 的折叠屏。
 
-显示信息的其余查询（接口清单第 4.1 节），共 30 个，位于 `test/display_query_test.cpp`。这一组的 18 条声明都已经有用例：`GetDefaultDisplayInfo()`、`GetDisplayInfoById()` 的两个声明、`GetDisplayInfoByScreen()` 和 `GetAllDisplayIds()` 的用例见前面的“显示的信息”，`GetExpandAvailableArea()` 的用例见“折叠”，其余的如下。
+显示信息的其余查询（接口清单第 4.1 节），<!-- GEN:tests:of:display-info-query -->共 30 个，位于 `test/display_query_test.cpp`<!-- /GEN -->。这一组的 18 条声明都已经有用例：`GetDefaultDisplayInfo()`、`GetDisplayInfoById()` 的两个声明、`GetDisplayInfoByScreen()` 和 `GetAllDisplayIds()` 的用例见前面的“显示的信息”，`GetExpandAvailableArea()` 的用例见“折叠”，其余的如下。
 
 | 接口 | 用例 | 验证内容 | 代码依据 |
 | --- | --- | --- | --- |
@@ -757,7 +763,7 @@ display 的静音标志和 Surface node，位于 `test/virtual_screen_display_te
 | `GetDensityInCurResolution()` | `DensityInResolutionTest`：`AnswersTheDensityThatTheDisplayInformationNames`、`AnswersAnErrorForAScreenThatDoesNotExist` | 返回 `DM_OK`，密度与 display 信息中的密度相同。屏幕不存在时返回 `DM_ERROR_NULLPTR` | `GetDensityInCurResolution()` |
 | `GetBrightnessInfo()` | `BrightnessInfoTest`：`AnswersWhatRenderServiceSaysAboutTheScreen`、`AnswersAnErrorWhenRenderServiceFails`、`AnswersAnErrorForADisplayThatDoesNotExist` | 返回 `DM_OK`，亮度信息是 RenderService 对 `GetBrightnessInfo` 的回答。RenderService 不能回答时返回 `DM_ERROR_ILLEGAL_PARAM`。display 不存在时返回 `DM_ERROR_ILLEGAL_PARAM`，不询问 RenderService。这个接口不检查调用方，见第 12 节第 31 项 | `GetBrightnessInfo()` |
 
-截图与录制（接口清单第 4.3 节），共 34 个，位于 `test/snapshot_test.cpp`。这一组的 8 条声明都已经有用例。截图由 RenderService 完成，DMS 向它发出 `TakeSurfaceCapture`；用例用 `RsStub::SetResult("TakeSurfaceCapture", 0)` 使拍摄失败。需要截屏权限的用例继承 `VirtualScreenTestBase`，调用方持有 `ohos.permission.CAPTURE_SCREEN`。
+截图与录制（接口清单第 4.3 节），<!-- GEN:tests:of:snapshot -->共 34 个，位于 `test/snapshot_test.cpp`<!-- /GEN -->。这一组的 8 条声明都已经有用例。截图由 RenderService 完成，DMS 向它发出 `TakeSurfaceCapture`；用例用 `RsStub::SetResult("TakeSurfaceCapture", 0)` 使拍摄失败。需要截屏权限的用例继承 `VirtualScreenTestBase`，调用方持有 `ohos.permission.CAPTURE_SCREEN`。
 
 | 接口 | 用例 | 验证内容 | 代码依据 |
 | --- | --- | --- | --- |
@@ -776,7 +782,7 @@ display 的静音标志和 Surface node，位于 `test/virtual_screen_display_te
 - `checkCaptureParam()` 中的两个分支：系统参数 `persist.edm.disallow_screenshot` 为 true 时返回 `DM_ERROR_NO_PERMISSION`，设备不支持截屏时返回 `DM_ERROR_DEVICE_NOT_SUPPORT`。
 - 失败时错误码的值。`GetDisplaySnapshot()`、`GetDisplaySnapshotWithOption()` 和两个 HDR 接口在 display 不存在或者 RenderService 拍摄失败时不设置 `*errorCode`，调用方得到的仍是它传入的值。用例对这些情况只断言图片为空，见第 12 节第 37 项。
 
-显示钩子（接口清单第 4.4 节），共 14 个，位于 `test/display_hook_test.cpp`。这一组的 4 条声明都已经有用例。调用方是窗口管理服务，它替一个应用设置显示 hook，使这个应用查询到的 display 与实际的不同。显示 hook 对几个 display 查询接口的作用见前面的“显示的信息”，下面是用例对这几个接口本身的验证。
+显示钩子（接口清单第 4.4 节），<!-- GEN:tests:of:hook -->共 14 个，位于 `test/display_hook_test.cpp`<!-- /GEN -->。这一组的 4 条声明都已经有用例。调用方是窗口管理服务，它替一个应用设置显示 hook，使这个应用查询到的 display 与实际的不同。显示 hook 对几个 display 查询接口的作用见前面的“显示的信息”，下面是用例对这几个接口本身的验证。
 
 | 接口 | 用例 | 验证内容 | 代码依据 |
 | --- | --- | --- | --- |
@@ -785,7 +791,7 @@ display 的静音标志和 Surface node，位于 `test/virtual_screen_display_te
 
 显示 hook 对各个 display 查询接口的作用见前面的“显示的信息”；用例没有逐一覆盖 hook 中的每个字段，也没有覆盖一个客户端为几块屏幕分别设置 hook 的情况。
 
-电源、状态与亮度（接口清单第 4.7 节），共 67 个，位于 `test/power_test.cpp`。这一组的 28 条声明都已经有用例。调用方是电源管理服务、息屏显示的服务和 JS 接口；电源管理服务和息屏显示的服务都是系统服务，用例用 `CallerScope(CallerKind::NATIVE_PROCESS)` 表示。这一组的请求大多没有返回值，或者只返回成功与否。DMS 的做法是向两个监听者报告电源事件，并请 RenderService 改变屏幕的电源状态。用例因此主要断言两件事：DMS 发给 RenderService 的电源状态（`SetScreenPowerStatus`，从 `RsStub` 的调用记录中读），以及两个监听者收到的报告。
+电源、状态与亮度（接口清单第 4.7 节），<!-- GEN:tests:of:power -->共 67 个，位于 `test/power_test.cpp`<!-- /GEN -->。这一组的 28 条声明都已经有用例。调用方是电源管理服务、息屏显示的服务和 JS 接口；电源管理服务和息屏显示的服务都是系统服务，用例用 `CallerScope(CallerKind::NATIVE_PROCESS)` 表示。这一组的请求大多没有返回值，或者只返回成功与否。DMS 的做法是向两个监听者报告电源事件，并请 RenderService 改变屏幕的电源状态。用例因此主要断言两件事：DMS 发给 RenderService 的电源状态（`SetScreenPowerStatus`，从 `RsStub` 的调用记录中读），以及两个监听者收到的报告。
 
 手机上，亮屏和灭屏的请求经过屏幕状态机。用例开始时状态机处于 DMS 启动后的状态 `SCREEN_ON`，见第 8.2 节。它决定了下面几组用例的结果，例如亮屏状态下 `WakeUpBegin()` 仍然报告亮屏的开始，`SuspendBegin()` 之后可以用 `TryToCancelScreenOff()` 取消，`SetDisplayState()` 第一次之后再设置总是返回 false。不经过状态机的接口是 `SetScreenPowerById()`、`SetSpecifiedScreenPower()`、`SetScreenPowerForAll()` 和 `SetScreenPowerForSpecifiedId()`，它们直接把电源状态交给 RenderService。
 
@@ -816,7 +822,7 @@ display 的静音标志和 Surface node，位于 `test/virtual_screen_display_te
 - 灭屏和亮屏过程中的屏幕帧阻塞（`BlockScreenWaitPictureFrameByCV()`、`WakeUpPictureFrameBlock()`）和息屏显示的状态机：用例没有模拟灭屏过程中各服务的报告。
 - 原因 `PRE_BRIGHT_*`（亮屏前认证）和 `TIMEOUT`（超时灭屏）。
 
-隐私与窗口状态（接口清单第 4.11 节），共 31 个，位于 `test/privacy_window_test.cpp`。这一组的 9 条声明都已经有用例。窗口是否保护自己的内容、窗口的 Surface，这些只有 SceneBoard 知道，DMS 只是记录 SceneBoard 的报告并转告监听者。没有特别说明时，接口对非系统应用返回 `DM_ERROR_NOT_SYSTEM_APP`，并且不起作用；hdcd 与系统应用相同。
+隐私与窗口状态（接口清单第 4.11 节），<!-- GEN:tests:of:privacy -->共 31 个，位于 `test/privacy_window_test.cpp`<!-- /GEN -->。这一组的 9 条声明都已经有用例。窗口是否保护自己的内容、窗口的 Surface，这些只有 SceneBoard 知道，DMS 只是记录 SceneBoard 的报告并转告监听者。没有特别说明时，接口对非系统应用返回 `DM_ERROR_NOT_SYSTEM_APP`，并且不起作用；hdcd 与系统应用相同。
 
 | 接口 | 用例 | 验证内容 | 代码依据 |
 | --- | --- | --- | --- |
@@ -834,7 +840,7 @@ display 的静音标志和 Surface node，位于 `test/virtual_screen_display_te
 - 多用户同时使用设备时，`HasPrivateWindow()` 和 `SetPrivacyStateByDisplayId()` 只处理当前用户的 display（`IsConcurrentUser()`）。
 - `SetScreenSkipProtectedWindow()` 的参数是一个屏幕列表，用例每次只传一个屏幕。
 
-冻结（接口清单第 4.12 节），共 10 个，位于 `test/freeze_test.cpp`。这一组的 3 条声明都已经有用例。这里冻结的是进程：系统在应用启动时冻结它的进程，冻结期间 DMS 不向这个进程的 agent 报告 display 的变化，解冻后补报一次。
+冻结（接口清单第 4.12 节），<!-- GEN:tests:of:freeze -->共 10 个，位于 `test/freeze_test.cpp`<!-- /GEN -->。这一组的 3 条声明都已经有用例。这里冻结的是进程：系统在应用启动时冻结它的进程，冻结期间 DMS 不向这个进程的 agent 报告 display 的变化，解冻后补报一次。
 
 | 接口 | 用例 | 验证内容 | 代码依据 |
 | --- | --- | --- | --- |
@@ -844,7 +850,7 @@ display 的静音标志和 Surface node，位于 `test/virtual_screen_display_te
 
 冻结和解冻屏幕本身是另一回事：`SetResolution()` 等接口调用 `ScreenSession::FreezeScreen()`，见“屏幕的信息和屏幕参数”和第 11 节。
 
-SceneBoard 向 DMS 上报状态（接口清单第 4.13 节），共 45 个，位于 `test/scene_board_report_test.cpp`。这一组的 16 条声明都已经有用例。调用方是 SceneBoard，即默认的调用方。测试基类在每个用例开始时为它调用 `SetClient()`；用例也在另一个用户的 SceneBoard 登记时调用它，见下面的 `NotifySwitchUserAnimationFinish()`。
+SceneBoard 向 DMS 上报状态（接口清单第 4.13 节），<!-- GEN:tests:of:sceneboard-report -->共 45 个，位于 `test/scene_board_report_test.cpp`<!-- /GEN -->。这一组的 16 条声明都已经有用例。调用方是 SceneBoard，即默认的调用方。测试基类在每个用例开始时为它调用 `SetClient()`；用例也在另一个用户的 SceneBoard 登记时调用它，见下面的 `NotifySwitchUserAnimationFinish()`。
 
 | 接口 | 用例 | 验证内容 | 代码依据 |
 | --- | --- | --- | --- |
@@ -866,7 +872,7 @@ SceneBoard 向 DMS 上报状态（接口清单第 4.13 节），共 45 个，位
 - 折叠屏设备上的 `SetHoverBlockList()`、`NotifyBootAnimationFinished()`（开机动画结束后折叠屏的电源初始化）和 `SetScreenSwitchState()`。
 - `UpdateScreenRotationProperty()` 的各个 `ScreenPropertyChangeTypes` 组合，用例只覆盖了报告、不报告和只改属性这三种。
 
-登记监听者与切换用户（接口清单第 4.15 节），共 23 个，位于 `test/listener_registration_test.cpp`。这一组的 6 条声明都已经有用例。display manager 的客户端通过 agent 接收 DMS 的报告，接口清单第 5 节列出了这些报告。用例向 DMS 登记一个 `IDisplayManagerAgent` 的 mock，然后改变 display 的密度（`SetVirtualPixelRatio()`）或者接入第二块屏幕，检查登记的监听者收到了什么。
+登记监听者与切换用户（接口清单第 4.15 节），<!-- GEN:tests:of:listeners -->共 23 个，位于 `test/listener_registration_test.cpp`<!-- /GEN -->。这一组的 6 条声明都已经有用例。display manager 的客户端通过 agent 接收 DMS 的报告，接口清单第 5 节列出了这些报告。用例向 DMS 登记一个 `IDisplayManagerAgent` 的 mock，然后改变 display 的密度（`SetVirtualPixelRatio()`）或者接入第二块屏幕，检查登记的监听者收到了什么。
 
 | 接口 | 用例 | 验证内容 | 代码依据 |
 | --- | --- | --- | --- |
@@ -881,7 +887,7 @@ SceneBoard 向 DMS 上报状态（接口清单第 4.13 节），共 45 个，位
 - 登记的 agent 所属的进程结束时 DMS 的做法（`OnRemoteDied()`）。用例只模拟了死亡通知登记对象的结束。
 - 用 `PRIVATE_WINDOWS` 类型登记的监听者收到的报告；隐私窗口的状态目前是通过测试基类登记的 agent 检查的。
 
-信息导出（接口清单第 4.16 节），共 7 个，位于 `test/dump_test.cpp`。这一组的 2 条声明都已经有用例。这两个接口由系统服务的 `Dump()` 调用，用例用 `CallerScope(CallerKind::NATIVE_PROCESS)` 表示系统服务。用例只检查调用方得到的文本，不检查 DMS 同时写进日志的内容。
+信息导出（接口清单第 4.16 节），<!-- GEN:tests:of:dump -->共 7 个，位于 `test/dump_test.cpp`<!-- /GEN -->。这一组的 2 条声明都已经有用例。这两个接口由系统服务的 `Dump()` 调用，用例用 `CallerScope(CallerKind::NATIVE_PROCESS)` 表示系统服务。用例只检查调用方得到的文本，不检查 DMS 同时写进日志的内容。
 
 | 接口 | 用例 | 验证内容 | 代码依据 |
 | --- | --- | --- | --- |
@@ -948,13 +954,13 @@ SceneBoard 向 DMS 上报状态（接口清单第 4.13 节），共 45 个，位
 - **植入的错误应当只改变一个行为。** 第一次植入时去掉了 `SetClient()` 中的 `SetClientProxy()`。测试基类正是通过 `SetClient()` 把监听者交给 DMS 的，结果近 80 个等待 SceneBoard 报告的用例失败，其他错误的结果被掩盖。改成“DMS 保留第一个客户端”之后，只有对应的 1 个用例失败。
 - **恢复产品代码之后要确认构建重新编译了它。** 恢复时两个产品源文件保留着原来的修改时间，构建认为它们的目标文件是最新的，没有重新编译，下一次运行仍然带着植入的错误。恢复之后让构建重新编译这两个文件，并用一次完整的运行确认全部用例通过；最后用 `git diff` 确认产品代码没有改动。
 
-最后的状态：产品代码已恢复原样；695 个用例在同一个手机的进程中运行（33 个折叠屏用例各在一个进程中）全部通过，用 `--isolate` 让每个用例独占一个进程运行也全部通过。
+最后的状态：产品代码已恢复原样；<!-- GEN:tests:total -->695<!-- /GEN --> 个用例在同一个手机的进程中运行（<!-- GEN:tests:devices -->33<!-- /GEN --> 个折叠屏用例各在一个进程中）全部通过，用 `--isolate` 让每个用例独占一个进程运行也全部通过。
 
-**覆盖较薄的声明。** 统计每个声明被多少个用例直接调用（用例体中出现 `Dms().方法名(`；经过辅助函数调用的没有算进去，例如 `GetScreenProperty()`），194 个方法名都可以被分到 1 到 26 个用例。其中 17 个只被 1 个用例直接调用：`GetAllDisplayPhysicalResolution()`、`GetDisplayCapability()`、`GetKeyboardState()`、`GetScreenProperty()`、`GetSuperRotation()`、`NotifyBootAnimationFinished()`、`NotifyDisplayChangeInfoChanged()`、`NotifyExtendScreenDestroyFinish()`、`NotifyScreenConnectCompletion()`、`NotifyScreenMaskAppear()`、`RecordEventFromScb()`、`SetCameraStatus()`、`SetDisplayScale()`、`SetFoldStatusExpandAndLocked()`、`SetFreeze()`、`SetHoverBlockList()` 和 `SetLandscapeLockStatus()`。这些用例多数只验证了一个结果，例如请求在手机上没有作用。重构涉及这些接口之前，要先补充用例，见第 10 节。
+**覆盖较薄的声明。** 统计每个声明被多少个用例直接调用（用例体中出现 `Dms().方法名(`；经过辅助函数调用的没有算进去，例如 `GetScreenProperty()`），有用例的 194 个方法名都可以被分到 1 到 26 个用例。其中 17 个只被 1 个用例直接调用：`GetAllDisplayPhysicalResolution()`、`GetDisplayCapability()`、`GetKeyboardState()`、`GetScreenProperty()`、`GetSuperRotation()`、`NotifyBootAnimationFinished()`、`NotifyDisplayChangeInfoChanged()`、`NotifyExtendScreenDestroyFinish()`、`NotifyScreenConnectCompletion()`、`NotifyScreenMaskAppear()`、`RecordEventFromScb()`、`SetCameraStatus()`、`SetDisplayScale()`、`SetFoldStatusExpandAndLocked()`、`SetFreeze()`、`SetHoverBlockList()` 和 `SetLandscapeLockStatus()`。这些用例多数只验证了一个结果，例如请求在手机上没有作用。重构涉及这些接口之前，要先补充用例，见第 10 节。
 
 ## 10. 后续步骤
 
-1. 补全各组中还覆盖不到的分支。接口清单第 4 节的声明都已经有用例；各组末尾列出了还没有用例的分支，见第 9.2 节。下面是建议的顺序：
+1. 补全各组中还覆盖不到的分支。接口清单第 4 节的 <!-- GEN:interface:declarations -->207<!-- /GEN --> 条声明中 <!-- GEN:interface:tested -->204<!-- /GEN --> 条已经有用例，<!-- GEN:interface:untested-clause -->3 条声明还没有用例：`GetSecondaryDisplayAvailable()`、`StartSecondaryDisplay()` 和 `StopSecondaryDisplay()`，见第 9.2 节的“镜像与扩展”<!-- /GEN -->；各组末尾列出了还没有用例的分支，见第 9.2 节。下面是建议的顺序：
    1. **只有 1 个用例的声明。** 见第 9.2 节末尾的列表。它们多数只验证了请求在手机上没有作用，重构涉及这些接口之前要先补充用例。
    2. **各组末尾列出的分支。** 例如截图失败时的错误码、亮屏和灭屏过程中的帧阻塞、显示 hook 中的各个字段、多用户同时使用设备时的做法。
    3. **折叠的其余部分。** 原因 `exitBackSelfie` 和 `exitCoordinationMode`，帐篷模式，以及其他形态的折叠屏设备：双 display 的折叠屏、外屏折叠的折叠屏和超级折叠屏。每种设备都要在设备表中登记，并确认替身提供的数据够用，见第 7.5 节。
@@ -1047,7 +1053,7 @@ SceneBoard 向 DMS 上报状态（接口清单第 4.13 节），共 45 个，位
 
 ## 13. 外部接口清单
 
-本节回答“JS 和其他 SA 进入 DMS 的调用是否都经过 `screen_session_manager_stub.cpp` 和 `screen_session_manager_lite_stub.cpp`”，作为选取用例入口的依据。统计基于基线提交，只检查了本仓库的产品代码。接口方法一级的完整清单见 `dms_external_interfaces.md`，那里的表格由 `window_scene/test/dms_host_test/tools/gen_external_interfaces.py` 生成。
+本节回答“JS 和其他 SA 进入 DMS 的调用是否都经过 `screen_session_manager_stub.cpp` 和 `screen_session_manager_lite_stub.cpp`”，作为选取用例入口的依据。统计基于当前代码（合并上游 master `b064a15cfe` 之后），只检查了本仓库的产品代码。接口方法一级的完整清单见 `dms_external_interfaces.md`，那里的表格由 `window_scene/test/dms_host_test/tools/gen_external_interfaces.py` 生成。
 
 结论：JS 和其他 SA 主动发起的请求都经过这两个文件。系统对 DMS 的生命周期调用、其他组件发给 DMS 的回调、DMS 发给客户端的通知不经过它们。
 
@@ -1057,14 +1063,14 @@ SceneBoard 向 DMS 上报状态（接口清单第 4.13 节），共 45 个，位
 
 | 入口 | 请求数 | 调用方 |
 | --- | --- | --- |
-| `ScreenSessionManagerStub::OnRemoteRequestInner()`，请求码为 `DisplayManagerMessage` | 198 | SceneBoard 使用的 JS 接口（`window_scene/interfaces/kits/napi/` 下的 `screen_session_manager` 和 `transaction_manager`）；窗口管理服务（`window_scene/session_manager/`、`window_scene/session/host/`、`wm/src/root_scene.cpp` 等）；`DisplayManager` 客户端（`dm/src/display_manager_adapter.cpp`）；Lite 客户端（`dm_lite/` 的 `DisplayManagerLiteProxy`） |
+| `ScreenSessionManagerStub::OnRemoteRequestInner()`，请求码为 `DisplayManagerMessage` | <!-- GEN:requests:handled -->201<!-- /GEN --> | SceneBoard 使用的 JS 接口（`window_scene/interfaces/kits/napi/` 下的 `screen_session_manager` 和 `transaction_manager`）；窗口管理服务（`window_scene/session_manager/`、`window_scene/session/host/`、`wm/src/root_scene.cpp` 等）；`DisplayManager` 客户端（`dm/src/display_manager_adapter.cpp`）；Lite 客户端（`dm_lite/` 的 `DisplayManagerLiteProxy`） |
 | `ScreenSessionManagerLiteStub::OnRemoteRequest()`，请求码为 `ScreenManagerLiteMessage` | 9 | `SessionManagerLite`（`window_scene/session_manager/`），远端对象由 `MockSessionManagerService::GetScreenSessionManagerLite()` 提供 |
 
 SceneBoard 使用的 JS 接口、窗口管理服务和 `DisplayManager` 客户端通过 `ScreenSessionManagerProxy` 发出请求，前两类经由 `ScreenSessionManagerClient`。Lite 客户端通过 `DisplayManagerLiteProxy` 发出请求，使用同一套请求码。lite stub 是转发接口，见 `README.md` 第 9 节。
 
-`DisplayManagerMessage` 共有 208 个值，其中：
+`DisplayManagerMessage` 共有 <!-- GEN:requests:all -->211<!-- /GEN --> 个值，其中：
 
-- 198 个由合一架构的 stub 处理。
+- <!-- GEN:requests:handled -->201<!-- /GEN --> 个由合一架构的 stub 处理。
 - 4 个是编号区间的起点（如 `TRANS_ID_SCREEN_BASE`），与所在区间的第一个请求码取值相同，不是单独的请求。
 - 6 个在合一架构的 stub 中没有对应的分支，请求会进入 `default` 分支并交给 `IPCObjectStub::OnRemoteRequest()`：`TRANS_ID_ADD_SURFACE_NODE`、`TRANS_ID_ADD_VIRTUAL_SCREEN_SURFACE`、`TRANS_ID_REMOVE_SURFACE_NODE`、`TRANS_ID_REMOVE_VIRTUAL_SCREEN_SURFACE`、`TRANS_ID_SET_FREEZE_EVENT`、`TRANS_ID_SET_VIRTUAL_SCREEN_AS_DEFAULT`。本仓库的 proxy 中只有 `AddVirtualScreenSurface()` 和 `RemoveVirtualScreenSurface()` 会发送其中的 2 个请求，其余 4 个请求没有找到发送方，详见 `dms_external_interfaces.md` 第 5.1 节。
 
@@ -1167,15 +1173,18 @@ DMS 的产品代码（基本原样编译）
 
 在框架目录下执行 `./run.sh`，它依次做三件事：
 
-1. 配置。确定编译器（默认使用 OpenHarmony 源码树自带的 clang），找到 googletest，运行 `tools/gen_replaced.py` 生成补丁副本。
+1. 配置。确定编译器（默认使用 OpenHarmony 源码树自带的 clang），找到源码树中的 googletest 和 securec，运行 `tools/gen_replaced.py` 生成补丁副本、`tools/gen_listener_mocks.py` 生成监听者 mock 的方法。
 2. 编译并链接，生成可执行文件 `~/.cache/dms_host_test/dms_host_test`。
 3. 运行这个可执行文件。
 
-可执行文件由五部分链接而成，DMS 和用例在同一个文件、同一个进程中：
+带 `--report` 选项时再多做一件事：运行 `tools/gen_external_interfaces.py`，填写文档中的生成内容，报告需要处理的事项，见第 15 节。
+
+可执行文件由六部分链接而成，DMS 和用例在同一个文件、同一个进程中：
 
 | 部分 | 内容 | 来源 |
 | --- | --- | --- |
 | 测试框架 | gtest 和 gmock | 源码树的 `third_party/googletest` |
+| securec | `memcpy_s` 等安全函数 | 源码树的 `third_party/bounds_checking_function` |
 | DMS 产品代码 | DMS 目录下的源文件，加上 DMS 用到的、位于这个目录以外的 26 个文件 | 仓库中的产品代码 |
 | 替身 | `stubs/` 下的全部源文件 | 框架目录 |
 | 框架 | 测试基类等 | `framework/` |
@@ -1540,13 +1549,7 @@ DMS_GV=info ./run.sh --no-build -f '<用例的全名>'
 
 预期值以接口的声明和产品代码的本意为准，上面的输出用来核对。实际的行为与预期不一致时，先记录为疑似问题，见第 12 节；不要直接把当前的行为写成断言。
 
-**第 5 步：更新接口清单和本文档。** 用例调用到的接口，在接口清单 `dms_external_interfaces.md` 的“用例”一栏中标为“有”。重新生成接口清单：
-
-```bash
-python3 window_scene/test/dms_host_test/tools/gen_external_interfaces.py
-```
-
-然后在第 9.2 节登记这一组用例。
+**第 5 步：更新接口清单和设计文档。** 运行 `./run.sh --report`，它更新接口清单：用例调用到的接口，在“用例”一栏中标为“有”，文档中的用例数也随之变化。新增了测试文件时，把文件名写进 `tools/gen_external_interfaces.py` 中 `TEST_SECTIONS` 的对应小节，报告会提醒还没有写进去的文件。然后在第 9.2 节说明这一组用例。
 
 **检查题：** 一个用例要检查两点：传入一块不存在的屏幕时，DMS 既不请求 RenderService，也不改变现有屏幕的状态。这两项检查分别用什么手段？
 
@@ -1739,7 +1742,7 @@ must contain "OnFoldDevice": with such a name, the test program starts the proce
 
 所以折叠屏策略和静态变量不是两类东西：策略是一个单例，单例的对象由静态变量保存。与此相对，`ScreenSessionManager` 的成员变量属于 DMS 的实例，随实例创建和销毁，测试基类新建实例时它们都是新的。在代码中识别属于进程的状态，看两处：文件中或函数中的 `static`，以及 `GetInstance()`。
 
-下面的三项说明了这两点。实验用环境变量 `DMS_HOST_TEST_PARAMETERS` 直接启动测试程序，让用例运行在指定的进程中，没有修改任何文件：
+下面的三项说明了这两点。实验用环境变量 `DMS_HOST_TEST_PARAMETERS` 直接启动测试程序，让用例运行在指定的进程中，没有修改任何文件。表中的用例数是实验当时的数量：
 
 | 运行方式 | 结果 |
 | --- | --- |
@@ -1811,3 +1814,69 @@ EXPECT_TRUE(Dms().WakeUpBegin(END_DREAM));
 
 **主机上验证不了的部分。** 等待实际持续的时长，以及两个线程同时访问 DMS 的数据时的竞争。真实的线程需要第 6.4 节的真实线程模式。
 
+## 15. 框架怎样跟随上游
+
+框架直接编译产品代码，并在文档中记录产品代码的事实：接口有哪些声明，哪些声明已经有用例，用例有多少个。拉取或合并上游之后，这些事实可能变化。本节说明框架怎样使这样的变化不靠人去逐一发现，以及哪些事仍然需要人来判断。
+
+### 15.1 约定：拉取或合并上游之后先运行 `./run.sh --report`
+
+`./run.sh` 只编译和运行用例，末尾没有其他输出，也不改动文档。在合并后的代码上先运行 `./run.sh --report`，再开始其他工作。它依次给出三个结果：
+
+| 结果 | 回答的问题 |
+| --- | --- |
+| 编译 | 产品代码是否用到了框架还没有提供的东西：外部接口的替身、编译宏、DMS 目录以外的源文件 |
+| 用例 | 用例记录下来的行为是否仍然成立 |
+| 一致性报告 | 产品代码新增了什么，框架还没有覆盖 |
+
+这一步靠约定执行，不安装 git hook：hook 不随仓库提交，每台主机都要各自安装，容易遗漏。
+
+### 15.2 事实只写在一处
+
+合并上游之后框架需要修改，原因大多相同：一个事实写了两遍，一份在产品代码里，一份在框架里，上游改了前一份，后一份就过时了。框架的做法是让产品代码中的事实只有一个来源，框架中的副本由脚本从这个来源生成：
+
+| 事实 | 来源 | 框架中的做法 |
+| --- | --- | --- |
+| securec 的函数 | 源码树中的 `third_party/bounds_checking_function` | 直接编译这个库，见第 4 节 |
+| 两个监听者接口的方法 | `dm/include/zidl/idisplay_manager_agent.h`、`screen_session_manager_client_interface.h` | `tools/gen_listener_mocks.py` 在配置时生成 mock 的方法，见第 8.1 节 |
+| 接口的声明、请求码、调用方 | 产品的接口头文件、stub 和客户端库 | `tools/gen_external_interfaces.py` 填写接口清单的表格 |
+| 接口数、用例数 | 产品代码和 `test/` 下的用例 | 同一个脚本填写三份文档中 `<!-- GEN -->` 标记之间的内容 |
+| DMS 目录下的源文件 | `window_scene/screen_session_manager/` | 构建在配置时自动收集 |
+
+有两项不是产品代码的事实，而是框架自己的决定，由脚本检查它们是否完整：声明属于接口清单中的哪一组（脚本中的 `GROUPS`、`CLIENT_GROUPS`），以及每个测试文件由设计文档的哪一个小节说明（`TEST_SECTIONS`）。接口新增一条声明而没有归组时，脚本不再停止，而是把声明列进接口清单第 4.17 节，并在报告中提示；设计文档没有说明的测试文件也在报告中列出。
+
+**改动的原因。** 2026-12-16 合并上游 master 时，securec 的替身、两个监听者 mock 和文档中的数字都是手写的，三处都需要修改：替身缺少产品代码新调用的 `memset_s`，mock 缺少接口新增的方法，文档中数十个数字要逐个核对。之后做了上表中的改动。
+
+### 15.3 一致性报告
+
+`./run.sh --report` 在用例之后运行 `python3 tools/gen_external_interfaces.py --report`。报告只列出需要处理的事项，每一项说明下一步做什么：
+
+| 报告中的事项 | 含义 | 处理 |
+| --- | --- | --- |
+| 没有用例的声明 | 接口有这个声明，但 `test/` 下没有用例调用它。只有测试基类调用的声明单独计数 | 为它写用例，见第 14.8 节 |
+| 还没有归组的声明 | 接口新增的声明没有写进脚本的 `GROUPS` | 把方法名写进合适的组；需要新的组时，在接口清单第 4 节加上标题和它的生成表格，并在 `TEST_SECTIONS` 中说明它的用例放在哪里 |
+| 通知、回调没有用例 | `IDisplayManagerAgent` 或 `IScreenSessionManagerClient` 的方法没有被用例断言 | 写用例时对这个方法设期望 |
+| 通知没有找到接收它的 agent 类型 | 通知不经过适配层，由 `ScreenSessionManager` 直接发送，脚本中没有它的对应关系 | 把方法和 agent 类型写进脚本的 `DIRECT_NOTIFICATIONS` |
+| 设计文档还没有说明的测试文件 | 新增的 `*_test.cpp` 没有写进 `TEST_SECTIONS` | 把文件名写进对应的小节，并在第 9.2 节说明这一组用例 |
+| 主机侧没有定义的编译宏 | 产品的构建脚本新增了一个条件编译的宏 | 见第 5.5 节 |
+| 产品代码新增的等待、线程和休眠 | 产品代码在基线之外新增了 `wait()`、`std::thread`、`sleep()` 这类调用。主机上没有线程唤醒等待，休眠也不会缩短，到达这里的用例会变慢或者不结束 | 确认用例是否会执行到这里。会执行到时，按第 5.3 节的办法处理：打补丁的副本，或者由主机实现代替；处理后把这个位置写进脚本的 `KNOWN_BLOCKING_CALLS` |
+
+报告同时填写文档中的生成内容。运行之后 `git status` 显示三份文档有改动时，文档中的数字已经与代码一致，把文档与代码一起提交。
+
+### 15.4 仍然需要人来判断的情况
+
+下面几类变化不能自动处理。`./run.sh` 会让它们显现出来，怎样修改需要人来判断：
+
+| 变化 | 现象 | 处理 |
+| --- | --- | --- |
+| 产品代码开始使用一个新的外部接口 | 编译错误：某个头文件、函数或者类没有声明 | 在 `stubs/` 中对应的目录里补上替身 |
+| DMS 开始使用目录以外的一个新文件 | 链接错误：某个符号没有定义 | 把文件加进 `CMakeLists.txt` 的 `DMS_PRODUCT_EXTRA_SOURCES` |
+| 产品文件的写法变了，补丁的规则对不上 | 配置失败，`gen_replaced.py` 指出没有找到的文本 | 按产品代码新的写法修改规则 |
+| 被替换或者被排除的文件被移动、改名或者删除 | 配置失败，`CMakeLists.txt` 指出这个文件不在产品源文件中 | 更新 `CMakeLists.txt` 中对应的列表 |
+| 产品的行为变了 | 用例失败 | 判断这是上游有意的改动还是回归。有意的改动按新的行为更新用例；回归记录为疑似问题，见第 12 节 |
+
+用例失败正是这张安全网起作用的时候：它说明用例记录下来的行为发生了变化，需要人来确认这个变化是否合理。
+### 15.5 改动后的验证
+
+- 默认构建（源码树自带的 clang）：<!-- GEN:tests:total -->695<!-- /GEN --> 个用例通过；`--isolate` 下每个用例独占一个进程，全部通过。
+- g++ 13.3 加 AddressSanitizer：<!-- GEN:tests:total -->695<!-- /GEN --> 个用例通过，没有 sanitizer 的报告。
+- 模拟一次上游更新：在工作区临时给 `IScreenSessionManager` 加一条声明和它的实现（实现中有一处休眠），给 `IDisplayManagerAgent` 加一个通知方法和它在 proxy 中的声明与实现，在 `test/` 下加一个测试文件，然后运行 `./run.sh --report`。框架没有做任何改动：编译通过，生成的 mock 自动带上了新的通知方法，696 个用例通过。报告列出了新的声明（没有用例，也没有归组）、没有用例的通知、设计文档没有说明的测试文件和新增的休眠，三份文档中的数字由脚本更新。之后恢复产品代码并再次运行，三份文档与模拟之前逐字节相同。

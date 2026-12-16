@@ -3,7 +3,7 @@
 本文回答四个问题：为什么要做这个框架、实现中解决了哪些问题、怎么用、怎么加用例。设计细节、实验数据和逐步讲解见 `dms_host_test.md`，接口清单见 `dms_external_interfaces.md`。
 
 - 代码：`window_scene/test/dms_host_test/`
-- 现状：695 个用例全部通过，运行不到 1 秒
+- 现状：<!-- GEN:tests:total -->695<!-- /GEN --> 个用例全部通过，运行不到 1 秒
 
 ## 1. 为什么要设计这个测试框架
 
@@ -38,12 +38,13 @@
 | 设备形态在一个进程中不能改变 | 产品代码在进程启动时读取一次启动参数，所以一个进程是一种设备。手机用例共用一个进程；折叠屏等设备的每个用例，由测试程序启动一个带启动参数的进程 |
 | 重构之后用例要还能用 | 用例只通过接口 `IScreenSessionManager` 调用 DMS，只断言从外部能看到的结果，不断言内部的类、私有成员和函数的调用顺序 |
 | 日常开发定位使用 | 修改实现函数，添加定位日志，构造入参，可快速观测接口行为，便于调试定位 |
+| 上游更新之后，框架要跟着改 | 产品代码的事实只写在一处：securec 和 googletest 直接取自源码树，监听者 mock 的方法由脚本从产品接口生成，文档中的数字由脚本从代码统计。拉取或合并上游之后先运行 `./run.sh --report`，它编译、运行用例，并列出需要处理的事项，见 `dms_host_test.md` 第 15 节 |
 
 
 框架自身也做了三项验证：
 
-- **自检用例。** 假队列、替身和测试基类的行为由 17 个自检用例检查。
-- **接口清单由脚本生成。** `tools/gen_external_interfaces.py` 从产品代码和测试代码中提取接口和用例的对应关系；接口有变化或者清单过期时，`--check` 会报错。
+- **自检用例。** 假队列、替身和测试基类的行为由 <!-- GEN:tests:self -->17<!-- /GEN --> 个自检用例检查。
+- **接口清单和文档中的数字由脚本生成。** `tools/gen_external_interfaces.py` 从产品代码和测试代码中提取接口和用例的对应关系，统计用例数，填写三份文档中标记为生成内容的部分。`./run.sh --report` 在用例之后运行它，并列出需要处理的事项：还没有用例的声明、通知和回调，主机侧没有定义的编译宏，产品代码新增的等待、线程和休眠。
 - **植入错误。** 在产品代码中临时植入 15 处错误，14 处被用例发现，没有被发现的 1 处不改变行为。植入后产品代码已恢复。
 
 ## 3. 如何使用，能测什么
@@ -58,16 +59,18 @@
 
 ```bash
 ./run.sh                                    # 配置、编译并运行全部用例
+./run.sh --report                           # 另外检查框架与产品代码、文档是否一致，更新文档中的数字
 ./run.sh -f 'ScreenActiveModeTest.*'        # 只运行名字匹配的用例
 ./run.sh --no-build -f 'ScreenSessionTest.ReportsConnectToSceneBoard'   # 不编译，只运行一个用例
 ./run.sh --isolate                          # 每个用例独占一个进程
 ./run.sh -j 8                               # 用 8 个编译器同时编译
 ```
 
-- **耗时。** 第一次构建约 50 秒（`-j 8`）。之后只编译有改动的文件：没有改动时约 0.3 秒，只改一个用例文件时约 4 秒。运行 695 个用例不到 1 秒。
+- **耗时。** 第一次构建约 50 秒（`-j 8`）。之后只编译有改动的文件：没有改动时约 0.3 秒，只改一个用例文件时约 4 秒。运行 <!-- GEN:tests:total -->695<!-- /GEN --> 个用例不到 1 秒。
 - **过滤条件的写法**与 gtest 的 `--gtest_filter` 相同：`测试类.*` 选中一组，`测试类.用例名` 选中一个，`A.*:B.*` 选中多组。
 - **输出。** 每个用例有 `[ RUN ]` 和 `[ OK ]` 两行；失败的用例以 `[  FAILED  ]` 开头，原因打印在它的 `[ RUN ]` 行之后。过滤条件没有选中任何用例时，程序以退出码 2 结束，不会显示通过。
 - **`--isolate` 的用途。** 一个用例单独运行时通过、与其他用例一起运行时失败，用它确认是否与上一个用例留下的状态有关。
+- **一致性报告。** `./run.sh --report` 在用例之后列出需要处理的事项，每项都写明下一步做什么：还没有用例的声明、通知和回调；没有归组的声明；设计文档还没有说明的测试文件；主机侧没有定义的编译宏；产品代码新增的等待、线程和休眠。它同时更新文档中的数字，`git status` 中文档有改动时，把它们与代码一起提交。平时的 `./run.sh` 只编译和运行用例；拉取或合并上游之后先运行 `./run.sh --report`。
 - **换编译器或打开 sanitizer**，需要自己配置一次构建目录，之后的 `./run.sh` 沿用这些设置：
 
   ```bash
@@ -88,7 +91,7 @@
 
 **能测的：**
 
-- **范围。** 合一架构的 DMS 服务端（`ScreenSessionManager`）。接口清单第 4 节的 16 组接口、204 条声明都已经有用例，包括显示信息、屏幕参数、截图、色彩、旋转、电源与亮度、折叠、虚拟屏、镜像与扩展、隐私、SceneBoard 上报、监听者登记和信息导出。
+- **范围。** 合一架构的 DMS 服务端（`ScreenSessionManager`）。接口清单第 4 节的 <!-- GEN:interface:groups-sentence -->16 组都有了用例<!-- /GEN -->，<!-- GEN:interface:declarations -->207<!-- /GEN --> 条声明中 <!-- GEN:interface:tested -->204<!-- /GEN --> 条已经有用例（<!-- GEN:interface:untested -->3<!-- /GEN --> 条还没有：<!-- GEN:interface:untested-names -->`GetSecondaryDisplayAvailable()`、`StartSecondaryDisplay()` 和 `StopSecondaryDisplay()`<!-- /GEN -->），包括显示信息、屏幕参数、截图、色彩、旋转、电源与亮度、折叠、虚拟屏、镜像与扩展、隐私、SceneBoard 上报、监听者登记和信息导出。
 - **可以检查的结果。** 接口的返回值；DMS 发给 SceneBoard 客户端和 display manager 客户端的报告，包括内容和次数；DMS 发给 RenderService 等服务的调用；之后调用接口得到的回答。
 - **可以控制的条件。** 调用方的身份和权限；RenderService 的某个调用失败；屏幕的数量和参数；设备形态（手机、PC、一种折叠屏）；时间。
 
@@ -236,8 +239,4 @@ HWTEST_F(ScreenActiveModeExampleTest, KeepsActiveModeWhenRenderServiceFails, Tes
 
 **第 5 步：更新接口清单和设计文档。**
 
-```bash
-python3 tools/gen_external_interfaces.py
-```
-
-然后在 `dms_host_test.md` 第 9.2 节登记这一组用例。
+运行 `./run.sh --report`，它更新接口清单的“用例”一栏和文档中的数字。新增了测试文件时，把文件名写进 `tools/gen_external_interfaces.py` 中 `TEST_SECTIONS` 的对应小节，报告会提醒遗漏的文件。然后在 `dms_host_test.md` 第 9.2 节说明这一组用例。
