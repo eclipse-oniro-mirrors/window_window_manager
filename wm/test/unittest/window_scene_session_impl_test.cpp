@@ -155,6 +155,38 @@ HWTEST_F(WindowSceneSessionImplTest, CreateWindowAndDestroy02, TestSize.Level0)
 }
 
 /**
+ * @tc.name: ShowWithErrMsg01
+ * @tc.desc: Show with errMsg output parameter, errMsg tells the developer the session is invalid
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplTest, ShowWithErrMsg01, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("ShowWithErrMsg01");
+    sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
+
+    std::string errMsg;
+    ASSERT_EQ(WMError::WM_ERROR_INVALID_WINDOW,
+        window->Show(0, false, true, false, INVALID_REQUEST_ID, INVALID_REQUEST_ID, errMsg));
+    EXPECT_EQ(errMsg, "Session is invalid");
+}
+
+/**
+ * @tc.name: RestoreWithErrMsg01
+ * @tc.desc: Restore with errMsg output parameter, errMsg tells the developer the window is not created
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplTest, RestoreWithErrMsg01, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("RestoreWithErrMsg01");
+    sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
+    std::string errMsg;
+    ASSERT_EQ(WMError::WM_ERROR_INVALID_WINDOW, window->Restore(errMsg));
+    EXPECT_EQ(errMsg, "The window is not created or destroyed");
+}
+
+/**
  * @tc.name: UpdateAnimationSpeedIfEnabled
  * @tc.desc: UpdateAnimationSpeedIfEnabled
  * @tc.type: FUNC
@@ -1157,7 +1189,7 @@ HWTEST_F(WindowSceneSessionImplTest, StartMoveWindowWithCoordinateUsesCurrentDis
         SessionInfo sessionInfo = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
         auto session = sptr<SessionMocker>::MakeSptr(sessionInfo);
         window->hostSession_ = session;
-        EXPECT_CALL(*session, SyncSessionEvent(_)).Times(1).WillOnce(Return(WSError::WS_OK));
+        EXPECT_CALL(*session, StartMoveWindow()).Times(1).WillOnce(Return(WSError::WS_OK));
 
         std::string errMsg;
         window->property_->SetDisplayId(nonFreeDisplayId);
@@ -1215,7 +1247,40 @@ HWTEST_F(WindowSceneSessionImplTest, StartMoveWindow_PhoneSystemWindowSuccess, T
     window->hostSession_ = session;
 
     window->windowSystemConfig_.windowUIType_ = WindowUIType::PHONE_WINDOW;
+    EXPECT_CALL(*session, StartMoveWindow()).WillOnce(Return(WSError::WS_OK));
     ASSERT_EQ(window->StartMoveWindow(), WmErrorCode::WM_OK);
+}
+
+/**
+ * @tc.name: StartMoveWindow_InputMethodCallsServerInterface
+ * @tc.desc: StartMoveWindow uses the dedicated server interface for input method windows
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplTest, StartMoveWindow_InputMethodCallsServerInterface, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("StartMoveWindow_InputMethodCallsServerInterface");
+    sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
+    window->property_->SetPersistentId(1);
+    window->property_->SetWindowType(WindowType::WINDOW_TYPE_INPUT_METHOD_FLOAT);
+    sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(SessionInfo {});
+    window->hostSession_ = session;
+    window->windowSystemConfig_.windowUIType_ = WindowUIType::PHONE_WINDOW;
+
+    EXPECT_CALL(*session, StartMoveWindow())
+        .WillOnce(Return(WSError::WS_OK))
+        .WillOnce(Return(WSError::WS_ERROR_REPEAT_OPERATION))
+        .WillOnce(Return(WSError::WS_ERROR_IPC_FAILED))
+        .WillOnce(Return(WSError::WS_ERROR_NULLPTR));
+    std::string errMsg = "previous error";
+    EXPECT_EQ(window->StartMoveWindow(errMsg), WmErrorCode::WM_OK);
+    EXPECT_TRUE(errMsg.empty());
+    EXPECT_EQ(window->StartMoveWindow(errMsg), WmErrorCode::WM_ERROR_REPEAT_OPERATION);
+    EXPECT_EQ(errMsg, "Repeat operation");
+    EXPECT_EQ(window->StartMoveWindow(errMsg), WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
+    EXPECT_EQ(errMsg, "State abnormally");
+    EXPECT_EQ(window->StartMoveWindow(errMsg), WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
+    EXPECT_EQ(errMsg, "State abnormally");
 }
 
 /**
@@ -1235,7 +1300,9 @@ HWTEST_F(WindowSceneSessionImplTest, StartMoveWindow_PhoneMainWindowFailed, Test
     window->hostSession_ = session;
 
     window->windowSystemConfig_.windowUIType_ = WindowUIType::PHONE_WINDOW;
-    ASSERT_EQ(window->StartMoveWindow(), WmErrorCode::WM_ERROR_INVALID_CALLING);
+    std::string errMsg = "previous error";
+    EXPECT_EQ(window->StartMoveWindow(errMsg), WmErrorCode::WM_ERROR_INVALID_CALLING);
+    EXPECT_EQ(errMsg, "Invalid window type");
 }
 
 /**
@@ -1251,12 +1318,12 @@ HWTEST_F(WindowSceneSessionImplTest, StartMoveWindow_PcWindowSuccess, TestSize.L
     window->property_->SetPersistentId(1);
     window->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
     SessionInfo sessionInfo = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
-    sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(sessionInfo, nullptr);
-    window->hostSession_ = sceneSession;
-    sceneSession->moveDragController_ = sptr<MoveDragController>::MakeSptr(wptr(sceneSession));
+    auto session = sptr<SessionMocker>::MakeSptr(sessionInfo);
+    window->hostSession_ = session;
 
     window->windowSystemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
     window->windowSystemConfig_.supportMultiWindowScreenSet_.insert(window->property_->GetDisplayId());
+    EXPECT_CALL(*session, StartMoveWindow()).WillOnce(Return(WSError::WS_OK));
     ASSERT_EQ(window->StartMoveWindow(), WmErrorCode::WM_OK);
 }
 
@@ -1324,6 +1391,7 @@ HWTEST_F(WindowSceneSessionImplTest, StartMoveWindow_PadWithFreeMultiWindowSucce
     window->windowSystemConfig_.freeMultiWindowEnable_ = true;
     window->windowSystemConfig_.freeMultiWindowSupport_ = true;
     window->windowSystemConfig_.supportMultiWindowScreenSet_.insert(window->property_->GetDisplayId());
+    EXPECT_CALL(*session, StartMoveWindow()).WillOnce(Return(WSError::WS_OK));
     ASSERT_EQ(window->StartMoveWindow(), WmErrorCode::WM_OK);
 }
 
@@ -1358,71 +1426,9 @@ HWTEST_F(WindowSceneSessionImplTest, StartMoveWindow_PcWindowWithoutSessionFaile
     window->property_->SetWindowType(WindowType::APP_MAIN_WINDOW_BASE);
     window->windowSystemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
     window->windowSystemConfig_.supportMultiWindowScreenSet_.insert(window->property_->GetDisplayId());
-    ASSERT_EQ(window->StartMoveWindow(), WmErrorCode::WM_ERROR_SYSTEM_ABNORMALLY);
-}
-
-/**
- * @tc.name: StartMoveWindow_PcWindowWithoutMoveDragControllerFailed
- * @tc.desc: StartMoveWindow Test - PC window without move drag controller should fail
- * @tc.type: FUNC
- */
-HWTEST_F(WindowSceneSessionImplTest, StartMoveWindow_PcWindowWithoutMoveDragControllerFailed, TestSize.Level1)
-{
-    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
-    option->SetWindowName("StartMoveWindow_PcWindowWithoutMoveDragControllerFailed");
-    sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
-    window->property_->SetPersistentId(1);
-    window->property_->SetWindowType(WindowType::APP_MAIN_WINDOW_BASE);
-    window->windowSystemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
-    SessionInfo info = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
-    sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
-    window->hostSession_ = sceneSession;
-    window->windowSystemConfig_.supportMultiWindowScreenSet_.insert(window->property_->GetDisplayId());
-    ASSERT_EQ(window->StartMoveWindow(), WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
-}
-
-/**
- * @tc.name: StartMoveWindow_PcWindowSuccess
- * @tc.desc: StartMoveWindow Test - PC window with valid session and controller should succeed
- * @tc.type: FUNC
- */
-HWTEST_F(WindowSceneSessionImplTest, StartMoveWindow_PcWindowWithValidSessionSuccess, TestSize.Level1)
-{
-    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
-    option->SetWindowName("StartMoveWindow_PcWindowWithValidSessionSuccess");
-    sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
-    window->property_->SetPersistentId(1);
-    window->property_->SetWindowType(WindowType::APP_MAIN_WINDOW_BASE);
-    window->windowSystemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
-    SessionInfo info = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
-    sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
-    window->hostSession_ = sceneSession;
-    sceneSession->moveDragController_ = sptr<MoveDragController>::MakeSptr(wptr(sceneSession));
-    window->windowSystemConfig_.supportMultiWindowScreenSet_.insert(window->property_->GetDisplayId());
-    ASSERT_EQ(window->StartMoveWindow(), WmErrorCode::WM_OK);
-}
-
-/**
- * @tc.name: StartMoveWindow_RepeatOperationFailed
- * @tc.desc: StartMoveWindow Test - Repeat start move window should fail
- * @tc.type: FUNC
- */
-HWTEST_F(WindowSceneSessionImplTest, StartMoveWindow_RepeatOperationFailed, TestSize.Level1)
-{
-    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
-    option->SetWindowName("StartMoveWindow_RepeatOperationFailed");
-    sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
-    window->property_->SetPersistentId(1);
-    window->property_->SetWindowType(WindowType::APP_MAIN_WINDOW_BASE);
-    window->windowSystemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
-    SessionInfo info = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
-    sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
-    window->hostSession_ = sceneSession;
-    sceneSession->moveDragController_ = sptr<MoveDragController>::MakeSptr(wptr(sceneSession));
-    sceneSession->moveDragController_->hasPointDown_ = true;
-    sceneSession->moveDragController_->SetStartMoveFlag(true);
-    window->windowSystemConfig_.supportMultiWindowScreenSet_.insert(window->property_->GetDisplayId());
-    ASSERT_EQ(window->StartMoveWindow(), WmErrorCode::WM_ERROR_REPEAT_OPERATION);
+    std::string errMsg = "previous error";
+    EXPECT_EQ(window->StartMoveWindow(errMsg), WmErrorCode::WM_ERROR_SYSTEM_ABNORMALLY);
+    EXPECT_EQ(errMsg, "hostSession is nullptr");
 }
 
 /**
@@ -1445,7 +1451,9 @@ HWTEST_F(WindowSceneSessionImplTest, StartMoveWindow_PcAppInPadFullscreenSuccess
     SessionInfo sessionInfo = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
     sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
     window->hostSession_ = session;
-    ASSERT_EQ(window->StartMoveWindow(), WmErrorCode::WM_OK);
+    std::string errMsg = "previous error";
+    EXPECT_EQ(window->StartMoveWindow(errMsg), WmErrorCode::WM_OK);
+    EXPECT_TRUE(errMsg.empty());
 }
 
 /**
@@ -1530,6 +1538,7 @@ HWTEST_F(WindowSceneSessionImplTest, StartMoveWindow_PhoneSubWindowSuccess, Test
     SessionInfo sessionInfo = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
     sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
     window->hostSession_ = session;
+    EXPECT_CALL(*session, StartMoveWindow()).WillOnce(Return(WSError::WS_OK));
     ASSERT_EQ(window->StartMoveWindow(), WmErrorCode::WM_OK);
 }
 
@@ -1553,6 +1562,7 @@ HWTEST_F(WindowSceneSessionImplTest, StartMoveWindow_PadFloatingWindowWithFreeMu
     sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
     window->hostSession_ = session;
     window->windowSystemConfig_.supportMultiWindowScreenSet_.insert(window->property_->GetDisplayId());
+    EXPECT_CALL(*session, StartMoveWindow()).WillOnce(Return(WSError::WS_OK));
     ASSERT_EQ(window->StartMoveWindow(), WmErrorCode::WM_OK);
 }
 
@@ -1574,6 +1584,7 @@ HWTEST_F(WindowSceneSessionImplTest, StartMoveWindow_PadSystemWindowWithoutFreeM
     SessionInfo sessionInfo = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
     sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
     window->hostSession_ = session;
+    EXPECT_CALL(*session, StartMoveWindow()).WillOnce(Return(WSError::WS_OK));
     ASSERT_EQ(window->StartMoveWindow(), WmErrorCode::WM_OK);
 }
 
@@ -1595,6 +1606,7 @@ HWTEST_F(WindowSceneSessionImplTest, StartMoveWindow_PadSubWindowWithoutFreeMult
     SessionInfo sessionInfo = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
     sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
     window->hostSession_ = session;
+    EXPECT_CALL(*session, StartMoveWindow()).WillOnce(Return(WSError::WS_OK));
     ASSERT_EQ(window->StartMoveWindow(), WmErrorCode::WM_OK);
 }
 
@@ -1614,6 +1626,7 @@ HWTEST_F(WindowSceneSessionImplTest, StartMoveWindow_WallpaperWindowSuccess, Tes
     SessionInfo sessionInfo = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
     sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
     window->hostSession_ = session;
+    EXPECT_CALL(*session, StartMoveWindow()).WillOnce(Return(WSError::WS_OK));
     ASSERT_EQ(window->StartMoveWindow(), WmErrorCode::WM_OK);
 }
 

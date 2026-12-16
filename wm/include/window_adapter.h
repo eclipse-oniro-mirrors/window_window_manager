@@ -95,8 +95,11 @@ public:
     virtual WMError GetAllWindowLayoutInfo(DisplayId displayId, std::vector<sptr<WindowLayoutInfo>>& infos,
         const WindowInfoOptions& option = WindowInfoOptions(), bool useHookedSize = true);
     virtual WMError GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos);
+    virtual WMError GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos, std::string& errMsg);
     virtual WMError GetMainWindowSnapshot(const std::vector<int32_t>& windowIds,
         const WindowSnapshotConfiguration& config, const sptr<IRemoteObject>& callback);
+    virtual WMError GetMainWindowSnapshot(const std::vector<int32_t>& windowIds,
+        const WindowSnapshotConfiguration& config, const sptr<IRemoteObject>& callback, std::string& errMsg);
     virtual WMError SetWindowSnapshotSkip(int32_t windowId, bool isSkip);
     virtual WMError GetGlobalWindowMode(DisplayId displayId, GlobalWindowMode& globalWinMode);
     virtual WMError GetTopNavDestinationName(int32_t windowId, std::string& topNavDestName);

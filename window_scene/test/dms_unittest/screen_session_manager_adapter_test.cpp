@@ -369,6 +369,34 @@ HWTEST_F(ScreenSessionManagerAdapterTest, NotifySpecifiedDisplayPowerEvent_WhenA
     EXPECT_TRUE(ret);
     EXPECT_TRUE(g_errLog.find("agent is null") == std::string::npos);
 }
+
+/**
+ * @tc.name: NotifySecondaryDisplayAvailable01
+ * @tc.desc: NotifySecondaryDisplayAvailable with no registered agents (empty branch)
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerAdapterTest, NotifySecondaryDisplayAvailable01, TestSize.Level1)
+{
+    ScreenSessionManagerAdapter adapter;
+    adapter.NotifySecondaryDisplayAvailable(true);
+    EXPECT_TRUE(g_errLog.find("agent is null") != std::string::npos);
+}
+
+/**
+ * @tc.name: NotifySecondaryDisplayAvailable02
+ * @tc.desc: NotifySecondaryDisplayAvailable with registered agent (normal branch)
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerAdapterTest, NotifySecondaryDisplayAvailable02, TestSize.Level1)
+{
+    sptr<IDisplayManagerAgent> agent = new DisplayManagerAgentDefault();
+    ScreenSessionManagerAdapter adapter;
+    adapter.dmAgentContainer_.RegisterAgent(agent,
+        DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER);
+
+    adapter.NotifySecondaryDisplayAvailable(true);
+    EXPECT_TRUE(g_errLog.find("agent is null") == std::string::npos);
+}
 }
 }
 }

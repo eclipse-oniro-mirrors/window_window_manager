@@ -128,6 +128,7 @@ public:
         return notifyNativefunc_;
     }
     virtual WMError SetWindowType(WindowType type) override;
+    virtual WMError SetWindowType(WindowType type, std::string& errMsg) override;
     virtual WMError SetWindowMode(WindowMode mode) override;
     virtual WMError SetAlpha(float alpha) override;
     virtual WMError SetTransform(const Transform& trans) override;
@@ -181,6 +182,8 @@ public:
         int32_t requestId = INVALID_REQUEST_ID, int32_t scbRequestId = INVALID_REQUEST_ID) override;
     virtual WMError Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
         int32_t requestId = INVALID_REQUEST_ID, int32_t scbRequestId = INVALID_REQUEST_ID) override;
+    virtual WMError Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
+        int32_t requestId, int32_t scbRequestId, std::string& errMsg) override;
     virtual WMError Hide(uint32_t reason = 0, bool withAnimation = false, bool isFromInnerkits = true) override;
     virtual WMError Hide(uint32_t reason, bool withAnimation, bool isFromInnerkits, bool waitDetach) override;
     virtual WMError MoveTo(int32_t x, int32_t y, bool isMoveToGlobal = false,

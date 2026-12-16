@@ -4255,6 +4255,88 @@ HWTEST_F(ScreenSessionManagerStubTest, OnRemoteRequestGetTentMode, TestSize.Leve
     int res = stub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(res, ERR_NONE);
 }
+
+/**
+ * @tc.name: OnRemoteRequestSecondaryDisplay01
+ * @tc.desc: TRANS_ID_GET_SECONDARY_DISPLAY_AVAILABLE stub dispatch
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerStubTest, OnRemoteRequestSecondaryDisplay01, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(ScreenSessionManagerStub::GetDescriptor());
+    int32_t uid = 100;
+    data.WriteInt32(uid);
+
+    uint32_t code = static_cast<uint32_t>(
+        DisplayManagerMessage::TRANS_ID_GET_SECONDARY_DISPLAY_AVAILABLE);
+    int res = stub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_NONE);
+    bool available = false;
+    EXPECT_TRUE(reply.ReadBool(available));
+}
+
+/**
+ * @tc.name: OnRemoteRequestSecondaryDisplay02
+ * @tc.desc: TRANS_ID_START_SECONDARY_DISPLAY stub dispatch
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerStubTest, OnRemoteRequestSecondaryDisplay02, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(ScreenSessionManagerStub::GetDescriptor());
+    uint32_t code = static_cast<uint32_t>(
+        DisplayManagerMessage::TRANS_ID_START_SECONDARY_DISPLAY);
+    int res = stub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_NONE);
+    int32_t errCode = 0;
+    EXPECT_TRUE(reply.ReadInt32(errCode));
+}
+
+/**
+ * @tc.name: OnRemoteRequestSecondaryDisplay03
+ * @tc.desc: TRANS_ID_STOP_SECONDARY_DISPLAY stub dispatch
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerStubTest, OnRemoteRequestSecondaryDisplay03, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(ScreenSessionManagerStub::GetDescriptor());
+    uint32_t code = static_cast<uint32_t>(
+        DisplayManagerMessage::TRANS_ID_STOP_SECONDARY_DISPLAY);
+    int res = stub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_NONE);
+    int32_t errCode = 0;
+    EXPECT_TRUE(reply.ReadInt32(errCode));
+}
+
+/**
+ * @tc.name: OnRemoteRequestSecondaryDisplay04
+ * @tc.desc: TRANS_ID_GET_SECONDARY_DISPLAY_AVAILABLE with invalid parcel (no uid written)
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerStubTest, OnRemoteRequestSecondaryDisplay04, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(ScreenSessionManagerStub::GetDescriptor());
+    // no uid written: ReadInt32 should fail and stub returns ERR_INVALID_DATA
+    uint32_t code = static_cast<uint32_t>(
+        DisplayManagerMessage::TRANS_ID_GET_SECONDARY_DISPLAY_AVAILABLE);
+    int res = stub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, -1);
+}
 } // namespace
 } // namespace Rosen
 } // namespace OHOS

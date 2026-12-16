@@ -90,13 +90,6 @@ public:
     void SetParentId(uint32_t parentId);
 
     /**
-     * @brief Set window scene id.
-     *
-     * @param windowSceneId The window scene id.
-     */
-    void SetWindowSceneId(int32_t windowSceneId);
-
-    /**
      * @brief Set window name.
      *
      * @param windowName The window name.
@@ -418,13 +411,6 @@ public:
      * @return Return parent window id.
      */
     uint32_t GetParentId() const;
-
-    /**
-     * @brief Get window scene id.
-     *
-     * @return Return the window scene id.
-     */
-    int32_t GetWindowSceneId() const;
 
     /**
      * @brief Get window name.
@@ -811,7 +797,6 @@ private:
      */
     int32_t realParentId_ = INVALID_WINDOW_ID;
     int32_t callerPersistentId_ = INVALID_WINDOW_ID;
-    int32_t windowSceneId_ = INVALID_WINDOW_ID;
     uint32_t uiExtensionUsage_ = static_cast<uint32_t>(UIExtensionUsage::EMBEDDED);
     bool isUIExtFirstSubWindow_ = false;
     bool isUIExtAnySubWindow_ = false;

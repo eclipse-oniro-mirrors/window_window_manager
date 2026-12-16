@@ -175,8 +175,6 @@
             OHOS::Rosen::SceneSession::UpdateNormalModalUIExtension*;
             OHOS::Rosen::SceneSession::UpdatePrivacyModeControlInfo*;
             OHOS::Rosen::SceneSession::MaskSupportEnterWaterfallMode*;
-            OHOS::Rosen::SceneSession::RegisterSelectModeFunc*;
-            OHOS::Rosen::SceneSession::RegisterSetSelectModeCallback*;
             OHOS::Rosen::SceneSession::RegisterGetIsDockAutoHideFunc*;
             OHOS::Rosen::SceneSession::ConfigDockAutoHide*;
             OHOS::Rosen::SceneSession::RemoveFingerPointerDownStatus*;
@@ -262,6 +260,9 @@
             OHOS::Rosen::SceneSession::NotifyModeSwitchInfo*;
             OHOS::Rosen::SceneSession::UpdatePropertyWhenTriggerMode*;
             OHOS::Rosen::SessionUtils::SetMoveResampleEnabled*;
+            OHOS::Rosen::SessionUtils::AdjustRectByAspectRatio*;
+            OHOS::Rosen::SessionUtils::FixSizeByRatio*;
+            OHOS::Rosen::SceneSession::GetWindowDecoration*;
             OHOS::Rosen::SystemSession::SystemSession*;
             OHOS::Rosen::KeyboardSession::KeyboardSession*;
             OHOS::Rosen::RootSceneSession::LoadContent*;

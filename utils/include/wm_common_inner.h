@@ -320,6 +320,7 @@ struct AbilityInfo {
 };
 
 namespace {
+    constexpr float INVALID_SPLIT_RATIO = 0.0f;
     constexpr float DEFAULT_SPLIT_RATIO = 0.5;
     constexpr float SMALL_SPLIT_RATIO = 1.0f / 3.0f;
     constexpr float MIDDLE_SPLIT_RATIO = 1.0f / 2.0f;
@@ -337,6 +338,7 @@ namespace {
     constexpr uint32_t DIVIDER_WIDTH = 8;
     constexpr uint32_t WINDOW_TITLE_BAR_HEIGHT = 48;
     constexpr uint32_t WINDOW_FRAME_WIDTH = 5;
+    constexpr uint32_t WINDOW_FRAME_EDGE_COUNT = 2; // left and right edge
     constexpr uint32_t WINDOW_FRAME_CORNER_WIDTH = 16; // the frame width of corner
     constexpr uint32_t WINDOW_FRAME_CORNER_TOUCH_WIDTH = 32; // the frame width of corner for touch
     constexpr uint32_t HOTZONE_TOUCH = 24;

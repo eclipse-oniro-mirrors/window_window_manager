@@ -2306,7 +2306,14 @@ WMError WindowManager::GetAllWindowLayoutInfo(DisplayId displayId, std::vector<s
 
 WMError WindowManager::GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos) const
 {
-    WMError ret = WindowAdapter::GetInstance(userId_).GetAllMainWindowInfo(infos);
+    std::string errMsg;
+    return GetAllMainWindowInfo(infos, errMsg);
+}
+
+WMError WindowManager::GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos, std::string& errMsg) const
+{
+    errMsg.clear();
+    WMError ret = WindowAdapter::GetInstance(userId_).GetAllMainWindowInfo(infos, errMsg);
     if (ret != WMError::WM_OK) {
         TLOGE(WmsLogTag::WMS_LIFE, "failed");
     }
@@ -2316,7 +2323,15 @@ WMError WindowManager::GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& i
 WMError WindowManager::GetMainWindowSnapshot(const std::vector<int32_t>& windowIds,
     const WindowSnapshotConfiguration& config, const sptr<IRemoteObject>& callback) const
 {
-    WMError ret = WindowAdapter::GetInstance(userId_).GetMainWindowSnapshot(windowIds, config, callback);
+    std::string errMsg;
+    return GetMainWindowSnapshot(windowIds, config, callback, errMsg);
+}
+
+WMError WindowManager::GetMainWindowSnapshot(const std::vector<int32_t>& windowIds,
+    const WindowSnapshotConfiguration& config, const sptr<IRemoteObject>& callback, std::string& errMsg) const
+{
+    errMsg.clear();
+    WMError ret = WindowAdapter::GetInstance(userId_).GetMainWindowSnapshot(windowIds, config, callback, errMsg);
     if (ret != WMError::WM_OK) {
         TLOGE(WmsLogTag::WMS_LIFE, "failed");
     }

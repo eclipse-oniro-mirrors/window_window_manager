@@ -2358,6 +2358,18 @@ export interface SubWindowOptions {
    * @since 26.0.0 dynamic&static
    */
   zLevelAboveParentLoosened?: boolean;
+
+  /**
+   * Whether bind the dock icon and the hover thumbnail preview.
+   * If true, the current window will display its icon and hover thumbnail preview on the dock.
+   *
+   * @default false
+   * @type { ?boolean }
+   * @syscap SystemCapability.Window.SessionManager
+   * @stagemodelonly
+   * @since 26.1.0 dynamic&static
+   */
+  bindDock?: boolean;
 }
 
 /**
@@ -2409,7 +2421,16 @@ export enum WindowPostureMode {
  	 * @stagemodelonly
  	 * @since 26.0.0 dynamic&static
  	 */
- 	DESKTOP_MODE = 0
+ 	DESKTOP_MODE = 0,
+ 	/**
+ 	 * Tent mode. When the device is folded in tent posture (upside-down V shape) and
+ 	 * the window is fullscreen and in foreground.
+ 	 *
+ 	 * @syscap SystemCapability.Window.SessionManager
+ 	 * @stagemodelonly
+ 	 * @since 26.1.0 dynamic&static
+ 	 */
+ 	TENT_MODE = 1
 }
 
 /**
@@ -2630,6 +2651,7 @@ export class ExtConfigSubWindowOptions implements SubWindowOptions {
   zLevel?: int;
   outlineEnabled?: boolean;
   zLevelAboveParentLoosened?: boolean;
+  bindDock?: boolean;
 
   set title(value: string) {
     this.setTitle(this.nativeObj, value);
@@ -3233,6 +3255,7 @@ export class WindowInternal implements Window {
     private native isReceiveDragEventEnabled(nativeObj: long): boolean;
     private native setSeparationTouchEnabled(nativeObj: long, enabled: boolean): void;
     private native isSeparationTouchEnabled(nativeObj: long): boolean;
+    private native setPointerInterceptable(nativeObj: long, isInterceptable: boolean): void;
     private native requestFocusSync(nativeObj: long, isFocused: boolean): void;
     private native setSubWindowModal(nativeObj: long, isModal: boolean): void;
     private native setSubWindowModalType(nativeObj: long, isModal: boolean, modalityType: int): void;
@@ -4553,6 +4576,18 @@ export class WindowInternal implements Window {
       return this.isReceiveDragEventEnabled(this.nativeObj);
     }
 
+    public setPointerInterceptable(isInterceptable: boolean): Promise<void> {
+      return new Promise<void>((resolve: (value: undefined) => void, reject: (error: BusinessError) => void): void => {
+        taskpool.execute((): void => {
+          this.setPointerInterceptable(this.nativeObj, isInterceptable);
+        }).then((ret: Any): void => {
+          resolve(undefined);
+        }).catch((err: Any): void => {
+          reject(err as BusinessError);
+        });
+      });
+    }
+
     public setSeparationTouchEnabled(enabled: boolean): Promise<void> {
       return new Promise<void>((resolve: (value: undefined) => void, reject: (error: BusinessError) => void): void => {
         taskpool.execute((): void => {
@@ -5721,6 +5756,7 @@ export interface Window {
     isReceiveDragEventEnabled(): boolean;
     setSeparationTouchEnabled(enabled: boolean): Promise<void>;
     isSeparationTouchEnabled(): boolean;
+    setPointerInterceptable(isInterceptable: boolean): Promise<void>;
     requestFocus(isFocused: boolean): Promise<void>;
     setSubWindowModal(isModal: boolean): Promise<void>;
     setSubWindowModal(isModal: boolean, modalityType: ModalityType): Promise<void>;

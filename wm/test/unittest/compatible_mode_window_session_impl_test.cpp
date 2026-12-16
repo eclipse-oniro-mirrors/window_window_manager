@@ -364,6 +364,7 @@ HWTEST_F(CompatibleModeWindowSessionImplTest, NotifySplitRatioChanged05, TestSiz
     hookWindowInfo.enableHookWindow = true;
     hookWindowInfo.widthHookRatio = 1.0f;
     window->property_->SetHookWindowInfo(hookWindowInfo);
+    window->property_->SetSelectMode(SelectMode::WIDE_MODE);
 
     SessionInfo sessionInfo = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
     sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
@@ -376,6 +377,9 @@ HWTEST_F(CompatibleModeWindowSessionImplTest, NotifySplitRatioChanged05, TestSiz
 
     auto updatedHookInfo = window->property_->GetHookWindowInfo();
     EXPECT_FLOAT_EQ(updatedHookInfo.widthHookRatio, 1.0f / 3.0f);
+    auto [wideRatio05, squareRatio05] = window->property_->GetSplitRatios();
+    EXPECT_FLOAT_EQ(wideRatio05, 1.0f / 3.0f);
+    EXPECT_FLOAT_EQ(squareRatio05, INVALID_SPLIT_RATIO);
     GTEST_LOG_(INFO) << "CompatibleModeWindowSessionImplTest: NotifySplitRatioChanged05 end";
 }
 
@@ -397,6 +401,7 @@ HWTEST_F(CompatibleModeWindowSessionImplTest, NotifySplitRatioChanged06, TestSiz
     hookWindowInfo.enableHookWindow = true;
     hookWindowInfo.widthHookRatio = 1.0f;
     window->property_->SetHookWindowInfo(hookWindowInfo);
+    window->property_->SetSelectMode(SelectMode::SQUARE_MODE);
 
     SessionInfo sessionInfo = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
     sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
@@ -409,6 +414,9 @@ HWTEST_F(CompatibleModeWindowSessionImplTest, NotifySplitRatioChanged06, TestSiz
 
     auto updatedHookInfo = window->property_->GetHookWindowInfo();
     EXPECT_FLOAT_EQ(updatedHookInfo.widthHookRatio, 1.0f / 2.0f);
+    auto [wideRatio06, squareRatio06] = window->property_->GetSplitRatios();
+    EXPECT_FLOAT_EQ(wideRatio06, INVALID_SPLIT_RATIO);
+    EXPECT_FLOAT_EQ(squareRatio06, 1.0f / 2.0f);
     GTEST_LOG_(INFO) << "CompatibleModeWindowSessionImplTest: NotifySplitRatioChanged06 end";
 }
 
@@ -430,6 +438,7 @@ HWTEST_F(CompatibleModeWindowSessionImplTest, NotifySplitRatioChanged07, TestSiz
     hookWindowInfo.enableHookWindow = true;
     hookWindowInfo.widthHookRatio = 1.0f;
     window->property_->SetHookWindowInfo(hookWindowInfo);
+    window->property_->SetSelectMode(SelectMode::WIDE_MODE);
 
     SessionInfo sessionInfo = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
     sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
@@ -442,6 +451,9 @@ HWTEST_F(CompatibleModeWindowSessionImplTest, NotifySplitRatioChanged07, TestSiz
 
     auto updatedHookInfo = window->property_->GetHookWindowInfo();
     EXPECT_FLOAT_EQ(updatedHookInfo.widthHookRatio, 2.0f / 3.0f);
+    auto [wideRatio07, squareRatio07] = window->property_->GetSplitRatios();
+    EXPECT_FLOAT_EQ(wideRatio07, 2.0f / 3.0f);
+    EXPECT_FLOAT_EQ(squareRatio07, INVALID_SPLIT_RATIO);
     GTEST_LOG_(INFO) << "CompatibleModeWindowSessionImplTest: NotifySplitRatioChanged07 end";
 }
 
@@ -475,7 +487,35 @@ HWTEST_F(CompatibleModeWindowSessionImplTest, NotifySplitRatioChanged08, TestSiz
 
     auto hookInfo = window->property_->GetHookWindowInfo();
     EXPECT_FLOAT_EQ(hookInfo.widthHookRatio, 1.0f);
+    // host reported failure: local split ratios must stay untouched
+    auto [wideRatio08, squareRatio08] = window->property_->GetSplitRatios();
+    EXPECT_FLOAT_EQ(wideRatio08, INVALID_SPLIT_RATIO);
+    EXPECT_FLOAT_EQ(squareRatio08, INVALID_SPLIT_RATIO);
     GTEST_LOG_(INFO) << "CompatibleModeWindowSessionImplTest: NotifySplitRatioChanged08 end";
+}
+
+/**
+ * @tc.name: NotifySplitRatioChanged09
+ * @tc.desc: NotifySplitRatioChanged when property is nullptr
+ * @tc.type: FUNC
+ */
+HWTEST_F(CompatibleModeWindowSessionImplTest, NotifySplitRatioChanged09, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "CompatibleModeWindowSessionImplTest: NotifySplitRatioChanged09 start";
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("NotifySplitRatioChanged09");
+    option->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
+    // Temporarily null property_ to exercise the guard path of NotifySplitRatioChanged, then
+    // restore it before teardown: property_ is a lifetime non-null invariant and
+    // ~WindowSceneSessionImpl dereferences it via GetPersistentId/GetWindowName.
+    auto savedProperty = window->property_;
+    window->property_ = nullptr;
+
+    auto ret = window->NotifySplitRatioChanged(1.0f / 3.0f);
+    EXPECT_EQ(ret, WMError::WM_ERROR_NULLPTR);
+    window->property_ = savedProperty;
+    GTEST_LOG_(INFO) << "CompatibleModeWindowSessionImplTest: NotifySplitRatioChanged09 end";
 }
 
 /**

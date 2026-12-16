@@ -2932,6 +2932,9 @@ bool AniWindowUtils::ParseSubWindowOptions(ani_env *env, ani_object aniObject, c
     if (!ParseRectParam(env, aniObject, windowOption)) {
         return false;
     }
+    if (windowOption->IsSubWindowZLevelAboveParentLoosened()) {
+        return true;
+    }
     if (!ParseModalityParam(env, aniObject, windowOption)) {
         return false;
     }

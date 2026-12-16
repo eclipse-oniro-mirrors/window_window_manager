@@ -149,6 +149,7 @@ group("unittest") {
       ":ws_window_event_channel_test",
       ":ws_window_manager_service_dump_test",
       ":ws_window_session_property_test",
+      ":ws_window_session_property_test2",
       "animation:ws_session_proxy_animation_test",
       "animation:ws_ui_effect_controller_proxy_test",
       "animation:ws_ui_effect_controller_test",
@@ -875,6 +876,8 @@ ohos_unittest("ws_scene_session_manager_five_test") {
 }
 
 ohos_unittest("ws_scene_session_manager_move_resize_test") {
+  ldflags = [ "-Wl,--version-script=" +
+      rebase_path("//foundation/window/window_manager/test/common/visibility/localize_all.map") ]
   module_out_path = module_out_path
 
   include_dirs = [
@@ -1462,6 +1465,16 @@ ohos_unittest("ws_window_session_property_test") {
   external_deps = test_external_deps
 }
 
+ohos_unittest("ws_window_session_property_test2") {
+  module_out_path = module_out_path
+
+  sources = [ "window_session_property_test2.cpp" ]
+
+  deps = [ ":ws_unittest_common" ]
+
+  external_deps = test_external_deps
+}
+
 ohos_unittest("ws_compatible_mode_property_test") {
   module_out_path = module_out_path
 
@@ -1542,6 +1555,7 @@ ohos_unittest("ws_session_proxy_test") {
   sources = [
     "${window_base_path}/window_scene/test/mock/mock_message_parcel.cpp",
     "session_proxy_test.cpp",
+    "session_proxy_test2.cpp",
   ]
 
   defines = [

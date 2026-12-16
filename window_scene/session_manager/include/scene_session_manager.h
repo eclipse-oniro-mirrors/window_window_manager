@@ -1103,9 +1103,6 @@ public:
     WMError IsHookExtensionWindow(const std::string& bundleName, bool& isHook) override;
     WMError SetHookExtensionWindowList(const std::vector<std::string>& bundleNames);
 
-    void SetSelectMode(SelectMode selectMode);
-    SelectMode GetSelectMode() const;
-
     /**
      * Reset Want info
      */
@@ -1954,6 +1951,7 @@ private:
         const sptr<SceneSession>& parentSession);
     WSError CheckCrossWindowControlCalling();
     WSError CheckWindowControlTarget(int32_t windowId, sptr<SceneSession>& sceneSession);
+    WSRect CalcResizeRectByLimits(const sptr<SceneSession>& sceneSession, int32_t width, int32_t height);
 
     /*
      * Window Snapshot
@@ -2349,8 +2347,6 @@ private:
     std::shared_mutex compatibleHookExtensionBundleNameMutex_;
     std::unordered_set<std::string> compatibleHookExtensionBundleNames_;
 
-    std::atomic<SelectMode> selectMode_{SelectMode::INVALID_MODE};
-    
     /*
      * Float view
      */

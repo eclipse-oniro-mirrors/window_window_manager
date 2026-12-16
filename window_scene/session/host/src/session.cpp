@@ -1637,7 +1637,7 @@ WSError Session::UpdateRectWithLayoutInfoInner(const WSRect& rect, SizeChangeRea
     if (!MathHelper::NearEqual(scaleFactor, 1.0f) && scaleFactor > 0) {
         updateRect.posX_ = static_cast<int32_t>(updateRect.posX_ / scaleFactor);
         updateRect.posY_ = static_cast<int32_t>(updateRect.posY_ / scaleFactor);
-        TLOGI(WmsLogTag::WMS_LAYOUT, "dpiforcescale update client rect: id: %{public}d, rect:%{public}s, "
+        TLOGD(WmsLogTag::WMS_LAYOUT, "dpiforcescale update client rect: id: %{public}d, rect:%{public}s, "
             "reason:%{public}u %{public}s", persistentId, updateRect.ToString().c_str(), reason, updateReason.c_str());
     }
     HITRACE_METER_FMT(HITRACE_TAG_WINDOW_MANAGER, "id:[%d]rect[%d,%d,%d,%d]ConvertToRelativeRect[%d,%d,%d,%d]",
@@ -1875,7 +1875,10 @@ void Session::InitSessionPropertyWhenConnect(const sptr<WindowSessionProperty>& 
     if (SessionHelper::IsMainWindow(GetWindowType())) {
         property->SetIsPcAppInPad(GetSessionProperty()->GetIsPcAppInPad());
         property->SetForceSplitEnable(GetSessionProperty()->GetForceSplitEnable());
+        property->SetSelectMode(GetSessionProperty()->GetSelectMode());
         property->SetHookWindowInfo(GetSessionProperty()->GetHookWindowInfo());
+        auto [wideSplitRatio, squareSplitRatio] = GetSessionProperty()->GetSplitRatios();
+        property->SetSplitRatios(wideSplitRatio, squareSplitRatio);
     }
     property->SetSkipSelfWhenShowOnVirtualScreen(GetSessionProperty()->GetSkipSelfWhenShowOnVirtualScreen());
     property->SetSkipEventOnCastPlus(GetSessionProperty()->GetSkipEventOnCastPlus());
@@ -1939,6 +1942,7 @@ WSError Session::Reconnect(const sptr<ISessionStage>& sessionStage, const sptr<I
     abilityToken_ = token;
     SetSessionPropertyForReconnect(property);
     persistentId_ = property->GetPersistentId();
+    InitScenePersistenceForBindDock();
     SetCallingPid(pid);
     callingUid_ = uid;
     NotifyPendingAppHookDisplayInfo();
@@ -2928,6 +2932,9 @@ void Session::SetParentSession(const sptr<Session>& session)
         std::unique_lock<std::shared_mutex> lock(parentSessionMutex_);
         parentSession_ = session;
     }
+    // A new or reparented child session takes the parent's bit here.
+    SetSessionInfoAdvancedFeatureFlag(ADVANCED_FEATURE_BIT_SKIP_POINTER_EVENT_INTERCEPT,
+        session->GetSessionInfoAdvancedFeatureFlag(ADVANCED_FEATURE_BIT_SKIP_POINTER_EVENT_INTERCEPT));
     TLOGD(WmsLogTag::WMS_SUB, "[WMSDialog][WMSSub]Set parent success, parentId: %{public}d, id: %{public}d",
         session->GetPersistentId(), GetPersistentId());
 }
@@ -3642,7 +3649,9 @@ bool Session::CheckSurfaceNodeForSnapshot(std::shared_ptr<RSSurfaceNode> surface
     }
     if (!surfaceNode->IsBufferAvailable()) {
         TLOGD(WmsLogTag::WMS_ATTRIBUTE, "no buffer available: wid=%{public}d", persistentId_);
-        if (scenePersistence_ != nullptr) {
+        // keep the persisted for bindDock sub windows so that the dock hover thumbnail
+        // can still be restored after the sub window is minimized
+        if (scenePersistence_ != nullptr && !IsSubWindowBindDock()) {
             DeleteHasSnapshot();
             scenePersistence_->ClearSnapshot();
         }
@@ -3924,7 +3933,7 @@ void Session::SaveSnapshot(bool useFfrt, bool needPersist, std::shared_ptr<Media
         session->lastLayoutRect_ = session->layoutRect_;
         Session::SnapshotOptions options;
         options.runInFfrt = runInFfrt;
-        options.useCurWindow = updateSnapshot;
+        options.useCurWindow = updateSnapshot || session->IsSubWindowBindDock();
         options.windowSync = windowSync &&
             (session->GetDeviceType() == "phone" || session->GetDeviceType() == "tablet");
         auto pixelMap = persistentPixelMap ? persistentPixelMap : session->Snapshot(options);
@@ -4950,6 +4959,7 @@ bool Session::GetBlockingFocus() const
 WSError Session::SetSessionProperty(const sptr<WindowSessionProperty>& property)
 {
     property_->CopyFrom(property);
+    InitScenePersistenceForBindDock();
 
     NotifySessionInfoChange();
     return WSError::WS_OK;
@@ -5470,6 +5480,25 @@ sptr<ScenePersistence> Session::GetScenePersistence() const
     return scenePersistence_;
 }
 
+void Session::InitScenePersistenceForBindDock()
+{
+    if (scenePersistence_ != nullptr) {
+        return;
+    }
+    if (!WindowHelper::IsSubWindow(GetWindowType()) || !IsSubWindowBindDock()) {
+        return;
+    }
+    scenePersistence_ = sptr<ScenePersistence>::MakeSptr(sessionInfo_.bundleName_, GetPersistentId());
+    if (scenePersistence_ == nullptr) {
+        TLOGE(WmsLogTag::WMS_PATTERN, "create ScenePersistence failed, id: %{public}d", GetPersistentId());
+        return;
+    }
+    scenePersistence_->SetSnapshotScale(snapshotScale_);
+    scenePersistence_->InitPersistentScaledSnapshotParam(enablePersistentScaledSnapshot_);
+    InitSnapshotCapacity();
+    TLOGI(WmsLogTag::WMS_PATTERN, "create ScenePersistence for bindDock sub window, id: %{public}d", GetPersistentId());
+}
+
 bool Session::CheckEmptyKeyboardAvoidAreaIfNeeded() const
 {
     bool isMainFloating =
@@ -5861,6 +5890,17 @@ void Session::SetFloatingScale(float floatingScale)
 float Session::GetFloatingScale() const
 {
     return floatingScale_;
+}
+
+void Session::SetEnableVisibleNotificationForPurgeable(bool enable)
+{
+    enableVisibleNotificationForPurgeable_.store(enable);
+    TLOGI(WmsLogTag::WMS_ATTRIBUTE, "id:%{public}d, enable:%{public}d", GetPersistentId(), enable);
+}
+
+bool Session::GetEnableVisibleNotificationForPurgeable() const
+{
+    return enableVisibleNotificationForPurgeable_.load();
 }
 
 void Session::SetScale(float scaleX, float scaleY, float pivotX, float pivotY)

@@ -4456,11 +4456,13 @@ void ScreenSessionManager::UpdateDisplayHookInfo(int32_t uid, bool enable, const
         std::lock_guard<std::recursive_mutex> lock(screenSessionMapMutex_);
         screenSessionMapCopy = screenSessionMap_;
     }
+    float lastDpiForceScale = 0.0f; 
     {
         std::unique_lock<std::shared_mutex> lock(hookInfoMutex_);
         if (enable) {
             if (uid != 0) {
                 DisplayId displayId = hookInfo.displayId_;
+                lastDpiForceScale = displayHookMap_[uid][displayId].dpiForceScale_;
                 displayHookMap_[uid][displayId] = hookInfo;
                 std::ostringstream oss;
                 oss << "hW: " << hookInfo.width_ << ", hH: " << hookInfo.height_ << ", hD: " << hookInfo.density_
@@ -4480,7 +4482,8 @@ void ScreenSessionManager::UpdateDisplayHookInfo(int32_t uid, bool enable, const
     NotifyDisplayChangedByUid(screenSessionMapCopy, DisplayChangeEvent::DISPLAY_SIZE_CHANGED, uid);
     if (enable && uid != 0 && hookInfo.displayId_ != DISPLAY_ID_INVALID) {
         DMRect area;
-        if (GetAvailableArea(hookInfo.displayId_, area) == DMError::DM_OK) {
+        if (GetAvailableArea(hookInfo.displayId_, area) == DMError::DM_OK &&
+            fabs(lastDpiForceScale - (hookInfo.dpiForceScale_)) > 1e-6) {
             NotifyHookAvailableAreaChanged(area, hookInfo.displayId_, uid);
         }
     }
@@ -14005,7 +14008,7 @@ void ScreenSessionManager::SwitchUser()
         if (ActiveUser(userId, oldUserId, newScbPid)) {
             TLOGNFI(WmsLogTag::DMS, "activeuser success, oldUserId: %{public}d", oldUserId);
         } else {
-            TLOGNFI(WmsLogTag::DMS, "use curreentUserId_: %{public}d", oldUserId);
+            TLOGNFI(WmsLogTag::DMS, "use currentUserId_: %{public}d", oldUserId);
         }
     }
     SwitchScbNodeHandle(userId, oldUserId, newScbPid, false);
@@ -14601,7 +14604,7 @@ void ScreenSessionManager::SetClient(const sptr<IScreenSessionManagerClient>& cl
         if (ActiveUser(userId, oldUserId, newScbPid)) {
             TLOGNFI(WmsLogTag::DMS, "activeuser success, oldUserId: %{public}d", oldUserId);
         } else {
-            TLOGNFI(WmsLogTag::DMS, "use curreentUserId_: %{public}d", oldUserId);
+            TLOGNFI(WmsLogTag::DMS, "use currentUserId_: %{public}d", oldUserId);
         }
     }
     SwitchUserDealUserDisplayNode(userId, oldUserId);
@@ -15615,6 +15618,10 @@ void ScreenSessionManager::DisplayEventTask::Execute() { agent->OnDisplayChange(
 void ScreenSessionManager::DisplayModeTask::Execute() { agent->NotifyDisplayModeChanged(displayMode); }
 void ScreenSessionManager::FoldStatusTask::Execute() { agent->NotifyFoldStatusChanged(status); }
 void ScreenSessionManager::TentModeTask::Execute() { agent->NotifyTentModeChanged(tentMode); }
+void ScreenSessionManager::SecondaryDisplayAvailableTask::Execute()
+{
+    agent->NotifySecondaryDisplayAvailable(isAvailable);
+}
 void ScreenSessionManager::FoldAngleTask::Execute()  { agent->NotifyFoldAngleChanged(foldAngles); }
 void ScreenSessionManager::ScreenEventTask::Execute()  { agent->OnScreenChange(screenInfo, event); }
 void ScreenSessionManager::DisplayUpdateTask::Execute()  { agent->NotifyDisplayChangeInfoChanged(displayChangeInfo); }
@@ -15697,6 +15704,9 @@ void ScreenSessionManager::CollectUnfreezedAgentTasks(int32_t pid, DisplayManage
             tasks.push_back(std::make_unique<FoldStatusTask>(agent, ctx.mgr->GetFoldStatus()));
         } else if (agentType == DisplayManagerAgentType::TENT_MODE_CHANGED_LISTENER) {
             tasks.push_back(std::make_unique<TentModeTask>(agent, ctx.mgr->GetTentModeStatus()));
+        } else if (agentType == DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER) {
+            tasks.push_back(std::make_unique<SecondaryDisplayAvailableTask>(agent,
+                ctx.mgr->isSecondaryDisplayAvailable_.load()));
         } else if (agentType == DisplayManagerAgentType::FOLD_ANGLE_CHANGED_LISTENER) {
             tasks.push_back(std::make_unique<FoldAngleTask>(agent, ctx.lastFoldAngles));
         } else if (agentType == DisplayManagerAgentType::SCREEN_EVENT_LISTENER) {
@@ -17115,6 +17125,12 @@ bool ScreenSessionManager::checkCaptureParam(const CaptureOption& captureOption,
         (captureOption.displayId_ == DISPLAY_ID_FAKE && !IsFakeDisplayExist())) {
         TLOGNFE(WmsLogTag::DMS, "display id invalid.");
         *errorCode = DmErrorCode::DM_ERROR_INVALID_PARAM;
+        return false;
+    }
+    if (GetUserIdByCallingUid() != currentUserId_) {
+        TLOGNFE(WmsLogTag::DMS, "not currentuser, callingUid:%{public}d, currentUserId:%{public}d",
+            GetUserIdByCallingUid(), currentUserId_);
+        *errorCode = DmErrorCode::DM_ERROR_NO_PERMISSION;
         return false;
     }
     return true;
@@ -20323,4 +20339,30 @@ void ScreenSessionManager::ClearWindowMirrorConfig(const std::vector<ScreenId>& 
     TLOGNFI(WmsLogTag::DMS, "window mirror config cleared, screens: %{public}zu", screenIds.size());
 }
 // LCOV_EXCL_STOP
+
+bool ScreenSessionManager::GetSecondaryDisplayAvailable(int32_t uid)
+{
+    TLOGI(WmsLogTag::DMS, "[GetSecondaryDisplayAvailable] uid: %{public}d", uid);
+    return isSecondaryDisplayAvailable_.load();
+}
+
+void ScreenSessionManager::UpdateSecondaryDisplayAvailable(bool available)
+{
+    bool old = isSecondaryDisplayAvailable_.exchange(available);
+    if (old != available) {
+        ScreenSessionManagerAdapter::GetInstance().NotifySecondaryDisplayAvailable(available);
+    }
+}
+
+DMError ScreenSessionManager::StartSecondaryDisplay()
+{
+    TLOGI(WmsLogTag::DMS, "[StartSecondaryDisplay] called");
+    return DMError::DM_OK;
+}
+
+DMError ScreenSessionManager::StopSecondaryDisplay()
+{
+    TLOGI(WmsLogTag::DMS, "[StopSecondaryDisplay] called");
+    return DMError::DM_OK;
+}
 } // namespace OHOS::Rosen

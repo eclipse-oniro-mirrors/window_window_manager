@@ -392,7 +392,7 @@ public:
      * @return PixelMap of this window.
      */
     std::shared_ptr<Media::PixelMap> Snapshot() const;
-    std::shared_ptr<Media::PixelMap> Snapshot(const SnapshotOptions& options) const;
+    virtual std::shared_ptr<Media::PixelMap> Snapshot(const SnapshotOptions& options) const;
     virtual bool CheckAndGetRogScale(float& scale) const { return false; }
     void ResetSnapshot();
     void RenameSnapshotFromOldPersistentId(int32_t oldPersistentId);
@@ -599,6 +599,7 @@ public:
     virtual WSError ProcessBackEvent(); // send back event to session_stage
 
     sptr<ScenePersistence> GetScenePersistence() const;
+    void InitScenePersistenceForBindDock();
     void SetParentSession(const sptr<Session>& session);
     sptr<Session> GetParentSession() const;
     void BindDialogToParentSession(const sptr<Session>& session);
@@ -752,6 +753,8 @@ public:
     uint32_t GetUINodeId() const;
     virtual void SetFloatingScale(float floatingScale);
     float GetFloatingScale() const;
+    void SetEnableVisibleNotificationForPurgeable(bool enable);
+    bool GetEnableVisibleNotificationForPurgeable() const;
     virtual void SetScale(float scaleX, float scaleY, float pivotX, float pivotY);
     void SetIgnoreRotateScale(float ignoreRotateScaleX, float ignoreRotateScaleY);
     float GetScaleX() const;
@@ -1268,6 +1271,7 @@ protected:
     bool isTerminating_ = false;
     SceneAnimationConfig sceneAnimationConfig_;
     float floatingScale_ = 1.0f;
+    std::atomic<bool> enableVisibleNotificationForPurgeable_ { false };
     bool scbKeepKeyboardFlag_ = false;
     mutable std::shared_mutex dialogVecMutex_;
     std::vector<sptr<Session>> dialogVec_;

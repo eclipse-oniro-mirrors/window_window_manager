@@ -4884,6 +4884,91 @@ bool ScreenSessionManagerProxy::IsDisplayHookedByUid(int32_t uid)
     return hooked;
 }
 
+bool ScreenSessionManagerProxy::GetSecondaryDisplayAvailable(int32_t uid)
+{
+    sptr<IRemoteObject> remote = Remote();
+    if (remote == nullptr) {
+        TLOGE(WmsLogTag::DMS, "[GetSecondaryDisplayAvailable] remote is nullptr");
+        return false;
+    }
+    MessageOption option{ MessageOption::TF_SYNC };
+    MessageParcel reply;
+    MessageParcel data;
+    if (!data.WriteInterfaceToken(GetDescriptor())) {
+        TLOGE(WmsLogTag::DMS, "[GetSecondaryDisplayAvailable] WriteInterfaceToken failed");
+        return false;
+    }
+    if (!data.WriteInt32(uid)) {
+        TLOGE(WmsLogTag::DMS, "[GetSecondaryDisplayAvailable] Write uid failed");
+        return false;
+    }
+    if (remote->SendRequest(static_cast<uint32_t>(
+        DisplayManagerMessage::TRANS_ID_GET_SECONDARY_DISPLAY_AVAILABLE), data, reply, option) != ERR_NONE) {
+        TLOGE(WmsLogTag::DMS, "[GetSecondaryDisplayAvailable] SendRequest failed");
+        return false;
+    }
+    bool available = false;
+    if (!reply.ReadBool(available)) {
+        TLOGE(WmsLogTag::DMS, "[GetSecondaryDisplayAvailable] read reply failed");
+        return false;
+    }
+    return available;
+}
+
+DMError ScreenSessionManagerProxy::StartSecondaryDisplay()
+{
+    sptr<IRemoteObject> remote = Remote();
+    if (remote == nullptr) {
+        TLOGE(WmsLogTag::DMS, "[StartSecondaryDisplay] remote is nullptr");
+        return DMError::DM_ERROR_NULLPTR;
+    }
+    MessageOption option{ MessageOption::TF_SYNC };
+    MessageParcel reply;
+    MessageParcel data;
+    if (!data.WriteInterfaceToken(GetDescriptor())) {
+        TLOGE(WmsLogTag::DMS, "[StartSecondaryDisplay] WriteInterfaceToken failed");
+        return DMError::DM_ERROR_NULLPTR;
+    }
+    if (remote->SendRequest(static_cast<uint32_t>(
+        DisplayManagerMessage::TRANS_ID_START_SECONDARY_DISPLAY), data, reply, option) != ERR_NONE) {
+        TLOGE(WmsLogTag::DMS, "[StartSecondaryDisplay] SendRequest failed");
+        return DMError::DM_ERROR_IPC_FAILED;
+    }
+    int32_t errCode = 0;
+    if (!reply.ReadInt32(errCode)) {
+        TLOGE(WmsLogTag::DMS, "[StartSecondaryDisplay] read reply failed");
+        return DMError::DM_ERROR_IPC_FAILED;
+    }
+    return static_cast<DMError>(errCode);
+}
+
+DMError ScreenSessionManagerProxy::StopSecondaryDisplay()
+{
+    sptr<IRemoteObject> remote = Remote();
+    if (remote == nullptr) {
+        TLOGE(WmsLogTag::DMS, "[StopSecondaryDisplay] remote is nullptr");
+        return DMError::DM_ERROR_NULLPTR;
+    }
+    MessageOption option{ MessageOption::TF_SYNC };
+    MessageParcel reply;
+    MessageParcel data;
+    if (!data.WriteInterfaceToken(GetDescriptor())) {
+        TLOGE(WmsLogTag::DMS, "[StopSecondaryDisplay] WriteInterfaceToken failed");
+        return DMError::DM_ERROR_NULLPTR;
+    }
+    if (remote->SendRequest(static_cast<uint32_t>(
+        DisplayManagerMessage::TRANS_ID_STOP_SECONDARY_DISPLAY), data, reply, option) != ERR_NONE) {
+        TLOGE(WmsLogTag::DMS, "[StopSecondaryDisplay] SendRequest failed");
+        return DMError::DM_ERROR_IPC_FAILED;
+    }
+    int32_t errCode = 0;
+    if (!reply.ReadInt32(errCode)) {
+        TLOGE(WmsLogTag::DMS, "[StopSecondaryDisplay] read reply failed");
+        return DMError::DM_ERROR_IPC_FAILED;
+    }
+    return static_cast<DMError>(errCode);
+}
+
 void ScreenSessionManagerProxy::GetDisplayHookInfo(int32_t uid, DMHookInfo& hookInfo)
 {
     sptr<IRemoteObject> remote = Remote();

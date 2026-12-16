@@ -2579,6 +2579,41 @@ HWTEST_F(WindowSessionTest4, GetCoordinateScaleFactorDefault, TestSize.Level1)
     // Base Session default implementation returns 1.0f
     EXPECT_FLOAT_EQ(session_->GetCoordinateScaleFactor(), 1.0f);
 }
+
+/**
+ * @tc.name: EnableVisibleNotificationForPurgeable001
+ * @tc.desc: Test Session::SetEnableVisibleNotificationForPurgeable stores the value
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionTest4, EnableVisibleNotificationForPurgeable001, TestSize.Level1)
+{
+    ASSERT_NE(session_, nullptr);
+    // The switch is disabled by default
+    EXPECT_FALSE(session_->GetEnableVisibleNotificationForPurgeable());
+    session_->SetEnableVisibleNotificationForPurgeable(true);
+    EXPECT_TRUE(session_->GetEnableVisibleNotificationForPurgeable());
+    session_->SetEnableVisibleNotificationForPurgeable(false);
+    EXPECT_FALSE(session_->GetEnableVisibleNotificationForPurgeable());
+}
+
+/**
+ * @tc.name: EnableVisibleNotificationForPurgeable002
+ * @tc.desc: Test the setter/getter inherited by SceneSession, which is the type bound to the NAPI
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionTest4, EnableVisibleNotificationForPurgeable002, TestSize.Level1)
+{
+    SessionInfo info;
+    info.bundleName_ = "EnableVisibleNotificationForPurgeable";
+    info.abilityName_ = "testSession";
+    auto sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    ASSERT_NE(sceneSession, nullptr);
+    EXPECT_FALSE(sceneSession->GetEnableVisibleNotificationForPurgeable());
+    sceneSession->SetEnableVisibleNotificationForPurgeable(true);
+    EXPECT_TRUE(sceneSession->GetEnableVisibleNotificationForPurgeable());
+    sceneSession->SetEnableVisibleNotificationForPurgeable(false);
+    EXPECT_FALSE(sceneSession->GetEnableVisibleNotificationForPurgeable());
+}
 } // namespace
 } // namespace Rosen
 } // namespace OHOS

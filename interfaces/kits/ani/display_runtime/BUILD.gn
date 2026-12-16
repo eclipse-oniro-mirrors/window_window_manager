@@ -46,6 +46,7 @@ ohos_shared_library("displayani_kit") {
   }
   sources = [
     "display_ani/src/ani_err_utils.cpp",
+    "display_ani/src/ani_secondary_display_controller.cpp",
     "display_ani/src/display_ani.cpp",
     "display_ani/src/display_ani_listener.cpp",
     "display_ani/src/display_ani_manager.cpp",

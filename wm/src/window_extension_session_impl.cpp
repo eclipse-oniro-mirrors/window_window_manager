@@ -1150,6 +1150,9 @@ void WindowExtensionSessionImpl::UpdateRectForRotation(const Rect& wmRect, const
             RSAdapterUtil::SetRSTransactionHandler(rsTransaction, rsUIContext);
             rsTransaction->Begin();
         }
+        int32_t transactionDuration = rsTransaction ? rsTransaction->GetDuration() : -100;
+        TLOGI(WmsLogTag::WMS_UIEXT, "Extension UpdateRectForRotation duration:%{public}d, "
+            "rsTransactionDuration:%{public}d", duration, transactionDuration);
         window->rotationAnimationCount_++;
         auto rotationAnimationCallBackExecuted = std::make_shared<std::atomic_bool>(false);
         auto handler = window->handler_;
@@ -1187,11 +1190,12 @@ void WindowExtensionSessionImpl::UpdateRectForRotation(const Rect& wmRect, const
 void WindowExtensionSessionImpl::UpdateRotateDuration(WindowSizeChangeReason& reason, int32_t& duration,
     const std::shared_ptr<RSTransaction>& rsTransaction)
 {
+    int32_t transactionDuration = rsTransaction->GetDuration();
     if (reason == WindowSizeChangeReason::SNAPSHOT_ROTATION) {
-        duration = rsTransaction->GetDuration();
+        duration = transactionDuration;
         reason = WindowSizeChangeReason::ROTATION;
     } else {
-        duration = rsTransaction->GetDuration() ? rsTransaction->GetDuration() : duration;
+        duration = transactionDuration ? transactionDuration : duration;
     }
 }
 
@@ -1570,9 +1574,18 @@ WMError WindowExtensionSessionImpl::Show(uint32_t reason, bool withAnimation, bo
 WMError WindowExtensionSessionImpl::Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
     int32_t requestId, int32_t scbRequestId)
 {
+    std::string errMsg;
+    return Show(reason, withAnimation, withFocus, waitAttach, requestId, scbRequestId, errMsg);
+}
+
+WMError WindowExtensionSessionImpl::Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
+    int32_t requestId, int32_t scbRequestId, std::string& errMsg)
+{
+    errMsg.clear();
     CheckAndAddExtWindowFlags();
     UpdateSystemViewportConfig();
-    WMError ret = WindowSessionImpl::Show(reason, withAnimation, withFocus, waitAttach, requestId, scbRequestId);
+    WMError ret = WindowSessionImpl::Show(reason, withAnimation, withFocus, waitAttach,
+        requestId, scbRequestId, errMsg);
     if (ret == WMError::WM_OK) {
         RecordWindowLifecycleChange("show");
     }
@@ -3179,7 +3192,7 @@ WMError WindowExtensionSessionImpl::UpdateExtensionParent(const sptr<WindowOptio
         TLOGE(WmsLogTag::WMS_UIEXT, "option is nullptr");
         return WMError::WM_ERROR_NULLPTR;
     }
-    auto newHostWindowId = option->GetParentId();
+    auto newHostWindowId = static_cast<int32_t>(option->GetParentId());
     if (newHostWindowId == property_->GetParentId()) {
         TLOGI(WmsLogTag::WMS_UIEXT, "parentId not changed");
         return WMError::WM_OK;
@@ -3217,9 +3230,9 @@ WMError WindowExtensionSessionImpl::UpdateExtensionParent(const sptr<WindowOptio
     UpdateSubWindowInfoForExtension(subWindows, newSubWindowLevel);
     NotifyHostOnParentChanged(oldCallerId);
     if (auto uiContent = GetUIContentSharedPtr()) {
-        uiContent->UpdateHostWindowInfo(newHostWindowId);
+        uiContent->UpdateHostWindowInfo(static_cast<uint32_t>(option->GetRealParentId()),
+            static_cast<uint32_t>(newHostWindowId));
     }
-
     return WMError::WM_OK;
 }
 

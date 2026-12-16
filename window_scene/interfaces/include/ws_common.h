@@ -24,6 +24,7 @@
 #include <sstream>
 #include <string>
 
+#include <securec.h>
 #include <iremote_broker.h>
 #include <want.h>
 #include "pixel_map.h"
@@ -71,6 +72,7 @@ constexpr uint32_t ADVANCED_FEATURE_BIT_LOCK_CURSOR = 0x00;
 constexpr uint32_t ADVANCED_FEATURE_BIT_CURSOR_FOLLOW_MOVEMENT = 0x01;
 constexpr uint32_t ADVANCED_FEATURE_BIT_WINDOW_SEPARATION_TOUCH_ENABLED = 0x02;
 constexpr uint32_t ADVANCED_FEATURE_BIT_RECEIVE_DRAG_EVENT = 0x03;
+constexpr uint32_t ADVANCED_FEATURE_BIT_SKIP_POINTER_EVENT_INTERCEPT = 0x04;
 
 constexpr int32_t DECIMAL_BASE = 10;
 
@@ -567,7 +569,6 @@ struct SessionInfo {
      * UIExtension
      */
     int32_t realParentId_ = INVALID_SESSION_ID;
-    int32_t windowSceneId_ = INVALID_SESSION_ID;
     uint32_t uiExtensionUsage_ = 0;
     bool isAsyncModalBinding_ = false;
     uint32_t parentWindowType_ = 1; // WINDOW_TYPE_APP_MAIN_WINDOW
@@ -1419,9 +1420,60 @@ struct SingleHandBackgroundLayoutConfig {
 };
 
 struct DeviceScreenConfig {
-    std::string rotationPolicy_ = "11"; // default use phone policy
-    std::string defaultRotationPolicy_ = "1"; // default unspecified policy
-    bool isRightPowerButton_ = true;
+    std::string rotationPolicy_;
+    std::string defaultRotationPolicy_;
+    bool isRightPowerButton_;
+
+    void Initial()
+    {
+        if (memset_s(this, sizeof(DeviceScreenConfig), 0, sizeof(DeviceScreenConfig)) != EOK) {
+            rotationPolicy_.clear();
+            defaultRotationPolicy_.clear();
+            isRightPowerButton_ = false;
+        }
+    }
+
+    DeviceScreenConfig()
+    {
+        Initial();
+        rotationPolicy_ = "11"; // default use phone policy
+        defaultRotationPolicy_ = "1"; // default unspecified policy
+        isRightPowerButton_ = true;
+    }
+    DeviceScreenConfig(const DeviceScreenConfig& other)
+    {
+        Initial();
+        rotationPolicy_ = other.rotationPolicy_;
+        defaultRotationPolicy_ = other.defaultRotationPolicy_;
+        isRightPowerButton_ = other.isRightPowerButton_;
+    }
+    DeviceScreenConfig(DeviceScreenConfig&& other) noexcept
+    {
+        Initial();
+        rotationPolicy_ = std::move(other.rotationPolicy_);
+        defaultRotationPolicy_ = std::move(other.defaultRotationPolicy_);
+        isRightPowerButton_ = other.isRightPowerButton_;
+    }
+    ~DeviceScreenConfig() = default;
+
+    DeviceScreenConfig& operator=(const DeviceScreenConfig& other)
+    {
+        if (this != &other) {
+            rotationPolicy_ = other.rotationPolicy_;
+            defaultRotationPolicy_ = other.defaultRotationPolicy_;
+            isRightPowerButton_ = other.isRightPowerButton_;
+        }
+        return *this;
+    }
+    DeviceScreenConfig& operator=(DeviceScreenConfig&& other) noexcept
+    {
+        if (this != &other) {
+            rotationPolicy_ = std::move(other.rotationPolicy_);
+            defaultRotationPolicy_ = std::move(other.defaultRotationPolicy_);
+            isRightPowerButton_ = other.isRightPowerButton_;
+        }
+        return *this;
+    }
 };
 
 struct SceneAnimationConfig : public Parcelable {

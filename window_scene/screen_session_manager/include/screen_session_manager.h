@@ -389,6 +389,10 @@ public:
     float GetSuperRotation() override;
     void SetLandscapeLockStatus(bool isLocked) override;
     TentMode GetTentModeStatus() override;
+    bool GetSecondaryDisplayAvailable(int32_t uid) override;
+    void UpdateSecondaryDisplayAvailable(bool available);
+    DMError StartSecondaryDisplay() override;
+    DMError StopSecondaryDisplay() override;
     bool GetTentMode();
     bool GetCameraMode();
     ExtendScreenConnectStatus GetExtendScreenConnectStatus() override;
@@ -1104,6 +1108,15 @@ private:
         TentMode tentMode;
     };
 
+    class SecondaryDisplayAvailableTask : public UnfreezeTask {
+    public:
+        SecondaryDisplayAvailableTask(sptr<IDisplayManagerAgent> ag, bool available)
+            : UnfreezeTask(ag), isAvailable(available) {}
+        void Execute() override;
+    private:
+        bool isAvailable;
+    };
+
     class FoldAngleTask : public UnfreezeTask {
     public:
         FoldAngleTask(sptr<IDisplayManagerAgent> ag, const std::vector<float>& angles)
@@ -1635,6 +1648,7 @@ private:
     std::atomic<FoldDisplayMode> foldDisplayModeAfterRotation_ = FoldDisplayMode::UNKNOWN;
     std::atomic<bool> needAnotherScreenKeepOffFakeFlag_{false};
     std::atomic<bool> onBootAnimation_ = false;
+    std::atomic<bool> isSecondaryDisplayAvailable_{true};
     bool isBoot_ = false;
     bool isUpdatePowerStateNeeded_ = true;
     int32_t retryCount_ = 50;

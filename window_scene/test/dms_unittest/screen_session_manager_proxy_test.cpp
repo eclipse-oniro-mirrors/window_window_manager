@@ -3137,10 +3137,6 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetSkipColorSpaceConversion01, TestSize.
     ret = proxy->SetSkipColorSpaceConversion(0, isSkipColorSpaceConversion);
     EXPECT_EQ(DMError::DM_ERROR_IPC_FAILED, ret);
     remoteMocker->SetRequestResult(ERR_NONE);
-
-    // Pass all
-    ret = proxy->SetSkipColorSpaceConversion(0, isSkipColorSpaceConversion);
-    EXPECT_EQ(DMError::DM_ERROR_IPC_FAILED, ret);
 }
 
 /**

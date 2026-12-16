@@ -46,6 +46,7 @@ enum class DisplayManagerAgentType : uint32_t {
     BRIGHTNESS_INFO_CHANGED_LISTENER,
     DISPLAY_ATTRIBUTE_CHANGED_LISTENER,
     TENT_MODE_CHANGED_LISTENER,
+    SECONDARY_DISPLAY_AVAILABLE_LISTENER,
     // add listener before
     DISPLAY_MANAGER_MAX_AGENT_TYPE,
 };
@@ -82,6 +83,7 @@ public:
         TRANS_ID_NOTIFY_DISPLAY_STATE_CHANGED_BY_ID,
         TRANS_ID_NOTIFY_SPECIFIED_DISPLAY_POWER_EVENT,
         TRANS_ID_ON_TENT_MODE_CHANGED,
+        TRANS_ID_ON_SECONDARY_DISPLAY_AVAILABLE_CHANGED,
     };
     virtual void NotifyDisplayPowerEvent(DisplayPowerEvent event, EventStatus status) = 0;
     virtual void NotifyDisplayStateChanged(DisplayId id, DisplayState state) = 0;
@@ -112,6 +114,7 @@ public:
     virtual void NotifyDisplayStateChangedById(ScreenId screenId, DisplayState state) = 0;
     virtual void NotifySpecifiedDisplayPowerEvent(DisplayId displayId, DisplayPowerEvent event, EventStatus status) = 0;
     virtual void NotifyTentModeChanged(TentMode tentMode) = 0;
+    virtual void NotifySecondaryDisplayAvailable(bool isAvailable) = 0;
 };
 } // namespace Rosen
 } // namespace OHOS

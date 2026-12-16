@@ -636,6 +636,8 @@ void JsSceneSession::BindNativeMethod(napi_env env, napi_value objValue, const c
     BindNativeFunction(env, objValue, "activateDragBySystem", moduleName, JsSceneSession::ActivateDragBySystem);
     BindNativeFunction(env, objValue, "on", moduleName, JsSceneSession::RegisterCallback);
     BindNativeFunction(env, objValue, "updateNativeVisibility", moduleName, JsSceneSession::UpdateNativeVisibility);
+    BindNativeFunction(env, objValue, "setEnableVisibleNotificationForPurgeable", moduleName,
+        JsSceneSession::SetEnableVisibleNotificationForPurgeable);
     BindNativeFunction(env, objValue, "releaseGpuMemory", moduleName, JsSceneSession::ReleaseGpuMemory);
     BindNativeFunction(env, objValue, "clearAllModifiers", moduleName, JsSceneSession::ClearAllModifiers);
     BindNativeFunction(env, objValue, "updatePropertyWhenTriggerMode", moduleName,
@@ -2747,6 +2749,13 @@ napi_value JsSceneSession::UpdateNativeVisibility(napi_env env, napi_callback_in
     return (me != nullptr) ? me->OnUpdateNativeVisibility(env, info) : nullptr;
 }
 
+napi_value JsSceneSession::SetEnableVisibleNotificationForPurgeable(napi_env env, napi_callback_info info)
+{
+    TLOGD(WmsLogTag::DEFAULT, "[NAPI]");
+    JsSceneSession* me = CheckParamsAndGetThis<JsSceneSession>(env, info);
+    return (me != nullptr) ? me->OnSetEnableVisibleNotificationForPurgeable(env, info) : nullptr;
+}
+
 napi_value JsSceneSession::ReleaseGpuMemory(napi_env env, napi_callback_info info)
 {
     JsSceneSession* me = CheckParamsAndGetThis<JsSceneSession>(env, info);
@@ -3862,6 +3871,30 @@ napi_value JsSceneSession::OnUpdateNativeVisibility(napi_env env, napi_callback_
     }
     session->UpdateNativeVisibility(visible);
     TLOGD(WmsLogTag::DEFAULT, "end");
+    return NapiGetUndefined(env);
+}
+
+napi_value JsSceneSession::OnSetEnableVisibleNotificationForPurgeable(napi_env env, napi_callback_info info)
+{
+    size_t argc = 1;
+    napi_value argv[1] = {nullptr};
+    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+    if (argc < 1) { // 1: params num
+        TLOGE(WmsLogTag::DEFAULT, "Argc is invalid: %{public}zu", argc);
+        return NapiGetUndefined(env);
+    }
+    bool enable = false;
+    if (!ConvertFromJsValue(env, argv[0], enable)) {
+        TLOGE(WmsLogTag::DEFAULT, "Failed to convert parameter to bool");
+        return NapiGetUndefined(env);
+    }
+    auto session = weakSession_.promote();
+    if (session == nullptr) {
+        TLOGE(WmsLogTag::DEFAULT, "session is nullptr, id:%{public}d", persistentId_);
+        return NapiGetUndefined(env);
+    }
+    session->SetEnableVisibleNotificationForPurgeable(enable);
+    TLOGD(WmsLogTag::WMS_ATTRIBUTE, "id:%{public}d, enable:%{public}d", session->GetPersistentId(), enable);
     return NapiGetUndefined(env);
 }
 
@@ -10183,20 +10216,22 @@ void JsSceneSession::ProcessSplitRatioChangeRegister()
         TLOGE(WmsLogTag::WMS_COMPAT, "session is nullptr, id:%{public}d", persistentId_);
         return;
     }
-    session->RegisterSplitRatioChangeCallback([weakThis = wptr(this)](float newRatio) {
+    session->RegisterSplitRatioChangeCallback([weakThis = wptr(this)](float wideRatio, float squareRatio) {
         auto jsSceneSession = weakThis.promote();
         if (!jsSceneSession) {
             TLOGNE(WmsLogTag::WMS_COMPAT, "jsSceneSession is null");
             return;
         }
-        jsSceneSession->OnSplitRatioChange(newRatio);
+        jsSceneSession->OnSplitRatioChange(wideRatio, squareRatio);
     });
     auto property = session->GetSessionProperty();
     if (property != nullptr) {
-        auto ratio = property->GetHookWindowInfo().widthHookRatio;
-        TLOGI(WmsLogTag::WMS_COMPAT, "windowId: %{public}d, ratio: %{public}f", persistentId_, ratio);
-        if (!MathHelper::NearEqual(ratio, HookWindowInfo::DEFAULT_WINDOW_SIZE_HOOK_RATIO)) {
-            session->NotifySplitRatioChanged(ratio);
+        auto [wideRatio, squareRatio] = property->GetSplitRatios();
+        TLOGI(WmsLogTag::WMS_COMPAT, "windowId: %{public}d, wideSplitRatio: %{public}f, "
+            "squareSplitRatio: %{public}f", persistentId_, wideRatio, squareRatio);
+        // Read-only resync for TS reconnect (e.g. sceneboard crash): push the persisted per-mode ratios directly
+        if (wideRatio != INVALID_SPLIT_RATIO || squareRatio != INVALID_SPLIT_RATIO) {
+            OnSplitRatioChange(wideRatio, squareRatio);
         }
     }
 }
@@ -10220,10 +10255,12 @@ void JsSceneSession::OnCompatibleModeChange(CompatibleStyleMode mode)
     }, __func__);
 }
 
-void JsSceneSession::OnSplitRatioChange(float newRatio)
+void JsSceneSession::OnSplitRatioChange(float wideRatio, float squareRatio)
 {
-    TLOGI(WmsLogTag::WMS_COMPAT, "split ratio change to: %{public}f", newRatio);
-    taskScheduler_->PostMainThreadTask([weakThis = wptr(this), persistentId = persistentId_, newRatio, env = env_] {
+    TLOGI(WmsLogTag::WMS_COMPAT, "split ratio change, wideRatio: %{public}f, squareRatio: %{public}f",
+        wideRatio, squareRatio);
+    taskScheduler_->PostMainThreadTask([weakThis = wptr(this), persistentId = persistentId_, wideRatio, squareRatio,
+        env = env_] {
         auto jsSceneSession = weakThis.promote();
         if (!jsSceneSession || jsSceneSessionMap_.find(persistentId) == jsSceneSessionMap_.end()) {
             TLOGNE(WmsLogTag::WMS_COMPAT, "jsSceneSession id:%{public}d has been destroyed", persistentId);
@@ -10234,7 +10271,7 @@ void JsSceneSession::OnSplitRatioChange(float newRatio)
             TLOGNE(WmsLogTag::WMS_COMPAT, "jsCallBack is nullptr");
             return;
         }
-        napi_value argv[] = { CreateJsValue(env, newRatio) };
+        napi_value argv[] = { CreateJsValue(env, wideRatio), CreateJsValue(env, squareRatio) };
         napi_call_function(env, NapiGetUndefined(env), jsCallBack->GetNapiValue(), ArraySize(argv), argv, nullptr);
     }, __func__);
 }

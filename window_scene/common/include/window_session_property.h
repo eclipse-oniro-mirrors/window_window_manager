@@ -23,6 +23,7 @@
 #include "interfaces/include/ws_common.h"
 #include "interfaces/include/ws_common_inner.h"
 #include "wm_common.h"
+#include "wm_common_inner.h"
 #include "dm_common.h"
 #include <cfloat>
 #include "pixel_map.h"
@@ -230,6 +231,8 @@ public:
     static void UnmarshallingHookWindowInfo(Parcel& parcel, WindowSessionProperty* property);
     bool MarshallingSupportWindowModes(Parcel& parcel) const;
     static void UnmarshallingSupportWindowModes(Parcel& parcel, WindowSessionProperty* property);
+    bool MarshallingSplitRatios(Parcel& parcel) const;
+    static void UnmarshallingSplitRatios(Parcel& parcel, WindowSessionProperty* property);
 
     void SetTextFieldPositionY(double textFieldPositionY);
     void SetTextFieldHeight(double textFieldHeight);
@@ -324,6 +327,12 @@ public:
     void SetHookWindowInfo(const HookWindowInfo& hookWindowInfo);
     HookWindowInfo GetHookWindowInfo() const;
     void SetWidthHookRatio(float ratio);
+    void SetLastDragRatio(SelectMode selectMode, float ratio);
+    void SetSplitRatios(float wideSplitRatio, float squareSplitRatio);
+    // returns a consistent snapshot: {wideSplitRatio, squareSplitRatio}
+    std::pair<float, float> GetSplitRatios() const;
+    // ratio must fall in [SMALL_SPLIT_RATIO, LARGE_SPLIT_RATIO]; NaN is rejected explicitly
+    static bool IsValidSplitRatio(float ratio);
     void SetRotationLocked(bool locked);
     bool GetRotationLocked() const;
     void SetDragDisabledAreas(const std::vector<Rect>& areas);
@@ -752,6 +761,10 @@ private:
     HookWindowInfo hookWindowInfo_;
     mutable std::mutex selectModeMutex_;
     SelectMode selectMode_ = SelectMode::INVALID_MODE;
+    // last drag split ratio per select mode; INVALID_SPLIT_RATIO means never dragged
+    mutable std::mutex splitRatioMutex_;
+    float wideSplitRatio_ = INVALID_SPLIT_RATIO;
+    float squareSplitRatio_ = INVALID_SPLIT_RATIO;
     bool isPcAppInpadCompatibleMode_ = false;
     bool isPcAppInpadSpecificSystemBarInvisible_ = false;
     bool isPcAppInpadOrientationLandscape_ = false;
@@ -941,6 +954,8 @@ struct AppForceLandscapeConfig : public Parcelable {
     bool isRouter_ = false;
     bool containsConfig_ = false;
     bool configEnable_ = false;
+    float lastWideDragRatio_ = DEFAULT_SPLIT_RATIO;
+    float lastSquareDragRatio_ = DEFAULT_SPLIT_RATIO;
     AppForceLandscapeConfig() {}
     AppForceLandscapeConfig(const std::string& configJsonStr, bool isRouter, bool containsConfig)
         : configJsonStr_(configJsonStr), isRouter_(isRouter), containsConfig_(containsConfig) {}
@@ -949,7 +964,9 @@ struct AppForceLandscapeConfig : public Parcelable {
     {
         if (!parcel.WriteString(configJsonStr_) ||
             !parcel.WriteBool(isRouter_) ||
-            !parcel.WriteBool(containsConfig_)) {
+            !parcel.WriteBool(containsConfig_) ||
+            !parcel.WriteFloat(lastWideDragRatio_) ||
+            !parcel.WriteFloat(lastSquareDragRatio_)) {
             return false;
         }
         return true;
@@ -963,7 +980,9 @@ struct AppForceLandscapeConfig : public Parcelable {
         }
         if (!parcel.ReadString(config->configJsonStr_) ||
             !parcel.ReadBool(config->isRouter_) ||
-            !parcel.ReadBool(config->containsConfig_)) {
+            !parcel.ReadBool(config->containsConfig_) ||
+            !parcel.ReadFloat(config->lastWideDragRatio_) ||
+            !parcel.ReadFloat(config->lastSquareDragRatio_)) {
             return nullptr;
         }
         return config.release();

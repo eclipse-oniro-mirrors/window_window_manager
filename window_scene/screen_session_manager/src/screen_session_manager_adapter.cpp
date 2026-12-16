@@ -576,6 +576,24 @@ void ScreenSessionManagerAdapter::NotifyTentModeChanged(TentMode tentMode)
     }
 }
 
+void ScreenSessionManagerAdapter::NotifySecondaryDisplayAvailable(bool isAvailable)
+{
+    INIT_PROXY_CHECK_RETURN();
+    TLOGNFI(WmsLogTag::DMS, "isAvailable:%{public}u", static_cast<uint32_t>(isAvailable));
+    auto agents = dmAgentContainer_.GetAgentsByType(DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER);
+    if (agents.empty()) {
+        TLOGE(WmsLogTag::DMS, "NotifySecondaryDisplayAvailable agent is null");
+        return;
+    }
+    for (auto& agent : agents) {
+        int32_t agentPid = dmAgentContainer_.GetAgentPid(agent);
+        if (!ScreenSessionManager::GetInstance().IsFreezed(agentPid,
+            DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER)) {
+            agent->NotifySecondaryDisplayAvailable(isAvailable);
+        }
+    }
+}
+
 void ScreenSessionManagerAdapter::NotifyAvailableAreaChanged(DMRect area, DisplayId displayId)
 {
     INIT_PROXY_CHECK_RETURN();

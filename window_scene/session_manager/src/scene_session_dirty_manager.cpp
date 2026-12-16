@@ -893,6 +893,20 @@ void SceneSessionDirtyManager::UpdateWindowFlagsForWindowSeparation(const sptr<S
     }
 }
 
+void SceneSessionDirtyManager::UpdateWindowFlagsForPointerInterceptable(const sptr<SceneSession>& sceneSession,
+    MMI::WindowInfo& windowInfo) const
+{
+    if (sceneSession == nullptr) {
+        TLOGE(WmsLogTag::WMS_EVENT, "sceneSession is null");
+        return;
+    }
+    if (sceneSession->GetSessionInfoAdvancedFeatureFlag(ADVANCED_FEATURE_BIT_SKIP_POINTER_EVENT_INTERCEPT)) {
+        windowInfo.flags |= MMI::WindowInputPolicy::FLAG_SKIP_HOOK;
+        TLOGD(WmsLogTag::WMS_EVENT, "wid: %{public}d, window %{public}s skips pointer event intercept",
+            sceneSession->GetWindowId(), sceneSession->GetWindowName().c_str());
+    }
+}
+
 void SceneSessionDirtyManager::UpdateWindowFlagsForLockCursor(const sptr<SceneSession>& sceneSession,
     MMI::WindowInfo& windowInfo) const
 {
@@ -1035,6 +1049,7 @@ std::pair<MMI::WindowInfo, std::shared_ptr<Media::PixelMap>> SceneSessionDirtyMa
     UpdateWindowFlagsForReceiveDragEventEnabled(sceneSession, windowInfo);
     UpdateWindowFlagsForWindowSeparation(sceneSession, windowInfo);
     UpdateWindowFlagsForLockCursor(sceneSession, windowInfo);
+    UpdateWindowFlagsForPointerInterceptable(sceneSession, windowInfo);
     UpdateWindowFlagsForVirtualPad(sceneSession, windowInfo);
     UpdatePrivacyMode(sceneSession, windowInfo);
     windowInfo.uiExtentionWindowInfo = GetSecSurfaceWindowinfoList(sceneSession, windowInfo, transform);

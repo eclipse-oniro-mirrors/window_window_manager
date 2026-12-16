@@ -3683,9 +3683,6 @@ sptr<SceneSession> SceneSessionManager::CreateSceneSession(const SessionInfo& se
         sceneSession->RegisterForceSplitListener([this](const std::string& bundleName) {
             return this->GetAppForceLandscapeConfig(bundleName);
         });
-        sceneSession->RegisterSelectModeFunc([this]() {
-            return this->GetSelectMode();
-        });
         sceneSession->SetUpdatePrivateStateAndNotifyFunc([this](int32_t persistentId) {
             this->UpdatePrivateStateAndNotify(persistentId);
         });
@@ -3756,9 +3753,6 @@ sptr<SceneSession> SceneSessionManager::CreateSceneSession(const SessionInfo& se
             sceneSession->RegisterPageEnableCallback([this](const std::string& bundleName, int32_t windowId,
                 const std::string& action, const std::string& message) {
                 return this->NotifyPageEnableFunc(bundleName, windowId, action, message);
-            });
-            sceneSession->RegisterSetSelectModeCallback([this](SelectMode selectMode) {
-                return this->SetSelectMode(selectMode);
             });
         }
         DragResizeType dragResizeType = DragResizeType::RESIZE_TYPE_UNDEFINED;
@@ -4837,6 +4831,13 @@ bool SceneSessionManager::IsPcSceneSessionLifecycle(const sptr<SceneSession>& sc
     bool isPcAppInPad = sceneSession->GetSessionProperty()->GetIsPcAppInPad();
     bool isAppSupportPhoneInPc = sceneSession->GetSessionProperty()->GetIsAppSupportPhoneInPc();
     bool isScreenLock = IsScreenLocked();
+    TLOGI(WmsLogTag::WMS_MAIN,
+        "id: %{public}d, isPcAppInPad: %{public}d, isAppSupportPhoneInPc: %{public}d, "
+        "isScreenLock: %{public}d, backgroundswitch: %{public}d, isPhoneWindow: %{public}d, "
+        "isTrayAppForeground: %{public}d, isSupportPcAppInPhone: %{public}d",
+        sceneSession->GetPersistentId(), isPcAppInPad, isAppSupportPhoneInPc, isScreenLock,
+        systemConfig_.backgroundswitch, systemConfig_.IsPhoneWindow(), isTrayAppForeground_,
+        isSupportPcAppInPhone_);
     if ((systemConfig_.backgroundswitch && !isAppSupportPhoneInPc) ||
         (isPcAppInPad && !isScreenLock && !systemConfig_.IsPhoneWindow())) {
         return true;
@@ -15047,7 +15048,8 @@ void SceneSessionManager::DealwithVisibilityChange(const std::vector<std::pair<u
         UpdateSubWindowVisibility(session, visibleState, visibilityChangeInfo, windowVisibilityInfos, visibilityInfo, currVisibleData);
 #ifdef MEMMGR_WINDOW_ENABLE
         memMgrWindowInfos.emplace_back(new Memory::MemMgrWindowInfo(session->GetWindowId(), session->GetCallingPid(),
-            session->GetCallingUid(), isVisible, session->GetSceneLastUsedPosition()));
+            session->GetCallingUid(), isVisible, session->GetSceneLastUsedPosition(),
+	        static_cast<uint32_t>(session->GetWindowMode())));
         memLogInfo += "[" + session->GetWindowName() + ", " + session->GetSceneLastUsedPosition() + "] ";
 #endif
         CheckAndNotifyWaterMarkChangedResult();
@@ -15398,7 +15400,7 @@ void SceneSessionManager::WindowDestroyNotifyVisibility(const sptr<SceneSession>
         windowVisibilityInfos.emplace_back(windowVisibilityInfo);
 #ifdef MEMMGR_WINDOW_ENABLE
         memMgrWindowInfos.emplace_back(new Memory::MemMgrWindowInfo(sceneSession->GetWindowId(),
-            sceneSession->GetCallingPid(), sceneSession->GetCallingUid(), false));
+            sceneSession->GetCallingPid(), sceneSession->GetCallingUid(), false, "", 0));
 #endif
         TLOGD(WmsLogTag::DEFAULT, "covered status changed window:%{public}u, isVisible:%{public}d",
             sceneSession->GetWindowId(), sceneSession->GetRSVisible());
@@ -18242,23 +18244,46 @@ std::shared_ptr<Media::PixelMap> SceneSessionManager::GetSessionSnapshotPixelMap
         return nullptr;
     }
 
+    const bool isSubWindow = WindowHelper::IsSubWindow(sceneSession->GetWindowType());
+    const bool isBindDockSubWindow = isSubWindow && sceneSession->IsSubWindowBindDock();
+    if (isSubWindow && !isBindDockSubWindow) {
+        TLOGW(WmsLogTag::WMS_PATTERN, "sub window %{public}d not bind dock, skip snapshot", persistentId);
+        return nullptr;
+    }
+
     HITRACE_METER_FMT(HITRACE_TAG_WINDOW_MANAGER, "ssm:GetSessionSnapshotPixelMap(%d )", persistentId);
 
     bool isPc = systemConfig_.IsPcWindow() || systemConfig_.IsFreeMultiWindowMode();
     bool useCurWindow = (snapshotNode == SnapshotNodeType::DEFAULT_NODE) ?
         isPc : (snapshotNode == SnapshotNodeType::LEASH_NODE) ? false : true;
+
+    if (isBindDockSubWindow) {
+        // Align with SaveSnapshot: bind dock sub window always captures the current window content,
+        // while the leash node is kept for gray apps to avoid bypassing the control mask.
+        useCurWindow = (snapshotNode != SnapshotNodeType::LEASH_NODE);
+    }
+    Session::SnapshotOptions options;
+    options.runInFfrt = true;
+    options.scaleParam = scaleParam;
+    options.useCurWindow = useCurWindow;
+    options.disableBlur = disableBlur;
+    // For the bind dock sub window the persistence may not be created yet, so skip the persistence
+    // check when capturing the live surface; for non-bind-dock windows it stays false.
+    options.ignorePersistence = isBindDockSubWindow;
+
     std::shared_ptr<Media::PixelMap> pixelMap = nullptr;
     if (needSnapshot && !sceneSession->IsPersistentImageFit()) {
-        Session::SnapshotOptions options;
-        options.runInFfrt = true;
-        options.scaleParam = scaleParam;
-        options.useCurWindow = useCurWindow;
-        options.disableBlur = disableBlur;
         pixelMap = sceneSession->Snapshot(options);
     }
     if (!pixelMap) {
         TLOGI(WmsLogTag::WMS_MAIN, "get local snapshot pixelmap start");
         pixelMap = sceneSession->GetSnapshotPixelMap(snapshotScale_, scaleParam);
+    }
+    if (!pixelMap && isBindDockSubWindow && !sceneSession->IsPersistentImageFit()) {
+        // Fall back to a live capture so the dock can still get a thumbnail when the bind dock
+        // sub window has no persisted snapshot yet. ignorePersistence/useCurWindow are set above.
+        TLOGI(WmsLogTag::WMS_PATTERN, "bind dock sub window %{public}d snapshot fallback", persistentId);
+        pixelMap = sceneSession->Snapshot(options);
     }
     return pixelMap;
 }
@@ -23283,6 +23308,11 @@ WMError SceneSessionManager::SetParentWindow(int32_t subWindowId, int32_t newPar
             return WMError::WM_ERROR_INVALID_WINDOW;
         }
         int32_t oldParentWindowId = subSession->GetParentPersistentId();
+        if (oldParentWindowId == newParentWindowId || subWindowId == newParentWindowId) {
+            TLOGNE(WmsLogTag::WMS_SUB, "%{public}s newParentWindowId is invalid, subWindowId: %{public}d, "
+                "newParentWindowId: %{public}d", where, subWindowId, newParentWindowId);
+            return WMError::WM_ERROR_INVALID_PARENT;
+        }
         auto oldParentSession = GetSceneSession(oldParentWindowId);
         if (oldParentSession == nullptr) {
             TLOGNE(WmsLogTag::WMS_SUB, "%{public}s oldParentSession is nullptr", where);
@@ -24610,18 +24640,6 @@ void SceneSessionManager::RegisterGetFloatViewLimitCallback(GetFloatViewLimitFun
     getFloatViewLimitFunc_ = std::move(func);
 }
 
-void SceneSessionManager::SetSelectMode(SelectMode selectMode)
-{
-    TLOGI(WmsLogTag::WMS_COMPAT, "set SelectMode from %{public}u to %{public}u",
-        static_cast<uint32_t>(GetSelectMode()), static_cast<uint32_t>(selectMode));
-    selectMode_.store(selectMode);
-}
-
-SelectMode SceneSessionManager::GetSelectMode() const
-{
-    return selectMode_.load();
-}
-
 WSError SceneSessionManager::NotifyStackRecoverFromAMS(int32_t persistentId, bool isStackRecover)
 {
     if (!SessionPermission::IsSACalling()) {
@@ -24691,9 +24709,45 @@ WSErrorResult SceneSessionManager::MoveById(int32_t windowId, int32_t posX, int3
         return WSErrorResult{ret, "Check move target failed."};
     }
     WSRect curRect = sceneSession->GetSessionRect();
-    WSRect newRect = { posX, posY, curRect.width_, curRect.height_ };
-    sceneSession->UpdateSessionRect(newRect, SizeChangeReason::MOVE);
+    if (Rect::IsRightBottomOverflow(posX, posY, curRect.width_, curRect.height_)) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "Illegal position, windowId: %{public}d, posX: %{public}d, posY: %{public}d",
+            windowId, posX, posY);
+        return WSErrorResult{WSError::WS_ERROR_INVALID_PARAM, "Illegal window position"};
+    }
+    // posX/posY are global display coordinates
+    WSRect newGlobalRect = { posX, posY, curRect.width_, curRect.height_ };
+    sceneSession->UpdateGlobalDisplayRectFromClient(newGlobalRect, SizeChangeReason::MOVE);
     return WSErrorResult{WSError::WS_OK, ""};
+}
+
+WSRect SceneSessionManager::CalcResizeRectByLimits(const sptr<SceneSession>& sceneSession,
+    int32_t width, int32_t height)
+{
+    WSRect newRect = sceneSession->GetSessionRect();
+    newRect.width_ = width;
+    newRect.height_ = height;
+    auto property = sceneSession->GetSessionProperty();
+    WindowLimits limits = property != nullptr ? property->GetWindowLimits() : WindowLimits();
+    const float defaultVpr = 1.5f; // 1.5f: default virtual pixel ratio
+    float vpr = defaultVpr;
+    auto display = DisplayManager::GetInstance().GetDisplayById(
+        property != nullptr ? property->GetDisplayId() : DISPLAY_ID_INVALID);
+    if (display) {
+        vpr = display->GetVirtualPixelRatio();
+    }
+    SessionUtils::CalcFloatWindowRectLimits(systemConfig_.maxFloatingWindowSize_, vpr, limits);
+    const float aspectRatio = sceneSession->GetAspectRatio();
+    if (!MathHelper::NearZero(aspectRatio)) {
+        newRect = SessionUtils::AdjustRectByAspectRatio(
+            newRect, limits, sceneSession->GetWindowDecoration(), aspectRatio);
+    } else {
+        newRect = limits.ClampRect(newRect);
+        SessionUtils::FixSizeByRatio(newRect, limits);
+    }
+    TLOGI(WmsLogTag::WMS_LAYOUT,
+        "id: %{public}d, request: %{public}dx%{public}d, effective: %{public}dx%{public}d, limits: %{public}s",
+        sceneSession->GetPersistentId(), width, height, newRect.width_, newRect.height_, limits.ToString().c_str());
+    return newRect;
 }
 
 WSErrorResult SceneSessionManager::ResizeById(int32_t windowId, int32_t width, int32_t height)
@@ -24713,8 +24767,14 @@ WSErrorResult SceneSessionManager::ResizeById(int32_t windowId, int32_t width, i
     if (ret != WSError::WS_OK) {
         return WSErrorResult{ret, "Check resize target failed."};
     }
+    // Converge the requested size into the target window's effective limits (property limits +
+    // system floating window cap, then fixed aspect ratio / min-max ratio correction).
     WSRect curRect = sceneSession->GetSessionRect();
-    WSRect newRect = { curRect.posX_, curRect.posY_, width, height };
+    WSRect newRect = CalcResizeRectByLimits(sceneSession, width, height);
+    if (newRect.width_ == curRect.width_ && newRect.height_ == curRect.height_) {
+        // Clamped result equals the current size: nothing to update, avoid a redundant notify.
+        return WSErrorResult{WSError::WS_OK, ""};
+    }
     sceneSession->UpdateSessionRect(newRect, SizeChangeReason::RESIZE);
     return WSErrorResult{WSError::WS_OK, ""};
 }
