@@ -577,6 +577,13 @@ int WriteCombinedCompatibleConfig(MessageParcel& reply, sptr<WindowSessionProper
     return ERR_NONE;
 }
 
+void WriteSplitRatios(MessageParcel& reply, sptr<WindowSessionProperty> property)
+{
+    auto [wideSplitRatio, squareSplitRatio] = property->GetSplitRatios();
+    reply.WriteFloat(wideSplitRatio);
+    reply.WriteFloat(squareSplitRatio);
+}
+
 int SessionStub::HandleConnect(MessageParcel& data, MessageParcel& reply)
 {
     TLOGD(WmsLogTag::WMS_LIFE, "In");
@@ -681,6 +688,7 @@ int SessionStub::HandleConnect(MessageParcel& data, MessageParcel& reply)
         reply.WriteBool(property->GetForceSplitEnable());
         HookWindowInfo hookWindowInfo = property->GetHookWindowInfo();
         reply.WriteParcelable(&hookWindowInfo);
+        WriteSplitRatios(reply, property);
         reply.WriteParcelable(property->GetCompatibleModeProperty());
         reply.WriteBool(property->GetUseControlState());
         reply.WriteString(property->GetAncoRealBundleName());

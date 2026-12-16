@@ -3683,9 +3683,6 @@ sptr<SceneSession> SceneSessionManager::CreateSceneSession(const SessionInfo& se
         sceneSession->RegisterForceSplitListener([this](const std::string& bundleName) {
             return this->GetAppForceLandscapeConfig(bundleName);
         });
-        sceneSession->RegisterSelectModeFunc([this]() {
-            return this->GetSelectMode();
-        });
         sceneSession->SetUpdatePrivateStateAndNotifyFunc([this](int32_t persistentId) {
             this->UpdatePrivateStateAndNotify(persistentId);
         });
@@ -3756,9 +3753,6 @@ sptr<SceneSession> SceneSessionManager::CreateSceneSession(const SessionInfo& se
             sceneSession->RegisterPageEnableCallback([this](const std::string& bundleName, int32_t windowId,
                 const std::string& action, const std::string& message) {
                 return this->NotifyPageEnableFunc(bundleName, windowId, action, message);
-            });
-            sceneSession->RegisterSetSelectModeCallback([this](SelectMode selectMode) {
-                return this->SetSelectMode(selectMode);
             });
         }
         DragResizeType dragResizeType = DragResizeType::RESIZE_TYPE_UNDEFINED;
@@ -24644,18 +24638,6 @@ WMError SceneSessionManager::GetFloatViewLimits(uint32_t templateType, FloatView
 void SceneSessionManager::RegisterGetFloatViewLimitCallback(GetFloatViewLimitFunc&& func)
 {
     getFloatViewLimitFunc_ = std::move(func);
-}
-
-void SceneSessionManager::SetSelectMode(SelectMode selectMode)
-{
-    TLOGI(WmsLogTag::WMS_COMPAT, "set SelectMode from %{public}u to %{public}u",
-        static_cast<uint32_t>(GetSelectMode()), static_cast<uint32_t>(selectMode));
-    selectMode_.store(selectMode);
-}
-
-SelectMode SceneSessionManager::GetSelectMode() const
-{
-    return selectMode_.load();
 }
 
 WSError SceneSessionManager::NotifyStackRecoverFromAMS(int32_t persistentId, bool isStackRecover)
