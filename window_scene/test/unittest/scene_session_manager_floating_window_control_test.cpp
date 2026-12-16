@@ -25,7 +25,6 @@ namespace OHOS {
 namespace Rosen {
 namespace {
 constexpr const char* FLOAT_WINDOW_POLICY_NAME = "wms_floatwindow";
-constexpr const char* PIP_POLICY_NAME = "wms_pictureinpicture";
 constexpr const char* FLOAT_BALL_POLICY_NAME = "wms_floatball";
 constexpr const char* FLOAT_VIEW_POLICY_NAME = "wms_floatview";
 constexpr const char* TEST_BUNDLE_NAME = "com.ohos.floatingwindow.test";
@@ -59,7 +58,6 @@ void SceneSessionManagerFloatingWindowControlTest::SetUp()
     ASSERT_NE(ssm_, nullptr);
     // Clean the policy state before each case to guarantee case isolation.
     ssm_->UpdateFloatingWindowControlPolicy(FLOAT_WINDOW_POLICY_NAME, "{}");
-    ssm_->UpdateFloatingWindowControlPolicy(PIP_POLICY_NAME, "{}");
     ssm_->UpdateFloatingWindowControlPolicy(FLOAT_BALL_POLICY_NAME, "{}");
     ssm_->UpdateFloatingWindowControlPolicy(FLOAT_VIEW_POLICY_NAME, "{}");
 }
@@ -68,7 +66,6 @@ void SceneSessionManagerFloatingWindowControlTest::TearDown()
 {
     // Restore a clean policy state after each case.
     ssm_->UpdateFloatingWindowControlPolicy(FLOAT_WINDOW_POLICY_NAME, "{}");
-    ssm_->UpdateFloatingWindowControlPolicy(PIP_POLICY_NAME, "{}");
     ssm_->UpdateFloatingWindowControlPolicy(FLOAT_BALL_POLICY_NAME, "{}");
     ssm_->UpdateFloatingWindowControlPolicy(FLOAT_VIEW_POLICY_NAME, "{}");
 }
@@ -193,20 +190,6 @@ HWTEST_F(SceneSessionManagerFloatingWindowControlTest, IsCreationBlocked_FloatCa
         std::string("{\"") + TEST_BUNDLE_NAME + "\":1}");
 
     EXPECT_TRUE(ssm_->IsFloatingWindowCreationBlocked(WindowType::WINDOW_TYPE_FLOAT_CAMERA, TEST_BUNDLE_NAME));
-}
-
-/**
- * @tc.name  : IsCreationBlocked_PipWindow_UsesPipPolicy
- * @tc.number: FloatingWindowControlTest_010
- * @tc.desc  : A pip window should be blocked only by the pip policy.
- */
-HWTEST_F(SceneSessionManagerFloatingWindowControlTest, IsCreationBlocked_PipWindow_UsesPipPolicy, TestSize.Level1)
-{
-    ssm_->UpdateFloatingWindowControlPolicy(PIP_POLICY_NAME,
-        std::string("{\"") + TEST_BUNDLE_NAME + "\":1}");
-
-    EXPECT_TRUE(ssm_->IsFloatingWindowCreationBlocked(WindowType::WINDOW_TYPE_PIP, TEST_BUNDLE_NAME));
-    EXPECT_FALSE(ssm_->IsFloatingWindowCreationBlocked(WindowType::WINDOW_TYPE_FLOAT, TEST_BUNDLE_NAME));
 }
 
 /**

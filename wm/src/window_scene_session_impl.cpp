@@ -523,7 +523,7 @@ WMErrorResult WindowSceneSessionImpl::CreateAndConnectSpecificSession()
             nodeId_, property_, persistentId, session, windowSystemConfig_, renderSession, surfaceNode_, token);
     }
     property_->SetPersistentId(persistentId);
-    if (result.errCode == WMError::WM_ERROR_FEATURE_DISABLED) {
+    if (result.errCode == WMError::WM_ERROR_INVALID_PERMISSION) {
         TLOGE(WmsLogTag::WMS_LIFE, "floating window creation restricted by policy, name:%{public}s",
             property_->GetWindowName().c_str());
         return result;

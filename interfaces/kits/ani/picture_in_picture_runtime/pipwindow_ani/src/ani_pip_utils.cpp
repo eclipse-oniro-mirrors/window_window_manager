@@ -53,7 +53,6 @@ constexpr const char* WM_ERROR_CODE_MSG_PIP_CREATE_FAILED = "Failed to create th
 constexpr const char* WM_ERROR_CODE_MSG_PIP_INTERNAL_ERROR = "PiP internal error";
 constexpr const char* WM_ERROR_CODE_MSG_PIP_REPEAT_OPERATION = "Repeated PiP operation";
 constexpr const char* WM_ERROR_CODE_MSG_INVALID_OP_IN_CUR_STATUS = "Invalid operation in current status";
-constexpr const char* WM_ERROR_CODE_MSG_FEATURE_DISABLED = "The feature is disabled by policy";
 
 static std::map<WmErrorCode, const char*> WM_ERROR_CODE_TO_ERROR_MSG_MAP {
     {WmErrorCode::WM_OK,                              WM_ERROR_CODE_MSG_OK                       },
@@ -75,7 +74,6 @@ static std::map<WmErrorCode, const char*> WM_ERROR_CODE_TO_ERROR_MSG_MAP {
     {WmErrorCode::WM_ERROR_PIP_INTERNAL_ERROR,        WM_ERROR_CODE_MSG_PIP_INTERNAL_ERROR       },
     {WmErrorCode::WM_ERROR_PIP_REPEAT_OPERATION,      WM_ERROR_CODE_MSG_PIP_REPEAT_OPERATION     },
     {WmErrorCode::WM_ERROR_INVALID_OP_IN_CUR_STATUS,  WM_ERROR_CODE_MSG_INVALID_OP_IN_CUR_STATUS },
-    {WmErrorCode::WM_ERROR_FEATURE_DISABLED,          WM_ERROR_CODE_MSG_FEATURE_DISABLED         },
 };
 
 ani_object AniPipUtils::AniGetUndefined(ani_env* env)

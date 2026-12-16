@@ -1731,7 +1731,6 @@ private:
 
     SystemSessionConfig systemConfig_;
     std::unordered_map<std::string, int64_t> floatWindowControlPolicy_;
-    std::unordered_map<std::string, int64_t> pipControlPolicy_;
     std::unordered_map<std::string, int64_t> floatBallControlPolicy_;
     std::unordered_map<std::string, int64_t> floatViewControlPolicy_;
     mutable std::shared_mutex floatingWindowControlPolicyMutex_;

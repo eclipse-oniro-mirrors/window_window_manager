@@ -570,10 +570,7 @@ void AniFbController::OnrestoreMainWindowAni(ani_env* env, ani_object want)
     auto result = fbController_->RestoreMainWindow(abilityWant);
     // check result
     if (result.errCode != WMError::WM_OK) {
-        std::string errMsg = result.errCode == WMError::WM_ERROR_FEATURE_DISABLED ?
-            result.errMsg : "[FB]internal error";
-
-        AniThrowError(env, result.errCode, errMsg);
+        AniThrowError(env, result.errCode, "[FB]internal error");
         return;
     }
 }

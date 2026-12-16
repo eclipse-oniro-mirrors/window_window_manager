@@ -51,7 +51,6 @@ constexpr const char* WM_ERROR_MSG_FB_UPDATE_TEMPLATE_TYPE_DENIED =
                                     "when updating the floating ball, the template type cannot be changed";
 constexpr const char* WM_ERROR_MSG_FB_UPDATE_STATIC_TEMPLATE_DENIED =
                                     "updating static template-based floating ball is not supported";
-constexpr const char* WM_ERROR_MSG_FEATURE_DISABLED = "feature disabled by policy";
 
 static std::map<WMError, const char*> WM_ERROR_TO_ERROR_MSG_MAP {
     {WMError::WM_OK,                                      WM_ERROR_MSG_OK                                },
@@ -71,7 +70,6 @@ static std::map<WMError, const char*> WM_ERROR_TO_ERROR_MSG_MAP {
     {WMError::WM_ERROR_FB_RESTORE_MAIN_WINDOW_FAILED,     WM_ERROR_MSG_FB_RESTORE_MAIN_WINDOW_FAILED     },
     {WMError::WM_ERROR_FB_UPDATE_TEMPLATE_TYPE_DENIED,    WM_ERROR_MSG_FB_UPDATE_TEMPLATE_TYPE_DENIED    },
     {WMError::WM_ERROR_FB_UPDATE_STATIC_TEMPLATE_DENIED,  WM_ERROR_MSG_FB_UPDATE_STATIC_TEMPLATE_DENIED  },
-    {WMError::WM_ERROR_FEATURE_DISABLED,                  WM_ERROR_MSG_FEATURE_DISABLED                  },
 };
 
 constexpr const char* WM_ERROR_CODE_MSG_OK = "ok";
@@ -96,7 +94,6 @@ constexpr const char* WM_ERROR_CODE_MSG_FB_UPDATE_TEMPLATE_TYPE_DENIED =
                                         "when updating the floating ball, the template type cannot be changed";
 constexpr const char* WM_ERROR_CODE_MSG_FB_UPDATE_STATIC_TEMPLATE_DENIED =
                                         "updating static template-based floating ball is not supported";
-constexpr const char* WM_ERROR_CODE_MSG_FEATURE_DISABLED = "The feature is disabled by policy.";
 
 static std::map<WmErrorCode, const char*> WM_ERROR_CODE_TO_ERROR_MSG_MAP {
     {WmErrorCode::WM_OK,                                      WM_ERROR_CODE_MSG_OK                                },
@@ -117,7 +114,6 @@ static std::map<WmErrorCode, const char*> WM_ERROR_CODE_TO_ERROR_MSG_MAP {
     {WmErrorCode::WM_ERROR_FB_RESTORE_MAIN_WINDOW_FAILED,     WM_ERROR_CODE_MSG_FB_RESTORE_MAIN_WINDOW_FAILED     },
     {WmErrorCode::WM_ERROR_FB_UPDATE_TEMPLATE_TYPE_DENIED,    WM_ERROR_CODE_MSG_FB_UPDATE_TEMPLATE_TYPE_DENIED    },
     {WmErrorCode::WM_ERROR_FB_UPDATE_STATIC_TEMPLATE_DENIED,  WM_ERROR_CODE_MSG_FB_UPDATE_STATIC_TEMPLATE_DENIED  },
-    {WmErrorCode::WM_ERROR_FEATURE_DISABLED,                  WM_ERROR_CODE_MSG_FEATURE_DISABLED                  },
 };
 
 ani_ref AniGetUndefined(ani_env* env)

@@ -24,6 +24,7 @@
 #include "window_option.h"
 #include "floating_ball_manager.h"
 #include "float_window_manager.h"
+#include "window_error_msg.h"
 
 namespace OHOS {
 namespace Rosen {
@@ -302,8 +303,8 @@ WMErrorResult FloatingBallController::CreateFloatingBallWindow(const sptr<FbOpti
         context->lock(), errCode, weakRef_);
     if (window == nullptr || errCode != WMError::WM_OK) {
         TLOGW(WmsLogTag::WMS_SYSTEM, "Window create failed, reason: %{public}d", errCode);
-        if (errCode == WMError::WM_ERROR_FEATURE_DISABLED) {
-            return WMErrorResult{errCode, FLOATING_WINDOW_CONTROL_MSG};
+        if (errCode == WMError::WM_ERROR_INVALID_PERMISSION) {
+            return WMErrorResult{errCode, WindowErrorMsg::GetFullErrorMsg(WmErrorCode::WM_ERROR_NO_PERMISSION)};
         }
         return errCode == WMError::WM_ERROR_FLOAT_CONFLICT_WITH_OTHERS ?
             WMErrorResult{ errCode, "" } : WMErrorResult{ WMError::WM_ERROR_FB_CREATE_FAILED,
@@ -421,8 +422,8 @@ WMErrorResult FloatingBallController::RestoreMainWindow(const std::shared_ptr<AA
     SingletonContainer::Get<FloatingBallReporter>().ReportFbEvent(FloatingBallEvent::EVENT_KEY_RESTORE,
         templateType_, "");
     WMError errCode = window_->RestoreFbMainWindow(want);
-    if (errCode == WMError::WM_ERROR_FEATURE_DISABLED) {
-        return { errCode, FLOATING_WINDOW_CONTROL_MSG };
+    if (errCode == WMError::WM_ERROR_INVALID_PERMISSION) {
+        return { errCode, WindowErrorMsg::GetFullErrorMsg(WmErrorCode::WM_ERROR_NO_PERMISSION) };
     }
     return {errCode, ""};
 }

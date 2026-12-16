@@ -82,9 +82,6 @@ WMErrorResult WebPictureInPictureController::CreatePictureInPictureWindow(StartP
     sptr<Window> window = FloatWindowManager::CreatePipWindow(windowOption, pipTemplateInfo, context, errCode);
     if (window == nullptr || errCode != WMError::WM_OK) {
         TLOGW(WmsLogTag::WMS_PIP, "Window create failed, reason: %{public}d", errCode);
-        if (errCode == WMError::WM_ERROR_FEATURE_DISABLED) {
-            return WMErrorResult{errCode, FLOATING_WINDOW_CONTROL_MSG};
-        }
         if (errCode == WMError::WM_ERROR_FLOAT_CONFLICT_WITH_OTHERS) {
             return WMErrorResult{errCode, "App has already started float view."};
         }

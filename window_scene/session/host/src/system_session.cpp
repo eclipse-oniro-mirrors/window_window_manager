@@ -557,7 +557,7 @@ WMError SystemSession::RestoreFbMainWindowInner(const std::shared_ptr<AAFwk::Wan
             if (isAutoRestoreBlocked) {
                 TLOGNE(WmsLogTag::WMS_SYSTEM,
                     "%{public}s auto restore main window disabled by policy, deny", where);
-                return WMError::WM_ERROR_FEATURE_DISABLED;
+                return WMError::WM_ERROR_INVALID_PERMISSION;
             }
             if (!canAutoRestore) {
                 TLOGNE(WmsLogTag::WMS_SYSTEM, "%{public}s not click or cannot auto restore, deny", where);
