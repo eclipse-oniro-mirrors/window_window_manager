@@ -1297,15 +1297,15 @@ DMError ScreenSessionManager::UnRegisterDisplayAttribute(const std::vector<std::
         TLOGE(WmsLogTag::DMS, "attributes is empty");
         return DMError::DM_ERROR_INVALID_PARAM;
     }
-    if (IsConcurrentUser()) {
-        ScreenSessionManagerAdapter::GetInstance().RemoveAgentDisplayInfo(displayManagerAgent);
-    }
     uintptr_t key = reinterpret_cast<uintptr_t>(displayManagerAgent->AsObject().GetRefPtr());
     bool ret = ScreenSessionManagerAdapter::GetInstance().dmAttributeAgentContainer_.UnRegisterAttribute(key,
         displayManagerAgent, attributes);
     if (!ret) {
         TLOGE(WmsLogTag::DMS, "unregister attributes failed");
         return DMError::DM_ERROR_NULLPTR;
+    }
+    if (IsConcurrentUser()) {
+        ScreenSessionManagerAdapter::GetInstance().RemoveAgentDisplayInfoIfUnregistered(displayManagerAgent);
     }
     return DMError::DM_OK;
 }
@@ -1330,12 +1330,15 @@ DMError ScreenSessionManager::UnregisterDisplayManagerAgent(
         uintptr_t key = reinterpret_cast<uintptr_t>(displayManagerAgent->AsObject().GetRefPtr());
         auto ret = ScreenSessionManagerAdapter::GetInstance().dmAttributeAgentContainer_.UnRegisterAllAttributeAgent(
             key, displayManagerAgent);
+        if (ret && IsConcurrentUser()) {
+            ScreenSessionManagerAdapter::GetInstance().RemoveAgentDisplayInfoIfUnregistered(displayManagerAgent);
+        }
         return ret ? DMError::DM_OK : DMError::DM_ERROR_NULLPTR;
     }
-    if (IsConcurrentUser()) {
-        ScreenSessionManagerAdapter::GetInstance().RemoveAgentDisplayInfo(displayManagerAgent);
-    }
     auto ret = ScreenSessionManagerAdapter::GetInstance().dmAgentContainer_.UnregisterAgent(displayManagerAgent, type);
+    if (IsConcurrentUser()) {
+        ScreenSessionManagerAdapter::GetInstance().RemoveAgentDisplayInfoIfUnregistered(displayManagerAgent);
+    }
     if (type == DisplayManagerAgentType::BRIGHTNESS_INFO_CHANGED_LISTENER &&
         ScreenSessionManagerAdapter::GetInstance().dmAgentContainer_.GetAgentsByType(
         DisplayManagerAgentType::BRIGHTNESS_INFO_CHANGED_LISTENER).size() == 0) {
@@ -11991,6 +11994,8 @@ void ScreenSessionManager::NotifyDisplayDestroy(DisplayId displayId)
 {
     if (IsConcurrentUser()) {
         ScreenSessionManagerAdapter::GetInstance().OnDisplayDestroyForConcurrentUser(displayId);
+        auto task = [displayId] { ScreenSessionManagerAdapter::GetInstance().RemoveDisplayIdFromAllAgents(displayId); };
+        taskScheduler_->PostAsyncTask(task, "RemoveDisplayIdFromAgents");
     } else {
         ScreenSessionManagerAdapter::GetInstance().OnDisplayDestroy(displayId);
     }
@@ -14434,21 +14439,27 @@ bool ScreenSessionManager::ActiveUser(int32_t newUserId, int32_t& oldUserId, int
         TLOGNFE(WmsLogTag::DMS, "active user failed, user displayIds not found");
         return false;
     }
-    std::lock_guard<std::mutex> lock(displayConcurrentUserMapMutex_);
-    oldUserId = INVALID_USER_ID;
-    for (const auto& displayId : displayIds) {
-        TLOGNFI(WmsLogTag::DMS, "add or update user info in displayConcurrentUserMap,"
-          "newuserId: %{public}d, displayId: %{public}" PRIu64", newScbPid: %{public}d",
-          newUserId, displayId, newScbPid);
-        for (auto& [userId, UserInfo] : displayConcurrentUserMap_[displayId]) {
-            if (UserInfo.isForeground) {
-                oldUserId = userId;
-                UserInfo.isForeground = false;
-                TLOGNFI(WmsLogTag::DMS, "deactivate user, userId: %{public}d, displayId: %{public}" PRIu64,
-                    userId, displayId);
+    {
+        std::lock_guard<std::mutex> lock(displayConcurrentUserMapMutex_);
+        oldUserId = INVALID_USER_ID;
+        for (const auto& displayId : displayIds) {
+            TLOGNFI(WmsLogTag::DMS, "add or update user info in displayConcurrentUserMap,"
+                "newuserId: %{public}d, displayId: %{public}" PRIu64 ", newScbPid: %{public}d",
+                newUserId, displayId, newScbPid);
+            for (auto& [userId, UserInfo] : displayConcurrentUserMap_[displayId]) {
+                if (UserInfo.isForeground) {
+                    oldUserId = userId;
+                    UserInfo.isForeground = false;
+                    TLOGNFI(WmsLogTag::DMS, "deactivate user, userId: %{public}d, displayId: %{public}" PRIu64,
+                        userId, displayId);
+                }
             }
+            displayConcurrentUserMap_[displayId][newUserId] = { true, newScbPid };
         }
-        displayConcurrentUserMap_[displayId][newUserId] = { true, newScbPid };
+    }
+    for (const auto& displayId : displayIds) {
+        ScreenSessionManagerAdapter::GetInstance().RemoveDisplayIdFromAllAgents(displayId);
+        ScreenSessionManagerAdapter::GetInstance().AddDisplayIdToUserAgents(newUserId, displayId);
     }
     return true;
 }
@@ -14505,7 +14516,7 @@ std::vector<DisplayId> ScreenSessionManager::GetUserDisplayIds(int32_t targetUse
         auto it = userMap.find(targetUserId);
         if (it != userMap.end()) {
             // If the pid in deathPidVector, it means the user already been deactivated
-            if (!CheckPidInDeathPidVector(it->second.pid)) {
+            if (it->second.isForeground && !CheckPidInDeathPidVector(it->second.pid)) {
                 TLOGNFI(WmsLogTag::DMS, "find displayId: %{public}" PRIu64" with userId: %{public}d",
                     displayId, targetUserId);
                 userDisplayIds.emplace_back(displayId);
@@ -19503,8 +19514,8 @@ void ScreenSessionManager::ProcessVirtualScreenDestroy(ScreenId screenId, Screen
         }
         VirtualScreenDestroyForConcurrentUser(screenId);
         RemoveScreenCastInfo(screenId);
-        NotifyDisplayDestroy(screenId);
         NotifyScreenDisconnected(screenId);
+        NotifyDisplayDestroy(screenId);
         if (screen->GetIsExtendVirtual()) {
             if (FoldScreenStateInternel::IsSuperFoldDisplayDevice()) {
                 SetIsExtendModeLocked(false);

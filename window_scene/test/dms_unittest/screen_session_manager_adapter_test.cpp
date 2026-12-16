@@ -30,6 +30,17 @@ namespace {
     {
         g_errLog += msg;
     }
+
+    class TestAgentSharedRemote : public DisplayManagerAgentDefault {
+    public:
+        explicit TestAgentSharedRemote(const sptr<IRemoteObject>& remote) : remote_(remote) {}
+        sptr<IRemoteObject> AsObject() override
+        {
+            return remote_;
+        }
+    private:
+        sptr<IRemoteObject> remote_;
+    };
 }
 class ScreenSessionManagerAdapterTest : public testing::Test {
 public:
@@ -396,6 +407,290 @@ HWTEST_F(ScreenSessionManagerAdapterTest, NotifySecondaryDisplayAvailable02, Tes
 
     adapter.NotifySecondaryDisplayAvailable(true);
     EXPECT_TRUE(g_errLog.find("agent is null") == std::string::npos);
+}
+
+/**
+ * @tc.name: AddDisplayIdToUserAgents_MatchUserId
+ * @tc.desc: AddDisplayIdToUserAgents inserts displayId only for agents of the matching user
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerAdapterTest, AddDisplayIdToUserAgents_MatchUserId, TestSize.Level1)
+{
+    sptr<IDisplayManagerAgent> agent = new DisplayManagerAgentDefault();
+    sptr<IDisplayManagerAgent> otherUserAgent = new DisplayManagerAgentDefault();
+    ScreenSessionManagerAdapter adapter;
+    adapter.SetAgentDisplayInfo(agent, 100, 1);
+    adapter.SetAgentDisplayInfo(otherUserAgent, 101, 1);
+
+    adapter.AddDisplayIdToUserAgents(100, 2);
+
+    AgentDisplayInfo info = adapter.GetAgentDisplayInfo(agent);
+    EXPECT_EQ(info.userId, 100);
+    EXPECT_TRUE(info.displayIds.find(1) != info.displayIds.end());
+    EXPECT_TRUE(info.displayIds.find(2) != info.displayIds.end());
+    AgentDisplayInfo otherUserInfo = adapter.GetAgentDisplayInfo(otherUserAgent);
+    EXPECT_TRUE(otherUserInfo.displayIds.find(2) == otherUserInfo.displayIds.end());
+
+    EXPECT_TRUE(adapter.CheckNotifyAgentForConcurrentUser(100, info, 2));
+    EXPECT_FALSE(adapter.CheckNotifyAgentForConcurrentUser(101, otherUserInfo, 2));
+}
+
+/**
+ * @tc.name: AddDisplayIdToUserAgents_InvalidUserId
+ * @tc.desc: AddDisplayIdToUserAgents does nothing when userId is invalid
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerAdapterTest, AddDisplayIdToUserAgents_InvalidUserId, TestSize.Level1)
+{
+    sptr<IDisplayManagerAgent> agent = new DisplayManagerAgentDefault();
+    ScreenSessionManagerAdapter adapter;
+    adapter.SetAgentDisplayInfo(agent, 100, 1);
+
+    adapter.AddDisplayIdToUserAgents(INVALID_USER_ID, 2);
+
+    AgentDisplayInfo info = adapter.GetAgentDisplayInfo(agent);
+    EXPECT_TRUE(info.displayIds.find(2) == info.displayIds.end());
+    EXPECT_TRUE(info.displayIds.find(1) != info.displayIds.end());
+}
+
+/**
+ * @tc.name: AddDisplayIdToUserAgents_InvalidDisplayId
+ * @tc.desc: AddDisplayIdToUserAgents does nothing when displayId is invalid
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerAdapterTest, AddDisplayIdToUserAgents_InvalidDisplayId, TestSize.Level1)
+{
+    sptr<IDisplayManagerAgent> agent = new DisplayManagerAgentDefault();
+    ScreenSessionManagerAdapter adapter;
+    adapter.SetAgentDisplayInfo(agent, 100, 1);
+
+    adapter.AddDisplayIdToUserAgents(100, DISPLAY_ID_INVALID);
+
+    AgentDisplayInfo info = adapter.GetAgentDisplayInfo(agent);
+    EXPECT_TRUE(info.displayIds.find(DISPLAY_ID_INVALID) == info.displayIds.end());
+    EXPECT_TRUE(info.displayIds.find(1) != info.displayIds.end());
+}
+
+/**
+ * @tc.name: RemoveDisplayIdFromAllAgents_EraseFromAllUsers
+ * @tc.desc: RemoveDisplayIdFromAllAgents erases displayId from every agent
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerAdapterTest, RemoveDisplayIdFromAllAgents_EraseFromAllUsers, TestSize.Level1)
+{
+    sptr<IDisplayManagerAgent> agent = new DisplayManagerAgentDefault();
+    sptr<IDisplayManagerAgent> otherUserAgent = new DisplayManagerAgentDefault();
+    ScreenSessionManagerAdapter adapter;
+    adapter.SetAgentDisplayInfo(agent, 100, 1);
+    adapter.SetAgentDisplayInfo(otherUserAgent, 101, 1);
+
+    adapter.RemoveDisplayIdFromAllAgents(1);
+
+    AgentDisplayInfo info = adapter.GetAgentDisplayInfo(agent);
+    EXPECT_TRUE(info.displayIds.empty());
+    AgentDisplayInfo otherUserInfo = adapter.GetAgentDisplayInfo(otherUserAgent);
+    EXPECT_TRUE(otherUserInfo.displayIds.empty());
+}
+
+/**
+ * @tc.name: RemoveDisplayIdFromAllAgents_InvalidDisplayId
+ * @tc.desc: RemoveDisplayIdFromAllAgents does nothing when displayId is invalid
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerAdapterTest, RemoveDisplayIdFromAllAgents_InvalidDisplayId, TestSize.Level1)
+{
+    sptr<IDisplayManagerAgent> agent = new DisplayManagerAgentDefault();
+    ScreenSessionManagerAdapter adapter;
+    adapter.SetAgentDisplayInfo(agent, 100, 1);
+
+    adapter.RemoveDisplayIdFromAllAgents(DISPLAY_ID_INVALID);
+
+    AgentDisplayInfo info = adapter.GetAgentDisplayInfo(agent);
+    EXPECT_TRUE(info.displayIds.find(1) != info.displayIds.end());
+}
+
+/**
+ * @tc.name: AgentDisplayInfoLifecycle_CreateAndDestroy
+ * @tc.desc: displayId added on create passes the filter and is removed on destroy
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerAdapterTest, AgentDisplayInfoLifecycle_CreateAndDestroy, TestSize.Level1)
+{
+    sptr<IDisplayManagerAgent> agent = new DisplayManagerAgentDefault();
+    ScreenSessionManagerAdapter adapter;
+    adapter.SetAgentDisplayInfo(agent, 100, 1);
+
+    adapter.AddDisplayIdToUserAgents(100, 2);
+    AgentDisplayInfo info = adapter.GetAgentDisplayInfo(agent);
+    EXPECT_TRUE(adapter.CheckNotifyAgentForConcurrentUser(100, info, 2));
+
+    adapter.RemoveDisplayIdFromAllAgents(2);
+    info = adapter.GetAgentDisplayInfo(agent);
+    EXPECT_FALSE(adapter.CheckNotifyAgentForConcurrentUser(100, info, 2));
+    EXPECT_TRUE(info.displayIds.find(1) != info.displayIds.end());
+}
+
+/**
+ * @tc.name: AgentDisplayInfoLifecycle_UserSwitch
+ * @tc.desc: displayId transfers to the new foreground user and is removed from the old user
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerAdapterTest, AgentDisplayInfoLifecycle_UserSwitch, TestSize.Level1)
+{
+    sptr<IDisplayManagerAgent> oldUserAgent = new DisplayManagerAgentDefault();
+    sptr<IDisplayManagerAgent> newUserAgent = new DisplayManagerAgentDefault();
+    ScreenSessionManagerAdapter adapter;
+    adapter.SetAgentDisplayInfo(oldUserAgent, 100, 1);
+    adapter.SetAgentDisplayInfo(newUserAgent, 101, 3);
+
+    adapter.RemoveDisplayIdFromAllAgents(1);
+    adapter.AddDisplayIdToUserAgents(101, 1);
+
+    AgentDisplayInfo oldUserInfo = adapter.GetAgentDisplayInfo(oldUserAgent);
+    EXPECT_TRUE(oldUserInfo.displayIds.find(1) == oldUserInfo.displayIds.end());
+    AgentDisplayInfo newUserInfo = adapter.GetAgentDisplayInfo(newUserAgent);
+    EXPECT_TRUE(newUserInfo.displayIds.find(1) != newUserInfo.displayIds.end());
+    EXPECT_TRUE(newUserInfo.displayIds.find(3) != newUserInfo.displayIds.end());
+    EXPECT_TRUE(adapter.CheckNotifyAgentForConcurrentUser(101, newUserInfo, 1));
+    EXPECT_FALSE(adapter.CheckNotifyAgentForConcurrentUser(100, oldUserInfo, 1));
+}
+
+/**
+ * @tc.name: AgentDisplayInfo_SharedBinderIdentity
+ * @tc.desc: display info is keyed by binder identity so a different wrapper of the same remote
+ *           object can query and remove the entry
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerAdapterTest, AgentDisplayInfo_SharedBinderIdentity, TestSize.Level1)
+{
+    sptr<IRemoteObject> remote = new DisplayManagerAgentDefault();
+    sptr<IDisplayManagerAgent> registerAgent = new TestAgentSharedRemote(remote);
+    sptr<IDisplayManagerAgent> unregisterAgent = new TestAgentSharedRemote(remote);
+    ScreenSessionManagerAdapter adapter;
+    adapter.SetAgentDisplayInfo(registerAgent, 100, 1);
+
+    AgentDisplayInfo info = adapter.GetAgentDisplayInfo(unregisterAgent);
+    EXPECT_EQ(info.userId, 100);
+    EXPECT_TRUE(info.displayIds.find(1) != info.displayIds.end());
+
+    adapter.RemoveAgentDisplayInfo(unregisterAgent->AsObject());
+    AgentDisplayInfo removedInfo = adapter.GetAgentDisplayInfo(registerAgent);
+    EXPECT_EQ(removedInfo.userId, INVALID_USER_ID);
+    EXPECT_TRUE(removedInfo.displayIds.empty());
+}
+
+/**
+ * @tc.name: RemoveAgentDisplayInfoIfUnregistered_KeepWhileRegistered
+ * @tc.desc: display info is kept until the last registration of the agent is removed
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerAdapterTest, RemoveAgentDisplayInfoIfUnregistered_KeepWhileRegistered,
+    TestSize.Level1)
+{
+    sptr<IRemoteObject> remote = new DisplayManagerAgentDefault();
+    sptr<IDisplayManagerAgent> registerAgent = new TestAgentSharedRemote(remote);
+    sptr<IDisplayManagerAgent> unregisterAgent = new TestAgentSharedRemote(remote);
+    ScreenSessionManagerAdapter adapter;
+    adapter.dmAgentContainer_.RegisterAgent(registerAgent, DisplayManagerAgentType::DISPLAY_EVENT_LISTENER);
+    adapter.dmAgentContainer_.RegisterAgent(registerAgent, DisplayManagerAgentType::SCREEN_EVENT_LISTENER);
+    adapter.SetAgentDisplayInfo(registerAgent, 100, 1);
+
+    adapter.dmAgentContainer_.UnregisterAgent(unregisterAgent, DisplayManagerAgentType::DISPLAY_EVENT_LISTENER);
+    adapter.RemoveAgentDisplayInfoIfUnregistered(unregisterAgent);
+    AgentDisplayInfo info = adapter.GetAgentDisplayInfo(registerAgent);
+    EXPECT_EQ(info.userId, 100);
+    EXPECT_TRUE(info.displayIds.find(1) != info.displayIds.end());
+
+    adapter.dmAgentContainer_.UnregisterAgent(unregisterAgent, DisplayManagerAgentType::SCREEN_EVENT_LISTENER);
+    adapter.RemoveAgentDisplayInfoIfUnregistered(unregisterAgent);
+    AgentDisplayInfo removedInfo = adapter.GetAgentDisplayInfo(registerAgent);
+    EXPECT_EQ(removedInfo.userId, INVALID_USER_ID);
+    EXPECT_TRUE(removedInfo.displayIds.empty());
+}
+
+/**
+ * @tc.name: RemoveAgentDisplayInfoIfUnregistered_AttributeAgent
+ * @tc.desc: display info of an attribute agent is kept until its attribute registration is removed
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerAdapterTest, RemoveAgentDisplayInfoIfUnregistered_AttributeAgent, TestSize.Level1)
+{
+    sptr<IDisplayManagerAgent> agent = new DisplayManagerAgentDefault();
+    ScreenSessionManagerAdapter adapter;
+    uintptr_t key = reinterpret_cast<uintptr_t>(agent->AsObject().GetRefPtr());
+    adapter.dmAttributeAgentContainer_.RegisterAttributeAgent(key, agent, { "attr1" });
+    adapter.SetAgentDisplayInfo(agent, 100, 1);
+
+    adapter.RemoveAgentDisplayInfoIfUnregistered(agent);
+    AgentDisplayInfo info = adapter.GetAgentDisplayInfo(agent);
+    EXPECT_EQ(info.userId, 100);
+    EXPECT_TRUE(info.displayIds.find(1) != info.displayIds.end());
+
+    adapter.dmAttributeAgentContainer_.UnRegisterAllAttributeAgent(key, agent);
+    adapter.RemoveAgentDisplayInfoIfUnregistered(agent);
+    AgentDisplayInfo removedInfo = adapter.GetAgentDisplayInfo(agent);
+    EXPECT_EQ(removedInfo.userId, INVALID_USER_ID);
+    EXPECT_TRUE(removedInfo.displayIds.empty());
+}
+
+/**
+ * @tc.name: RemoveAgentDisplayInfo_DeathCleanup
+ * @tc.desc: display info is removed by remote binder identity for dead agents
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerAdapterTest, RemoveAgentDisplayInfo_DeathCleanup, TestSize.Level1)
+{
+    sptr<IRemoteObject> remote = new DisplayManagerAgentDefault();
+    sptr<IDisplayManagerAgent> agent = new TestAgentSharedRemote(remote);
+    ScreenSessionManagerAdapter adapter;
+    adapter.dmAgentContainer_.RegisterAgent(agent, DisplayManagerAgentType::DISPLAY_EVENT_LISTENER);
+    adapter.SetAgentDisplayInfo(agent, 100, 1);
+
+    AgentDisplayInfo info = adapter.GetAgentDisplayInfo(agent);
+    EXPECT_EQ(info.userId, 100);
+    EXPECT_TRUE(info.displayIds.find(1) != info.displayIds.end());
+
+    adapter.RemoveAgentDisplayInfo(remote);
+    AgentDisplayInfo removedInfo = adapter.GetAgentDisplayInfo(agent);
+    EXPECT_EQ(removedInfo.userId, INVALID_USER_ID);
+    EXPECT_TRUE(removedInfo.displayIds.empty());
+}
+
+/**
+ * @tc.name: RemoveAgentDisplayInfo_NullRemote
+ * @tc.desc: RemoveAgentDisplayInfo does nothing when remoteObject is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerAdapterTest, RemoveAgentDisplayInfo_NullRemote, TestSize.Level1)
+{
+    sptr<IDisplayManagerAgent> agent = new DisplayManagerAgentDefault();
+    ScreenSessionManagerAdapter adapter;
+    adapter.SetAgentDisplayInfo(agent, 100, 1);
+
+    adapter.RemoveAgentDisplayInfo(nullptr);
+
+    AgentDisplayInfo info = adapter.GetAgentDisplayInfo(agent);
+    EXPECT_EQ(info.userId, 100);
+    EXPECT_TRUE(info.displayIds.find(1) != info.displayIds.end());
+}
+
+/**
+ * @tc.name: RemoveAgentDisplayInfo_UnknownRemote
+ * @tc.desc: RemoveAgentDisplayInfo with an unregistered remote is a no-op
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerAdapterTest, RemoveAgentDisplayInfo_UnknownRemote, TestSize.Level1)
+{
+    sptr<IDisplayManagerAgent> agent = new DisplayManagerAgentDefault();
+    ScreenSessionManagerAdapter adapter;
+    adapter.SetAgentDisplayInfo(agent, 100, 1);
+
+    sptr<IRemoteObject> unknownRemote = new DisplayManagerAgentDefault();
+    adapter.RemoveAgentDisplayInfo(unknownRemote);
+
+    AgentDisplayInfo info = adapter.GetAgentDisplayInfo(agent);
+    EXPECT_EQ(info.userId, 100);
+    EXPECT_TRUE(info.displayIds.find(1) != info.displayIds.end());
 }
 }
 }
