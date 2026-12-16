@@ -9354,30 +9354,32 @@ napi_value JsWindow::OnAttachToParentWindow(napi_env env, napi_callback_info inf
             "[window][attachLayoutToParentWindow]msg: Failed to convert parameter to anchorInfo");
     }
     WindowAnchorInfo::AttachOptions windowAttachOptions = {""};
-    if (argc > INDEX_ONE && !ParseWindowAttachOptions(env, argv[INDEX_ONE], windowAttachOptions)) {
-        TLOGE(WmsLogTag::WMS_LAYOUT, "Failed to convert parameter to windowAttachOptions");
-        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.attachLayoutToParentWindow",
-            WmErrorCode::WM_ERROR_INVALID_PARAM);
-        return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
-            "[window][attachLayoutToParentWindow]msg: Failed to convert parameter to attachOptions");
-    }
     napi_value sizeChangeCallback = nullptr;
-    napi_status sizeStatus = napi_get_named_property(env, argv[INDEX_ONE], "parentWindowSizeChangeCallback",
-        &sizeChangeCallback);
-    if (sizeStatus != napi_ok) {
-        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.attachLayoutToParentWindow",
-            WmErrorCode::WM_ERROR_INVALID_PARAM);
-        return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
-                "[window][attachLayoutToParentWindow]msg: Failed to convert parameter to sizeChangeCallback");
-    }
     napi_value statusChangeCallback = nullptr;
-    napi_status statusChange = napi_get_named_property(env, argv[INDEX_ONE], "parentWindowStatusChangeCallback",
-        &statusChangeCallback);
-    if(statusChange != napi_ok) {
-        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.attachLayoutToParentWindow",
-            WmErrorCode::WM_ERROR_INVALID_PARAM);
-        return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
-                "[window][attachLayoutToParentWindow]msg: Failed to convert parameter to statusChangeCallback");
+    if (argc > INDEX_ONE) {
+        if (!ParseWindowAttachOptions(env, argv[INDEX_ONE], windowAttachOptions)) {
+            TLOGE(WmsLogTag::WMS_LAYOUT, "Failed to convert parameter to windowAttachOptions");
+            HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.attachLayoutToParentWindow",
+                WmErrorCode::WM_ERROR_INVALID_PARAM);
+            return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
+                "[window][attachLayoutToParentWindow]msg: Failed to convert parameter to attachOptions");
+        }
+        napi_status sizeStatus = napi_get_named_property(env, argv[INDEX_ONE], "parentWindowSizeChangeCallback",
+            &sizeChangeCallback);
+        if (sizeStatus != napi_ok) {
+            HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.attachLayoutToParentWindow",
+                WmErrorCode::WM_ERROR_INVALID_PARAM);
+            return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
+                    "[window][attachLayoutToParentWindow]msg: Failed to convert parameter to sizeChangeCallback");
+        }
+        napi_status statusChange = napi_get_named_property(env, argv[INDEX_ONE], "parentWindowStatusChangeCallback",
+            &statusChangeCallback);
+        if(statusChange != napi_ok) {
+            HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.attachLayoutToParentWindow",
+                WmErrorCode::WM_ERROR_INVALID_PARAM);
+            return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
+                    "[window][attachLayoutToParentWindow]msg: Failed to convert parameter to statusChangeCallback");
+        }
     }
     const char* const where = __func__;
     napi_value result = nullptr;
