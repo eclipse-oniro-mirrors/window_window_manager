@@ -4744,7 +4744,18 @@ napi_value JsWindow::OnUnregisterAvoidAreaInsetsChange(napi_env env, napi_callba
         return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
             "[window][offAvoidAreaInsetsChange]msg: Incorrect number of parameters.");
     }
-    napi_value callback = (argc >= ONE_PARAMS_SIZE && NapiIsCallable(env, argv[0])) ? argv[0] : nullptr;
+    napi_value callback = nullptr;
+    if (argc >= ONE_PARAMS_SIZE) {
+        napi_valuetype callbackType = GetType(env, argv[0]);
+        if (callbackType == napi_null) {
+            TLOGE(WmsLogTag::WMS_IMMS, "Callback is null");
+            return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
+                "[window][offAvoidAreaInsetsChange]msg: Callback is null.");
+        }
+        if (callbackType != napi_undefined && NapiIsCallable(env, argv[0])) {
+            callback = argv[0];
+        }
+    }
     if (!windowToken_) {
         TLOGE(WmsLogTag::WMS_IMMS, "Window is nullptr");
         return NapiThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
