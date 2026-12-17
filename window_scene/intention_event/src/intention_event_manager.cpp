@@ -178,9 +178,7 @@ void IntentionEventManager::InputEventListener::UpdatePointerIdForRedispatch(
     auto newPointerId = rawPointerId + redispatchCount * TRANSPARENT_FINGER_ID;
     pointerEvent->SetPointerId(newPointerId);
     // Logs are required here to troubleshoot.
-    TLOGI(WmsLogTag::WMS_INPUT_KEY_FLOW,
-          "count=%{public}d, rawId=%{public}d, newId=%{public}d",
-          redispatchCount, rawPointerId, newPointerId);
+    TLOGI(WmsLogTag::WMS_INPUT_KEY_FLOW, "rawId=%{public}d, newId=%{public}d", rawPointerId, newPointerId);
 }
 
 bool IntentionEventManager::InputEventListener::CheckPointerEvent(

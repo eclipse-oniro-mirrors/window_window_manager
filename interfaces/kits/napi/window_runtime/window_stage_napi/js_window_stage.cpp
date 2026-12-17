@@ -716,7 +716,7 @@ napi_value JsWindowStage::OnGetSubWindow(napi_env env, napi_callback_info info)
         }
         std::vector<sptr<Window>> subWindowVec = weakScene->GetSubWindow();
         task->Resolve(env, CreateJsSubWindowArrayObject(env, subWindowVec));
-        TLOGNI(WmsLogTag::WMS_LIFE, "Get sub windows, size = %{public}zu", subWindowVec.size());
+        TLOGND(WmsLogTag::WMS_LIFE, "Get sub windows, size = %{public}zu", subWindowVec.size());
     };
     if (napi_send_event(env, asyncTask, napi_eprio_high, "OnGetSubWindow") != napi_status::napi_ok) {
         TLOGE(WmsLogTag::WMS_LIFE, "napi send event failed, window state is abnormal");

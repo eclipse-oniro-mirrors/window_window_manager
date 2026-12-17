@@ -82,9 +82,7 @@ void InputEventListener::UpdatePointerIdForRedispatch(const std::shared_ptr<MMI:
     auto rawPointerId = pointerEvent->GetPointerId();
     auto newPointerId = rawPointerId + redispatchCount * TRANSPARENT_FINGER_ID;
     pointerEvent->SetPointerId(newPointerId);
-    TLOGI(WmsLogTag::WMS_INPUT_KEY_FLOW,
-        "redispatchCount=%{public}d, rawPointerId=%{public}d, newPointerId=%{public}d",
-        redispatchCount, rawPointerId, newPointerId);
+    TLOGI(WmsLogTag::WMS_INPUT_KEY_FLOW, "rawId=%{public}d, newId=%{public}d", rawPointerId, newPointerId);
 }
 
 void InputEventListener::HandleInputEvent(std::shared_ptr<MMI::KeyEvent> keyEvent) const

@@ -447,7 +447,7 @@ void SceneInputManager::FilterWindowInfoList(const std::map<ScreenId, ScreenProp
         }
     }
     if (static_cast<int32_t>(windowInfoList.size()) != rawCount) {
-        TLOGI(WmsLogTag::WMS_EVENT, "filter windowInfos, count:%{public}d",
+        TLOGD(WmsLogTag::WMS_EVENT, "filter windowInfos, count:%{public}d",
             rawCount - static_cast<int32_t>(windowInfoList.size()));
     }
 }

@@ -11369,7 +11369,7 @@ WSError SceneSessionManager::RedispatchTouchEvent(const std::shared_ptr<MMI::Poi
             "reset, raw pointerId=%{public}d, newPointerId=%{public}d", pointerId, newPointerId);
     }
     pointerEvent->AddFlag(MMI::PointerEvent::EVENT_FLAG_REDISPATCH);
-    TLOGI(WmsLogTag::WMS_EVENT,
+    TLOGD(WmsLogTag::WMS_EVENT,
           "pointerId=%{public}d, action=%{public}d, deviceId=%{public}d, zIndex=%{public}f",
           pointerEvent->GetPointerId(),
           pointerEvent->GetPointerAction(),

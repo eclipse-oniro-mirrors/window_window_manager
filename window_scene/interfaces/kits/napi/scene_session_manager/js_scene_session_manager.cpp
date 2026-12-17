@@ -1458,7 +1458,7 @@ napi_value JsSceneSessionManager::SendAxisEvent(napi_env env, napi_callback_info
 
 napi_value JsSceneSessionManager::RedispatchTouchEvent(napi_env env, napi_callback_info info)
 {
-    TLOGI(WmsLogTag::WMS_EVENT, "in");
+    TLOGD(WmsLogTag::WMS_EVENT, "in");
     JsSceneSessionManager* me = CheckParamsAndGetThis<JsSceneSessionManager>(env, info);
     return (me != nullptr) ? me->OnRedispatchTouchEvent(env, info) : nullptr;
 }
