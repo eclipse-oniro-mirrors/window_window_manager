@@ -18246,12 +18246,21 @@ DMError ScreenSessionManager::SetPrimaryDisplaySystemDpi(float virtualPixelRatio
         return DMError::DM_ERROR_NOT_SYSTEM_APP;
     }
     sptr<DisplayInfo> displayInfo = GetPrimaryDisplayInfo();
-    if (displayInfo == nullptr) {
-        TLOGNFE(WmsLogTag::DMS, "displayInfo is null.");
-        return DMError::DM_ERROR_NULLPTR;
-    }
-    ScreenId screenId = displayInfo->GetScreenId();
-    sptr<ScreenSession> screenSession = GetScreenSession(screenId);
+ 	if (displayInfo == nullptr) {
+ 	    TLOGNFE(WmsLogTag::DMS, "displayInfo is null.");
+ 	    return DMError::DM_ERROR_NULLPTR;
+ 	}
+ 	return SetPrimaryDisplaySystemDpi(virtualPixelRatio, displayInfo->GetScreenId());
+}
+ 	 
+DMError ScreenSessionManager::SetPrimaryDisplaySystemDpi(float virtualPixelRatio, ScreenId screenId)
+{
+ 	if (!SessionPermission::IsSystemCalling()) {
+ 	    TLOGNFE(WmsLogTag::DMS, "permission denied! calling: %{public}s, pid: %{public}d",
+ 	        SysCapUtil::GetClientName().c_str(), IPCSkeleton::GetCallingPid());
+ 	    return DMError::DM_ERROR_NOT_SYSTEM_APP;
+ 	}
+ 	sptr screenSession = GetScreenSession(screenId);
     if (screenSession == nullptr) {
         TLOGNFE(WmsLogTag::DMS, "screenSession is null.");
         return DMError::DM_ERROR_NULLPTR;
