@@ -112,7 +112,7 @@ if [ "$build" = 1 ]; then
         echo "run.sh: the configuration failed" >&2
         exit 1
     fi
-    grep -oE 'DMS host test: (compiler|googletest|securec|listener mocks).*' "$configure_log"
+    grep -oE 'DMS host test: (compiler|the compiler of C,|googletest|securec|listener mocks).*' "$configure_log"
     rm -f "$configure_log"
     cmake --build "$build_dir" -j "$jobs" || exit 1
 fi

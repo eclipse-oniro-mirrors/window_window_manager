@@ -140,11 +140,16 @@ HWTEST_F(DisplayHookQueryTest, AnswersNoHookForAnotherDisplay, TestSize.Level1)
     Dms().UpdateDisplayHookInfo(DEFAULT_CALLER_UID, true, HookOf(0));
     RunPendingTasks();
 
-    DMHookInfo info;
-    info.displayId_ = DISPLAY_ID_FAKE;
+    // Values that differ from the hook of display 0: a part that DMS changes shows it. DMHookInfo
+    // leaves most of its parts without a value, so the test gives them one.
+    DMHookInfo info = HookOf(DISPLAY_ID_FAKE);
+    info.width_ = HOOK_WIDTH + 1;
+    info.height_ = HOOK_HEIGHT + 1;
+    info.density_ = HOOK_DENSITY + 1.0f;
     Dms().GetDisplayHookInfo(DEFAULT_CALLER_UID, info);
-    EXPECT_EQ(info.width_, 0u);
-    EXPECT_EQ(info.height_, 0u);
+    EXPECT_EQ(info.width_, HOOK_WIDTH + 1);
+    EXPECT_EQ(info.height_, HOOK_HEIGHT + 1);
+    EXPECT_EQ(info.density_, HOOK_DENSITY + 1.0f);
 }
 
 /**

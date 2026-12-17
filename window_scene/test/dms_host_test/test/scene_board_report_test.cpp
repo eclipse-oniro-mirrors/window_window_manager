@@ -690,9 +690,10 @@ HWTEST_F(SetClientTest, IgnoresAClientThatIsNotASystemApplication, TestSize.Leve
 class FullScreenInForceSplitTest : public DmsHostTestBase {
 protected:
     // A display hook for the display 0. DMS answers the client that set it a smaller display.
+    // DMHookInfo leaves most of its parts without a value: {} gives them one.
     static DMHookInfo HookOfDisplay0()
     {
-        DMHookInfo hook;
+        DMHookInfo hook {};
         hook.displayId_ = 0;
         hook.width_ = 720;
         hook.height_ = 1560;

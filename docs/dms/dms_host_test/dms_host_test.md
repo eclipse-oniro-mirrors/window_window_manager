@@ -97,12 +97,39 @@ CMake 中的目标：
 | 项目 | 方案 |
 | --- | --- |
 | 构建系统 | CMake 3.16 及以上 |
-| 编译器 | 默认 `<源码根>/prebuilts/clang/ohos/linux-x86_64/llvm/bin/clang++`（本机为 15.0.4）；源码树中没有这个文件时使用主机的默认编译器。`-DDMS_HOST_TEST_CXX=<编译器>` 指定其他编译器；C 代码（只有 securec）在编译器是 `clang++` 时使用同一目录下的 `clang`，否则使用主机的默认 C 编译器，也可以由 `-DDMS_HOST_TEST_CC=<编译器>` 指定 |
+| 编译器 | 默认 `<源码根>/prebuilts/clang/ohos/linux-x86_64/llvm/bin/clang++`（本机为 15.0.4）；源码树中没有这个文件时使用主机的默认编译器。`-DDMS_HOST_TEST_CXX=<编译器>` 指定其他编译器。C 代码只有 securec，它的编译器跟随 C++ 编译器，取同一套工具链里的 C 编译器：`clang++` 旁边的 `clang`，`g++` 旁边的 `gcc`，`c++` 旁边的 `cc`；都没有时使用主机的默认 C 编译器。也可以用 `-DDMS_HOST_TEST_CC=<编译器>` 指定 |
 | C++ 标准 | C++17，与 `window_scene/screen_session_manager/BUILD.gn` 一致 |
 | 测试库 | gtest 和 gmock，从 `<源码根>/third_party/googletest` 编译 |
 | 产品代码用到的库 | securec 从 `<源码根>/third_party/bounds_checking_function` 编译，使用它的 `BUILD.gn` 中的编译选项，行为与设备上相同。产品代码开始使用它的新函数时，框架不需要改动 |
 | 其他依赖 | python3（配置阶段生成补丁副本和监听者 mock 的方法；运行后填写文档中的生成内容）、`third_party/json` 中的 `nlohmann/json.hpp` |
 | 入口 | `window_scene/test/dms_host_test/run.sh` |
+
+**新环境上先执行的命令。** `./run.sh` 只用到源码树中的三个仓库和主机上的几个工具，不需要编译整个系统，也不需要执行 `build/prebuilts_download.sh` 下载预置工具。在新主机上，或者在新检出的源码树上，先执行：
+
+```bash
+# 1. 主机上的工具：CMake、make、python3、gcc 和 g++。以 Ubuntu、Debian 为例，其他系统安装同名的工具
+sudo apt install -y build-essential cmake python3
+
+# 2. 框架用到的三个仓库。在源码根目录执行；完整执行过 repo sync 的源码树已经有它们，可以跳过
+repo sync third_party/googletest third_party/bounds_checking_function third_party/json
+
+# 3. 编译并运行
+cd foundation/window/window_manager/window_scene/test/dms_host_test
+./run.sh
+```
+
+三个仓库提供 gtest 和 gmock、securec 和 `nlohmann/json.hpp`。源码树不是用 repo 管理时，把这三个仓库放到源码根目录的 `third_party/` 下也可以，它们在 `https://gitcode.com/openharmony/` 下的名字是 `third_party_googletest`、`third_party_bounds_checking_function` 和 `third_party_json`。
+
+预置的 clang 也由 `build/prebuilts_download.sh` 下载。源码树中有它时用它编译，没有时自动改用主机的 `g++` 和 `gcc`，两种编译器下用例的结果相同。`./run.sh` 开始构建时打印所用的两个编译器。
+
+配置失败时，按报错找到缺少的部分：
+
+| 报错中的文字 | 缺少的部分 | 处理 |
+| --- | --- | --- |
+| `No CMAKE_C_COMPILER could be found`、`No CMAKE_CXX_COMPILER could be found` | 主机上没有 C 或 C++ 编译器 | 第 1 步 |
+| `The compiler of C++ is not at`、`The compiler of C, which compiles securec, is not at` | `DMS_HOST_TEST_CXX`、`DMS_HOST_TEST_CC` 或 `OHOS_SOURCE_ROOT` 指向的编译器不存在 | 改正这个变量 |
+| `CMake was unable to find a build program corresponding to` | make | 第 1 步 |
+| `googletest is not at`、`securec is not at` | 第 2 步的仓库，或者 `OHOS_SOURCE_ROOT` 不是源码根目录 | 第 2 步；或者配置时加上 `-DOHOS_SOURCE_ROOT=<源码根>` |
 
 `run.sh` 的用法：
 
@@ -1173,7 +1200,7 @@ DMS 的产品代码（基本原样编译）
 
 在框架目录下执行 `./run.sh`，它依次做三件事：
 
-1. 配置。确定编译器（默认使用 OpenHarmony 源码树自带的 clang），找到源码树中的 googletest 和 securec，运行 `tools/gen_replaced.py` 生成补丁副本、`tools/gen_listener_mocks.py` 生成监听者 mock 的方法。
+1. 配置。确定编译器（默认使用 OpenHarmony 源码树自带的 clang，源码树中没有时使用主机的 g++），找到源码树中的 googletest 和 securec，运行 `tools/gen_replaced.py` 生成补丁副本、`tools/gen_listener_mocks.py` 生成监听者 mock 的方法。
 2. 编译并链接，生成可执行文件 `~/.cache/dms_host_test/dms_host_test`。
 3. 运行这个可执行文件。
 
@@ -1877,6 +1904,9 @@ EXPECT_TRUE(Dms().WakeUpBegin(END_DREAM));
 用例失败正是这张安全网起作用的时候：它说明用例记录下来的行为发生了变化，需要人来确认这个变化是否合理。
 ### 15.5 改动后的验证
 
+验证要使用全新的构建目录。已有的构建目录保留了上一次配置的结果，发现不了配置阶段的错误：有一次 `CMakeLists.txt` 的改动在已有的构建目录里通过了，在全新的构建目录里却找不到编译器，直到换到新环境才暴露。
+
 - 默认构建（源码树自带的 clang）：<!-- GEN:tests:total -->695<!-- /GEN --> 个用例通过；`--isolate` 下每个用例独占一个进程，全部通过。
 - g++ 13.3 加 AddressSanitizer：<!-- GEN:tests:total -->695<!-- /GEN --> 个用例通过，没有 sanitizer 的报告。
+- g++ 13.3 不带 sanitizer，以及源码树中没有预置的 clang 时自动改用主机的 `c++` 和 `cc`：各 <!-- GEN:tests:total -->695<!-- /GEN --> 个用例通过。这两种构建和默认构建都是在全新的构建目录里从零构建的。
 - 模拟一次上游更新：在工作区临时给 `IScreenSessionManager` 加一条声明和它的实现（实现中有一处休眠），给 `IDisplayManagerAgent` 加一个通知方法和它在 proxy 中的声明与实现，在 `test/` 下加一个测试文件，然后运行 `./run.sh --report`。框架没有做任何改动：编译通过，生成的 mock 自动带上了新的通知方法，696 个用例通过。报告列出了新的声明（没有用例，也没有归组）、没有用例的通知、设计文档没有说明的测试文件和新增的休眠，三份文档中的数字由脚本更新。之后恢复产品代码并再次运行，三份文档与模拟之前逐字节相同。

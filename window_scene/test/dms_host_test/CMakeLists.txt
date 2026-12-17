@@ -36,20 +36,69 @@ set(OHOS_SOURCE_ROOT "${OHOS_SOURCE_ROOT_DEFAULT}" CACHE PATH
 # The compilers: the clang of the OpenHarmony source tree when it exists, else the compiler of the
 # host. DMS_HOST_TEST_CXX and DMS_HOST_TEST_CC name other ones, for example -DDMS_HOST_TEST_CXX=g++.
 # C compiles securec only.
+# The docstring of a cache entry is one argument: written as two strings, the command would set a
+# normal variable to all of its arguments, and the build would fail in every new build directory.
 set(DMS_HOST_TEST_CXX "" CACHE STRING
-    "The compiler of the host test. Empty: the clang of the OpenHarmony source tree when it exists, "
-    "else the compiler of the host.")
+    "The compiler of C++. Empty: the clang of the source tree when it exists, else the one of the host.")
 set(DMS_HOST_TEST_CC "" CACHE STRING
-    "The compiler of C for securec. Empty: the clang of the OpenHarmony source tree when it exists, "
-    "else the compiler of the host.")
+    "The compiler of C, for securec. Empty: the one next to the compiler of C++, else the one of the host.")
 if(NOT DMS_HOST_TEST_CXX)
     set(ohos_clang "${OHOS_SOURCE_ROOT}/prebuilts/clang/ohos/linux-x86_64/llvm/bin/clang++")
     if(EXISTS "${ohos_clang}")
         set(DMS_HOST_TEST_CXX "${ohos_clang}")
     endif()
 endif()
-if(DMS_HOST_TEST_CC STREQUAL "" AND DMS_HOST_TEST_CXX MATCHES "/clang\\+\\+$")
-    string(REPLACE "clang++" "clang" DMS_HOST_TEST_CC "${DMS_HOST_TEST_CXX}")
+# The compiler of C follows the compiler of C++: clang stands next to clang++, gcc next to g++, and
+# cc next to c++, also for names with a version, such as g++-13 and gcc-13. A toolchain that is not
+# in the PATH of the host, or a host without cc, compiles securec as well. The file next to the
+# compiler of C++ is used first, then the one next to the file it leads to when it is a link. When
+# neither exists, CMake looks for the name alone, as it does when the compiler of C++ has none of
+# these names.
+if(DMS_HOST_TEST_CC STREQUAL "" AND DMS_HOST_TEST_CXX)
+    set(dms_cxx "${DMS_HOST_TEST_CXX}")
+    if(NOT IS_ABSOLUTE "${dms_cxx}")
+        unset(dms_cxx_program CACHE)
+        find_program(dms_cxx_program NAMES "${dms_cxx}")
+        if(dms_cxx_program)
+            set(dms_cxx "${dms_cxx_program}")
+        endif()
+    endif()
+    get_filename_component(dms_cxx_real "${dms_cxx}" REALPATH)
+    set(dms_cc "")
+    foreach(dms_candidate IN ITEMS "${dms_cxx}" "${dms_cxx_real}")
+        if(NOT IS_ABSOLUTE "${dms_candidate}")
+            continue()
+        endif()
+        if(dms_candidate MATCHES "^(.*)clang\\+\\+(-[0-9][0-9.]*)?$")
+            set(dms_cc_next "${CMAKE_MATCH_1}clang${CMAKE_MATCH_2}")
+        elseif(dms_candidate MATCHES "^(.*)g\\+\\+(-[0-9][0-9.]*)?$")
+            set(dms_cc_next "${CMAKE_MATCH_1}gcc${CMAKE_MATCH_2}")
+        elseif(dms_candidate MATCHES "^(.*)c\\+\\+(-[0-9][0-9.]*)?$")
+            set(dms_cc_next "${CMAKE_MATCH_1}cc${CMAKE_MATCH_2}")
+        else()
+            continue()
+        endif()
+        if(EXISTS "${dms_cc_next}")
+            set(dms_cc "${dms_cc_next}")
+            break()
+        endif()
+        if(NOT dms_cc)
+            set(dms_cc "${dms_cc_next}")
+        endif()
+    endforeach()
+    if(dms_cc AND EXISTS "${dms_cc}")
+        set(DMS_HOST_TEST_CC "${dms_cc}")
+    elseif(dms_cc)
+        get_filename_component(DMS_HOST_TEST_CC "${dms_cc}" NAME)
+    endif()
+endif()
+if(DMS_HOST_TEST_CXX AND IS_ABSOLUTE "${DMS_HOST_TEST_CXX}" AND NOT EXISTS "${DMS_HOST_TEST_CXX}")
+    message(FATAL_ERROR "The compiler of C++ is not at ${DMS_HOST_TEST_CXX}: "
+        "correct DMS_HOST_TEST_CXX or OHOS_SOURCE_ROOT.")
+endif()
+if(DMS_HOST_TEST_CC AND IS_ABSOLUTE "${DMS_HOST_TEST_CC}" AND NOT EXISTS "${DMS_HOST_TEST_CC}")
+    message(FATAL_ERROR "The compiler of C, which compiles securec, is not at ${DMS_HOST_TEST_CC}: "
+        "correct DMS_HOST_TEST_CC.")
 endif()
 if(DMS_HOST_TEST_CXX)
     set(CMAKE_CXX_COMPILER "${DMS_HOST_TEST_CXX}")
@@ -58,7 +107,9 @@ if(DMS_HOST_TEST_CC)
     set(CMAKE_C_COMPILER "${DMS_HOST_TEST_CC}")
 endif()
 
-project(dms_host_test LANGUAGES C CXX)
+# C++ first: a compiler of C++ that does not work on this host is reported as such, before the
+# compiler of C is looked for.
+project(dms_host_test LANGUAGES CXX C)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -83,6 +134,7 @@ endif()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 find_package(Threads REQUIRED)
 message(STATUS "DMS host test: compiler ${CMAKE_CXX_COMPILER}")
+message(STATUS "DMS host test: the compiler of C, for securec: ${CMAKE_C_COMPILER}")
 message(STATUS "DMS host test: googletest ${DMS_HOST_TEST_GOOGLETEST_DIR}")
 
 # ---------------------------------------------------------------------------------------------------

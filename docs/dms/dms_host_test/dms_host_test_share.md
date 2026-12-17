@@ -51,8 +51,15 @@
 
 ### 3.1 准备
 
-- 一份 OpenHarmony 源码树。框架直接引用其中的产品源码、googletest 和预置的 clang，不需要编译整个系统。
-- 主机上装有 CMake 3.16 以上和 python3。
+- 一份 OpenHarmony 源码树。框架直接引用其中的产品源码、googletest、securec 和 json，不需要编译整个系统，也不需要下载预置工具。
+- 新主机上先执行下面的命令，安装编译工具并取出这三个仓库。第二条在源码根目录执行，完整同步过的源码树可以跳过；其他系统安装同名的工具：
+
+  ```bash
+  sudo apt install -y build-essential cmake python3        # CMake、make、python3、gcc、g++，Ubuntu 和 Debian
+  repo sync third_party/googletest third_party/bounds_checking_function third_party/json
+  ```
+
+- 编译器优先用源码树中预置的 clang，没有时自动改用主机的 gcc 和 g++，两者的用例结果相同。
 - 下面的命令都在 `window_scene/test/dms_host_test/` 目录下执行。
 
 ### 3.2 编译和运行
