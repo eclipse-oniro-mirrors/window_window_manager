@@ -1669,6 +1669,15 @@ DMError ScreenSessionManagerClient::SetPrimaryDisplaySystemDpi(float dpi)
     return screenSessionManager_->SetPrimaryDisplaySystemDpi(dpi);
 }
 
+DMError ScreenSessionManagerClient::SetPrimaryDisplaySystemDpi(float dpi, ScreenId screenId)
+{
+    if (!screenSessionManager_) {
+ 	    TLOGE(WmsLogTag::DMS, "screenSessionManager_ is null");
+ 	    return DMError::DM_ERROR_NULLPTR;
+ 	}
+    return screenSessionManager_->SetPrimaryDisplaySystemDpi(dpi, screenId);
+}
+
 void ScreenSessionManagerClient::FreezeScreen(ScreenId screenId, bool isFreeze)
 {
     auto screenSession = GetScreenSession(screenId);
