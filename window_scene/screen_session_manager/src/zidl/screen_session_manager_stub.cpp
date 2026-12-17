@@ -1688,6 +1688,10 @@ int32_t ScreenSessionManagerStub::OnRemoteRequestInner(uint32_t code, MessagePar
             ProcSetPrimaryDisplaySystemDpi(data, reply);
             break;
         }
+        case DisplayManagerMessage::TRANS_ID_SET_PRIMARY_DISPLAY_SYSTEM_DPI_WITH_SCREEN_ID: {
+ 	        ProcSetPrimaryDisplaySystemDpiWithScreenId(data, reply);
+ 	        break;
+ 	    }
         case DisplayManagerMessage::TRANS_ID_SET_VIRTUAL_SCREEN_AUTO_ROTATION: {
             ProcSetVirtualScreenAutoRotation(data, reply);
             break;
@@ -2157,6 +2161,27 @@ void ScreenSessionManagerStub::ProcSetPrimaryDisplaySystemDpi(MessageParcel& dat
     }
     DMError ret = SetPrimaryDisplaySystemDpi(dpi);
     reply.WriteInt32(static_cast<int32_t>(ret));
+}
+
+void ScreenSessionManagerStub::ProcSetPrimaryDisplaySystemDpiWithScreenId(
+    MessageParcel& data, MessageParcel& reply)
+{
+    if (!SessionPermission::IsSystemCalling()) {
+ 	    TLOGE(WmsLogTag::DMS, "only support system calling.");
+ 	    return;
+ 	}
+ 	float dpi = INVALID_DEFAULT_DENSITY;
+ 	if (!data.ReadFloat(dpi)) {
+ 	    TLOGE(WmsLogTag::DMS, "Read dpi failed.");
+ 	    return;
+ 	}
+ 	ScreenId screenId = SCREEN_ID_INVALID;
+ 	if (!data.ReadUint64(screenId)) {
+ 	    TLOGE(WmsLogTag::DMS, "Read screenId failed.");
+ 	    return;
+ 	}
+ 	DMError ret = SetPrimaryDisplaySystemDpi(dpi, screenId);
+ 	reply.WriteInt32(static_cast<int32_t>(ret));
 }
 
 void ScreenSessionManagerStub::ProcSetVirtualScreenAutoRotation(MessageParcel& data, MessageParcel& reply)
