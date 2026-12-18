@@ -351,10 +351,10 @@ namespace window {
    * @since 26.1.0 dynamic&static
    */
   export interface AvoidAreaInsets {
-    left: number;
-    top: number;
-    right: number;
-    bottom: number;
+    left: int;
+    top: int;
+    right: int;
+    bottom: int;
   }
 
   export class AvoidAreaInternal implements AvoidArea {
@@ -366,10 +366,10 @@ namespace window {
   }
 
   export class AvoidAreaInsetsInternal implements AvoidAreaInsets {
-    left: number;
-    top: number;
-    right: number;
-    bottom: number;
+    left: int;
+    top: int;
+    right: int;
+    bottom: int;
   }
 
   export interface UIEnvAvoidAreaVP {

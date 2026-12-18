@@ -615,13 +615,13 @@ HWTEST_F(WindowSceneSessionImplImmersiveTest, GetAvoidAreaInsets, TestSize.Level
 
     insets = AvoidAreaInsets{};
     EXPECT_EQ(WMError::WM_OK, window->GetAvoidAreaInsets(insets));
-    EXPECT_EQ(insets.left, 30u);
-    EXPECT_EQ(insets.top, 40u);
+    EXPECT_EQ(insets.left_, 30u);
+    EXPECT_EQ(insets.top_, 40u);
 
     EXPECT_CALL(*session, GetAllAvoidAreas(testing::_)).Times(0);
     insets = AvoidAreaInsets{};
     EXPECT_EQ(WMError::WM_OK, window->GetAvoidAreaInsets(insets));
-    EXPECT_EQ(insets.left, 30u);
+    EXPECT_EQ(insets.left_, 30u);
 }
 
 /**
@@ -786,10 +786,10 @@ HWTEST_F(WindowSceneSessionImplImmersiveTest, GetAvoidAreaInsetsEmptyRect, TestS
 
     AvoidAreaInsets insets;
     EXPECT_EQ(WMError::WM_OK, window->GetAvoidAreaInsets(insets));
-    EXPECT_EQ(insets.left, 30u);
-    EXPECT_EQ(insets.top, 40u);
-    EXPECT_EQ(insets.right, 0u);
-    EXPECT_EQ(insets.bottom, 0u);
+    EXPECT_EQ(insets.left_, 30u);
+    EXPECT_EQ(insets.top_, 40u);
+    EXPECT_EQ(insets.right_, 0u);
+    EXPECT_EQ(insets.bottom_, 0u);
 }
 
 /**

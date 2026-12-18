@@ -1164,13 +1164,13 @@ ani_object AniWindowUtils::CreateAniAvoidAreaInsets(ani_env* env, const AvoidAre
         return AniWindowUtils::CreateAniUndefined(env);
     }
     CallAniMethodVoid(env, aniInsets, aniClass, "<set>left", nullptr,
-        static_cast<ani_int>(insets.left));
+        static_cast<ani_int>(insets.left_));
     CallAniMethodVoid(env, aniInsets, aniClass, Builder::BuildSetterName("top").c_str(), nullptr,
-        static_cast<ani_int>(insets.top));
+        static_cast<ani_int>(insets.top_));
     CallAniMethodVoid(env, aniInsets, aniClass, Builder::BuildSetterName("right").c_str(), nullptr,
-        static_cast<ani_int>(insets.right));
+        static_cast<ani_int>(insets.right_));
     CallAniMethodVoid(env, aniInsets, aniClass, Builder::BuildSetterName("bottom").c_str(), nullptr,
-        static_cast<ani_int>(insets.bottom));
+        static_cast<ani_int>(insets.bottom_));
     return aniInsets;
 }
 

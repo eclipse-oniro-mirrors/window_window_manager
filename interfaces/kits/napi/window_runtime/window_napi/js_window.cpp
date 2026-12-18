@@ -4692,8 +4692,8 @@ napi_value JsWindow::OnGetAvoidAreaInsets(napi_env env, napi_callback_info info)
         return NapiThrowError(env, errCode,
             "[window][getAvoidAreaInsets]msg: Get insets failed");
     }
-    napi_value insetsObj = ConvertAvoidAreaInsetsToJsValue(env, insets.left, insets.top,
-        insets.right, insets.bottom);
+    napi_value insetsObj = ConvertAvoidAreaInsetsToJsValue(env, insets.left_, insets.top_,
+        insets.right_, insets.bottom_);
     if (!insetsObj) {
         return NapiThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
             "[window][getAvoidAreaInsets]msg: Convert insets failed");

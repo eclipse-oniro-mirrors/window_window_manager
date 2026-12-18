@@ -8047,10 +8047,10 @@ WMError WindowSessionImpl::GetAvoidAreaInsets(AvoidAreaInsets& insets)
         }
     };
     for (const auto& [type, area] : rawMap) {
-        updateInset(insets.left, area.leftRect_, area.leftRect_.posX_ + static_cast<int32_t>(area.leftRect_.width_));
-        updateInset(insets.top, area.topRect_, area.topRect_.posY_ + static_cast<int32_t>(area.topRect_.height_));
-        updateInset(insets.right, area.rightRect_, static_cast<int32_t>(windowRect.width_) - area.rightRect_.posX_);
-        updateInset(insets.bottom, area.bottomRect_, static_cast<int32_t>(windowRect.height_) - area.bottomRect_.posY_);
+        updateInset(insets.left_, area.leftRect_, area.leftRect_.posX_ + static_cast<int32_t>(area.leftRect_.width_));
+        updateInset(insets.top_, area.topRect_, area.topRect_.posY_ + static_cast<int32_t>(area.topRect_.height_));
+        updateInset(insets.right_, area.rightRect_, static_cast<int32_t>(windowRect.width_) - area.rightRect_.posX_);
+        updateInset(insets.bottom_, area.bottomRect_, static_cast<int32_t>(windowRect.height_) - area.bottomRect_.posY_);
     }
     return WMError::WM_OK;
 }

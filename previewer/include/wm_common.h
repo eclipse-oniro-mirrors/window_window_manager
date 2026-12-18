@@ -1337,10 +1337,10 @@ public:
  *        from the corresponding edge.
  */
 struct AvoidAreaInsets {
-    uint32_t left { 0 };
-    uint32_t top { 0 };
-    uint32_t right { 0 };
-    uint32_t bottom { 0 };
+    uint32_t left_ { 0 };
+    uint32_t top_ { 0 };
+    uint32_t right_ { 0 };
+    uint32_t bottom_ { 0 };
 };
 
 /**
