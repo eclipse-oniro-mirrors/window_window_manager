@@ -62,6 +62,7 @@
             OHOS::Rosen::SceneSessionManager::GetCurrentUserId*;
             OHOS::Rosen::SceneSessionManager::GetCustomDecorHeight*;
             OHOS::Rosen::SceneSessionManager::GetDelayRemoveSnapshot*;
+            OHOS::Rosen::SceneSessionManager::GetExtensionHostWindowBundleName*;
             OHOS::Rosen::SceneSessionManager::GetFocusedSessionId*;
             OHOS::Rosen::SceneSessionManager::GetInstance*;
             OHOS::Rosen::SceneSessionManager::GetInstanceCount*;

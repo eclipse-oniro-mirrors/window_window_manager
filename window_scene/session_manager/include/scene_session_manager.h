@@ -650,6 +650,7 @@ public:
     WSError GetHostWindowRect(int32_t hostWindowId, Rect& rect, bool useHookedSize = false) override;
     WSError GetHostGlobalScaledRect(int32_t hostWindowId, Rect& globalScaledRect,
         bool useHookedSize = false) override;
+    std::string GetExtensionHostWindowBundleName(const sptr<IRemoteObject>& token);
     WSError UpdateExtensionParent(const sptr<IRemoteObject>& token,
         const UpdateExtensionParentParams& params, uint32_t& newSubWindowLevel) override;
     void TransferExtensionFlags(int32_t persistentId, uint32_t extensionWindowFlags,

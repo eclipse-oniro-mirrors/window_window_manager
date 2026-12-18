@@ -2322,6 +2322,8 @@ napi_value CreateJsSessionInfo(napi_env env, const SessionInfo& sessionInfo,
         CreateJsValue(env, sessionInfo.hostAppInstanceKey));
     napi_set_named_property(env, objValue, "hostAbilityName",
         CreateJsValue(env, sessionInfo.hostAbilityName));
+    napi_set_named_property(env, objValue, "hostWindowBundleName",
+        CreateJsValue(env, sessionInfo.hostWindowBundleName));
     napi_set_named_property(env, objValue, "isGamePreLaunch",
         CreateJsValue(env, sessionInfo.isGamePrelaunch_));
     napi_set_named_property(env, objValue, "reuseSessionInGamePreLaunch",

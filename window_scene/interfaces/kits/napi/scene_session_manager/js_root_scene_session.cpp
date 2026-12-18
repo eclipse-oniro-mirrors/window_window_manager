@@ -445,6 +445,9 @@ void JsRootSceneSession::PendingSessionActivation(SessionInfo& info)
             info.callerPersistentId_ = INVALID_SESSION_ID;
         }
 
+        info.hostWindowBundleName =
+            SceneSessionManager::GetInstance().GetExtensionHostWindowBundleName(info.callerToken_);
+
         auto focusedOnShow = info.want->GetBoolParam(AAFwk::Want::PARAM_RESV_WINDOW_FOCUSED, true);
         sceneSession->SetFocusedOnShow(focusedOnShow);
 

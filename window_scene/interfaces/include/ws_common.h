@@ -486,6 +486,7 @@ struct SessionInfo {
     int32_t callerPersistentId_ = INVALID_SESSION_ID;
     std::string callerBundleName_ = "";
     std::string callerAbilityName_ = "";
+    std::string hostWindowBundleName = ""; // bundleName of UIExtension host window when UIExtension is the caller
     uint32_t callState_ = 0;
     uint32_t callingTokenId_ = 0;
     int32_t callerTypeForAnco = 0;

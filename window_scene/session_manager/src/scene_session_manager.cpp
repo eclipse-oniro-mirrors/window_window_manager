@@ -18824,6 +18824,26 @@ bool SceneSessionManager::GetExtensionWindowIds(const sptr<IRemoteObject>& token
     return true;
 }
 
+std::string SceneSessionManager::GetExtensionHostWindowBundleName(const sptr<IRemoteObject>& token)
+{
+    auto task = [this, token]() -> std::string {
+        if (token == nullptr) {
+            return "";
+        }
+        int32_t persistentId = INVALID_SESSION_ID;
+        int32_t parentId = INVALID_SESSION_ID;
+        if (!GetExtensionWindowIds(token, persistentId, parentId)) {
+            return "";
+        }
+        auto hostSession = GetSceneSession(parentId);
+        if (hostSession == nullptr) {
+            return "";
+        }
+        return hostSession->GetSessionInfo().bundleName_;
+    };
+    return taskScheduler_->PostSyncTask(task, "GetExtensionHostWindowBundleName");
+}
+
 void SceneSessionManager::DestroyExtensionSession(const sptr<IRemoteObject>& remoteExtSession, bool isConstrainedModal)
 {
     const char* const where = __func__;
