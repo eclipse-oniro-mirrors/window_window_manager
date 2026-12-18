@@ -3766,7 +3766,6 @@ bool SceneSession::CheckGetMainWindowAvoidAreaAvailable(WindowMode winMode, Avoi
     return false;
 }
 
-// TODO: This method has potential bug risk and needs further evaluation before next modification.
 bool SceneSession::CheckGetSystemWindowAvoidAreaAvailable()
 {
     return systemConfig_.IsPhoneWindow() || systemConfig_.IsPadWindow();
