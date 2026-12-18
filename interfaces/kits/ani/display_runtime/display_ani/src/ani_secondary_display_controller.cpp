@@ -360,7 +360,7 @@ ani_status ANI_SecondaryDisplayController_Constructor(ani_vm *vm, uint32_t *resu
             reinterpret_cast<void *>(AniSecondaryDisplayController::StartAni)},
         ani_native_function {"stopSecondaryDisplayNative", "l:",
             reinterpret_cast<void *>(AniSecondaryDisplayController::StopAni)},
-        ani_native_function {"onSecondaryDisplayAvailableNative", "lC{std.core.Function1}:",
+        ani_native_function {"onSecondaryDisplayAvailableNative", nullptr,
             reinterpret_cast<void *>(AniSecondaryDisplayController::OnSecondaryDisplayAvailableAni)},
         ani_native_function {"offSecondaryDisplayAvailableNative", nullptr,
             reinterpret_cast<void *>(AniSecondaryDisplayController::OffSecondaryDisplayAvailableAni)},
