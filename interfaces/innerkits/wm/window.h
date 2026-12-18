@@ -1793,7 +1793,7 @@ public:
      * @param insets Output aggregated insets.
      * @return WM_OK means get success, others means get failed.
      */
-    virtual WMError GetAvoidAreaInsets(AvoidAreaInsets& insets) { return WMError::WM_OK; }
+    virtual WMError GetAvoidAreaInsets(AvoidAreaInsets& insets) { return WMError::WM_ERROR_DEVICE_NOT_SUPPORT; }
 
     /**
      * @brief Register avoid area insets change listener.
@@ -1803,7 +1803,7 @@ public:
      */
     virtual WMError RegisterAvoidAreaInsetsChangeListener(const sptr<IAvoidAreaInsetsChangedListener>& listener)
     {
-        return WMError::WM_OK;
+        return WMError::WM_ERROR_DEVICE_NOT_SUPPORT;
     }
 
     /**
@@ -1814,7 +1814,7 @@ public:
      */
     virtual WMError UnregisterAvoidAreaInsetsChangeListener(const sptr<IAvoidAreaInsetsChangedListener>& listener)
     {
-        return WMError::WM_OK;
+        return WMError::WM_ERROR_DEVICE_NOT_SUPPORT;
     }
 
     /**
