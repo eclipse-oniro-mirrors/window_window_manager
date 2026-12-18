@@ -183,6 +183,12 @@ bool ClientAgentContainer<T1, T2>::UnRegisterAttribute(uintptr_t key, const sptr
         }
         attributes.erase(iter);
     }
+    // Release the entry (and its strong sptr) once no attribute is listened on this key.
+    // pid/system/deathRecipient are intentionally left to RegisterAgent/RemoveAgent paths,
+    // so an agent that is also registered via RegisterAgent keeps its bookkeeping intact.
+    if (attributes.empty()) {
+        attributeAgentMap_.erase(key);
+    }
     return true;
 }
 
@@ -249,6 +255,10 @@ bool ClientAgentContainer<T1, T2>::UnregisterAgentLocked(std::set<sptr<T1>>& age
         agentPidMap_.erase(agentPidIt);
         WLOGFD("agent pid: %{public}d unregistered", agentPid);
     }
+    auto agentSystemIt = agentSystemMap_.find(*iter);
+    if (agentSystemIt != agentSystemMap_.end()) {
+        agentSystemMap_.erase(agentSystemIt);
+    }
     agents.erase(iter);
     WLOGFD("agent unregistered");
     return true;
@@ -275,6 +285,19 @@ void ClientAgentContainer<T1, T2>::RemoveAgent(const sptr<IRemoteObject>& remote
         UnregisterAgentLocked(it->second, remoteObject);
         if (it->second.empty()) {
             it = agentMap_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    // Remove attribute agents that match the dead remote object, and release their
+    // pid/system entries. Erase on a missing key is a safe no-op for the case where
+    // the same agent was also registered through RegisterAgent.
+    for (auto it = attributeAgentMap_.begin(); it != attributeAgentMap_.end();) {
+        auto& agent = it->second.first;
+        if (agent != nullptr && agent->AsObject() == remoteObject) {
+            agentPidMap_.erase(agent);
+            agentSystemMap_.erase(agent);
+            it = attributeAgentMap_.erase(it);
         } else {
             ++it;
         }
