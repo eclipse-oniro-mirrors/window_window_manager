@@ -7943,8 +7943,11 @@ void WindowSessionImpl::NotifyAvoidAreaChange(const sptr<AvoidArea>& avoidArea, 
 
 void WindowSessionImpl::NotifyAvoidAreaInsetsChange()
 {
-    std::lock_guard<std::recursive_mutex> lockListener(avoidAreaInsetsChangeListenerMutex_);
-    auto listeners = GetListeners<IAvoidAreaInsetsChangedListener>();
+    std::vector<sptr<IAvoidAreaInsetsChangedListener>> listeners;
+    {
+        std::lock_guard<std::recursive_mutex> lockListener(avoidAreaInsetsChangeListenerMutex_);
+        listeners = GetListeners<IAvoidAreaInsetsChangedListener>();
+    }
     for (auto& listener : listeners) {
         if (listener) {
             listener->OnAvoidAreaInsetsChanged();

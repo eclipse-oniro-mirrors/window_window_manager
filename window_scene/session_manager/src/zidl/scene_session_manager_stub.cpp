@@ -1246,6 +1246,10 @@ int SceneSessionManagerStub::HandleUpdateSessionAvoidAreaListener(MessageParcel&
     if (!data.ReadUint32(listenerTypeValue)) {
         return ERR_INVALID_DATA;
     }
+    if (listenerTypeValue > static_cast<uint32_t>(AvoidAreaListenerType::AVOID_AREA_INSETS_CHANGE)) {
+        TLOGE(WmsLogTag::WMS_SYSTEM, "invalid listenerTypeValue: %{public}u", listenerTypeValue);
+        return ERR_INVALID_DATA;
+    }
     auto listenerType = static_cast<AvoidAreaListenerType>(listenerTypeValue);
     WSError errCode = UpdateSessionAvoidAreaListener(persistentId, haveAvoidAreaListener, listenerType);
     reply.WriteUint32(static_cast<uint32_t>(errCode));

@@ -4759,7 +4759,7 @@ napi_value JsWindow::OnUnregisterAvoidAreaInsetsChange(napi_env env, napi_callba
     if (!windowToken_) {
         TLOGE(WmsLogTag::WMS_IMMS, "Window is nullptr");
         return NapiThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
-            "[window][onAvoidAreaInsetsChange]msg: The window is not created or destroyed.");
+            "[window][offAvoidAreaInsetsChange]msg: The window is not created or destroyed.");
     }
     sptr<Window> windowToken = windowToken_;
     std::string errMsg;
