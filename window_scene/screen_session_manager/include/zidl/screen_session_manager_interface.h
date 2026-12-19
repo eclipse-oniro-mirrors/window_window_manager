@@ -303,6 +303,7 @@ public:
     virtual void DumpAllScreensInfo(std::string& dumpInfo) {}
     virtual void DumpSpecialScreenInfo(ScreenId id, std::string& dumpInfo) {}
     virtual DMError SetPrimaryDisplaySystemDpi(float dpi) { return DMError::DM_OK; }
+    virtual DMError SetPrimaryDisplaySystemDpi(float dpi, ScreenId screenId) { return DMError::DM_OK; }
     // Fold Screen
     virtual void SetFoldDisplayMode(const FoldDisplayMode displayMode) {}
     virtual DMError SetFoldDisplayModeFromJs(const FoldDisplayMode displayMode,

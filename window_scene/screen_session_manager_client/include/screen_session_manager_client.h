@@ -151,6 +151,7 @@ public:
     void OnTentModeChange(TentMode tentMode) override;
     void SetInternalClipToBounds(ScreenId screenId, bool clipToBounds) override;
     DMError SetPrimaryDisplaySystemDpi(float dpi);
+    DMError SetPrimaryDisplaySystemDpi(float dpi, ScreenId screenId);
     void FreezeScreen(ScreenId screenId, bool isFreeze);
     std::shared_ptr<Media::PixelMap> GetScreenSnapshotWithAllWindows(ScreenId screenId, float scaleX, float scaleY,
         bool isFreeze);

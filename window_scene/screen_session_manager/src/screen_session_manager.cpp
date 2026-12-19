@@ -18276,7 +18276,16 @@ DMError ScreenSessionManager::SetPrimaryDisplaySystemDpi(float virtualPixelRatio
         TLOGNFE(WmsLogTag::DMS, "displayInfo is null.");
         return DMError::DM_ERROR_NULLPTR;
     }
-    ScreenId screenId = displayInfo->GetScreenId();
+    return SetPrimaryDisplaySystemDpi(virtualPixelRatio, displayInfo->GetScreenId());
+}
+
+DMError ScreenSessionManager::SetPrimaryDisplaySystemDpi(float virtualPixelRatio, ScreenId screenId)
+{
+    if (!SessionPermission::IsSystemCalling()) {
+        TLOGNFE(WmsLogTag::DMS, "permission denied! calling: %{public}s, pid: %{public}d",
+            SysCapUtil::GetClientName().c_str(), IPCSkeleton::GetCallingPid());
+        return DMError::DM_ERROR_NOT_SYSTEM_APP;
+    }
     sptr<ScreenSession> screenSession = GetScreenSession(screenId);
     if (screenSession == nullptr) {
         TLOGNFE(WmsLogTag::DMS, "screenSession is null.");
@@ -18288,7 +18297,7 @@ DMError ScreenSessionManager::SetPrimaryDisplaySystemDpi(float virtualPixelRatio
     NotifyDisplayStateChange(screenId, screenSession->ConvertToDisplayInfo(),
         {}, DisplayStateChangeType::VIRTUAL_PIXEL_RATIO_CHANGE);
     TLOGNFI(WmsLogTag::DMS, "displayId: %{public}" PRIu64 " densityInCurResolution: %{public}f",
-        displayInfo->GetDisplayId(), screenSession->GetDensityInCurResolution());
+        screenId, screenSession->GetDensityInCurResolution());
     return DMError::DM_OK;
 }
 

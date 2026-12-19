@@ -283,6 +283,7 @@ public:
     DMError SetSupportsInput(DisplayId displayId, bool supportsInput) override;
     DMError GetBundleName(DisplayId displayId, std::string& bundleName) override;
     DMError SetPrimaryDisplaySystemDpi(float dpi) override;
+    DMError SetPrimaryDisplaySystemDpi(float dpi, ScreenId screenId) override;
     DMError SetVirtualScreenAutoRotation(ScreenId screenId, bool enable) override;
     DMError SetVirtualScreenCursorMode(ScreenId screenId, RSVirtualScreenCursorMode mode) override;
     DMError SetScreenPrivacyWindowTagSwitch(ScreenId screenId, const std::vector<std::string>& privacyWindowTag,
