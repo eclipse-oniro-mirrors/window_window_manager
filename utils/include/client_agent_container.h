@@ -43,6 +43,7 @@ public:
     void SetAgentDeathCallback(std::function<void(const sptr<IRemoteObject>&)> callback);
     int32_t GetAgentPid(const sptr<T1>& agent);
     bool GetAgentSystem(const sptr<T1>& agent);
+    bool HasAgent(const sptr<T1>& agent);
     std::map<uintptr_t, std::pair<sptr<T1>, std::set<T2>>> GetAttributeAgentsMap();
     template <typename Func>
     auto ParseAttributeAgentsMap(Func&& func);
@@ -340,6 +341,31 @@ bool ClientAgentContainer<T1, T2>::GetAgentSystem(const sptr<T1>& agent)
         return false;
     }
     return agentSystemMap_[agent];
+}
+
+template<typename T1, typename T2>
+bool ClientAgentContainer<T1, T2>::HasAgent(const sptr<T1>& agent)
+{
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    if (agent == nullptr) {
+        return false;
+    }
+    sptr<IRemoteObject> remoteObject = agent->AsObject();
+    if (remoteObject == nullptr) {
+        return false;
+    }
+    for (auto& agents : agentMap_) {
+        if (std::find_if(agents.second.begin(), agents.second.end(), finder_t(remoteObject)) != agents.second.end()) {
+            return true;
+        }
+    }
+    for (auto& attributeAgents : attributeAgentMap_) {
+        const sptr<T1>& registeredAgent = attributeAgents.second.first;
+        if (registeredAgent != nullptr && registeredAgent->AsObject() == remoteObject) {
+            return true;
+        }
+    }
+    return false;
 }
 
 }

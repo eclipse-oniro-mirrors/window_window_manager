@@ -91,14 +91,17 @@ public:
         const std::vector<std::string>& attributes, DisplayId displayId, int32_t uid = INVALID_UID);
     void SetAgentDisplayInfo(const sptr<IDisplayManagerAgent>& agent, int32_t userId, DisplayId displayId);
     AgentDisplayInfo GetAgentDisplayInfo(const sptr<IDisplayManagerAgent>& agent);
-    void RemoveAgentDisplayInfo(const sptr<IDisplayManagerAgent>& agent);
+    void RemoveAgentDisplayInfoIfUnregistered(const sptr<IDisplayManagerAgent>& agent);
+    void RemoveAgentDisplayInfo(const sptr<IRemoteObject>& remoteObject);
+    void AddDisplayIdToUserAgents(int32_t userId, DisplayId displayId);
+    void RemoveDisplayIdFromAllAgents(DisplayId displayId);
     std::set<sptr<IDisplayManagerAgent>> GetFilteredAgents(
         DisplayManagerAgentType type, DisplayId displayId, int32_t foregroundUserId);
 private:
-    ScreenSessionManagerAdapter() {}
+    ScreenSessionManagerAdapter();
     virtual ~ScreenSessionManagerAdapter() = default;
     std::mutex agentDisplayInfoMapMutex_;
-    std::map<sptr<IDisplayManagerAgent>, AgentDisplayInfo> agentDisplayInfoMap_;
+    std::map<uintptr_t, AgentDisplayInfo> agentDisplayInfoMap_;
 };
 }
 }
