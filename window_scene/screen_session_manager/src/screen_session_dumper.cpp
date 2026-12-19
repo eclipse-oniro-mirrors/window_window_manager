@@ -17,6 +17,8 @@
 
 #include <csignal>
 #include <fstream>
+#include <sstream>
+#include <sys/stat.h>
 #include <transaction/rs_interfaces.h>
 
 #include "fold_screen_common.h"
@@ -26,6 +28,7 @@
 #include "fold_screen_controller/super_fold_state_manager.h"
 #include "fold_screen_state_internel.h"
 #include "parameters.h"
+#include "tracepoint/tracepoint.h"
 #include "power_mgr_client.h"
 #include "screen_rotation_property.h"
 #include "screen_scene_config.h"
@@ -45,6 +48,13 @@ constexpr int MAX_DUMPER_PARAM_NUMBER = 10;
 const std::string ARG_DUMP_HELP = "-h";
 const std::string ARG_DUMP_ALL = "-a";
 const std::string ARG_DUMP_FOLD_STATUS = "-f";
+constexpr char K_ARG_ACTIVATE_TP[] = "activetp";
+constexpr char K_ARG_DEACTIVATE_TP[] = "deactivetp";
+constexpr char K_ARG_SHOW_TP[] = "showtp";
+constexpr char K_ARG_TP_NAME[] = "-p";
+constexpr char K_ARG_TP_TYPE[] = "-t";
+constexpr char K_ARG_TP_ALIVE[] = "-a";
+constexpr char K_ARG_TP_USER_PARAM[] = "-u";
 constexpr int DUMPER_PARAM_INDEX_ONE = 1;
 constexpr int DUMPER_PARAM_INDEX_TWO = 2;
 constexpr int DUMPER_PARAM_INDEX_THREE = 3;
@@ -108,6 +118,7 @@ const int32_t ANGLE_CHANGE_FOLDED_BEGIN = 20;
 const int32_t ANGLE_CHANGE_FOLDED = 0;
 const int32_t INVALID_VALUE = -1;
 #endif
+
 }
 
 static std::string GetProcessNameByPid(int32_t pid)
@@ -200,6 +211,87 @@ bool ScreenSessionDumper::IsConcurrentUser()
     return ScreenSceneConfig::IsConcurrentUser();
 }
 
+bool ScreenSessionDumper::IsActivateTpCommand() const
+{
+    return !params_.empty() && params_[0] == K_ARG_ACTIVATE_TP;
+}
+
+bool ScreenSessionDumper::IsDeactivateTpCommand() const
+{
+    return !params_.empty() && params_[0] == K_ARG_DEACTIVATE_TP;
+}
+
+bool ScreenSessionDumper::IsShowTpCommand() const
+{
+    return !params_.empty() && params_[0] == K_ARG_SHOW_TP;
+}
+
+void ScreenSessionDumper::ExecuteActivateTpCommand()
+{
+    std::string tpName;
+    std::string typeStr = "callback";
+    uint64_t aliveNum = 1;
+    std::string userParam;
+    for (size_t i = 1; i < params_.size(); ++i) {
+        if (params_[i] == K_ARG_TP_NAME && i + 1 < params_.size()) {
+            tpName = params_[++i];
+        } else if (params_[i] == K_ARG_TP_TYPE && i + 1 < params_.size()) {
+            typeStr = params_[++i];
+        } else if (params_[i] == K_ARG_TP_ALIVE && i + 1 < params_.size()) {
+            uint64_t num = 0;
+            std::istringstream iss(params_[i + 1]);
+            if ((iss >> num) && (num >= 1)) {
+                aliveNum = num;
+            }
+            ++i;
+        } else if (params_[i] == K_ARG_TP_USER_PARAM) {
+            size_t paramStart = i + 1;
+            for (size_t j = paramStart; j < params_.size(); ++j) {
+                userParam += (userParam.empty() ? "" : " ") + params_[j];
+            }
+            i = params_.size();
+        }
+    }
+    if (tpName.empty()) {
+        dumpInfo_ = "{\"status\":\"error\",\"message\":\"-p tpname is required\"}";
+        return;
+    }
+    dumpInfo_ = WmTracePoint::GetInstance().ActivateTracePoint(tpName, typeStr, aliveNum, userParam);
+}
+
+void ScreenSessionDumper::ExecuteDeactivateTpCommand()
+{
+    std::string tpName;
+    bool deactivateAll = false;
+    for (size_t i = 1; i < params_.size(); ++i) {
+        if (params_[i] == K_ARG_TP_NAME && i + 1 < params_.size()) {
+            tpName = params_[++i];
+        } else if (params_[i] == K_ARG_TP_ALIVE) {
+            deactivateAll = true;
+        }
+    }
+    if (deactivateAll || tpName.empty()) {
+        dumpInfo_ = WmTracePoint::GetInstance().DeactivateAllTracePoints();
+    } else {
+        dumpInfo_ = WmTracePoint::GetInstance().DeactivateTracePoint(tpName);
+    }
+}
+
+void ScreenSessionDumper::ExecuteShowTpCommand()
+{
+    std::string tpName;
+    for (size_t i = 1; i < params_.size(); ++i) {
+        if (params_[i] == K_ARG_TP_NAME && i + 1 < params_.size()) {
+            tpName = params_[++i];
+        }
+    }
+    if (tpName.empty()) {
+        dumpInfo_ = WmTracePoint::GetInstance().QueryAllTracePoints();
+    } else {
+        dumpInfo_ = WmTracePoint::GetInstance().QueryTracePoint(tpName);
+    }
+}
+
 void ScreenSessionDumper::OutputDumpInfo()
 {
     if (fd_ < 0) {
@@ -237,6 +329,7 @@ void ScreenSessionDumper::ExecuteDumpCmd()
         TLOGE(WmsLogTag::DMS, "params is null");
         return;
     }
+
     if (params_[0] == ARG_DUMP_HELP) {
         ShowHelpInfo();
     } else if (params_[0] == ARG_DUMP_ALL) {
@@ -247,6 +340,7 @@ void ScreenSessionDumper::ExecuteDumpCmd()
             ShowUserScreenRelation();
         }
         AppendSectionLine();
+        ExecuteShowLabelCommand();
     } else if (params_[0] == ARG_DUMP_FOLD_STATUS) {
         DumpFoldStatus();
     } else if (params_[0] == ARG_DUMP_LCD_STATUS) {
@@ -258,6 +352,16 @@ void ScreenSessionDumper::ExecuteDumpCmd()
         return;
     } else if (params_[0] == ARG_CLEAR_LABEL) {
         ExecuteClearLabelCommand();
+    } else if (IsActivateTpCommand()) {
+        ExecuteActivateTpCommand();
+        OutputDumpInfo();
+        return;
+    } else if (IsDeactivateTpCommand()) {
+        ExecuteDeactivateTpCommand();
+        OutputDumpInfo();
+        return;
+    } else if (IsShowTpCommand()) {
+        ExecuteShowTpCommand();
         OutputDumpInfo();
         return;
     }
@@ -440,6 +544,13 @@ void ScreenSessionDumper::ShowHelpInfo()
         .append("|help text for the tool\n")
         .append(" -a                             ")
         .append("|dump all screen information in the system\n")
+        .append(" activetp -p <name> [-t <type>] ")
+        .append("|activate a WM trace point\n")
+        .append("            [-a <alive>] [-u <param>]\n")
+        .append(" deactivatp [-p <name>] [-a]    ")
+        .append("|deactivate WM trace point(s)\n")
+        .append(" showtp [-p <name>]             ")
+        .append("|query WM trace point info\n")
         .append(" -z                             ")
         .append("|switch to fold half status\n")
         .append(" -y                             ")
