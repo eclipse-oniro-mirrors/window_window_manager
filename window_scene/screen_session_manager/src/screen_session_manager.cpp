@@ -16935,7 +16935,11 @@ void ScreenSessionManager::SwitchScrollParam(FoldDisplayMode displayMode)
         system::SetParameter("persist.scrollable.velocityScale", scrollVelocityScale);
         system::SetParameter("persist.scrollable.friction", scrollFriction);
     };
-    taskScheduler_->PostAsyncTask(task, "SwitchScrollParam");
+    if (ffrtQueueHelper_ != nullptr) {
+        ffrtQueueHelper_->SubmitTask(std::move(task), "SwitchScrollParam");
+    } else {
+        taskScheduler_->PostAsyncTask(std::move(task), "SwitchScrollParam");
+    }
 }
 
 void ScreenSessionManager::MultiScreenModeChange(const std::string& firstScreenIdStr,
