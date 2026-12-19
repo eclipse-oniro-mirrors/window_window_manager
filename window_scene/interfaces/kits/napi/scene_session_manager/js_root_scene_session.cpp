@@ -454,8 +454,7 @@ void JsRootSceneSession::PendingSessionActivation(SessionInfo& info)
         std::string continueSessionId = info.want->GetStringParam(Rosen::PARAM_KEY::PARAM_DMS_CONTINUE_SESSION_ID_KEY);
         if (!continueSessionId.empty()) {
             info.continueSessionId_ = continueSessionId;
-            TLOGI(WmsLogTag::WMS_LIFE, "continueSessionId from ability manager: %{public}s",
-                continueSessionId.c_str());
+            TLOGI(WmsLogTag::WMS_LIFE, "continueSessionId from ability manager: %{public}s", continueSessionId.c_str());
         }
 
         // app continue report for distributed scheduled service
