@@ -47,6 +47,8 @@ public:
 private:
     void ShowHelpInfo();
     void ShowAllScreenInfo();
+    void ExecuteShowLabelCommand();
+    void ExecuteClearLabelCommand();
     void ShowClientScreenInfo();
     void ShowUserScreenRelation();
     void AppendSectionLine();

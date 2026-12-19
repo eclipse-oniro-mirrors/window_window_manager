@@ -86,6 +86,7 @@ test_source_common = [
   "${window_base_path}/window_scene/screen_session_manager/src/screen_rotation_property.cpp",
   "${window_base_path}/window_scene/screen_session_manager/src/screen_sensor_connector.cpp",
   "${window_base_path}/window_scene/screen_session_manager/src/screen_session_dumper.cpp",
+  "${window_base_path}/window_scene/screen_session_manager/src/label/wm_label.cpp",
   "${window_base_path}/window_scene/screen_session_manager/src/screen_session_manager.cpp",
   "${window_base_path}/window_scene/screen_session_manager/src/screen_session_manager_display_power.cpp",
   "${window_base_path}/window_scene/screen_session_manager/src/screen_setting_helper.cpp",
