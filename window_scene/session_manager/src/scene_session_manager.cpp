@@ -23772,20 +23772,20 @@ void SceneSessionManager::PackWindowPropertyChangeInfo(const sptr<SceneSession>&
 WSError SceneSessionManager::UseImplicitAnimation(int32_t hostWindowId, bool useImplicit)
 {
     TLOGI(WmsLogTag::WMS_UIEXT, "hostWindowId:%{public}d, useImplicit:%{public}d", hostWindowId, useImplicit);
-    const auto& callingPid = IPCSkeleton::GetCallingRealPid();
-    auto task = [this, hostWindowId, useImplicit, callingPid]() {
+    auto callingTokenId = IPCSkeleton::GetCallingTokenID();
+    auto task = [this, hostWindowId, useImplicit, callingTokenId]() {
         auto sceneSession = GetSceneSession(hostWindowId);
         if (sceneSession == nullptr) {
             TLOGNE(WmsLogTag::WMS_UIEXT, "Session with persistentId %{public}d not found", hostWindowId);
             return WSError::WS_ERROR_INVALID_SESSION;
         }
-        if (callingPid != sceneSession->GetCallingPid()) {
+        if (!sceneSession->HasExtensionTokenInfoWithTokenID(callingTokenId)) {
             TLOGNE(WmsLogTag::WMS_UIEXT, "Permission denied.");
             return WSError::WS_ERROR_INVALID_PERMISSION;
         }
         return sceneSession->UseImplicitAnimation(useImplicit);
     };
-
+ 
     return taskScheduler_->PostSyncTask(task, "UseImplicitAnimation");
 }
 
