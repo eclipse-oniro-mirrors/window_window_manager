@@ -926,5 +926,26 @@ HWTEST_F(SceneSessionManagerTest14, UpdateSessionsExcludeParam_ExcludeFalse, Tes
     EXPECT_EQ(capturedEventId, static_cast<int32_t>(SessionEvent::EVENT_MODIFY_EXCLUDE_FROM_DOCK));
     EXPECT_FALSE(capturedIsExcludeFromDockInner);
 }
+
+/**
+ * @tc.name: RecordLifeCycleExceptionEventSystemWindow
+ * @tc.desc: Test RecordLifeCycleExceptionEvent skips report and logs debug for system window
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerTest14, RecordLifeCycleExceptionEventSystemWindow, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, ssm_);
+
+    SessionInfo info;
+    info.abilityName_ = "RecordLifeCycleExceptionEventSystemWindow";
+    info.bundleName_ = "RecordLifeCycleExceptionEventSystemWindow";
+    info.screenId_ = SCREEN_ID_INVALID;
+    info.isSystem_ = true;
+    sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    ASSERT_NE(sceneSession, nullptr);
+
+    ssm_->RecordLifeCycleExceptionEvent(sceneSession, 0,
+    WSErrorReason::WS_REASON_WINDOW_START_ERR, "test reason");
+}
 } // namespace Rosen
 } // namespace OHOS

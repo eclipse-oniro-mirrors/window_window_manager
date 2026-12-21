@@ -2466,6 +2466,13 @@ void SceneSessionManager::RecordLifeCycleExceptionEvent(const sptr<SceneSession>
     if (sceneSession == nullptr) {
         return;
     }
+    if (sceneSession->GetSessionInfo().isSystem_) {
+        TLOGD(WmsLogTag::WMS_LIFE, "system window skip life cycle exception report, windowType:%{public}d, "
+            "errCode:%{public}d, reason:%{public}s, retCode:%{public}d",
+            static_cast<int32_t>(sceneSession->GetWindowType()), static_cast<int32_t>(errCode),
+            reason.c_str(), retCode);
+        return;
+    }
     std::ostringstream oss;
     oss << "life cycle is abnormal: " << "bundleName: " << sceneSession->GetSessionInfo().bundleName_.c_str()
         << ", windowName: " << sceneSession->GetWindowName().c_str()
