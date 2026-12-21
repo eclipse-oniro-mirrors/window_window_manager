@@ -1793,6 +1793,51 @@ HWTEST_F(SessionProxyTest2, StartMovingWithOptionsHandlesLaterRectWriteFailures,
     MockMessageParcel::SetWriteUint32ErrorFlag(false);
     MockMessageParcel::SetWriteUint32ErrorCount(0);
 }
+
+/**
+ * @tc.name: BackgroundUsesSyncTransport
+ * @tc.desc: Verify the main-window hide (Background) request is sent synchronously, so the
+ *           caller blocks until the service side acknowledges, matching the show (Foreground) path.
+ * @tc.type: FUNC
+ */
+HWTEST_F(SessionProxyTest2, BackgroundUsesSyncTransport, TestSize.Level1)
+{
+    auto remote = sptr<RemoteObjectMocker>::MakeSptr();
+    auto proxy = sptr<SessionProxy>::MakeSptr(remote);
+    EXPECT_CALL(*remote, SendRequest(_, _, _, _))
+        .WillOnce([](uint32_t, MessageParcel&, MessageParcel&, MessageOption& option) {
+            EXPECT_EQ(option.GetFlags(), MessageOption::TF_SYNC);
+            return ERR_NONE;
+        });
+    EXPECT_EQ(proxy->Background(true, "", false), WSError::WS_OK);
+}
+
+/**
+ * @tc.name: ShowHideUseSyncTransportInOrder
+ * @tc.desc: Verify the client issues show (Foreground) then hide (Background) in order and both
+ *           use synchronous transport. This is the same-thread ordering precondition: with sync IPC
+ *           and a FIFO server handler, the call order on the client is preserved on the server.
+ * @tc.type: FUNC
+ */
+HWTEST_F(SessionProxyTest2, ShowHideUseSyncTransportInOrder, TestSize.Level1)
+{
+    auto remote = sptr<RemoteObjectMocker>::MakeSptr();
+    auto proxy = sptr<SessionProxy>::MakeSptr(remote);
+    InSequence seq;
+    EXPECT_CALL(*remote, SendRequest(_, _, _, _))
+        .WillOnce([](uint32_t, MessageParcel&, MessageParcel&, MessageOption& option) {
+            EXPECT_EQ(option.GetFlags(), MessageOption::TF_SYNC);
+            return ERR_NONE;
+        });
+    EXPECT_CALL(*remote, SendRequest(_, _, _, _))
+        .WillOnce([](uint32_t, MessageParcel&, MessageParcel&, MessageOption& option) {
+            EXPECT_EQ(option.GetFlags(), MessageOption::TF_SYNC);
+            return ERR_NONE;
+        });
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    EXPECT_EQ(proxy->Foreground(property, true, "", false), WSError::WS_OK);
+    EXPECT_EQ(proxy->Background(true, "", false), WSError::WS_OK);
+}
 } // namespace
 } // namespace Rosen
 } // namespace OHOS
