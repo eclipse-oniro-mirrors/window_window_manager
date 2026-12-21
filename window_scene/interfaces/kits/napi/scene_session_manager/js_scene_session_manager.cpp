@@ -7400,7 +7400,7 @@ napi_value JsSceneSessionManager::OnGetConfigByKeys(napi_env env, napi_callback_
     }
 
     const auto& compConfig = CompConfigClient::CompConfigReadUtil::GetConfigByKeys(keys);
-    napi_value jsCompConfig = CreateCompConfigPropertyValueMap(env, compConfig);
+    napi_value jsCompConfig = CreateCompConfigAppPropertyValueMap(env, compConfig);
 
     return jsCompConfig;
 #else
