@@ -402,6 +402,7 @@
 
             OHOS::Rosen::ACROSS_DISPLAYS_CHANGE_CB;
             OHOS::Rosen::AVOID_AREA_CHANGE_CB;
+            OHOS::Rosen::AVOID_AREA_INSETS_CHANGE_CB;
             OHOS::Rosen::DIALOG_DEATH_RECIPIENT_CB;
             OHOS::Rosen::DIALOG_TARGET_TOUCH_CB;
             OHOS::Rosen::EXTENSION_SECURE_LIMIT_CHANGE_CB;

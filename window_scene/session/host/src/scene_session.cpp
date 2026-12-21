@@ -3776,11 +3776,7 @@ bool SceneSession::CheckGetMainWindowAvoidAreaAvailable(WindowMode winMode, Avoi
 
 bool SceneSession::CheckGetSystemWindowAvoidAreaAvailable()
 {
-    if (GetSessionProperty()->GetAvoidAreaOption() &
-        static_cast<uint32_t>(AvoidAreaOption::ENABLE_SYSTEM_WINDOW)) {
-        return systemConfig_.IsPhoneWindow() || systemConfig_.IsPadWindow();
-    }
-    return false;
+    return systemConfig_.IsPhoneWindow() || systemConfig_.IsPadWindow();
 }
 
 bool SceneSession::CheckGetAvoidAreaAvailable(AvoidAreaType type)

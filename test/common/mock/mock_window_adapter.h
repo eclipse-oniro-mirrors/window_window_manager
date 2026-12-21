@@ -80,6 +80,8 @@ public:
     MOCK_METHOD2(IsHookExtensionWindow, WMError(const std::string& bundleName, bool& isHook));
     MOCK_METHOD3(UpdateExtensionParent, WMError(const sptr<IRemoteObject>& token,
         const UpdateExtensionParentParams& params, uint32_t& newSubWindowLevel));
+    MOCK_METHOD3(UpdateSessionAvoidAreaListener, WMError(int32_t persistentId, bool haveListener,
+        AvoidAreaListenerType listenerType));
 };
 }
 } // namespace OHOS

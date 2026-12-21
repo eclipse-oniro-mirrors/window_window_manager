@@ -24,6 +24,7 @@ constexpr HiviewDFX::HiLogLabel LABEL = {LOG_CORE, HILOG_DOMAIN_WINDOW, "JsRegis
 const std::map<std::string, ListenerFunctionType> WindowListenerFunctionMap {
     {SYSTEM_AVOID_AREA_CHANGE_CB, ListenerFunctionType::SYSTEM_AVOID_AREA_CHANGE_CB},
     {AVOID_AREA_CHANGE_CB, ListenerFunctionType::AVOID_AREA_CHANGE_CB},
+    {AVOID_AREA_INSETS_CHANGE_CB, ListenerFunctionType::AVOID_AREA_INSETS_CHANGE_CB},
 };
 
 const std::map<CaseType, std::map<std::string, ListenerFunctionType>> ListenerFunctionMap {
@@ -78,6 +79,23 @@ WmErrorCode JsWindowRegisterManager::ProcessAvoidAreaChangeRegister(sptr<JsWindo
     return ret;
 }
 
+WmErrorCode JsWindowRegisterManager::ProcessAvoidAreaInsetsChangeRegister(sptr<JsWindowListener> listener,
+    sptr<Window> window, bool isRegister, napi_env env, napi_value parameter)
+{
+    if (window == nullptr) {
+        WLOGFE("Window is nullptr");
+        return WmErrorCode::WM_ERROR_STATE_ABNORMALLY;
+    }
+    sptr<IAvoidAreaInsetsChangedListener> thisListener(listener);
+    WmErrorCode ret;
+    if (isRegister) {
+        ret = WM_JS_TO_ERROR_CODE_MAP.at(window->RegisterAvoidAreaInsetsChangeListener(thisListener));
+    } else {
+        ret = WM_JS_TO_ERROR_CODE_MAP.at(window->UnregisterAvoidAreaInsetsChangeListener(thisListener));
+    }
+    return ret;
+}
+
 WmErrorCode JsWindowRegisterManager::RegisterListener(sptr<Window> window, std::string type,
     CaseType caseType, napi_env env, napi_value callback, std::string& errMsg, napi_value parameter)
 {
@@ -127,6 +145,8 @@ WmErrorCode JsWindowRegisterManager::ProcessRegisterCallback(ListenerFunctionTyp
                 return ProcessSystemAvoidAreaChangeRegister(listener, window, isRegister, env, parameter);
             case ListenerFunctionType::AVOID_AREA_CHANGE_CB:
                 return ProcessAvoidAreaChangeRegister(listener, window, isRegister, env, parameter);
+            case ListenerFunctionType::AVOID_AREA_INSETS_CHANGE_CB:
+                return ProcessAvoidAreaInsetsChangeRegister(listener, window, isRegister, env, parameter);
             default:
                 return WmErrorCode::WM_ERROR_INVALID_PARAM;
         }

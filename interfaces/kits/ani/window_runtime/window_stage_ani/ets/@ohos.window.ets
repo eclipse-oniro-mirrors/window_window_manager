@@ -338,12 +338,38 @@ namespace window {
     bottomRect: Rect;
   }
 
+  /**
+   * Describes the avoid area insets of a window.
+   *
+   * The avoid area insets indicate the distances that window content needs to avoid from the four edges of the window.
+   * They can be directly used to adjust the padding of window content for an immersive layout.
+   *
+   * The keyboard avoid area is not included.
+   *
+   * @syscap SystemCapability.Window.SessionManager
+   * @stagemodelonly
+   * @since 26.1.0 dynamic&static
+   */
+  export interface AvoidAreaInsets {
+    left: int;
+    top: int;
+    right: int;
+    bottom: int;
+  }
+
   export class AvoidAreaInternal implements AvoidArea {
     visible: boolean;
     leftRect: Rect;
     topRect: Rect;
     rightRect: Rect;
     bottomRect: Rect;
+  }
+
+  export class AvoidAreaInsetsInternal implements AvoidAreaInsets {
+    left: int;
+    top: int;
+    right: int;
+    bottom: int;
   }
 
   export interface UIEnvAvoidAreaVP {
@@ -3224,6 +3250,7 @@ export class WindowInternal implements Window {
     private native clearWindowMaskSync(nativeObj: long): void;
     private native getUIContextSync(nativeObj: long): UIContext;
     private native getWindowAvoidAreaSync(nativeObj: long, type: int): AvoidArea;
+    private native getAvoidAreaInsetsSync(nativeObj: long): AvoidAreaInsets;
     private native setWindowBrightness(nativeObj: long, brightness: double): void;
     private native getWindowColorSpace(nativeObj: long): int;
     private native setWakeUpScreen(nativeObj: long, wakeUp: boolean): void;
@@ -4107,6 +4134,18 @@ export class WindowInternal implements Window {
 
     public offAvoidAreaChange(callback?: Callback<AvoidAreaOptions>): void {
       this.offSync(this.nativeObj, 'avoidAreaChange', callback);
+    }
+
+    public getAvoidAreaInsets(): AvoidAreaInsets {
+      return this.getAvoidAreaInsetsSync(this.nativeObj);
+    }
+
+    public onAvoidAreaInsetsChange(callback: Callback<void>): void {
+      this.onSync(this.nativeObj, 'avoidAreaInsetsChange', callback);
+    }
+
+    public offAvoidAreaInsetsChange(callback?: Callback<void>): void {
+      this.offSync(this.nativeObj, 'avoidAreaInsetsChange', callback);
     }
 
     public onDisplayIdChange(callback: Callback<long>): void {
@@ -5696,6 +5735,9 @@ export interface Window {
     loadContentByName(name: string, callback: AsyncCallback<void>): void;
     onAvoidAreaChange(callback: Callback<AvoidAreaOptions>): void;
     offAvoidAreaChange(callback?: Callback<AvoidAreaOptions>): void;
+    getAvoidAreaInsets(): AvoidAreaInsets;
+    onAvoidAreaInsetsChange(callback: Callback<void>): void;
+    offAvoidAreaInsetsChange(callback?: Callback<void>): void;
     onDisplayIdChange(callback: Callback<long>): void;
     offDisplayIdChange(callback?: Callback<long>): void;
     onWindowVisibilityChange(callback: Callback<boolean>): void;
@@ -6525,6 +6567,11 @@ function runSystemBarTintChangeCallback(cb: object, tint: object): void {
 function runAvoidAreaChangeCallback(cb: object, area: object, type: int): void {
   const func = cb as (data: AvoidAreaOptions) => void;
   func({type: AvoidAreaType.fromValue(type), area: area as AvoidArea});
+}
+
+function runAvoidAreaInsetsChangeCallback(cb: object): void {
+  const func = cb as () => void;
+  func();
 }
 
 function runOrientationResultCallback(promiseId: int, result: int): void {
