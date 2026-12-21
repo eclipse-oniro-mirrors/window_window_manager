@@ -595,7 +595,7 @@ HWTEST_F(SuperFoldPolicyTest, UpdateToLastDisplayMode01, TestSize.Level1)
     SuperFoldPolicy::GetInstance().UpdateToLastDisplayMode();
     EXPECT_TRUE(g_logMsg.find("UpdateToLastDisplayMode mode") != std::string::npos);
     EXPECT_TRUE(g_logMsg.find("set last display mode") != std::string::npos);
-    usleep(SLEEP_TIME_US);
+    usleep(SLEEP_TIME_IN_US);
     SuperFoldPolicy::GetInstance().displayModeChangeRunning_.store(false);
     SuperFoldPolicy::GetInstance().pendingTask_.store(2);
     g_logMsg.clear();
@@ -720,7 +720,7 @@ HWTEST_F(SuperFoldPolicyTest, SetdisplayModeChangeStatus02, TestSize.Level1)
     bool isOnBootAnimation = false;
     SuperFoldPolicy::GetInstance().SetdisplayModeChangeStatus(status, isOnBootAnimation);
     EXPECT_FALSE(SuperFoldPolicy::GetInstance().displayModeChangeRunning_.load());
-    usleep(SLEEP_TIME_US*20);
+    usleep(SLEEP_TIME_IN_US*20);
 }
 
 HWTEST_F(SuperFoldPolicyTest, SetdisplayModeChangeStatus03, TestSize.Level1)
@@ -869,7 +869,7 @@ HWTEST_F(SuperFoldPolicyTest, ChangeScreenStatusMainHasExternalScreen01, TestSiz
         ScreenSessionManager::GetInstance().screenSessionMap_[externalId] = externalSession;
     }
     ScreenId screenIdOn = SCREEN_ID_MAIN;
-    bool ret = SuperFoldPolicy::GetInstance().ChangeScreenStatusMainHasExternalScreen(screenIdOn);
+    bool ret = SuperFoldPolicy::GetInstance().ChangeScreenStatusMainHasExternalScreen(screenIdOn, SCREEN_ID_FULL);
     EXPECT_TRUE(ret);
     {
         std::lock_guard<std::recursive_mutex> lock(ScreenSessionManager::GetInstance().screenSessionMapMutex_);
@@ -892,7 +892,7 @@ HWTEST_F(SuperFoldPolicyTest, ChangeScreenStatusMainHasExternalScreen02, TestSiz
         ScreenSessionManager::GetInstance().screenSessionMap_[externalId] = externalSession;
     }
     ScreenId screenIdOn = SCREEN_ID_FULL;
-    bool ret = SuperFoldPolicy::GetInstance().ChangeScreenStatusMainHasExternalScreen(screenIdOn);
+    bool ret = SuperFoldPolicy::GetInstance().ChangeScreenStatusMainHasExternalScreen(screenIdOn, SCREEN_ID_MAIN);
     EXPECT_FALSE(ret);
     {
         std::lock_guard<std::recursive_mutex> lock(ScreenSessionManager::GetInstance().screenSessionMapMutex_);
@@ -915,7 +915,7 @@ HWTEST_F(SuperFoldPolicyTest, ChangeScreenStatusMainHasExternalScreen03, TestSiz
         ScreenSessionManager::GetInstance().screenSessionMap_[externalId] = externalSession;
     }
     ScreenId screenIdOn = SCREEN_ID_MAIN;
-    bool ret = SuperFoldPolicy::GetInstance().ChangeScreenStatusMainHasExternalScreen(screenIdOn);
+    bool ret = SuperFoldPolicy::GetInstance().ChangeScreenStatusMainHasExternalScreen(screenIdOn, SCREEN_ID_FULL);
     EXPECT_FALSE(ret);
     {
         std::lock_guard<std::recursive_mutex> lock(ScreenSessionManager::GetInstance().screenSessionMapMutex_);
@@ -926,14 +926,14 @@ HWTEST_F(SuperFoldPolicyTest, ChangeScreenStatusMainHasExternalScreen03, TestSiz
 HWTEST_F(SuperFoldPolicyTest, ChangeScreenStatusMainHasExternalScreen04, TestSize.Level1)
 {
     ScreenId screenIdOn = SCREEN_ID_MAIN;
-    bool ret = SuperFoldPolicy::GetInstance().ChangeScreenStatusMainHasExternalScreen(screenIdOn);
+    bool ret = SuperFoldPolicy::GetInstance().ChangeScreenStatusMainHasExternalScreen(screenIdOn, SCREEN_ID_FULL);
     EXPECT_FALSE(ret);
 }
 
 HWTEST_F(SuperFoldPolicyTest, ChangeScreenStatusMainHasExternalScreen05, TestSize.Level1)
 {
     ScreenId screenIdOn = SCREEN_ID_FULL;
-    bool ret = SuperFoldPolicy::GetInstance().ChangeScreenStatusMainHasExternalScreen(screenIdOn);
+    bool ret = SuperFoldPolicy::GetInstance().ChangeScreenStatusMainHasExternalScreen(screenIdOn, SCREEN_ID_MAIN);
     EXPECT_FALSE(ret);
 }
 }

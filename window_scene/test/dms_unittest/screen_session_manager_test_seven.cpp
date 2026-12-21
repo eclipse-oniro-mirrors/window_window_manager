@@ -27,7 +27,6 @@
 #include "fold_screen_state_internel.h"
 #include "common_test_utils.h"
 #include "iremote_object_mocker.h"
-#include "os_account_manager.h"
 #include "screen_session_manager_client.h"
 #include "../mock/mock_accesstoken_kit.h"
 #include "test_client.h"
@@ -52,9 +51,8 @@ std::string g_logMsg;
 void MyLogCallback(const LogType type, const LogLevel level, const unsigned int domain, const char *tag,
     const char *msg)
 {
-    g_logMsg = msg;
-}
-const bool IS_SUPPORT_PC_MODE = system::GetBoolParameter("const.window.support_window_pcmode_switch", false);
+        g_logMsg = msg;
+    }
 }
 class ScreenSessionManagerTest : public testing::Test {
 public:
@@ -369,7 +367,7 @@ HWTEST_F(ScreenSessionManagerTest, ResizeVirtualScreen01, TestSize.Level1)
     uint32_t height {100};
     sptr<ScreenSession> screenSession = ssm_->GetScreenSession(screenId);
     if (screenSession->GetDisplayNode() != nullptr) {
-        EXPECT_EQ(DMError::DM_OK, ssm_->ResizeVirtualScreen(screenId, width, height));
+        EXPECT_EQ(DMError::DM_OK, ssm_->ResizeVirtualScreen(screenId, width, height, width, height));
     }
     ssm_->DestroyVirtualScreen(screenId);
 }
@@ -385,7 +383,7 @@ HWTEST_F(ScreenSessionManagerTest, ResizeVirtualScreen02, TestSize.Level1)
     EXPECT_EQ(nullptr, screenSession);
     uint32_t width {100};
     uint32_t height {100};
-    EXPECT_EQ(DMError::DM_ERROR_NULLPTR, ssm_->ResizeVirtualScreen(INVALID_SCREEN_ID, width, height));
+    EXPECT_EQ(DMError::DM_ERROR_NULLPTR, ssm_->ResizeVirtualScreen(INVALID_SCREEN_ID, width, height, width, height));
 }
 
 /**
@@ -400,7 +398,7 @@ HWTEST_F(ScreenSessionManagerTest, ResizeVirtualScreen03, TestSize.Level1)
     uint32_t height {100};
     sptr<ScreenSession> screenSession = ssm_->GetScreenSession(screenId);
     EXPECT_NE(screenSession, nullptr);
-    EXPECT_EQ(DMError::DM_ERROR_NULLPTR, ssm_->ResizeVirtualScreen(screenId, width, height));
+    EXPECT_EQ(DMError::DM_ERROR_NULLPTR, ssm_->ResizeVirtualScreen(screenId, width, height, width, height));
 }
 
 /**
@@ -419,9 +417,9 @@ HWTEST_F(ScreenSessionManagerTest, ResizeVirtualScreen04, TestSize.Level1)
     ASSERT_TRUE(screenId != INVALID_SCREEN_ID);
     uint32_t width {100};
     uint32_t height {100};
-    sptr<ScreenSession> ScreenSession = ssm_->GetScreenSession(screenId);
+    sptr<ScreenSession> screenSession = ssm_->GetScreenSession(screenId);
     if (screenSession->GetDisplayNode() != nullptr) {
-        EXPECT_EQ(DMError::DM_ERROR_NULLPTR, ssm_->ResizeVirtualScreen(screenId, width, height));
+        EXPECT_EQ(DMError::DM_ERROR_NULLPTR, ssm_->ResizeVirtualScreen(screenId, width, height, width, height));
     }
     ssm_->DestroyVirtualScreen(screenId);
 }
@@ -441,9 +439,9 @@ HWTEST_F(ScreenSessionManagerTest, ResizeVirtualScreen05, TestSize.Level1)
     ssm_->screenIdManager_.sms2RsScreenIdMap_.erase(screenId);
     uint32_t width {100};
     uint32_t height {100};
-    sptr<ScreenSession> screenSession = ssm_->GetScreenSession(screeenId);
+    sptr<ScreenSession> screenSession = ssm_->GetScreenSession(screenId);
     if (screenSession->GetDisplayNode() != nullptr) {
-        EXPECT_EQ(DMError::DM_ERROR_NULLPTR, ssm_->ResizeVirtualScreen(screenId, width, height));
+        EXPECT_EQ(DMError::DM_ERROR_NULLPTR, ssm_->ResizeVirtualScreen(screenId, width, height, width, height));
     }
     ssm_->DestroyVirtualScreen(screenId);
 }
@@ -1007,7 +1005,7 @@ HWTEST_F(ScreenSessionManagerTest, NotifyFoldStatusChanged02, TestSize.Level1)
     }
     if (!(ssm_->IsFoldable())) {
         ssm_->foldScreenController_ = new FoldScreenController(
-            ssm_->displayInfoMutex_, ssm_->screenPowerTaskScheduler_, ssm_->taskScheduler_);
+            ssm_->displayInfoMutex_, ssm_->screenPowerTaskScheduler_);
     }
     ASSERT_NE(ssm_->foldScreenController_, nullptr);
     statusParam = "-y";
@@ -1143,7 +1141,7 @@ HWTEST_F(ScreenSessionManagerTest, GetCurrentScreenPhyBounds01, TestSize.Level1)
     }
     if (!(ssm_->IsFoldable())) {
         ssm_->foldScreenController_ = new FoldScreenController(
-            ssm_->displayInfoMutex_, ssm_->screenPowerTaskScheduler_, ssm_->taskScheduler_);
+            ssm_->displayInfoMutex_, ssm_->screenPowerTaskScheduler_);
     }
 
     ASSERT_NE(ssm_->foldScreenController_, nullptr);
@@ -1166,7 +1164,7 @@ HWTEST_F(ScreenSessionManagerTest, GetCurrentScreenPhyBounds02, TestSize.Level1)
     ScreenId screenId = 0;
     ssm_->GetCurrentScreenPhyBounds(phyWidth, phyHeight, isReset, screenId);
     auto foldController = sptr<FoldScreenController>::MakeSptr(ssm_->displayInfoMutex_,
-        ssm_->screenPowerTaskScheduler_, ssm_->taskScheduler_);
+        ssm_->screenPowerTaskScheduler_);
     ASSERT_NE(foldController, nullptr);
     DisplayPhysicalResolution physicalSize_full;
     physicalSize_full.foldDisplayMode_ = FoldDisplayMode::FULL;
@@ -1406,7 +1404,7 @@ HWTEST_F(ScreenSessionManagerTest, SetLockDisplayModeWhenShutDown, TestSize.Leve
     EXPECT_FALSE(g_logMsg.find("lock display mode when shut down") != std::string::npos);
 
     auto foldController = sptr<FoldScreenController>::MakeSptr(ssm_->displayInfoMutex_,
-        ssm_->screenPowerTaskScheduler_, ssm_->taskScheduler_);
+        ssm_->screenPowerTaskScheduler_);
     ssm_->foldScreenController_ = foldController;
     ssm_->SetLockDisplayModeWhenShutDown(PowerStateChangeReason::STATE_CHANGE_REASON_HARD_KEY, true);
     EXPECT_FALSE(g_logMsg.find("lock display mode when shut down") != std::string::npos);

@@ -28,7 +28,6 @@
 #include "scene_board_judgement.h"
 #include "singleton_mocker.h"
 #include "window_scene.h"
-#include "screen_session_manager.h"
 #include "zidl/screen_session_manager_proxy.h"
 
 using namespace testing;

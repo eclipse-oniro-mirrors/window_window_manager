@@ -25,7 +25,6 @@
 #include "fold_screen_state_internel.h"
 #include "common_test_utils.h"
 #include "iremote_object_mocker.h"
-#include "os_account_manager.h"
 #include "screen_session_manager_client.h"
 #include "../mock/mock_accesstoken_kit.h"
 #include "test_client.h"
@@ -49,9 +48,8 @@ std::string g_logMsg;
 void MyLogCallback(const LogType type, const LogLevel level, const unsigned int domain, const char *tag,
     const char *msg)
 {
-    g_logMsg = msg;
-}
-const bool IS_SUPPORT_PC_MODE = system::GetBoolParameter("const.window.support_window_pcmode_switch", false);
+        g_logMsg = msg;
+    }
 }
 class ScreenSessionManagerTest : public testing::Test {
 public:
@@ -158,7 +156,7 @@ HWTEST_F(ScreenSessionManagerTest, OnScreenChange, Function | SmallTest | Level3
     ScreenEvent screenEvent = ScreenEvent::CONNECTED;
     ScreenChangeReason reason = ScreenChangeReason::HWCDEAD;
     ssm_->screenSessionMap_.insert(std::make_pair(id, screenSession));
-    ssm_->OnScreenChangeInner(id, screenEvent, reason);
+    ssm_->OnScreenChange(id, screenEvent, reason);
     ssm_->screenSessionMap_.erase(50);
 }
 

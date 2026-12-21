@@ -750,7 +750,7 @@ HWTEST_F(DisplayManagerAdapterUtTest, SetResolution, TestSize.Level1)
  */
 HWTEST_F(DisplayManagerAdapterUtTest, ResizeVirtualScreen, TestSize.Level1)
 {
-    DMError err = SingletonContainer::Get<ScreenManagerAdapter>().ResizeVirtualScreen(0, 70, 100);
+    DMError err = SingletonContainer::Get<ScreenManagerAdapter>().ResizeVirtualScreen(0, 70, 100, 0, 0);
     ASSERT_EQ(err, DMError::DM_OK);
 }
 

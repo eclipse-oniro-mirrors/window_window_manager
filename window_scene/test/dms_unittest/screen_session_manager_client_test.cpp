@@ -711,7 +711,7 @@ HWTEST_F(ScreenSessionManagerClientTest, OnFoldPropertyChanged, TestSize.Level1)
     FoldDisplayMode displayMode = FoldDisplayMode::UNKNOWN;
 
     ASSERT_TRUE(screenSessionManagerClient_ != nullptr);
-    screenSessionManagerClient_->OnFoldPropertyChanged(screenId, property, reason, displayMode, midProperty);
+    screenSessionManagerClient_->OnFoldPropertyChange(screenId, property, reason, displayMode, midProperty);
 }
 
 /**
@@ -1493,7 +1493,8 @@ HWTEST_F(ScreenSessionManagerClientTest, SetPrivacyStateByDisplayId03, TestSize.
     DisplayId id = 0;
     bool hasPrivate = false;
     ASSERT_TRUE(screenSessionManagerClient_ != nullptr);
-    screenSessionManagerClient_->SetPrivacyStateByDisplayId(id, hasPrivate);
+    std::unordered_map<DisplayId, bool> privacyBundleDisplayId = {{id, hasPrivate}};
+    screenSessionManagerClient_->SetPrivacyStateByDisplayId(privacyBundleDisplayId);
 }
 
 /**
@@ -1580,7 +1581,8 @@ HWTEST_F(ScreenSessionManagerClientTest, SetScreenPrivacyWindowList02, TestSize.
     });
     DisplayManager::GetInstance().RegisterPrivateWindowListChangeListener(listener_);
 
-    screenSessionManagerClient_->SetScreenPrivacyWindowList(id, privacyWindowList);
+    std::unordered_map<DisplayId, std::vector<std::string>> privacyBundleList = {{id, privacyWindowList}};
+    screenSessionManagerClient_->SetScreenPrivacyWindowList(privacyBundleList);
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 }
 
@@ -1698,13 +1700,13 @@ HWTEST_F(ScreenSessionManagerClientTest, OnCreateScreenSessionOnly, TestSize.Lev
     sptr<ScreenSession> screenSession2 = nullptr;
     client->screenSessionMap_[51] = screenSession2;
 
-    auto ret = client->OnCreateScreenSessionOnly(50, 50, "test1", true);
+    auto ret = client->OnCreateScreenSessionOnly(50, 50, "test1", nullptr, true);
     EXPECT_EQ(ret, true);
 
-    ret = client->OnCreateScreenSessionOnly(51, 51, "test2", true);
+    ret = client->OnCreateScreenSessionOnly(51, 51, "test2", nullptr, true);
     EXPECT_EQ(ret, true);
 
-    ret = client->OnCreateScreenSessionOnly(52, 52, "test3", true);
+    ret = client->OnCreateScreenSessionOnly(52, 52, "test3", nullptr, true);
     EXPECT_EQ(ret, true);
 }
 
@@ -1766,7 +1768,7 @@ HWTEST_F(ScreenSessionManagerClientTest, OnMainDisplayNodeChange, TestSize.Level
     auto ret = screenSessionManagerClient_->OnMainDisplayNodeChange(53, 50, 50);
     EXPECT_EQ(ret, false);
 
-    screenSessionManagerClient_->screenSessionManager_ = sptr<ScreenSessionManagerProxyMock>::MakeSptr();
+    screenSessionManagerClient_->screenSessionManager_ = sptr<ScreenSessionManagerProxy>::MakeSptr(new IRemoteObjectMocker());
     RSDisplayNodeConfig config;
     std::shared_ptr<RSDisplayNode> node1 = std::make_shared<RSDisplayNode>(config);
     std::shared_ptr<RSDisplayNode> node2 = std::make_shared<RSDisplayNode>(config);
@@ -1945,7 +1947,7 @@ HWTEST_F(ScreenSessionManagerClientTest, CreateTempScreenSession, TestSize.Level
     sptr<ScreenSession> screenSession = sptr<ScreenSession>::MakeSptr(50, 50, "test1", ScreenProperty(), node1);
     ASSERT_NE(nullptr, screenSession);
     screenSessionManagerClient_->screenSessionMap_[50] = screenSession;
-    screenSessionManagerClient_->screenSessionManager_ = sptr<ScreenSessionManagerProxyMock>::MakeSptr();
+    screenSessionManagerClient_->screenSessionManager_ = sptr<ScreenSessionManagerProxy>::MakeSptr(new IRemoteObjectMocker());
  
     auto tempScreenSession = screenSessionManagerClient_->CreateTempScreenSession(50, 51, node2);
     ASSERT_NE(nullptr, tempScreenSession);
@@ -2266,7 +2268,7 @@ HWTEST_F(ScreenSessionManagerClientTest, OnScreenPropertyChanged, TestSize.Level
     bounds.rect_.width_ = 1344;
     bounds.rect_.height_ = 2772;
     float rotation = 0.0;
-    sptr<ScreenSession> screenSession1 = sptr<ScreenSession>::MakeSptr(50, ScreenProperty(), 0));
+    sptr<ScreenSession> screenSession1 = sptr<ScreenSession>::MakeSptr(50, ScreenProperty(), 0);
     screenSessionManagerClient_->screenSessionMap_[50] = screenSession1;
     sptr<ScreenSession> screenSession2 = nullptr;
     screenSessionManagerClient_->screenSessionMap_[51] = screenSession2;
@@ -2283,7 +2285,7 @@ HWTEST_F(ScreenSessionManagerClientTest, OnScreenPropertyChanged, TestSize.Level
 
     screenSessionManagerClient_->ConnectToServer();
     EXPECT_NE(screenSessionManagerClient_->screenSessionManager_, nullptr);
-    screenSessionManagerClient_->screenSessionManager_ = sptr::MakeSptr();
+    screenSessionManagerClient_->screenSessionManager_ = sptr<ScreenSessionManagerProxy>::MakeSptr(new IRemoteObjectMocker());
     screenSessionManagerClient_->OnScreenPropertyChanged(50, rotation, bounds);
 
     screenSessionManagerClient_->currentstate_ = SuperFoldStatus::KEYBOARD;
@@ -2314,7 +2316,7 @@ HWTEST_F(ScreenSessionManagerClientTest, OnPropertyChanged01, TestSize.Level1)
     logMsg.clear();
 
     screenProperty.SetSuperFoldStatusChangeEvent(SuperFoldStatusChangeEvents::UNDEFINED);
-    screenSession = sptr::MakeSptr(screenId, screenProperty, 0);
+    screenSession = sptr<ScreenSession>::MakeSptr(screenId, screenProperty, 0);
     screenSessionManagerClient_->screenSessionMap_.erase(screenId);
     screenSessionManagerClient_->screenSessionMap_.insert({screenId, screenSession});
     screenSessionManagerClient_->OnPropertyChanged(screenId, screenProperty, reason);
@@ -2335,7 +2337,7 @@ HWTEST_F(ScreenSessionManagerClientTest, OnPropertyChanged02, TestSize.Level1)
     sptr<ScreenSession> screenSession = nullptr;
     ScreenPropertyChangeReason reason = ScreenPropertyChangeReason::UNDEFINED;
     screenProperty.SetSuperFoldStatusChangeEvent(SuperFoldStatusChangeEvents::ANGLE_CHANGE_HALF_FOLDED);
-    screenSession = sptr::MakeSptr(screenId, screenProperty, 0);
+    screenSession = sptr<ScreenSession>::MakeSptr(screenId, screenProperty, 0);
     screenSessionManagerClient_->screenSessionMap_.erase(screenId);
     screenSessionManagerClient_->screenSessionMap_.insert({screenId, screenSession});
     screenSessionManagerClient_->OnPropertyChanged(screenId, screenProperty, reason);
@@ -2436,14 +2438,14 @@ HWTEST_F(ScreenSessionManagerClientTest, ProcPropertyChangedForSuperFold, TestSi
         bool isInfoLog;
     };
 
-    std::vector testCases = {
+    std::vector<TestCase> testCases = {
         { SuperFoldStatusChangeEvents::ANGLE_CHANGE_HALF_FOLDED, "handle extend change to half fold", true },
         { SuperFoldStatusChangeEvents::ANGLE_CHANGE_EXPANDED, "handle half fold change to expanded", true },
         { SuperFoldStatusChangeEvents::KEYBOARD_ON, "handle keyboard on", true },
         { SuperFoldStatusChangeEvents::KEYBOARD_OFF, "handle keyboard off", true },
         { SuperFoldStatusChangeEvents::SYSTEM_KEYBOARD_ON, "handle system keyboard on", true },
         { SuperFoldStatusChangeEvents::SYSTEM_KEYBOARD_OFF, "handle system keyboard off", true },
-        { static_cast(999), "nothing to handle changeEvent=", false },
+        { static_cast<SuperFoldStatusChangeEvents>(999), "nothing to handle changeEvent=", false },
     };
 
     eventPara.SetCurrentValidHeight(1080);

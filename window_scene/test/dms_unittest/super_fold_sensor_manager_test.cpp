@@ -627,14 +627,14 @@ HWTEST_F(SuperFoldSensorManagerTest, HandleHallData10, TestSize.Level1)
 HWTEST_F(SuperFoldSensorManagerTest, NotifyHallChanged, Function | SmallTest | Level3)
 {
     SuperFoldSensorManager mgr = SuperFoldSensorManager();
-    mgr.NotifyHallChanged(0B0000);
+    mgr.NotifyHallChanged(0B0000, mgr.curAngle_);
     ASSERT_EQ(mgr.curHall_, USHRT_MAX);
-    mgr.NotifyHallChanged(0B0100);
+    mgr.NotifyHallChanged(0B0100, mgr.curAngle_);
     ASSERT_EQ(mgr.curHall_, USHRT_MAX);
-    mgr.NotifyHallChanged(0B0101);
+    mgr.NotifyHallChanged(0B0101, mgr.curAngle_);
     ASSERT_EQ(mgr.curHall_, USHRT_MAX);
     mgr.curAngle_ = 165.0F;
-    mgr.NotifyHallChanged(0B0000);
+    mgr.NotifyHallChanged(0B0000, mgr.curAngle_);
     ASSERT_EQ(mgr.curHall_, USHRT_MAX);
 }
 
@@ -690,10 +690,10 @@ HWTEST_F(SuperFoldSensorManagerTest, HandleSuperSensorChange001, TestSize.Level1
     SuperFoldStatusChangeEvents events = SuperFoldStatusChangeEvents::ANGLE_CHANGE_FOLDED;
     mgr.HandleSuperSensorChange(events);
     EXPECT_NE(SuperFoldStateManager::GetInstance().curState_, SuperFoldStatus::UNKNOWN);
-    ssm_->SetIsExtendModelocked(true);
+    ssm_->SetIsExtendModeLocked(true);
     mgr.HandleSuperSensorChange(events);
     EXPECT_NE(SuperFoldStateManager::GetInstance().curState_, SuperFoldStatus::UNKNOWN);
-    ssm_->SetIsExtendModelocked(false);
+    ssm_->SetIsExtendModeLocked(false);
 }
 
 /**
@@ -740,10 +740,10 @@ HWTEST_F(SuperFoldSensorManagerTest, SetStateMachineToActived, TestSize.Level1)
     SuperFoldSensorManager mgr = SuperFoldSensorManager();
     mgr.SetStateMachineToActived();
     EXPECT_NE(SuperFoldStateManager::GetInstance().curState_, SuperFoldStatus::UNKNOWN);
-    ssm_->SetIsExtendModelocked(true);
+    ssm_->SetIsExtendModeLocked(true);
     mgr.SetStateMachineToActived();
     EXPECT_NE(SuperFoldStateManager::GetInstance().curState_, SuperFoldStatus::UNKNOWN);
-    ssm_->SetIsExtendModelocked(false);
+    ssm_->SetIsExtendModeLocked(false);
 }
 
 /**

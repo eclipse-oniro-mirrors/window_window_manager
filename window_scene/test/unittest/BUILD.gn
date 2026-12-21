@@ -877,7 +877,7 @@ ohos_unittest("ws_scene_session_manager_five_test") {
 
 ohos_unittest("ws_scene_session_manager_move_resize_test") {
   ldflags = [ "-Wl,--version-script=" +
-      rebase_path("//foundation/window/window_manager/test/common/visibility/localize_all.map") ]
+      rebase_path("//foundation/window/window_manager/test/common/visibility/localize_all.map", root_build_dir) ]
   module_out_path = module_out_path
 
   include_dirs = [
@@ -1434,7 +1434,10 @@ ohos_unittest("ws_scene_session_lifecycle_test") {
     "${window_base_path}/window_scene/test/mock",
   ]
 
-  sources = [ "scene_session_lifecycle_test.cpp" ]
+  sources = [
+    "${window_base_path}/window_scene/test/mock/mock_accesstoken_kit.cpp",
+    "scene_session_lifecycle_test.cpp",
+  ]
 
   cflags_cc = [ "-Wno-thread-safety" ]
 

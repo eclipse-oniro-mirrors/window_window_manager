@@ -39,6 +39,8 @@ public:
         std::vector<SessionInfoBean>& sessionInfos), (override));
     MOCK_METHOD(WSError, GetSessionInfo, (const std::string& deviceId, int32_t persistentId,
         SessionInfoBean& sessionInfo), (override));
+    MOCK_METHOD(WSError, GetSessionInfo, (const std::string& deviceId, int32_t persistentId,
+        SessionInfoBean& sessionInfo, AAFwk::DisplayInfo& displayInfo), (override));
     MOCK_METHOD(WSError, GetSessionInfoByContinueSessionId, (const std::string& continueSessionId,
         SessionInfoBean& sessionInfo), (override));
     MOCK_METHOD(WSError, SetSessionContinueState, (const sptr<IRemoteObject>& token,
@@ -56,6 +58,8 @@ public:
         (const std::vector<std::int32_t>& sessionIds, int32_t topSessionId), (override));
     MOCK_METHOD(WSError, MoveSessionsToBackground,
         (const std::vector<std::int32_t>& sessionIds, std::vector<std::int32_t>& result), (override));
+    MOCK_METHOD(WSError, RegisterIAbilityManagerCollaborator, (int32_t type,
+        const sptr<AAFwk::IAbilityManagerCollaborator>& impl), (override));
     MOCK_METHOD(WSError, UnregisterIAbilityManagerCollaborator, (int32_t type), (override));
     MOCK_METHOD(WMError, GetProcessSurfaceNodeIdByPersistentId, (const int32_t pid,
         const std::vector<int32_t>& persistentIds, std::vector<uint64_t>& surfaceNodeIds), (override));
@@ -96,6 +100,8 @@ public:
     MOCK_METHOD(WMError, RemoveSessionBlackList, (const std::unordered_set<std::string>& bundleNames,
         const std::unordered_set<std::string>& privacyWindowTags), (override));
     MOCK_METHOD(WMError, GetPiPSettingSwitchStatus, (bool& switchStatus), (override));
+    MOCK_METHOD(WMError, GetAppWindowShowingInfosByBundleName, (const ApplicationInfo& appInfo,
+        std::vector<AppWindowShowingInfo>& windowInfos), (override));
     MOCK_METHOD(WSErrorResult, MoveById, (int32_t windowId, int32_t posX, int32_t posY), (override));
     MOCK_METHOD(WSErrorResult, ResizeById, (int32_t windowId, int32_t width, int32_t height), (override));
 };

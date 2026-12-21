@@ -18,6 +18,7 @@
 #include "mock_window_manager_service.h"
 #include "pointer_event.h"
 #include "window_adapter_lite.h"
+#include "window_manager_agent_lite.h"
 #include "window_manager_hilog.h"
 #include "wm_common.h"
 
@@ -619,11 +620,11 @@ HWTEST_F(WindowAdapterLiteTest, ReregisterWindowManagerFaultAgent_EmptyFaultMap,
     EXPECT_TRUE(instance_->windowManagerLiteFaultAgentMap_.empty());
 }
 /**
- * @tc.name: UnregisterWindowManagerAgent01
+ * @tc.name: UnregisterWindowManagerAgent_ProxyNull
  * @tc.desc: 测试 wmsProxy 为空的情况
  * @tc.type: FUNC
  */
-HWTEST_F(WindowAdapterLiteTest, UnregisterWindowManagerAgent01, TestSize.Level1)
+HWTEST_F(WindowAdapterLiteTest, UnregisterWindowManagerAgent_ProxyNull, TestSize.Level1)
 {
     instance_->isProxyValid_ = true;
     instance_->windowManagerServiceProxy_ = nullptr;

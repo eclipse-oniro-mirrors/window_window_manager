@@ -33,11 +33,11 @@
 #define private public
 #define protected public
 #include "window_session_impl.h"
+#include <transaction/rs_transaction.h>
 #undef private
 #undef protected
 #include "wm_common.h"
 #include "window_manager_hilog.h"
-#include <transaction/rs_transaction.h>
 
 using namespace testing;
 using namespace testing::ext;
@@ -60,7 +60,6 @@ public:
     void SetUp() override;
     void TearDown() override;
 
-private:
     static constexpr int32_t PERSISTENT_ID_ONE = 1;
     static constexpr int32_t PERSISTENT_ID_TWO = 2;
 };
@@ -2501,7 +2500,7 @@ HWTEST_F(WindowSessionImplTest5, GetListeners, TestSize.Level1)
     window->property_->SetPersistentId(502);
     window->windowTitleChangeListeners_[502] = std::vector<sptr<IWindowTitleChangeListener>>();
  
-    ASSERT_FALSE(window_->windowTitleChangeListeners_[window_->GetPersistentId()].empty());
+    ASSERT_FALSE(window->windowTitleChangeListeners_[window->GetPersistentId()].empty());
 }
  
 /**
@@ -2669,7 +2668,7 @@ HWTEST_F(WindowSessionImplTest5, GetTitleOrHotAreasListeners, TestSize.Level1)
     window->property_->SetPersistentId(502);
     window->windowTitleOrHotAreasListeners_[502] = std::vector<sptr<IWindowTitleOrHotAreasListener>>();
  
-    ASSERT_FALSE(window_->windowTitleOrHotAreasListeners_[window_->GetPersistentId()].empty());
+    ASSERT_FALSE(window->windowTitleOrHotAreasListeners_[window->GetPersistentId()].empty());
 }
  
 /**

@@ -700,6 +700,7 @@ ohos_unittest("ws_screen_session_manager_test_two") {
 
   sources = [
     "${window_base_path}/window_scene/test/mock/mock_accesstoken_kit.cpp",
+    "${window_base_path}/window_scene/test/mock/mock_session_permission.cpp",
     "screen_session_manager_test_two.cpp"
   ]
 

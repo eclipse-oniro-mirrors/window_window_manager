@@ -738,7 +738,7 @@ HWTEST_F(DisplayManagerAdapterTest, ResizeVirtualScreen, TestSize.Level1)
     sptr<IScreenSessionManager> screenSessionManagerServiceProxyTmp =
         SingletonContainer::Get<ScreenManagerAdapter>().screenSessionManagerServiceProxy_;
     SingletonContainer::Get<ScreenManagerAdapter>().screenSessionManagerServiceProxy_ = nullptr;
-    DMError err = SingletonContainer::Get<ScreenManagerAdapter>().ResizeVirtualScreen(0, 70, 100);
+    DMError err = SingletonContainer::Get<ScreenManagerAdapter>().ResizeVirtualScreen(0, 70, 100, 0, 0);
     ASSERT_EQ(err, DMError::DM_ERROR_DEVICE_NOT_SUPPORT);
     SingletonContainer::Get<ScreenManagerAdapter>().screenSessionManagerServiceProxy_ =
         screenSessionManagerServiceProxyTmp;

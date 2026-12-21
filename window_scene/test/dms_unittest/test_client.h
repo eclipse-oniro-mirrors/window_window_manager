@@ -61,7 +61,7 @@ public:
         ExtendScreenConnectStatus extendScreenConnectStatus) override {}
     bool OnExtendDisplayNodeChange(ScreenId mainScreenId, ScreenId extendScreenId) override { return true; };
     bool OnCreateScreenSessionOnly(ScreenId screenId, ScreenId rsId,
-        const std::string& name, bool isExtend) override { return true; };
+        const std::string& name, sptr<IRemoteObject> renderSession, bool isExtend) override { return true; };
     bool OnMainDisplayNodeChange(ScreenId mainScreenId, ScreenId extendScreenId,
         ScreenId extendRSId) override { return true; };
     void SetScreenCombination(ScreenId mainScreenId, ScreenId extendScreenId,

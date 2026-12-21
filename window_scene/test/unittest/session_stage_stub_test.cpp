@@ -617,7 +617,7 @@ HWTEST_F(SessionStageStubTest, HandleUpdateWindowMode, TestSize.Level1)
  * @tc.desc: test function : HandleNotifySubWindowAfterParentWindowSizeChange
  * @tc.type: FUNC
  */
-HWTEST_F(SessionStageStubTest, HandleNotifyLayoutFinishAfterWindowModeChange, TestSize.Level1)
+HWTEST_F(SessionStageStubTest, HandleNotifySubWindowAfterParentWindowSizeChange, TestSize.Level1)
 {
     GTEST_LOG_(INFO) << "SessionStageStubTest: HandleNotifySubWindowAfterParentWindowSizeChange start";
     ASSERT_NE(nullptr, sessionStageStub_);
@@ -633,7 +633,7 @@ HWTEST_F(SessionStageStubTest, HandleNotifyLayoutFinishAfterWindowModeChange, Te
         data.WriteInterfaceToken(SessionStageStub::GetDescriptor());
         data.WriteInt32(rect.posX_);
         data.WriteInt32(rect.posY_);
-        int32_t ret = sessionStageStub->OnRemoteRequest(code, data, reply, option);
+        int32_t ret = sessionStageStub_->OnRemoteRequest(code, data, reply, option);
         EXPECT_EQ(ERR_INVALID_VALUE, ret);
     }
     // case 2: Success
@@ -643,7 +643,7 @@ HWTEST_F(SessionStageStubTest, HandleNotifyLayoutFinishAfterWindowModeChange, Te
         data.WriteInt32(rect.posY_);
         data.WriteInt32(rect.width_);
         data.WriteInt32(rect.height_);
-        EXPECT_EQ(ERR_NONE, sessionStageStub->OnRemoteRequest(code, data, reply, option));
+        EXPECT_EQ(ERR_NONE, sessionStageStub_->OnRemoteRequest(code, data, reply, option));
         int32_t ret = reply.ReadInt32();
         EXPECT_EQ(ret, static_cast<int32_t>(WSError::WS_OK));
     }
@@ -1018,23 +1018,6 @@ HWTEST_F(SessionStageStubTest, HandleNotifyDisplayMove, TestSize.Level1)
     data.WriteInterfaceToken(SessionStageStub::GetDescriptor());
     data.WriteUint64(0); // from
     data.WriteUint64(1); // to
-    ASSERT_TRUE((sessionStageStub_ != nullptr));
-    ASSERT_EQ(0, sessionStageStub_->OnRemoteRequest(code, data, reply, option));
-}
-
-/**
- * @tc.name: HandleSwitchFreeMultiWindow
- * @tc.desc: test function : HandleSwitchFreeMultiWindow
- * @tc.type: FUNC
- */
-HWTEST_F(SessionStageStubTest, HandleSwitchFreeMultiWindow, TestSize.Level1)
-{
-    MessageParcel data;
-    MessageParcel reply;
-    MessageOption option;
-    uint32_t code = static_cast<uint32_t>(SessionStageInterfaceCode::TRANS_ID_NOTIFY_SWITCH_FREEMULTIWINDOW);
-    data.WriteInterfaceToken(SessionStageStub::GetDescriptor());
-    data.WriteBool(true); // enable
     ASSERT_TRUE((sessionStageStub_ != nullptr));
     ASSERT_EQ(0, sessionStageStub_->OnRemoteRequest(code, data, reply, option));
 }

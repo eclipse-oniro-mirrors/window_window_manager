@@ -39,6 +39,7 @@ public:
     MOCK_METHOD1(Show, WSError(sptr<WindowSessionProperty>));
     MOCK_METHOD0(Hide, WSError());
     MOCK_METHOD0(DrawingCompleted, WSError());
+    MOCK_METHOD0(StartWithSnapshot, WSError());
     MOCK_METHOD0(RemoveStartingWindow, WSError());
     MOCK_METHOD1(RemoveStartingWindow,  WSError(std::string& errMsg));
     MOCK_METHOD2(ChangeSessionVisibilityWithStatusBar,

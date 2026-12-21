@@ -2708,7 +2708,7 @@ HWTEST_F(WindowSessionImplTest2, SwitchFreeMultiWindow, TestSize.Level1)
     GTEST_LOG_(INFO) << "WindowSessionImplTest2: SwitchFreeMultiWindow start";
     window_ = GetTestWindowImpl("SwitchFreeMultiWindow");
     ASSERT_NE(window_, nullptr);
-    ASSERT_EQ(window_->SwitchFreeMultiWindow(true), WSError::WS_OK);
+    ASSERT_EQ(window_->SwitchFreeMultiWindow(true, {}), WSError::WS_OK);
     GTEST_LOG_(INFO) << "WindowSessionImplTest2: SwitchFreeMultiWindow end";
 }
 

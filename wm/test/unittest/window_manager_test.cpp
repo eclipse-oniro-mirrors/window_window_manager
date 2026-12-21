@@ -65,7 +65,7 @@ public:
         return WMError::WM_OK;
     }
 
-    WMError SetSpecificWindowZIndex(WindowType windowType, int32_t zIndex) override
+    WMError SetSpecificWindowZIndex(WindowType windowType, int32_t zIndex, bool updateMap) override
     {
         return WMError::WM_OK;
     }

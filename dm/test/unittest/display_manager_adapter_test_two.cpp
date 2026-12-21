@@ -47,6 +47,12 @@ void DisplayManagerAdapterTestTwo::SetUp() {}
 void DisplayManagerAdapterTestTwo::TearDown() {}
 
 namespace {
+std::string g_errLog;
+void MyLogCallback(const LogType type, const LogLevel level, const unsigned int domain, const char* tag,
+    const char* msg)
+{
+    g_errLog = msg;
+}
 /**
  * @tc.name: AddVirtualScreenSurface01
  * @tc.desc: test screenSessionManagerServiceProxy_ is nullptr
@@ -171,8 +177,7 @@ HWTEST_F(DisplayManagerAdapterTestTwo, RemoveVirtualScreenSurface03, TestSize.Le
 
     g_errLog.clear();
     LOG_SetCallback(MyLogCallback);
-    DMError err = SingletonContainer::Get<ScreenManagerAdapter>().RemoveVirtualScreenSurface(
-        screenId, utils.psurface_);
+    SingletonContainer::Get<ScreenManagerAdapter>().RemoveVirtualScreenSurface(screenId, utils.psurface_);
     EXPECT_TRUE(g_errLog.find("enter RemoveVirtualScreenSurface") != std::string::npos);
     LOG_SetCallback(nullptr);
 }

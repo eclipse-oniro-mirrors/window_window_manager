@@ -48,6 +48,7 @@ ohos_unittest("window_pattern_snapshot_test") {
     "hilog:libhilog",
     "image_framework:image_native",
     "input:libmmi-napi",
+    "libxml2:libxml2",
     "preferences:native_preferences",
   ]
 }

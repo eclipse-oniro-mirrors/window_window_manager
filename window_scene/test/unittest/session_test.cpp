@@ -1761,7 +1761,7 @@ HWTEST_F(WindowSessionTest, SetSessionRect01, TestSize.Level1)
 HWTEST_F(WindowSessionTest, SetLastClientParentSize01, TestSize.Level1)
 {
     WSRect initLastClientRect = {10, 11, 12, 13};
-    session_->SetLastClientParentSize(rect);
+    session_->SetLastClientParentSize(initLastClientRect);
     {
         // success
         WSRect rect = {1, 2, 3, 4};
