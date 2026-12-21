@@ -23780,7 +23780,7 @@ WSError SceneSessionManager::UseImplicitAnimation(int32_t hostWindowId, bool use
             return WSError::WS_ERROR_INVALID_SESSION;
         }
         if (callingPid != sceneSession->GetCallingPid()) {
-            TLOGNE(WmsLogTag::WMS_UIEXT, "Permission denied, not destroy by the same process.");
+            TLOGNE(WmsLogTag::WMS_UIEXT, "Permission denied.");
             return WSError::WS_ERROR_INVALID_PERMISSION;
         }
         return sceneSession->UseImplicitAnimation(useImplicit);
