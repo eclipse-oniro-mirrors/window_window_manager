@@ -23785,7 +23785,7 @@ WSError SceneSessionManager::UseImplicitAnimation(int32_t hostWindowId, bool use
         }
         return sceneSession->UseImplicitAnimation(useImplicit);
     };
- 
+
     return taskScheduler_->PostSyncTask(task, "UseImplicitAnimation");
 }
 
