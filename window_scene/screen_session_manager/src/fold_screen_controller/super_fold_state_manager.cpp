@@ -506,6 +506,26 @@ void SuperFoldStateManager::SetCurrentStatus(SuperFoldStatus curState)
     curState_.store(curState);
 }
 
+void SuperFoldStateManager::ResetSuperFoldStatus()
+{
+    {
+        std::unique_lock<std::mutex> lock(superStatusMutex_);
+        curState_.store(SuperFoldStatus::EXPANDED);
+        isHalfFolded_ = false;
+        isKeyboardOn_ = false;
+        ChangeScreenState(false);
+    }
+    TLOGI(WmsLogTag::DMS, "reset super fold status to EXPANDED");
+    ScreenSessionManager::GetInstance().NotifyFoldStatusChanged(FoldStatus::EXPAND);
+    auto screenSession = ScreenSessionManager::GetInstance().GetDefaultScreenSession();
+    if (screenSession == nullptr) {
+        TLOGE(WmsLogTag::DMS, "screen session is null!");
+        return;
+    }
+    ScreenSessionManager::GetInstance().OnSuperFoldStatusChange(screenSession->GetScreenId(),
+        SuperFoldStatus::EXPANDED);
+}
+
 sptr<FoldCreaseRegion> SuperFoldStateManager::GetCurrentFoldCreaseRegion()
 {
     TLOGI(WmsLogTag::DMS, "GetCurrentFoldCreaseRegion()");

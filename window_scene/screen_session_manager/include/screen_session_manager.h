@@ -1492,6 +1492,7 @@ private:
     void SetWiredScreenGamut();
     void SetBorderingAreaPercent();
     bool HandleSwitchPcMode(bool isTargetPcMode);
+    void HandleFoldStatusWhenSwitchMode(bool isTargetPcMode);
     void ChangeWatchDogTimeInterval(const std::string& name, uint64_t interval);
     void SwitchModeHandleExternalScreen(bool isSwitchToPcMode);
     void SetScreenNameWhenSwitchMode(const sptr<ScreenSession>& screenSession, bool isSwitchToPcMode);
