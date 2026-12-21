@@ -104,6 +104,7 @@ private:
     void SetSuperFoldHallValue(const int32_t hallVal);
     void SetSuperFoldPostureValue(const int32_t postureVal);
     void SetSuperFoldPostureAndPower(const int32_t postureVal);
+    void SetSuperFoldPowerValue(const int32_t postureVal);
     void SetSuperDisplayFoldStatus(const std::string& foldStatus, int32_t& errCode);
 private:
     const std::map<FoldStatus, std::string> statusMap_ = {

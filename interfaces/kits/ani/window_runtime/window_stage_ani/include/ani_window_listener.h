@@ -72,7 +72,8 @@ class AniWindowListener : public IWindowChangeListener,
                         public IApplicationFocusChangedListener,
                         public IWindowHoverStateChangeListener,
                         public IWindowTentModeChangeListener,
-                        public IWindowStageLifeCycle {
+                        public IWindowStageLifeCycle,
+                        public IAvoidAreaInsetsChangedListener {
 public:
     AniWindowListener(ani_env* env, ani_vm* vm, ani_ref callback, CaseType caseType)
         : env_(env), vm_(vm), aniCallback_(callback), caseType_(caseType),
@@ -86,6 +87,7 @@ public:
     void OnModeChange(WindowMode mode, bool hasDeco) override;
     void OnAvoidAreaChanged(const AvoidArea avoidArea, AvoidAreaType type,
         const sptr<OccupiedAreaChangeInfo>& info = nullptr) override;
+    void OnAvoidAreaInsetsChanged() override;
     void AfterForeground() override;
     void AfterBackground() override;
     void AfterFocused() override;

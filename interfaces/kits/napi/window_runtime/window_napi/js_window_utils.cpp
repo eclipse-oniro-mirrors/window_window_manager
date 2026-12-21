@@ -1533,6 +1533,18 @@ napi_value ConvertAvoidAreaToJsValue(napi_env env, const AvoidArea& avoidArea,
     return objValue;
 }
 
+napi_value ConvertAvoidAreaInsetsToJsValue(napi_env env, uint32_t left, uint32_t top,
+    uint32_t right, uint32_t bottom)
+{
+    napi_value objValue = nullptr;
+    CHECK_NAPI_CREATE_OBJECT_RETURN_IF_NULL(env, objValue);
+    napi_set_named_property(env, objValue, "left", CreateJsValue(env, left));
+    napi_set_named_property(env, objValue, "top", CreateJsValue(env, top));
+    napi_set_named_property(env, objValue, "right", CreateJsValue(env, right));
+    napi_set_named_property(env, objValue, "bottom", CreateJsValue(env, bottom));
+    return objValue;
+}
+
 napi_value GetWindowLimitsAndConvertToJsValue(napi_env env, const WindowLimits& windowLimits)
 {
     napi_value objValue = nullptr;

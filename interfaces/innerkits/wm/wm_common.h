@@ -1682,6 +1682,14 @@ enum class AvoidAreaType : uint32_t {
 };
 
 /**
+ * @brief Enumerates avoid area listener type for IPC.
+ */
+enum class AvoidAreaListenerType : uint32_t {
+    AVOID_AREA_CHANGE = 0,
+    AVOID_AREA_INSETS_CHANGE,
+};
+
+/**
  * @brief Enumerates occupied area type.
  */
 enum class OccupiedAreaType : uint32_t {
@@ -1934,6 +1942,20 @@ public:
         }
         return ss.str();
     }
+};
+
+/**
+ * @struct AvoidAreaInsets
+ *
+ * @brief Aggregated avoid area insets from all non-keyboard avoid area types.
+ *        Each value is the maximum distance the window content needs to avoid
+ *        from the corresponding edge.
+ */
+struct AvoidAreaInsets {
+    uint32_t left_ { 0 };
+    uint32_t top_ { 0 };
+    uint32_t right_ { 0 };
+    uint32_t bottom_ { 0 };
 };
 
 /**

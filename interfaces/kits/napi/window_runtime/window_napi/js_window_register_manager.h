@@ -70,6 +70,7 @@ enum class RegisterListenerType : uint32_t {
     APPLICATION_FOCUS_STATE_CHANGE_CB,
     PARENT_LIFECYCLE_EVENT_CB,
     WINDOW_FOCUS_STATE_CHANGE_CB,
+    AVOID_AREA_INSETS_CHANGE_CB,
 };
 
 class JsWindowRegisterManager {
@@ -85,6 +86,8 @@ public:
         napi_value callback, WindowPostureMode mode);
     WmErrorCode UnregisterWindowPostureModeListener(napi_env env, sptr<Window> window,
         napi_value callback, WindowPostureMode mode);
+    WmErrorCode ProcessAvoidAreaInsetsChangeRegister(sptr<JsWindowListener> listener,
+        sptr<Window> window, bool isRegister, napi_env env, napi_value parameter);
 private:
     bool IsCallbackRegistered(napi_env env, std::string type, napi_value jsListenerObject);
     bool IsWindowPostureCallbackRegistered(napi_env env, WindowPostureMode mode, napi_value callback);

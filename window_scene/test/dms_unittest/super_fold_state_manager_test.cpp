@@ -67,13 +67,13 @@ void SuperFoldStateManagerTest::TearDownTestCase()
 
 void SuperFoldStateManagerTest::SetUp()
 {
-    originalPcStatus_ = ssm_.GetPcStatus();
-    ssm_.SetPcStatus(true);
+    originalPcStatus_ = ssm_->GetPcStatus();
+    ssm_->SetPcStatus(true);
 }
 
 void SuperFoldStateManagerTest::TearDown()
 {
-    ssm_.SetPcStatus(originalPcStatus_);
+    ssm_->SetPcStatus(originalPcStatus_);
     LOG_SetCallback(nullptr);
 }
 
@@ -786,31 +786,43 @@ HWTEST_F(SuperFoldStateManagerTest, UnknownEvent, TestSize.Level0)
 }
 
 /**
- * @tc.name: RegisterPostureCallback01
- * @tc.desc: test function : RegisterPostureCallback with pc status
+ * @tc.name: ResetSuperFoldStatus01
+ * @tc.desc: test function : ResetSuperFoldStatus resets state to UNKNOWN and recovery from UNKNOWN
  * @tc.type: FUNC
  */
-HWTEST_F(SuperFoldStateManagerTest, RegisterPostureCallback01, TestSize.Level1)
+HWTEST_F(SuperFoldStateManagerTest, ResetSuperFoldStatus01, TestSize.Level1)
 {
-    bool isPcNow = ssm_.GetPcStatus();
-    ssm_.SetPcStatus(true);
-    SuperFoldSensorManager::GetInstance().UnregisterPostureCallback();
-    SuperFoldSensorManager::GetInstance().RegisterPostureCallback();
-    ssm_.SetPcStatus(isPcNow);
+    if (FoldScreenStateInternel::IsSuperFoldMultiDisplayDevice()) {
+        bool isPcNow = ssm_->GetPcStatus();
+        ssm_->SetPcStatus(true);
+        SuperFoldSensorManager::GetInstance().UnregisterPostureCallback();
+        SuperFoldStateManager::GetInstance().ResetSuperFoldStatus();
+        SuperFoldStateManager::GetInstance().TransferState(SuperFoldStatus::HALF_FOLDED);
+        EXPECT_EQ(SuperFoldStateManager::GetInstance().GetCurrentStatus(), SuperFoldStatus::HALF_FOLDED);
+        SuperFoldStateManager::GetInstance().ResetSuperFoldStatus();
+        EXPECT_EQ(SuperFoldStateManager::GetInstance().GetCurrentStatus(), SuperFoldStatus::EXPANDED);
+        EXPECT_FALSE(SuperFoldStateManager::GetInstance().GetKeyboardState());
+        SuperFoldSensorManager::GetInstance().RegisterPostureCallback();
+        ssm_->SetPcStatus(isPcNow);
+    }
 }
 
 /**
- * @tc.name: RegisterPostureCallback02
- * @tc.desc: test function : RegisterPostureCallback without pc status
+ * @tc.name: ResetSuperFoldStatus02
+ * @tc.desc: test function : PAD ResetSuperFoldStatus resets HALF_FOLDED state
  * @tc.type: FUNC
  */
-HWTEST_F(SuperFoldStateManagerTest, RegisterPostureCallback02, TestSize.Level1)
+HWTEST_F(SuperFoldStateManagerTest, ResetSuperFoldStatus02, TestSize.Level1)
 {
-    bool isPcNow = ssm_.GetPcStatus();
-    ssm_.SetPcStatus(false);
-    SuperFoldSensorManager::GetInstance().UnregisterPostureCallback();
-    SuperFoldSensorManager::GetInstance().RegisterPostureCallback();
-    ssm_.SetPcStatus(isPcNow);
+    if (FoldScreenStateInternel::IsSuperFoldMultiDisplayDevice()) {
+        bool isPcNow = ssm_->GetPcStatus();
+        ssm_->SetPcStatus(false);
+        SuperFoldStateManager::GetInstance().TransferState(SuperFoldStatus::HALF_FOLDED);
+        EXPECT_EQ(SuperFoldStateManager::GetInstance().GetCurrentStatus(), SuperFoldStatus::HALF_FOLDED);
+        SuperFoldStateManager::GetInstance().ResetSuperFoldStatus();
+        EXPECT_EQ(SuperFoldStateManager::GetInstance().GetCurrentStatus(), SuperFoldStatus::EXPANDED);
+        ssm_->SetPcStatus(isPcNow);
+    }
 }
 }
 }

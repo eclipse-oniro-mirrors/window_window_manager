@@ -519,6 +519,27 @@ napi_value JsWindow::GetWindowAvoidAreaIgnoringVisibilitySync(napi_env env, napi
     return (me != nullptr) ? me->OnGetWindowAvoidAreaIgnoringVisibilitySync(env, info) : nullptr;
 }
 
+napi_value JsWindow::GetAvoidAreaInsets(napi_env env, napi_callback_info info)
+{
+    TLOGD(WmsLogTag::WMS_IMMS, "[NAPI]");
+    JsWindow* me = CheckParamsAndGetThis<JsWindow>(env, info);
+    return (me != nullptr) ? me->OnGetAvoidAreaInsets(env, info) : nullptr;
+}
+
+napi_value JsWindow::OnAvoidAreaInsetsChange(napi_env env, napi_callback_info info)
+{
+    TLOGD(WmsLogTag::WMS_IMMS, "[NAPI]");
+    JsWindow* me = CheckParamsAndGetThis<JsWindow>(env, info);
+    return (me != nullptr) ? me->OnRegisterAvoidAreaInsetsChange(env, info) : nullptr;
+}
+
+napi_value JsWindow::OffAvoidAreaInsetsChange(napi_env env, napi_callback_info info)
+{
+    TLOGD(WmsLogTag::WMS_IMMS, "[NAPI]");
+    JsWindow* me = CheckParamsAndGetThis<JsWindow>(env, info);
+    return (me != nullptr) ? me->OnUnregisterAvoidAreaInsetsChange(env, info) : nullptr;
+}
+
 napi_value JsWindow::IsShowing(napi_env env, napi_callback_info info)
 {
     TLOGD(WmsLogTag::DEFAULT, "IsShowing");
@@ -4741,6 +4762,101 @@ napi_value JsWindow::OnGetWindowAvoidAreaIgnoringVisibilitySync(napi_env env, na
         return NapiThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
             "[window][getWindowAvoidAreaIgnoringVisibility]msg: Convert avoid area failed");
     }
+}
+
+napi_value JsWindow::OnGetAvoidAreaInsets(napi_env env, napi_callback_info info)
+{
+    if (!windowToken_) {
+        TLOGE(WmsLogTag::WMS_IMMS, "window is nullptr");
+        return NapiThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
+            "[window][getAvoidAreaInsets]msg: The window is not created or destroyed");
+    }
+    AvoidAreaInsets insets;
+    WmErrorCode errCode = WM_JS_TO_ERROR_CODE_MAP.at(windowToken_->GetAvoidAreaInsets(insets));
+    if (errCode != WmErrorCode::WM_OK) {
+        TLOGE(WmsLogTag::WMS_IMMS, "GetAvoidAreaInsets failed, errCode %{public}d", errCode);
+        return NapiThrowError(env, errCode,
+            "[window][getAvoidAreaInsets]msg: Get insets failed");
+    }
+    napi_value insetsObj = ConvertAvoidAreaInsetsToJsValue(env, insets.left_, insets.top_,
+        insets.right_, insets.bottom_);
+    if (!insetsObj) {
+        return NapiThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
+            "[window][getAvoidAreaInsets]msg: Convert insets failed");
+    }
+    return insetsObj;
+}
+
+napi_value JsWindow::OnRegisterAvoidAreaInsetsChange(napi_env env, napi_callback_info info)
+{
+    size_t argc = TWO_PARAMS_SIZE;
+    napi_value argv[TWO_PARAMS_SIZE] = { nullptr };
+    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+    if (argc != ONE_PARAMS_SIZE) {
+        TLOGE(WmsLogTag::WMS_IMMS, "Argc is invalid: %{public}zu", argc);
+        return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
+            "[window][onAvoidAreaInsetsChange]msg: Incorrect number of parameters.");
+    }
+    napi_value callback = argv[0];
+    if (!NapiIsCallable(env, callback)) {
+        TLOGE(WmsLogTag::WMS_IMMS, "Callback(argv[0]) is not callable");
+        return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
+            "[window][onAvoidAreaInsetsChange]msg: Callback is not callable.");
+    }
+    if (!windowToken_) {
+        TLOGE(WmsLogTag::WMS_IMMS, "Window is nullptr");
+        return NapiThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
+            "[window][onAvoidAreaInsetsChange]msg: The window is not created or destroyed.");
+    }
+    sptr<Window> windowToken = windowToken_;
+    std::string errMsg;
+    WmErrorCode errCode = registerManager_->RegisterListener(windowToken, AVOID_AREA_INSETS_CHANGE_CB,
+        CaseType::CASE_WINDOW, env, callback, errMsg);
+    if (errCode != WmErrorCode::WM_OK) {
+        return NapiThrowError(env, errCode,
+            "[window][onAvoidAreaInsetsChange]msg: " + (errMsg.empty() ? "Register listener failed." : errMsg));
+    }
+    TLOGI(WmsLogTag::WMS_IMMS, "Id=%{public}u", windowToken->GetWindowId());
+    return NapiGetUndefined(env);
+}
+
+napi_value JsWindow::OnUnregisterAvoidAreaInsetsChange(napi_env env, napi_callback_info info)
+{
+    size_t argc = TWO_PARAMS_SIZE;
+    napi_value argv[TWO_PARAMS_SIZE] = { nullptr };
+    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+    if (argc > ONE_PARAMS_SIZE) {
+        TLOGE(WmsLogTag::WMS_IMMS, "Argc is invalid: %{public}zu", argc);
+        return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
+            "[window][offAvoidAreaInsetsChange]msg: Incorrect number of parameters.");
+    }
+    napi_value callback = nullptr;
+    if (argc >= ONE_PARAMS_SIZE) {
+        napi_valuetype callbackType = GetType(env, argv[0]);
+        if (callbackType == napi_null) {
+            TLOGE(WmsLogTag::WMS_IMMS, "Callback is null");
+            return NapiThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
+                "[window][offAvoidAreaInsetsChange]msg: Callback is null.");
+        }
+        if (callbackType != napi_undefined && NapiIsCallable(env, argv[0])) {
+            callback = argv[0];
+        }
+    }
+    if (!windowToken_) {
+        TLOGE(WmsLogTag::WMS_IMMS, "Window is nullptr");
+        return NapiThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
+            "[window][offAvoidAreaInsetsChange]msg: The window is not created or destroyed.");
+    }
+    sptr<Window> windowToken = windowToken_;
+    std::string errMsg;
+    WmErrorCode errCode = registerManager_->UnregisterListener(windowToken, AVOID_AREA_INSETS_CHANGE_CB,
+        CaseType::CASE_WINDOW, env, callback, errMsg);
+    if (errCode != WmErrorCode::WM_OK) {
+        return NapiThrowError(env, errCode,
+            "[window][offAvoidAreaInsetsChange]msg: " + (errMsg.empty() ? "Unregister listener failed." : errMsg));
+    }
+    TLOGI(WmsLogTag::WMS_IMMS, "Id=%{public}u", windowToken->GetWindowId());
+    return NapiGetUndefined(env);
 }
 
 napi_value JsWindow::OnIsShowing(napi_env env, napi_callback_info info)
@@ -12959,6 +13075,9 @@ void BindFunctions(napi_env env, napi_value object, const char* moduleName)
     BindNativeFunction(env, object, "offWindowPostureModeChange", moduleName, JsWindow::OffWindowPostureModeChange);
     BindNativeFunction(env, object, "onWindowFocusStateChange", moduleName, JsWindow::OnWindowFocusStateChange);
     BindNativeFunction(env, object, "offWindowFocusStateChange", moduleName, JsWindow::OffWindowFocusStateChange);
+    BindNativeFunction(env, object, "getAvoidAreaInsets", moduleName, JsWindow::GetAvoidAreaInsets);
+    BindNativeFunction(env, object, "onAvoidAreaInsetsChange", moduleName, JsWindow::OnAvoidAreaInsetsChange);
+    BindNativeFunction(env, object, "offAvoidAreaInsetsChange", moduleName, JsWindow::OffAvoidAreaInsetsChange);
 }
 }  // namespace Rosen
 }  // namespace OHOS

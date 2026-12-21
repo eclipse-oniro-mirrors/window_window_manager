@@ -14293,19 +14293,38 @@ bool ScreenSessionManager::HandleSwitchPcMode(bool isTargetPcMode)
     if (!IS_SUPPORT_PC_MODE) {
         return g_isPcDevice;
     }
-    std::lock_guard<std::mutex> lock(pcModeSwitchMutex_);
-    if (isTargetPcMode) {
-        if (isPhyScreenConnected_) {
-            HandlePhysicalMirrorColorSpace(GraphicCM_ColorSpaceType::GRAPHIC_CM_SRGB_FULL);
+    {
+        std::lock_guard<std::mutex> lock(pcModeSwitchMutex_);
+        if (isTargetPcMode) {
+            if (isPhyScreenConnected_) {
+                HandlePhysicalMirrorColorSpace(GraphicCM_ColorSpaceType::GRAPHIC_CM_SRGB_FULL);
+            }
+            TLOGNFI(WmsLogTag::DMS, "PcMode change isPcDevice true");
+            g_isPcDevice = true;
+        } else {
+            TLOGNFI(WmsLogTag::DMS, "PadMode change isPcDevice false");
+            g_isPcDevice = false;
         }
-        TLOGNFI(WmsLogTag::DMS, "PcMode change isPcDevice true");
-        g_isPcDevice = true;
-    } else {
-        TLOGNFI(WmsLogTag::DMS, "PadMode change isPcDevice false");
-        g_isPcDevice = false;
+        ReportModeChange(g_isPcDevice);
     }
-    ReportModeChange(g_isPcDevice);
+    HandleFoldStatusWhenSwitchMode(isTargetPcMode);
     return g_isPcDevice;
+}
+
+void ScreenSessionManager::HandleFoldStatusWhenSwitchMode(bool isTargetPcMode)
+{
+#ifdef FOLD_ABILITY_ENABLE
+    if (!FoldScreenStateInternel::IsSuperFoldMultiDisplayDevice()) {
+        return;
+    }
+    if (isTargetPcMode) {
+        TLOGNFI(WmsLogTag::DMS, "switch to pc mode, replay sensor to recover fold status");
+        SuperFoldSensorManager::GetInstance().SetStateMachineToActived();
+    } else {
+        TLOGNFI(WmsLogTag::DMS, "switch to pad mode, reset fold status to expand");
+        SuperFoldStateManager::GetInstance().ResetSuperFoldStatus();
+    }
+#endif
 }
 
 void ScreenSessionManager::SwitchModeHandleExternalScreen(bool isSwitchToPcMode)
