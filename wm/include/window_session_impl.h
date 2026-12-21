@@ -802,6 +802,7 @@ public:
      */
     uint32_t backgroundReason_ = 0;
 protected:
+    virtual void UpdateDensityForRectUpdate();
     RSSurfaceNodeType GetRSSurfaceNodeType(WindowType type);
     WMError Connect();
     void PostInitSurfaceNode(sptr<IRemoteObject> renderSession);
