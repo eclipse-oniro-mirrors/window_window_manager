@@ -71,7 +71,9 @@ class AniWindowListener : public IWindowChangeListener,
                         public IScreenshotAppEventListener,
                         public IApplicationFocusChangedListener,
                         public IWindowHoverStateChangeListener,
-                        public IWindowStageLifeCycle {
+                        public IWindowTentModeChangeListener,
+                        public IWindowStageLifeCycle,
+                        public IAvoidAreaInsetsChangedListener {
 public:
     AniWindowListener(ani_env* env, ani_vm* vm, ani_ref callback, CaseType caseType)
         : env_(env), vm_(vm), aniCallback_(callback), caseType_(caseType),
@@ -85,6 +87,7 @@ public:
     void OnModeChange(WindowMode mode, bool hasDeco) override;
     void OnAvoidAreaChanged(const AvoidArea avoidArea, AvoidAreaType type,
         const sptr<OccupiedAreaChangeInfo>& info = nullptr) override;
+    void OnAvoidAreaInsetsChanged() override;
     void AfterForeground() override;
     void AfterBackground() override;
     void AfterFocused() override;
@@ -109,6 +112,7 @@ public:
     void OnWaterMarkFlagUpdate(bool showWaterMark) override;
     void OnApplicationFocusUpdate(bool isFocused) override;
     void OnWindowHoverStateChange(bool hoverState) override;
+    void OnWindowTentModeChange(bool isInTentMode) override;
     void SetMainEventHandler();
     void SetTimeout(int64_t timeout) override;
     int64_t GetTimeout() const override;

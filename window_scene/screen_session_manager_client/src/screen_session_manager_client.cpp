@@ -476,6 +476,26 @@ void ScreenSessionManagerClient::OnSetSurfaceNodeIdsChanged(DisplayId displayId,
     }
 }
 
+WSError ScreenSessionManagerClient::OnRegisterSessionSurfaceListenerChanged(
+    const sptr<ISessionSurfaceListener>& listener, const std::vector<int32_t>& persistentIdList)
+{
+    if (displayChangeListener_ == nullptr) {
+        TLOGE(WmsLogTag::DMS, "displayChangeListener_ is nullptr");
+        return WSError::WS_ERROR_DEVICE_NOT_SUPPORT;
+    }
+    return displayChangeListener_->OnRegisterSessionSurfaceListener(listener, persistentIdList);
+}
+
+WSError ScreenSessionManagerClient::OnUnregisterSessionSurfaceListenerChanged(
+    const sptr<ISessionSurfaceListener>& listener)
+{
+    if (displayChangeListener_ == nullptr) {
+        TLOGE(WmsLogTag::DMS, "displayChangeListener_ is nullptr");
+        return WSError::WS_ERROR_DEVICE_NOT_SUPPORT;
+    }
+    return displayChangeListener_->OnUnregisterSessionSurfaceListener(listener);
+}
+
 void ScreenSessionManagerClient::OnVirtualScreenDisconnected(DisplayId displayId)
 {
     if (displayChangeListener_) {
@@ -1647,6 +1667,15 @@ DMError ScreenSessionManagerClient::SetPrimaryDisplaySystemDpi(float dpi)
         return DMError::DM_ERROR_NULLPTR;
     }
     return screenSessionManager_->SetPrimaryDisplaySystemDpi(dpi);
+}
+
+DMError ScreenSessionManagerClient::SetPrimaryDisplaySystemDpi(float dpi, ScreenId screenId)
+{
+    if (!screenSessionManager_) {
+        TLOGE(WmsLogTag::DMS, "screenSessionManager_ is null");
+        return DMError::DM_ERROR_NULLPTR;
+    }
+    return screenSessionManager_->SetPrimaryDisplaySystemDpi(dpi, screenId);
 }
 
 void ScreenSessionManagerClient::FreezeScreen(ScreenId screenId, bool isFreeze)

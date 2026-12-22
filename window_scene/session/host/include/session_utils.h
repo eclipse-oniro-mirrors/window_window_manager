@@ -26,7 +26,7 @@ constexpr const char* SESSION_NAME_SEPARATOR = ":";
 
 inline float ToLayoutWidth(const int32_t winWidth, float vpr)
 {
-    return winWidth - 2 * WINDOW_FRAME_WIDTH * vpr; // 2: left and right edge
+    return winWidth - WINDOW_FRAME_EDGE_COUNT * WINDOW_FRAME_WIDTH * vpr;
 }
 
 inline float ToLayoutHeight(const int32_t winHeight, float vpr)
@@ -36,7 +36,7 @@ inline float ToLayoutHeight(const int32_t winHeight, float vpr)
 
 inline float ToWinWidth(const int32_t layoutWidth, float vpr)
 {
-    return layoutWidth + 2 * WINDOW_FRAME_WIDTH * vpr; // 2: left and right edge
+    return layoutWidth + WINDOW_FRAME_EDGE_COUNT * WINDOW_FRAME_WIDTH * vpr;
 }
 
 inline float ToWinHeight(const int32_t layoutHeight, float vpr)
@@ -137,6 +137,17 @@ WSRect AdjustRectByAspectRatio(const WSRect& rect,
                                const WindowDecoration& decoration,
                                float aspectRatio,
                                int tolerancePx = 2);
+
+/**
+ * @brief Fix a rect's width/height when their ratio falls outside [minRatio_, maxRatio_].
+ *        Both dimensions come from the caller, so only a pinned dimension (max == min) forces
+ *        the other one to follow the new ratio, matching the owner-side resizeAsync funnel
+ *        (UpdateFloatingWindowSizeBySizeLimits).
+ *
+ * @param rect   Rect to adjust in place (width/height only).
+ * @param limits Effective window size limits, including ratio constraints.
+ */
+void FixSizeByRatio(WSRect& rect, const WindowLimits& limits);
 } // namespace SessionUtils
 } // namespace OHOS::Rosen
 #endif // OHOS_ROSEN_WINDOW_SCENE_SESSION_UTILS_H

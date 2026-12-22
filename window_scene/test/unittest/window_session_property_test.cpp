@@ -14,6 +14,7 @@
  */
 
 #include <gtest/gtest.h>
+#include <message_parcel.h>
 #include "window_session_property.h"
 
 using namespace testing;
@@ -2220,8 +2221,9 @@ HWTEST_F(WindowSessionPropertyTest, UnmarshallingFbTemplateInfoTest, TestSize.Le
 
     Parcel parcel;
     std::shared_ptr<Media::PixelMap> icon;
-    FloatingBallTemplateInfo fbTemplateInfo {{1, "fb", "fb_content", "red", "green", "blue", 0, true, false, 0, true},
-        icon, "test"};
+    FloatingBallTemplateInfo fbTemplateInfo(
+        FloatingBallTemplateBaseInfo(1, "fb", "fb_content", "red", "green", "blue", true, 0, false, 0, true, "test"),
+        icon);
     property->UnmarshallingFbTemplateInfo(parcel, property);
     ASSERT_NE(property->GetFbTemplateInfo().template_, fbTemplateInfo.template_);
     ASSERT_NE(property->GetFbTemplateInfo().title_, fbTemplateInfo.title_);
@@ -2552,6 +2554,32 @@ HWTEST_F(WindowSessionPropertyTest, IsSameForceSplitConfig07, TestSize.Level1)
 
     bool result = AppForceLandscapeConfig::IsSameForceSplitConfig(preconfig, config);
     EXPECT_EQ(result, true);
+}
+
+/**
+ * @tc.name: AppForceLandscapeConfigMarshalling01
+ * @tc.desc: Marshalling and Unmarshalling carry lastWideDragRatio_ and lastSquareDragRatio_
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionPropertyTest, AppForceLandscapeConfigMarshalling01, TestSize.Level1)
+{
+    AppForceLandscapeConfig config;
+    config.configJsonStr_ = "{\"split\": \"half\"}";
+    config.isRouter_ = true;
+    config.containsConfig_ = true;
+    config.lastWideDragRatio_ = 0.5f;
+    config.lastSquareDragRatio_ = 0.75f;
+
+    MessageParcel parcel;
+    ASSERT_TRUE(config.Marshalling(parcel));
+
+    std::unique_ptr<AppForceLandscapeConfig> unmarshalled(AppForceLandscapeConfig::Unmarshalling(parcel));
+    ASSERT_NE(unmarshalled, nullptr);
+    EXPECT_EQ(unmarshalled->configJsonStr_, config.configJsonStr_);
+    EXPECT_EQ(unmarshalled->isRouter_, config.isRouter_);
+    EXPECT_EQ(unmarshalled->containsConfig_, config.containsConfig_);
+    EXPECT_FLOAT_EQ(unmarshalled->lastWideDragRatio_, 0.5f);
+    EXPECT_FLOAT_EQ(unmarshalled->lastSquareDragRatio_, 0.75f);
 }
 
 /**
@@ -3065,6 +3093,161 @@ HWTEST_F(WindowSessionPropertyTest, UnmarshallingSupportWindowModes004, TestSize
     std::vector<AppExecFwk::SupportWindowMode> supportModeResult;
     property->GetSupportedWindowModes(supportModeResult);
     EXPECT_EQ(supportModeResult.size(), 1);
+}
+
+/**
+ * @tc.name: SplitRatios001
+ * @tc.desc: SetLastDragRatio dispatch, SetSplitRatios and GetSplitRatios
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionPropertyTest, SplitRatios001, TestSize.Level1)
+{
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(nullptr, property);
+
+    auto [initWideRatio, initSquareRatio] = property->GetSplitRatios();
+    EXPECT_FLOAT_EQ(initWideRatio, INVALID_SPLIT_RATIO);
+    EXPECT_FLOAT_EQ(initSquareRatio, INVALID_SPLIT_RATIO);
+
+    property->SetLastDragRatio(SelectMode::WIDE_MODE, 0.4f);
+    property->SetLastDragRatio(SelectMode::SQUARE_MODE, 0.6f);
+    property->SetLastDragRatio(SelectMode::WIDE_MODE, 0.5f);
+    // INVALID_MODE is not storable: the write must be a no-op
+    property->SetLastDragRatio(SelectMode::INVALID_MODE, 0.9f);
+    auto [wideRatio, squareRatio] = property->GetSplitRatios();
+    EXPECT_FLOAT_EQ(wideRatio, 0.5f);
+    EXPECT_FLOAT_EQ(squareRatio, 0.6f);
+
+    property->SetSplitRatios(0.4f, INVALID_SPLIT_RATIO);
+    auto [resetWideRatio, resetSquareRatio] = property->GetSplitRatios();
+    EXPECT_FLOAT_EQ(resetWideRatio, 0.4f);
+    EXPECT_FLOAT_EQ(resetSquareRatio, INVALID_SPLIT_RATIO);
+}
+
+/**
+ * @tc.name: SetBindDock
+ * @tc.desc: test SetBindDock and IsSubWindowBindDock
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionPropertyTest, SetBindDock, TestSize.Level1)
+{
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(property, nullptr);
+    property->SetBindDock(true);
+    ASSERT_EQ(true, property->IsSubWindowBindDock());
+    property->SetBindDock(false);
+    ASSERT_EQ(false, property->IsSubWindowBindDock());
+}
+
+/**
+ * @tc.name: SetSubWindowTitle
+ * @tc.desc: test SetSubWindowTitle and GetSubWindowTitle
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionPropertyTest, SetSubWindowTitle, TestSize.Level1)
+{
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(property, nullptr);
+    ASSERT_EQ("", property->GetSubWindowTitle());
+    property->SetSubWindowTitle("TestSubWindowTitle");
+    ASSERT_EQ("TestSubWindowTitle", property->GetSubWindowTitle());
+}
+
+/**
+ * @tc.name: SetBindDockDefault
+ * @tc.desc: test default value of bindDock
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionPropertyTest, SetBindDockDefault, TestSize.Level1)
+{
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(property, nullptr);
+    ASSERT_EQ(false, property->IsSubWindowBindDock());
+}
+
+/**
+ * @tc.name: CopyFromBindDock
+ * @tc.desc: test CopyFrom with bindDock
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionPropertyTest, CopyFromBindDock, TestSize.Level1)
+{
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(property, nullptr);
+    property->SetBindDock(true);
+
+    WindowSessionProperty targetProperty;
+    targetProperty.CopyFrom(property);
+    ASSERT_EQ(true, targetProperty.IsSubWindowBindDock());
+
+    property->SetBindDock(false);
+    targetProperty.CopyFrom(property);
+    ASSERT_EQ(false, targetProperty.IsSubWindowBindDock());
+}
+
+/**
+ * @tc.name: MarshallingUnmarshallingBindDock
+ * @tc.desc: test Marshalling and Unmarshalling with bindDock
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionPropertyTest, MarshallingUnmarshallingBindDock, TestSize.Level1)
+{
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(property, nullptr);
+    property->SetBindDock(true);
+    property->SetPersistentId(100);
+
+    Parcel parcel;
+    bool ret = property->Marshalling(parcel);
+    ASSERT_EQ(true, ret);
+
+    sptr<WindowSessionProperty> targetProperty = property->Unmarshalling(parcel);
+    ASSERT_NE(targetProperty, nullptr);
+    ASSERT_EQ(true, targetProperty->IsSubWindowBindDock());
+}
+
+/**
+ * @tc.name: MarshallingUnmarshallingBindDockFalse
+ * @tc.desc: test Marshalling and Unmarshalling with bindDock false
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionPropertyTest, MarshallingUnmarshallingBindDockFalse, TestSize.Level1)
+{
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(property, nullptr);
+    property->SetBindDock(false);
+    property->SetPersistentId(101);
+
+    Parcel parcel;
+    bool ret = property->Marshalling(parcel);
+    ASSERT_EQ(true, ret);
+
+    sptr<WindowSessionProperty> targetProperty = property->Unmarshalling(parcel);
+    ASSERT_NE(targetProperty, nullptr);
+    ASSERT_EQ(false, targetProperty->IsSubWindowBindDock());
+}
+
+/**
+ * @tc.name: MarshallingUnmarshallingIsBoundCrossProcessWindow
+ * @tc.desc: test Marshalling and Unmarshalling with IsBoundCrossProcessWindow
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionPropertyTest, MarshallingUnmarshallingIsBoundCrossProcessWindow, TestSize.Level1)
+{
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(property, nullptr);
+    property->SetIsCrossProcessWindow(true);
+    property->SetIsBoundCrossProcessWindow(true);
+    property->SetPersistentId(102);
+
+    Parcel parcel;
+    bool ret = property->Marshalling(parcel);
+    ASSERT_EQ(true, ret);
+
+    sptr<WindowSessionProperty> targetProperty = property->Unmarshalling(parcel);
+    ASSERT_NE(targetProperty, nullptr);
+    ASSERT_EQ(true, targetProperty->GetIsCrossProcessWindow());
+    ASSERT_EQ(true, targetProperty->GetIsBoundCrossProcessWindow());
 }
 } // namespace
 } // namespace Rosen

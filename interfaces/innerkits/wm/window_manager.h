@@ -1138,6 +1138,7 @@ public:
      * @return WM_OK means get success, others means get failed.
      */
     WMError GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos) const;
+    WMError GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos, std::string& errMsg) const;
 
     /**
      * @brief Get main window snap shot.
@@ -1149,6 +1150,8 @@ public:
      */
     WMError GetMainWindowSnapshot(const std::vector<int32_t>& windowIds, const WindowSnapshotConfiguration& config,
         const sptr<IRemoteObject>& callback) const;
+    WMError GetMainWindowSnapshot(const std::vector<int32_t>& windowIds, const WindowSnapshotConfiguration& config,
+        const sptr<IRemoteObject>& callback, std::string& errMsg) const;
 
     /**
      * @brief Set skip flag of window snapshot.
@@ -1745,7 +1748,7 @@ public:
      * @param posY Target y coordinate of the window's top-left corner, in px
      * @return WM_OK means move success, others means failed.
      */
-    WMError MoveTargetWindow(int32_t windowId, int32_t posX, int32_t posY);
+    WMError MoveById(int32_t windowId, int32_t posX, int32_t posY);
 
     /**
      * @brief Resize the target window to the specified absolute size. The target window
@@ -1758,7 +1761,7 @@ public:
      * @param height New height of the window, in px, must be positive
      * @return WM_OK means resize success, others means failed.
      */
-    WMError ResizeWindow(int32_t windowId, int32_t width, int32_t height);
+    WMError ResizeById(int32_t windowId, int32_t width, int32_t height);
 
 private:
     /**

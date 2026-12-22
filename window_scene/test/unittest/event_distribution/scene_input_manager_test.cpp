@@ -462,6 +462,78 @@ HWTEST_F(SceneInputManagerTest, PrintDisplayInfo, TestSize.Level0)
 }
 
 /**
+ * @tc.name: FilterWindowInfoList
+ * @tc.desc: check func FilterWindowInfoList prints a log only when window info is filtered
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneInputManagerTest, FilterWindowInfoList, TestSize.Level0)
+{
+    GTEST_LOG_(INFO) << "SceneInputManagerTest: FilterWindowInfoList start";
+    logMsg.clear();
+    LOG_SetCallback(MyLogCallback);
+    std::map<ScreenId, ScreenProperty> screensProperties;
+    screensProperties[0] = ScreenProperty();
+    MMI::WindowInfo keptWindow;
+    keptWindow.id = 1001;
+    keptWindow.displayId = 0;
+    MMI::WindowInfo filteredWindow;
+    filteredWindow.id = 1002;
+    filteredWindow.displayId = 100;
+    std::vector<MMI::WindowInfo> windowInfoList;
+    windowInfoList.emplace_back(keptWindow);
+    windowInfoList.emplace_back(filteredWindow);
+    SceneInputManager::GetInstance().FilterWindowInfoList(screensProperties, windowInfoList);
+    EXPECT_EQ(windowInfoList.size(), 1);
+    EXPECT_TRUE(logMsg.find("filter windowInfos") != std::string::npos);
+    logMsg.clear();
+    // Nothing filtered: no log.
+    SceneInputManager::GetInstance().FilterWindowInfoList(screensProperties, windowInfoList);
+    EXPECT_EQ(windowInfoList.size(), 1);
+    EXPECT_TRUE(logMsg.find("filter windowInfos") == std::string::npos);
+    logMsg.clear();
+
+    GTEST_LOG_(INFO) << "SceneInputManagerTest: FilterWindowInfoList end";
+}
+
+/**
+ * @tc.name: FilterSyncedScreens
+ * @tc.desc: FilterSyncedScreens erases null/not-in-use screens and keeps in-use screens
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneInputManagerTest, FilterSyncedScreens, TestSize.Level0)
+{
+    GTEST_LOG_(INFO) << "SceneInputManagerTest: FilterSyncedScreens start";
+    logMsg.clear();
+    LOG_SetCallback(MyLogCallback);
+    std::map<ScreenId, ScreenProperty> screensProperties;
+    // No screen session: erased.
+    screensProperties[100] = ScreenProperty();
+    // Not-in-use screen session: erased.
+    ScreenProperty property101;
+    auto notInUseSession = sptr<ScreenSession>::MakeSptr(101, property101, 0);
+    ASSERT_NE(nullptr, notInUseSession);
+    notInUseSession->SetScreenInUseStatus(false);
+    Rosen::ScreenSessionManagerClient::GetInstance().screenSessionMap_[101] = notInUseSession;
+    screensProperties[101] = property101;
+    // In-use screen session: kept.
+    ScreenProperty property102;
+    auto inUseSession = sptr<ScreenSession>::MakeSptr(102, property102, 0);
+    ASSERT_NE(nullptr, inUseSession);
+    Rosen::ScreenSessionManagerClient::GetInstance().screenSessionMap_[102] = inUseSession;
+    screensProperties[102] = property102;
+
+    SceneInputManager::GetInstance().FilterSyncedScreens(screensProperties);
+    EXPECT_EQ(screensProperties.size(), 1);
+    EXPECT_EQ(screensProperties.count(102), 1);
+    EXPECT_TRUE(logMsg.find("not in use") != std::string::npos);
+    Rosen::ScreenSessionManagerClient::GetInstance().screenSessionMap_.erase(101);
+    Rosen::ScreenSessionManagerClient::GetInstance().screenSessionMap_.erase(102);
+    logMsg.clear();
+
+    GTEST_LOG_(INFO) << "SceneInputManagerTest: FilterSyncedScreens end";
+}
+
+/**
  * @tc.name: NotifyWindowInfoChange
  * @tc.desc: check func NotifyWindowInfoChange
  * @tc.type: FUNC

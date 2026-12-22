@@ -54,6 +54,8 @@ public:
      * Sub Window
      */
     WMError SetParentWindow(int32_t subWindowId, int32_t newParentWindowId) override;
+    WMError BindWindowCrossProcess(int32_t subWindowId, int32_t newParentWindowId,
+        int32_t& subWindowLevel, bool& isPcAppInPad, bool& isPcAppInpadCompatibleMode) override;
 
     WMError RegisterWindowManagerAgent(WindowManagerAgentType type,
         const sptr<IWindowManagerAgent>& windowManagerAgent, int32_t instanceUserId = INVALID_USER_ID) override;
@@ -99,7 +101,8 @@ public:
         const sptr<AAFwk::SessionInfo> info, bool needStartCaller, bool isFromBroker = false) override;
     WSError GetSessionDumpInfo(const std::vector<std::string>& params, std::string& info) override;
     void NotifyDumpInfoResult(const std::vector<std::string>& info) override;
-    WSError UpdateSessionAvoidAreaListener(int32_t persistentId, bool haveListener) override;
+    WSError UpdateSessionAvoidAreaListener(int32_t persistentId, bool haveListener,
+        AvoidAreaListenerType listenerType = AvoidAreaListenerType::AVOID_AREA_CHANGE) override;
     WSError UpdateSessionTouchOutsideListener(int32_t& persistentId, bool haveListener) override;
     WSError UpdateSessionWindowVisibilityListener(int32_t persistentId, bool haveListener) override;
     WMError UpdateSessionScreenshotListener(int32_t persistentId, bool haveListener) override;
@@ -128,8 +131,11 @@ public:
     WMError GetAllWindowLayoutInfo(DisplayId displayId, std::vector<sptr<WindowLayoutInfo>>& infos,
         const WindowInfoOptions& option = WindowInfoOptions(), bool useHookedSize = true) override;
     WMError GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos) override;
+    WMError GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos, std::string& errMsg) override;
     WMError GetMainWindowSnapshot(const std::vector<int32_t>& windowIds, const WindowSnapshotConfiguration& config,
         const sptr<IRemoteObject>& callback) override;
+    WMError GetMainWindowSnapshot(const std::vector<int32_t>& windowIds, const WindowSnapshotConfiguration& config,
+        const sptr<IRemoteObject>& callback, std::string& errMsg) override;
     WMError Snapshot(std::shared_ptr<Media::PixelMap>& pixelMap,
         int32_t persistentId, const SnapshotConfig& config) override;
     WMError SetWindowSnapshotSkip(int32_t windowId, bool isSkip) override;
@@ -162,6 +168,8 @@ public:
     WSError GetHostWindowRect(int32_t hostWindowId, Rect& rect, bool useHookedSize = false) override;
     WSError GetHostGlobalScaledRect(int32_t hostWindowId, Rect& globalScaledRect,
         bool useHookedSize = false) override;
+    WSError UpdateExtensionParent(const sptr<IRemoteObject>& token,
+        const UpdateExtensionParentParams& params, uint32_t& newSubWindowLevel) override;
     WSError GetFreeMultiWindowEnableState(bool& enable) override;
     WMError GetCallingWindowWindowStatus(uint32_t callingWindowId, WindowStatus& windowStatus) override;
     WMError GetCallingWindowRect(uint32_t callingWindowId, Rect& rect) override;
@@ -235,8 +243,8 @@ public:
     WMError GetFloatViewLimits(uint32_t templateType, FloatViewLimits& limits) override;
     WMError GetAppWindowShowingInfosByBundleName(const ApplicationInfo& appInfo,
         std::vector<AppWindowShowingInfo>& windowInfos) override;
-    WSErrorResult MoveTargetWindow(int32_t windowId, int32_t posX, int32_t posY) override;
-    WSErrorResult ResizeWindow(int32_t windowId, int32_t width, int32_t height) override;
+    WSErrorResult MoveById(int32_t windowId, int32_t posX, int32_t posY) override;
+    WSErrorResult ResizeById(int32_t windowId, int32_t width, int32_t height) override;
 
 private:
     template<typename T>

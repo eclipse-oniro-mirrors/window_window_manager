@@ -302,6 +302,13 @@ public:
     bool IsSubWindowZLevelAboveParentLoosened() const;
 
     /**
+     * @brief Set sub window bind dock
+     *
+     * @param bindDock whether bind the dock icon and hover thumbnail preview
+     */
+    void SetBindDock(bool bindDock);
+
+    /**
      * @brief Get window mode.
      *
      * @return The mode of window.
@@ -486,6 +493,7 @@ private:
     bool subWindowMaximizeSupported_ = false;
     bool subWindowOutlineEnabled_ = false;
     bool zLevelAboveParentLoosened_ = false;
+    bool bindDock_ = false;
     WindowType type_ { WindowType::WINDOW_TYPE_APP_MAIN_WINDOW };
     WindowMode mode_ { WindowMode::WINDOW_MODE_UNDEFINED };
     bool focusable_ { true };

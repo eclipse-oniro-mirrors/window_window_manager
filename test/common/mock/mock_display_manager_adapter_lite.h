@@ -30,7 +30,7 @@ public:
         DisplayManagerAgentType type));
     MOCK_METHOD2(UnregisterDisplayManagerAgent, DMError(const sptr<IDisplayManagerAgent>& displayManagerAgent,
         DisplayManagerAgentType type));
-    MOCK_METHOD0(GetDefaultDisplayInfo, sptr<DisplayInfo>(int32_t userId));
+    MOCK_METHOD1(GetDefaultDisplayInfo, sptr<DisplayInfo>(int32_t userId));
     MOCK_METHOD1(GetDisplayInfo, sptr<DisplayInfo>(DisplayId displayId));
 
     MOCK_METHOD1(WakeUpBegin, bool(PowerStateChangeReason reason));

@@ -28,16 +28,18 @@
 #include "mock_window.h"
 #include "mock_window_session_impl.h"
 #include "parameters.h"
+#include "rs_adapter.h"
 #include "scene_board_judgement.h"
+#include "string_ex.h"
 #include "window_helper.h"
 #define private public
 #define protected public
 #include "window_session_impl.h"
+#include <transaction/rs_transaction.h>
 #undef private
 #undef protected
 #include "wm_common.h"
 #include "window_manager_hilog.h"
-#include <transaction/rs_transaction.h>
 
 using namespace testing;
 using namespace testing::ext;
@@ -60,7 +62,6 @@ public:
     void SetUp() override;
     void TearDown() override;
 
-private:
     static constexpr int32_t PERSISTENT_ID_ONE = 1;
     static constexpr int32_t PERSISTENT_ID_TWO = 2;
 };
@@ -1020,60 +1021,49 @@ HWTEST_F(WindowSessionImplTest5, ConvertOrientationAndRotation, Function | Small
 
 /**
  * @tc.name: BeginRSTransaction()
- * @tc.desc: BeginRSTransaction()
+ * @tc.desc: Accept a null transaction and begin a transaction on the appropriate handler.
  * @tc.type: FUNC
  */
 HWTEST_F(WindowSessionImplTest5, BeginRSTransaction, Function | SmallTest | Level2)
 {
-    GTEST_LOG_(INFO) << "WindowSessionImplTest5: BeginRSTransaction start";
-    g_errLog.clear();
-    LOG_SetCallback(MyLogCallback);
-    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
-    option->SetDisplayId(0);
-    option->SetWindowName("NotifyPageRotationIsIgnored");
-    sptr<WindowSessionImpl> window = sptr<WindowSessionImpl>::MakeSptr(option);
-    SessionInfo sessionInfo = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
-    sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
-    window->hostSession_ = session;
-    window->property_->SetPersistentId(1);
-    window->state_ = WindowState::STATE_CREATED;
+    auto window = sptr<WindowSessionImpl>::MakeSptr(sptr<WindowOption>::MakeSptr());
+    ASSERT_NE(window, nullptr);
+    window->rsUIDirector_ = nullptr;
+    window->BeginRSTransaction(nullptr);
 
-    std::shared_ptr<RSTransaction> rsTransaction = nullptr;
-    window->BeginRSTransaction(rsTransaction);
-    EXPECT_TRUE(g_errLog.find("rsTransaction is null") != std::string::npos);
-    
-    std::shared_ptr<RSTransaction> rsTransaction1 = std::make_shared<RSTransaction>();
-    rsTransaction1->syncId_ = 1;
-    rsTransaction1->isOpenSyncTransaction_ = true;
-    window->BeginRSTransaction(rsTransaction1);
-    EXPECT_TRUE(g_errLog.find("rsTransaction begin") != std::string::npos);
-    GTEST_LOG_(INFO) << "WindowSessionImplTest5: BeginRSTransaction end";
+    auto handler = std::make_shared<RSTransactionHandler>();
+    auto transaction = std::make_shared<RSTransaction>();
+    transaction->SetTransactionHandler(handler);
+    window->BeginRSTransaction(transaction);
+    EXPECT_FALSE(handler->IsEmpty());
+    transaction->Commit();
+    EXPECT_TRUE(handler->IsEmpty());
+
+    if (RSAdapterUtil::IsClientMultiInstanceEnabled()) {
+        window->rsUIDirector_ = RSUIDirector::Create(nullptr);
+        auto context = window->GetRSUIContext();
+        ASSERT_NE(context, nullptr);
+        auto contextHandler = context->GetRSTransaction();
+        ASSERT_NE(contextHandler, nullptr);
+        window->BeginRSTransaction(transaction);
+        EXPECT_FALSE(contextHandler->IsEmpty());
+        transaction->Commit();
+    }
 }
 
 /**
  * @tc.name: GetDeviceType()
- * @tc.desc: GetDeviceType()
+ * @tc.desc: Return the product device type in lowercase.
  * @tc.type: FUNC
  */
 HWTEST_F(WindowSessionImplTest5, GetDeviceType, Function | SmallTest | Level2)
 {
-    GTEST_LOG_(INFO) << "WindowSessionImplTest5: GetDeviceType start";
-    g_errLog.clear();
-    LOG_SetCallback(MyLogCallback);
-    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
-    option->SetDisplayId(0);
-    option->SetWindowName("GetDeviceType");
-    sptr<WindowSessionImpl> window = sptr<WindowSessionImpl>::MakeSptr(option);
-    SessionInfo sessionInfo = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
-    sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
-    window->hostSession_ = session;
-    window->property_->SetPersistentId(1);
-    window->state_ = WindowState::STATE_CREATED;
-
-    window->GetDeviceType();
-    EXPECT_TRUE(g_errLog.find("The device type is") != std::string::npos);
-    LOG_SetCallback(nullptr);
-    GTEST_LOG_(INFO) << "WindowSessionImplTest5: GetDeviceType end";
+    auto window = sptr<WindowSessionImpl>::MakeSptr(sptr<WindowOption>::MakeSptr());
+    ASSERT_NE(window, nullptr);
+    const auto deviceType = system::GetParameter("const.product.devicetype", "unknown");
+    const auto actual = window->GetDeviceType();
+    EXPECT_STRCASEEQ(deviceType.c_str(), actual.c_str());
+    EXPECT_EQ(actual, LowerStr(actual));
 }
 
 /**
@@ -2501,7 +2491,7 @@ HWTEST_F(WindowSessionImplTest5, GetListeners, TestSize.Level1)
     window->property_->SetPersistentId(502);
     window->windowTitleChangeListeners_[502] = std::vector<sptr<IWindowTitleChangeListener>>();
  
-    ASSERT_FALSE(window_->windowTitleChangeListeners_[window_->GetPersistentId()].empty());
+    ASSERT_FALSE(window->windowTitleChangeListeners_[window->GetPersistentId()].empty());
 }
  
 /**
@@ -2669,7 +2659,7 @@ HWTEST_F(WindowSessionImplTest5, GetTitleOrHotAreasListeners, TestSize.Level1)
     window->property_->SetPersistentId(502);
     window->windowTitleOrHotAreasListeners_[502] = std::vector<sptr<IWindowTitleOrHotAreasListener>>();
  
-    ASSERT_FALSE(window_->windowTitleOrHotAreasListeners_[window_->GetPersistentId()].empty());
+    ASSERT_FALSE(window->windowTitleOrHotAreasListeners_[window->GetPersistentId()].empty());
 }
  
 /**

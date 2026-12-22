@@ -539,7 +539,7 @@ HWTEST_F(sceneSessionManagerProxyTest, GetFocusWindowInfoByAbilityToken, TestSiz
     MockMessageParcel::ClearAllErrorFlag();
     sptr<MockIRemoteObject> remoteMocker = sptr<MockIRemoteObject>::MakeSptr();
     sptr<SceneSessionManagerProxy> proxy = sptr<SceneSessionManagerProxy>::MakeSptr(remoteMocker);
-    ASSERT_NE(sceneSessionManagerProxy, nullptr);
+    ASSERT_NE(proxy, nullptr);
 
     FocusChangeInfo focusInfo{};
     sptr<IRemoteObject> token = nullptr;
@@ -576,7 +576,7 @@ HWTEST_F(sceneSessionManagerProxyTest, GetFocusWindowInfoByAbilityToken_NullRemo
     MockMessageParcel::ClearAllErrorFlag();
     sptr<MockIRemoteObject> remoteMocker = nullptr;
     sptr<SceneSessionManagerProxy> proxy = sptr<SceneSessionManagerProxy>::MakeSptr(remoteMocker);
-    ASSERT_NE(sceneSessionManagerProxy, nullptr);
+    ASSERT_NE(proxy, nullptr);
 
     FocusChangeInfo focusInfo{};
     sptr<IRemoteObject> token = sptr<IRemoteObjectMocker>::MakeSptr();
@@ -945,6 +945,8 @@ HWTEST_F(sceneSessionManagerProxyTest, UpdateSessionAvoidAreaListener, TestSize.
     auto sceneSessionManagerProxy = sptr<SceneSessionManagerProxy>::MakeSptr(iRemoteObjectMocker);
 
     ASSERT_EQ(WSError::WS_OK, sceneSessionManagerProxy->UpdateSessionAvoidAreaListener(persistendId, haveListener));
+    ASSERT_EQ(WSError::WS_OK, sceneSessionManagerProxy->UpdateSessionAvoidAreaListener(persistendId, haveListener,
+        AvoidAreaListenerType::AVOID_AREA_INSETS_CHANGE));
 }
 
 /**
@@ -2713,7 +2715,7 @@ HWTEST_F(sceneSessionManagerProxyTest, ConvertToRelativeCoordinateExtended01, Te
     sptr<MockIRemoteObject> remoteMocker = nullptr;
     auto proxy = sptr<SceneSessionManagerProxy>::MakeSptr(remoteMocker);
     auto ret = proxy->ConvertToRelativeCoordinateExtended(rect, newRect, newDisplayId);
-    EXPECT_EQ(ret, WMError::WS_ERROR_NULLPTR);
+    EXPECT_EQ(ret, WMError::WM_ERROR_NULLPTR);
     ASSERT_NE(proxy, nullptr);
 
     remoteMocker = sptr<MockIRemoteObject>::MakeSptr();
@@ -2723,7 +2725,7 @@ HWTEST_F(sceneSessionManagerProxyTest, ConvertToRelativeCoordinateExtended01, Te
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     ret = proxy->ConvertToRelativeCoordinateExtended(rect, newRect, newDisplayId);
-    EXPECT_EQ(WMError::WS_ERROR_NULLPTR, ret);
+    EXPECT_EQ(WMError::WM_ERROR_NULLPTR, ret);
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(false);
     
     MockMessageParcel::SetWriteInt32ErrorFlag(true);
@@ -2978,41 +2980,6 @@ HWTEST_F(sceneSessionManagerProxyTest, MoveMainWindowToTargetDisplay, TestSize.L
 }
 
 /**
- * @tc.name: GetPipTemplateType01
- * @tc.desc: get pip template type
- * @tc.type: FUNC
- */
-HWTEST_F(sceneSessionManagerProxyTest, GetPipTemplateType01, TestSize.Level1)
-{
-    auto tempProxy = sptr<SceneSessionManagerProxy>::MakeSptr(nullptr);
-    auto ret = tempProxy->GetPipTemplateType();
-    EXPECT_EQ(ret, -1);
-
-    sptr<MockIRemoteObject> remoteMocker = sptr<MockIRemoteObject>::MakeSptr();
-    auto proxy = sptr<SceneSessionManagerProxy>::MakeSptr(remoteMocker);
-    ASSERT_NE(proxy, nullptr);
-
-    MockMessageParcel::ClearAllErrorFlag();
-    MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
-    ret = proxy->GetPipTemplateType();
-    EXPECT_EQ(ret, -1);
-    MockMessageParcel::SetWriteInterfaceTokenErrorFlag(false);
-
-    remoteMocker->SetRequestResult(ERR_INVALID_DATA);
-    ret = proxy->GetPipTemplateType();
-    EXPECT_EQ(ret, -1);
-    remoteMocker->SetRequestResult(ERR_NONE);
-
-    MockMessageParcel::SetReadInt32ErrorFlag(true);
-    ret = proxy->GetPipTemplateType();
-    EXPECT_EQ(ret, -1);
-    MockMessageParcel::SetReadInt32ErrorFlag(false);
-
-    ret = proxy->GetPipTemplateType();
-    EXPECT_EQ(ret, 0);
-}
-
-/**
  * @tc.name: GetFloatViewLimits01
  * @tc.desc: get float view limits
  * @tc.type: FUNC
@@ -3102,6 +3069,117 @@ HWTEST_F(sceneSessionManagerProxyTest, GetAppWindowShowingInfosByBundleName01, T
 
     ret = proxy->GetAppWindowShowingInfosByBundleName(appInfo, windowInfos);
     EXPECT_EQ(ret, WMError::WM_OK);
+}
+
+/**
+ * @tc.name: UpdateExtensionParent01
+ * @tc.desc: test UpdateExtensionParent proxy write params failed and remote is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(sceneSessionManagerProxyTest, UpdateExtensionParent01, TestSize.Level1)
+{
+    sptr<IRemoteObject> token = sptr<IRemoteObjectMocker>::MakeSptr();
+    ASSERT_NE(token, nullptr);
+    UpdateExtensionParentParams params;
+    params.newHostWindowId = 100;
+    params.startModalExtensionTimeStamp = 12345;
+    params.isConstrainedModal = false;
+    params.extensionWindowFlags = 6;
+    params.subWindowIds = { 1, 2, 3 };
+
+    // Remote is null
+    auto nullRemoteProxy = sptr<SceneSessionManagerProxy>::MakeSptr(nullptr);
+    ASSERT_NE(nullRemoteProxy, nullptr);
+    uint32_t newSubWindowLevel = 0;
+    EXPECT_EQ(WSError::WS_ERROR_IPC_FAILED,
+        nullRemoteProxy->UpdateExtensionParent(token, params, newSubWindowLevel));
+
+    sptr<MockIRemoteObject> remoteMocker = sptr<MockIRemoteObject>::MakeSptr();
+    auto proxy = sptr<SceneSessionManagerProxy>::MakeSptr(remoteMocker);
+    ASSERT_NE(proxy, nullptr);
+
+    MockMessageParcel::ClearAllErrorFlag();
+    MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
+    EXPECT_EQ(WSError::WS_ERROR_IPC_FAILED, proxy->UpdateExtensionParent(token, params, newSubWindowLevel));
+    MockMessageParcel::SetWriteInterfaceTokenErrorFlag(false);
+
+    MockMessageParcel::SetWriteRemoteObjectErrorFlag(true);
+    EXPECT_EQ(WSError::WS_ERROR_IPC_FAILED, proxy->UpdateExtensionParent(token, params, newSubWindowLevel));
+    MockMessageParcel::SetWriteRemoteObjectErrorFlag(false);
+
+    MockMessageParcel::SetWriteInt32ErrorFlag(true);
+    EXPECT_EQ(WSError::WS_ERROR_IPC_FAILED, proxy->UpdateExtensionParent(token, params, newSubWindowLevel));
+    MockMessageParcel::SetWriteInt32ErrorFlag(false);
+
+    MockMessageParcel::SetWriteInt64ErrorFlag(true);
+    EXPECT_EQ(WSError::WS_ERROR_IPC_FAILED, proxy->UpdateExtensionParent(token, params, newSubWindowLevel));
+    MockMessageParcel::SetWriteInt64ErrorFlag(false);
+
+    MockMessageParcel::SetWriteBoolErrorFlag(true);
+    EXPECT_EQ(WSError::WS_ERROR_IPC_FAILED, proxy->UpdateExtensionParent(token, params, newSubWindowLevel));
+    MockMessageParcel::SetWriteBoolErrorFlag(false);
+
+    MockMessageParcel::SetWriteUint32ErrorFlag(true);
+    EXPECT_EQ(WSError::WS_ERROR_IPC_FAILED, proxy->UpdateExtensionParent(token, params, newSubWindowLevel));
+    MockMessageParcel::SetWriteUint32ErrorFlag(false);
+    MockMessageParcel::ClearAllErrorFlag();
+}
+
+/**
+ * @tc.name: UpdateExtensionParent02
+ * @tc.desc: test UpdateExtensionParent proxy SendRequest failed
+ * @tc.type: FUNC
+ */
+HWTEST_F(sceneSessionManagerProxyTest, UpdateExtensionParent02, TestSize.Level1)
+{
+    sptr<IRemoteObject> token = sptr<IRemoteObjectMocker>::MakeSptr();
+    ASSERT_NE(token, nullptr);
+    UpdateExtensionParentParams params;
+    params.newHostWindowId = 100;
+    params.startModalExtensionTimeStamp = 12345;
+    params.isConstrainedModal = false;
+    params.extensionWindowFlags = 6;
+    params.subWindowIds = { 1, 2, 3 };
+
+    sptr<MockIRemoteObject> remoteMocker = sptr<MockIRemoteObject>::MakeSptr();
+    auto proxy = sptr<SceneSessionManagerProxy>::MakeSptr(remoteMocker);
+    ASSERT_NE(proxy, nullptr);
+
+    MockMessageParcel::ClearAllErrorFlag();
+    remoteMocker->SetRequestResult(ERR_INVALID_DATA);
+    uint32_t newSubWindowLevel = 0;
+    EXPECT_EQ(WSError::WS_ERROR_IPC_FAILED, proxy->UpdateExtensionParent(token, params, newSubWindowLevel));
+    remoteMocker->SetRequestResult(ERR_NONE);
+    MockMessageParcel::ClearAllErrorFlag();
+}
+
+/**
+ * @tc.name: UpdateExtensionParent03
+ * @tc.desc: test UpdateExtensionParent proxy read newSubWindowLevel from empty reply failed
+ * @tc.type: FUNC
+ */
+HWTEST_F(sceneSessionManagerProxyTest, UpdateExtensionParent03, TestSize.Level1)
+{
+    sptr<IRemoteObject> token = sptr<IRemoteObjectMocker>::MakeSptr();
+    ASSERT_NE(token, nullptr);
+    UpdateExtensionParentParams params;
+    params.newHostWindowId = 100;
+    params.startModalExtensionTimeStamp = 12345;
+    params.isConstrainedModal = false;
+    params.extensionWindowFlags = 6;
+    params.subWindowIds = { 1, 2, 3 };
+
+    sptr<MockIRemoteObject> remoteMocker = sptr<MockIRemoteObject>::MakeSptr();
+    remoteMocker->SetRequestResult(ERR_NONE);
+    auto proxy = sptr<SceneSessionManagerProxy>::MakeSptr(remoteMocker);
+    ASSERT_NE(proxy, nullptr);
+
+    MockMessageParcel::ClearAllErrorFlag();
+    uint32_t newSubWindowLevel = 666; // sentinel value
+    // SendRequest succeeds but reply is empty, reading newSubWindowLevel fails
+    EXPECT_EQ(WSError::WS_ERROR_IPC_FAILED, proxy->UpdateExtensionParent(token, params, newSubWindowLevel));
+    EXPECT_EQ(666u, newSubWindowLevel);
+    MockMessageParcel::ClearAllErrorFlag();
 }
 } // namespace
 } // namespace Rosen

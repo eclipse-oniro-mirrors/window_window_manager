@@ -1142,15 +1142,7 @@ AvoidArea WindowManagerService::GetAvoidAreaByType(uint32_t windowId, AvoidAreaT
 WMError WindowManagerService::GetWindowStateSnapshot(int32_t persistentId, std::string& winStateSnapshotJsonStr)
 {
     auto task = [this, persistentId, &winStateSnapshotJsonStr]() {
-        if (winStateSnapshotJsonStr.empty()) {
-            winStateSnapshotJsonStr = "{}";
-        }
-        nlohmann::json winStateSnapshotJson = nlohmann::json::parse(winStateSnapshotJsonStr, nullptr, false);
-        if (winStateSnapshotJson.is_discarded()) {
-            TLOGE(WmsLogTag::WMS_ATTRIBUTE, "parse json error: winId=%{public}d, winStateSnapshot=%{public}s",
-                persistentId, winStateSnapshotJsonStr.c_str());
-            return WMError::WM_ERROR_SYSTEM_ABNORMALLY;
-        }
+        nlohmann::json winStateSnapshotJson;
         std::string systemUiVisible(4, '0');
         auto IsSystemUiVisible = [this](WindowType type) {
             auto systemUiNode = this->windowRoot_->GetWindowNodeByWindowType(type);
@@ -1160,6 +1152,8 @@ WMError WindowManagerService::GetWindowStateSnapshot(int32_t persistentId, std::
         systemUiVisible[3] = IsSystemUiVisible(WindowType::WINDOW_TYPE_NAVIGATION_BAR);
         winStateSnapshotJson["systemUiVisible"] = systemUiVisible;
         winStateSnapshotJsonStr = winStateSnapshotJson.dump();
+        TLOGD(WmsLogTag::WMS_ATTRIBUTE, "winId=%{public}d, winStateSnapshot=%{public}s",
+            persistentId, winStateSnapshotJsonStr.c_str());
         return WMError::WM_OK;
     };
     return PostSyncTask(task, "GetWindowStateSnapshot");

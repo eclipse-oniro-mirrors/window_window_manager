@@ -29,6 +29,7 @@
 #include "ws_common.h"
 #include "wm_common.h"
 #include "zidl/session_lifecycle_listener_interface.h"
+#include "zidl/session_surface_listener_interface.h"
 #include "task_scheduler.h"
 
 namespace OHOS {
@@ -91,6 +92,14 @@ public:
     void NotifySessionLabelUpdated(int32_t persistentId);
 
     void HandleUnInstallApp(const std::list<int32_t>& sessions);
+
+    WMError RegisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener,
+        const std::vector<int32_t>& persistentIdList);
+
+    WMError UnregisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener);
+
+    void NotifySessionSurfaceEvent(SessionSurfaceEvent event,
+        const sptr<SceneSession>& sceneSession, const std::vector<uint64_t>& surfaceNodeIdsList = {});
 
 private:
     void OnListenerDied(const wptr<IRemoteObject>& remote);
@@ -165,12 +174,16 @@ private:
         const ISessionLifecycleListener::LifecycleEventPayload& payload);
     void NotifyAppInstanceListenersByKey(const AppInstanceFilterKey& filterKey,
         const ISessionLifecycleListener::LifecycleEventPayload& payload);
+    WMError PrepareListenerRegistration(const sptr<ISessionSurfaceListener>& listener);
+    void OnSessionSurfaceListenerDied(const wptr<IRemoteObject>& remote);
     std::shared_ptr<TaskScheduler> taskScheduler_;
     sptr<IRemoteObject::DeathRecipient> lifecycleListenerDeathRecipient_;
     std::map<int32_t, std::vector<sptr<ISessionLifecycleListener>>> listenerMapById_;
     std::map<std::string, std::vector<sptr<ISessionLifecycleListener>>> listenerMapByBundle_;
     std::map<AppInstanceFilterKey, std::vector<sptr<ISessionLifecycleListener>>> listenerMapByAppInstance_;
     std::vector<sptr<ISessionLifecycleListener>> listenersOfAllBundles_;
+    sptr<IRemoteObject::DeathRecipient> surfaceListenerDeathRecipient_;
+    std::map<int32_t, std::vector<sptr<ISessionSurfaceListener>>> surfaceListenerMapById_;
 };
 }  // namespace Rosen
 }  // namespace OHOS

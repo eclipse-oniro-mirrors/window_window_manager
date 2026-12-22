@@ -34,6 +34,7 @@ enum class CaseType {
 enum class ListenerFunctionType : uint32_t {
     SYSTEM_AVOID_AREA_CHANGE_CB,
     AVOID_AREA_CHANGE_CB,
+    AVOID_AREA_INSETS_CHANGE_CB,
 };
 
 class JsWindowRegisterManager {
@@ -55,6 +56,8 @@ private:
         bool isRegister, napi_env env, napi_value parameter = nullptr);
     WmErrorCode ProcessAvoidAreaChangeRegister(sptr<JsWindowListener> listener, sptr<Window> window, bool isRegister,
         napi_env env, napi_value parameter = nullptr);
+    WmErrorCode ProcessAvoidAreaInsetsChangeRegister(sptr<JsWindowListener> listener, sptr<Window> window,
+        bool isRegister, napi_env env, napi_value parameter = nullptr);
     WmErrorCode ProcessRegisterCallback(ListenerFunctionType listenerFunctionType, CaseType caseType,
         const sptr<JsWindowListener>& listener, const sptr<Window>& window, bool isRegister, napi_env env,
         napi_value parameter);

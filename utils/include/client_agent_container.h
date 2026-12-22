@@ -43,6 +43,7 @@ public:
     void SetAgentDeathCallback(std::function<void(const sptr<IRemoteObject>&)> callback);
     int32_t GetAgentPid(const sptr<T1>& agent);
     bool GetAgentSystem(const sptr<T1>& agent);
+    bool HasAgent(const sptr<T1>& agent);
     std::map<uintptr_t, std::pair<sptr<T1>, std::set<T2>>> GetAttributeAgentsMap();
     template <typename Func>
     auto ParseAttributeAgentsMap(Func&& func);
@@ -183,6 +184,12 @@ bool ClientAgentContainer<T1, T2>::UnRegisterAttribute(uintptr_t key, const sptr
         }
         attributes.erase(iter);
     }
+    // Release the entry (and its strong sptr) once no attribute is listened on this key.
+    // pid/system/deathRecipient are intentionally left to RegisterAgent/RemoveAgent paths,
+    // so an agent that is also registered via RegisterAgent keeps its bookkeeping intact.
+    if (attributes.empty()) {
+        attributeAgentMap_.erase(key);
+    }
     return true;
 }
 
@@ -249,6 +256,10 @@ bool ClientAgentContainer<T1, T2>::UnregisterAgentLocked(std::set<sptr<T1>>& age
         agentPidMap_.erase(agentPidIt);
         WLOGFD("agent pid: %{public}d unregistered", agentPid);
     }
+    auto agentSystemIt = agentSystemMap_.find(*iter);
+    if (agentSystemIt != agentSystemMap_.end()) {
+        agentSystemMap_.erase(agentSystemIt);
+    }
     agents.erase(iter);
     WLOGFD("agent unregistered");
     return true;
@@ -275,6 +286,19 @@ void ClientAgentContainer<T1, T2>::RemoveAgent(const sptr<IRemoteObject>& remote
         UnregisterAgentLocked(it->second, remoteObject);
         if (it->second.empty()) {
             it = agentMap_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    // Remove attribute agents that match the dead remote object, and release their
+    // pid/system entries. Erase on a missing key is a safe no-op for the case where
+    // the same agent was also registered through RegisterAgent.
+    for (auto it = attributeAgentMap_.begin(); it != attributeAgentMap_.end();) {
+        auto& agent = it->second.first;
+        if (agent != nullptr && agent->AsObject() == remoteObject) {
+            agentPidMap_.erase(agent);
+            agentSystemMap_.erase(agent);
+            it = attributeAgentMap_.erase(it);
         } else {
             ++it;
         }
@@ -317,6 +341,31 @@ bool ClientAgentContainer<T1, T2>::GetAgentSystem(const sptr<T1>& agent)
         return false;
     }
     return agentSystemMap_[agent];
+}
+
+template<typename T1, typename T2>
+bool ClientAgentContainer<T1, T2>::HasAgent(const sptr<T1>& agent)
+{
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    if (agent == nullptr) {
+        return false;
+    }
+    sptr<IRemoteObject> remoteObject = agent->AsObject();
+    if (remoteObject == nullptr) {
+        return false;
+    }
+    for (auto& agents : agentMap_) {
+        if (std::find_if(agents.second.begin(), agents.second.end(), finder_t(remoteObject)) != agents.second.end()) {
+            return true;
+        }
+    }
+    for (auto& attributeAgents : attributeAgentMap_) {
+        const sptr<T1>& registeredAgent = attributeAgents.second.first;
+        if (registeredAgent != nullptr && registeredAgent->AsObject() == remoteObject) {
+            return true;
+        }
+    }
+    return false;
 }
 
 }

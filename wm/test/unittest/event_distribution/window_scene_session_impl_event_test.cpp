@@ -173,6 +173,34 @@ HWTEST_F(WindowSceneSessionImplEventTest, SetSeparationTouchEnabled, TestSize.Le
 }
 
 /**
+ * @tc.name: SetPointerInterceptable
+ * @tc.desc: SetPointerInterceptable
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplEventTest, SetPointerInterceptable, TestSize.Level0)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("SetPointerInterceptable");
+    sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
+    window->hostSession_ = nullptr;
+    auto ret = window->SetPointerInterceptable(true);
+    EXPECT_EQ(ret, WMError::WM_ERROR_INVALID_WINDOW);
+
+    window->property_->persistentId_ = 11;
+    window->state_ = WindowState::STATE_SHOWN;
+    sptr<SessionStubMocker> session = sptr<SessionStubMocker>::MakeSptr();
+    window->hostSession_ = session;
+    ret = window->SetPointerInterceptable(true);
+    EXPECT_EQ(ret, WMError::WM_OK);
+
+    window->property_->persistentId_ = 12;
+    window->state_ = WindowState::STATE_SHOWN;
+    window->hostSession_ = session;
+    ret = window->SetPointerInterceptable(false);
+    EXPECT_EQ(ret, WMError::WM_OK);
+}
+
+/**
  * @tc.name: IsSeparationTouchEnabled
  * @tc.desc: IsSeparationTouchEnabled
  * @tc.type: FUNC

@@ -567,10 +567,10 @@ void AniFbController::OnrestoreMainWindowAni(ani_env* env, ani_object want)
         AniThrowError(env, WmErrorCode::WM_ERROR_FB_PARAM_INVALID, "[FB]abilityWant is invalid");
         return;
     }
-    WMError errCode = fbController_->RestoreMainWindow(abilityWant).errCode;
+    auto result = fbController_->RestoreMainWindow(abilityWant);
     // check result
-    if (errCode != WMError::WM_OK) {
-        AniThrowError(env, errCode, "[FB]internal error");
+    if (result.errCode != WMError::WM_OK) {
+        AniThrowError(env, result.errCode, "[FB]internal error");
         return;
     }
 }

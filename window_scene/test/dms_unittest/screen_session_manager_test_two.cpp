@@ -24,6 +24,7 @@
 #include "screen_setting_helper.h"
 #include "fold_screen_state_internel.h"
 #include "mock/mock_accesstoken_kit.h"
+#include "mock/mock_session_permission.h"
 #include "window_manager_hilog.h"
 #include "test_client.h"
 
@@ -296,7 +297,7 @@ HWTEST_F(ScreenSessionManagerTest, SetDisplayNodeSecurity, TestSize.Level1)
     screenSession->CreateDisplayNode(rsConfig);
     screenSession->SetDisplayNodeSecurity();
     EXPECT_TRUE(g_errLog.find("SetSecurityDisplay success") != std::string::npos);
-    ssm->DestroyVirtualScreen(screenId);
+    ssm_->DestroyVirtualScreen(screenId);
 }
 
 /**
@@ -691,7 +692,6 @@ HWTEST_F(ScreenSessionManagerTest, UpdateSessionByActiveModeChange002, TestSize.
 }
 
 
-RecoverScreenActiveMode
 /**
  * @tc.name: RecoverScreenActiveMode001
  * @tc.desc: RecoverScreenActiveMode001
@@ -702,8 +702,7 @@ HWTEST_F(ScreenSessionManagerTest, RecoverScreenActiveMode001, TestSize.Level1)
     g_errLog.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1058;
-    ssm_->RecoverScreenActiveMode(screenId, 0);
-    EXPECT_TRUE(g_errLog.find("screenSession is null") != std::string::npos);
+    EXPECT_FALSE(ssm_->RecoverScreenActiveMode(screenId));
     g_errLog.clear();
 }
 
@@ -726,8 +725,7 @@ HWTEST_F(ScreenSessionManagerTest, RecoverScreenActiveMode002, TestSize.Level1)
     ssm_->screenIdManager_.ConvertToRsScreenId(screenId, rsScreenId);
     MockAccesstokenKit::MockIsSystemApp(false);
     MockSessionPermission::MockIsStarByHdcd(false);
-    ssm_->RecoverScreenActiveMode(rsScreenId, 0);
-    EXPECT_TRUE(g_errLog.find("recover error") != std::string::npos);
+    EXPECT_FALSE(ssm_->RecoverScreenActiveMode(rsScreenId));
     MockAccesstokenKit::MockIsSystemApp(true);
     MockSessionPermission::MockIsStarByHdcd(true);
     g_errLog.clear();
@@ -924,7 +922,8 @@ HWTEST_F(ScreenSessionManagerTest, CreateExtendVirtualScreen001, TestSize.Level1
 
     sptr<ScreenSession> virtualScreenSession = ssm_->GetScreenSession(virtualScreenId);
     virtualScreenSession->SetScreenType(ScreenType::REAL);
-    ssm_->CreateExtendVirtualScreen(virtualScreenSession->GetRSScreenId());
+    ssm_->CreateExtendVirtualScreen(virtualScreenSession->GetRSScreenId(),
+        virtualScreenSession->GetRSScreenId());
     ssm_->DestroyVirtualScreen(virtualScreenId);
 }
 
@@ -946,8 +945,9 @@ HWTEST_F(ScreenSessionManagerTest, IsPhysicalExtendScreenInUse001, TestSize.Leve
     ASSERT_NE(virtualScreenSession, nullptr);
 
     virtualScreenSession->SetScreenType(ScreenType::VIRTUAL);
-    DMError ret = ssm_->IsPhysicalExtendScreenInUse(virtualScreenSession->GetRSScreenId(), 100);
-    EXPECT_EQ(ret, DMError::DM_ERROR_NULLPTR);
+    bool isInUse = true;
+    ssm_->IsPhysicalExtendScreenInUse(virtualScreenSession->GetRSScreenId(), 100, isInUse);
+    EXPECT_FALSE(isInUse);
 
     VirtualScreenOption physicalOption;
     physicalOption.name_ = "createPhysicalOption";
@@ -957,14 +957,16 @@ HWTEST_F(ScreenSessionManagerTest, IsPhysicalExtendScreenInUse001, TestSize.Leve
 
     physicalScreenSession->SetScreenType(ScreenType::REAL);
     physicalScreenSession->SetScreenCombination(ScreenCombination::SCREEN_EXTEND);
-    DMError ret1 = ssm_->IsPhysicalExtendScreenInUse(virtualScreenSession->GetRSScreenId(),
-        physicalScreenSession->GetRSScreenId());
-    EXPECT_EQ(ret1, DMError::DM_OK);
+    bool isInUse1 = false;
+    ssm_->IsPhysicalExtendScreenInUse(virtualScreenSession->GetRSScreenId(),
+        physicalScreenSession->GetRSScreenId(), isInUse1);
+    EXPECT_TRUE(isInUse1);
 
     physicalScreenSession->SetScreenType(ScreenType::VIRTUAL);
-    DMError ret2 = ssm_->IsPhysicalExtendScreenInUse(virtualScreenSession->GetRSScreenId(),
-        physicalScreenSession->GetRSScreenId());
-    EXPECT_EQ(ret2, DMError::DM_ERROR_UNKNOWN);
+    bool isInUse2 = true;
+    ssm_->IsPhysicalExtendScreenInUse(virtualScreenSession->GetRSScreenId(),
+        physicalScreenSession->GetRSScreenId(), isInUse2);
+    EXPECT_FALSE(isInUse2);
 
     ssm_->DestroyVirtualScreen(virtualScreenId);
     ssm_->DestroyVirtualScreen(physicalScreenId);
@@ -1470,7 +1472,7 @@ HWTEST_F(ScreenSessionManagerTest, SetVirtualScreenAutoRotation01, Function | Sm
     ScreenId screenId = 0;
     bool enable = true;
     MockAccesstokenKit::MockIsSACalling(false);
-    MockAccesstokenKit::MockIsSASystemApp(false);
+    MockAccesstokenKit::MockIsSystemApp(false);
     auto ret = ssm_->SetVirtualScreenAutoRotation(screenId, enable);
     EXPECT_EQ(ret, DMError::DM_ERROR_INVALID_PERMISSION);
 }
@@ -1485,7 +1487,7 @@ HWTEST_F(ScreenSessionManagerTest, SetVirtualScreenAutoRotation02, Function | Sm
     ScreenId screenId = 0;
     bool enable = true;
     MockAccesstokenKit::MockIsSACalling(false);
-    MockAccesstokenKit::MockIsSASystemApp(true);
+    MockAccesstokenKit::MockIsSystemApp(true);
     auto ret = ssm_->SetVirtualScreenAutoRotation(screenId, enable);
     EXPECT_EQ(ret, DMError::DM_ERROR_INVALID_PARAM);
 }
@@ -1500,7 +1502,7 @@ HWTEST_F(ScreenSessionManagerTest, SetVirtualScreenAutoRotation03, Function | Sm
     ScreenId screenId = 0;
     bool enable = true;
     MockAccesstokenKit::MockIsSACalling(true);
-    MockAccesstokenKit::MockIsSASystemApp(true);
+    MockAccesstokenKit::MockIsSystemApp(true);
     auto ret = ssm_->SetVirtualScreenAutoRotation(screenId, enable);
     EXPECT_EQ(ret, DMError::DM_ERROR_INVALID_PARAM);
 }
@@ -1931,7 +1933,7 @@ HWTEST_F(ScreenSessionManagerTest, WaitUpdateAvailableAreaForPc02, TestSize.Leve
  * @tc.desc: UpdateAvailableArea WhenDisplayAdd notify all
  * @tc.type: FUNC
  */
-HWTEST_F(ScreenSessionManagerTest, UpdateAvailableArea02, TestSize.Level1)
+HWTEST_F(ScreenSessionManagerTest, UpdateAvailableAreaWhenDisplayAdd01, TestSize.Level1)
 {
     g_errLog.clear();
     LOG_SetCallback(MyLogCallback);
@@ -1972,7 +1974,7 @@ HWTEST_F(ScreenSessionManagerTest, UpdateAvailableArea02, TestSize.Level1)
     ssm_->screenSessionMap_[screenId] = screenSession;
     ssm_->UpdateAvailableArea(screenId, area);
     auto screenSession1 = ssm_->GetScreenSession(screenId);
-    EXPECT_EQ(screenSession1->GetAvailabelArea(), area);
+    EXPECT_EQ(screenSession1->GetAvailableArea(), area);
     EXPECT_FALSE(ssm_->needWaitAvailableArea_);
     g_errLog.clear();
     ssm_->SetPcStatus(temp);
@@ -2196,7 +2198,7 @@ HWTEST_F(ScreenSessionManagerTest, RegisterSettingDuringCallStateObserver, Funct
  * @tc.desc: DoAodExitAndSetPowerTest
  * @tc.type: FUNC
  */
-HWTEST_F(ScreenSessionManagerTest, DoAodExitAndSetPowerTest, TestSize.level1)
+HWTEST_F(ScreenSessionManagerTest, DoAodExitAndSetPowerTest, TestSize.Level1)
 {
     ASSERT_NE(ssm_, nullptr);
 
@@ -2210,7 +2212,7 @@ HWTEST_F(ScreenSessionManagerTest, DoAodExitAndSetPowerTest, TestSize.level1)
     while (!powerState && retry < maxRetry) {
         ssm_->DoAodExitAndSetPower(0, ScreenPowerStatus::POWER_STATUS_OFF);
         usleep(100000);
-        powerState = ssm_->GetScreenPower(0) == ScreenPowerStatE::POWER_OFF;
+        powerState = ssm_->GetScreenPower(0) == ScreenPowerState::POWER_OFF;
         if (powerState)
         {
             break;
@@ -2314,7 +2316,7 @@ HWTEST_F(ScreenSessionManagerTest, SetDuringCallState, TestSize.Level1)
 HWTEST_F(ScreenSessionManagerTest, GetOldDisplayModeRotation, TestSize.Level1)
 {
     auto foldController = sptr<FoldScreenController>::MakeSptr(ssm_->displayInfoMutex_,
-        ssm_->screenPowerTaskScheduler_, ssm_->taskScheduler_);
+        ssm_->screenPowerTaskScheduler_);
     ASSERT_NE(foldController, nullptr);
     DisplayPhysicalResolution physicalSize_full;
     physicalSize_full.foldDisplayMode_ = FoldDisplayMode::FULL;
@@ -2383,7 +2385,7 @@ HWTEST_F(ScreenSessionManagerTest, SwapScreenWeightAndHeight, TestSize.Level1)
 HWTEST_F(ScreenSessionManagerTest, HandleScreenRotationAndBoundsWhenSetClient, TestSize.Level1)
 {
     auto foldController = sptr<FoldScreenController>::MakeSptr(ssm_->displayInfoMutex_,
-        ssm_->screenPowerTaskScheduler_, ssm_->taskScheduler_);
+        ssm_->screenPowerTaskScheduler_);
     ASSERT_NE(foldController, nullptr);
     auto foldPolicy = foldController->GetFoldScreenPolicy(DisplayDeviceType::SINGLE_DISPLAY_DEVICE);
     ASSERT_NE(foldPolicy, nullptr);
@@ -2595,6 +2597,7 @@ HWTEST_F(ScreenSessionManagerTest, SwitchUserDealUserDisplayNode, TestSize.Level
 {
     ASSERT_NE(ssm_, nullptr);
     int32_t userId = 100;
+    int32_t oldUserId = 0;
     ScreenId sc1 = 1;
     ScreenId sc2 = 2;
     ScreenId sc3 = 3;
@@ -2621,7 +2624,7 @@ HWTEST_F(ScreenSessionManagerTest, SwitchUserDealUserDisplayNode, TestSize.Level
     auto presetNode = std::make_shared<RSDisplayNode>(config);
     userNodeMap[sc1] = presetNode;
     userNodeMap[sc4] = presetNode;
-    ssm_->SwitchUserDealUserDisplayNode(userId);
+    ssm_->SwitchUserDealUserDisplayNode(userId, oldUserId);
 
     // 验证结果
     auto& resultMap = ssm_->userDisplayNodeMap_[userId];
@@ -2663,6 +2666,7 @@ HWTEST_F(ScreenSessionManagerTest, AddUserDisplayNodeOnTree, TestSize.Level1)
 HWTEST_F(ScreenSessionManagerTest, RemoveUserDisplayNodeFromTree, TestSize.Level1)
 {
     int32_t userId = 100;
+    int32_t oldUserId = 0;
     ScreenId screenId1 = 1;
     ScreenId screenId2 = 2;
     RSDisplayNodeConfig config;
@@ -2672,7 +2676,7 @@ HWTEST_F(ScreenSessionManagerTest, RemoveUserDisplayNodeFromTree, TestSize.Level
     ssm_->userDisplayNodeMap_[userId].insert_or_assign(screenId2, node2);
     ssm_->AddUserDisplayNodeOnTree(userId);
     g_errLog.clear();
-    ssm_->RemoveUserDisplayNodeFromTree(userId);
+    ssm_->RemoveUserDisplayNodeFromTree(userId, oldUserId);
     EXPECT_TRUE(g_errLog.find("userId: ") != std::string::npos);
     g_errLog.clear();
 }
@@ -2720,7 +2724,7 @@ HWTEST_F(ScreenSessionManagerTest, HandleNewUserDisplayNode, TestSize.Level1) {
     float position = 5.0f;
     oldUserNode->SetPositionZ(position);
     newUserNode->SetPositionZ(position);
-    ssm_->HandleNewUserDisplayNode(newUserId, false);
+    ssm_->HandleNewUserDisplayNode(newUserId, oldUserId, false);
     EXPECT_TRUE(g_errLog.find("deal with userDisplayNode") != std::string::npos);
     g_errLog.clear();
     EXPECT_TRUE(ssm_->userDisplayNodeMap_[newUserId].size() > 0);
@@ -2746,7 +2750,7 @@ HWTEST_F(ScreenSessionManagerTest, HandleFoldDeviceScreenConnect, TestSize.Level
     session = sptr<ScreenSession>::MakeSptr();
     ssm_->clientProxy_ = nullptr;
     ssm_->HandleFoldDeviceScreenConnect(screenId, session, false, screenEvent);
-    EXPECT_FALSE(g_errLog.HandleFoldDeviceScreenConnect("event: connect") != std::string::npos);
+    EXPECT_FALSE(g_errLog.find("event: connect") != std::string::npos);
     g_errLog.clear();
  
     ssm_->clientProxy_ = sptr<ScreenSessionManagerClientTest>::MakeSptr();
@@ -2779,9 +2783,9 @@ HWTEST_F(ScreenSessionManagerTest, FirstSCBConnect, TestSize.Level1)
 {
     ASSERT_NE(ssm_, nullptr);
     ssm_->SetFirstSCBConnect(true);
-    EXPECT_TRUE(ssm_->GetFirstSCBConnect());
+    EXPECT_TRUE(ssm_->IsFirstSCBConnect());
     ssm_->SetFirstSCBConnect(false);
-    EXPECT_FALSE(ssm_->GetFirstSCBConnect());
+    EXPECT_FALSE(ssm_->IsFirstSCBConnect());
 }
 
 /**
@@ -3554,6 +3558,117 @@ HWTEST_F(ScreenSessionManagerTest, CalculateTargetResolutionForCastScreen, TestS
 }
 
 /**
+ * @tc.name: CalculateTargetResolutionWithSmartResolution
+ * @tc.desc: with smart resolution (ROG) active the crop must be fitted to the soft resolution
+ *           of the internal screen, while the external mirror target keeps using its real one
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, CalculateTargetResolutionWithSmartResolution, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+
+    // Internal screen: physical 3120x2080, smart resolution active at 2340x1560.
+    sptr<ScreenSession> internalSession = new ScreenSession(51, ScreenProperty(), 0);
+    ASSERT_NE(nullptr, internalSession);
+    internalSession->property_.SetScreenRealWidth(3120);
+    internalSession->property_.SetScreenRealHeight(2080);
+    internalSession->property_.SetRogScreenResolution(2340, 1560);
+    internalSession->property_.UpdateScreenRotation(Rotation::ROTATION_0);
+    // External mirror target 16:9; no smart resolution, so it falls back to the real one.
+    sptr<ScreenSession> externalSession = new ScreenSession(52, ScreenProperty(), 0);
+    ASSERT_NE(nullptr, externalSession);
+    externalSession->property_.SetScreenRealWidth(1920);
+    externalSession->property_.SetScreenRealHeight(1080);
+    uint32_t targetWidth = 0;
+    uint32_t targetHeight = 0;
+
+    // Toggle off: pass through the soft base, not the physical 3120x2080.
+    EXPECT_FALSE(ssm_->CalculateTargetResolution(internalSession, externalSession, false, targetWidth, targetHeight));
+    EXPECT_EQ(targetWidth, 2340u);
+    EXPECT_EQ(targetHeight, 1560u);
+
+    // 16:9 is wider than 3:2, so the height is fitted to the soft width: 2340 * 1080 / 1920.
+    EXPECT_TRUE(ssm_->CalculateTargetResolution(internalSession, externalSession, true, targetWidth, targetHeight));
+    EXPECT_EQ(targetWidth, 2340u);
+    EXPECT_EQ(targetHeight, 1316u);
+}
+
+/**
+ * @tc.name: CalculateTargetResolutionSmartResolutionCropProof
+ * @tc.desc: while the effect is active the internal bounds already hold the crop rect; the
+ *           calculation must read the rog base and never compound the crop
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, CalculateTargetResolutionSmartResolutionCropProof, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+
+    sptr<ScreenSession> internalSession = new ScreenSession(51, ScreenProperty(), 0);
+    ASSERT_NE(nullptr, internalSession);
+    internalSession->property_.SetScreenRealWidth(3120);
+    internalSession->property_.SetScreenRealHeight(2080);
+    internalSession->property_.SetRogScreenResolution(2340, 1560);
+    internalSession->property_.UpdateScreenRotation(Rotation::ROTATION_0);
+    // Simulate the rsId==0 loop-back state of an active effect: bounds = previous crop rect.
+    internalSession->property_.SetBounds(RRect({ 0, 122, 2340, 1316 }, 0.0f, 0.0f));
+    sptr<ScreenSession> externalSession = new ScreenSession(52, ScreenProperty(), 0);
+    ASSERT_NE(nullptr, externalSession);
+    externalSession->property_.SetScreenRealWidth(1920);
+    externalSession->property_.SetScreenRealHeight(1080);
+    uint32_t targetWidth = 0;
+    uint32_t targetHeight = 0;
+
+    EXPECT_TRUE(ssm_->CalculateTargetResolution(internalSession, externalSession, true, targetWidth, targetHeight));
+    EXPECT_EQ(targetWidth, 2340u);
+    EXPECT_EQ(targetHeight, 1316u);
+}
+
+/**
+ * @tc.name: RecoveryResolutionEffectWithSmartResolution
+ * @tc.desc: recovery must restore the soft resolution base, not clobber it with the physical one
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, RecoveryResolutionEffectWithSmartResolution, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    if (!IS_SUPPORT_RESOLUTION_EFFECT_CHANGE) {
+        GTEST_SKIP();
+    }
+
+    sptr<ScreenSession> screenSession1 = new ScreenSession(51, ScreenProperty(), 0);
+    ASSERT_NE(nullptr, screenSession1);
+    screenSession1->SetIsCurrentInUse(true);
+    screenSession1->SetScreenType(ScreenType::REAL);
+    screenSession1->isInternal_ = true;
+    screenSession1->property_.SetScreenRealWidth(3120);
+    screenSession1->property_.SetScreenRealHeight(2080);
+    screenSession1->property_.SetRogScreenResolution(2340, 1560);
+    // Leftover crop from the active effect.
+    screenSession1->property_.SetMirrorWidth(2340);
+    screenSession1->property_.SetMirrorHeight(1316);
+
+    sptr<ScreenSession> screenSession2 = new ScreenSession(52, ScreenProperty(), 0);
+    ASSERT_NE(nullptr, screenSession2);
+    screenSession2->SetIsCurrentInUse(true);
+    screenSession2->SetScreenType(ScreenType::REAL);
+    screenSession2->isInternal_ = false;
+
+    ssm_->screenSessionMap_[51] = screenSession1;
+    ssm_->screenSessionMap_[52] = screenSession2;
+    ssm_->MarkResolutionEffectApplied(52);
+    auto ret = ssm_->RecoveryResolutionEffect();
+    EXPECT_TRUE(ret);
+    EXPECT_FALSE(ssm_->IsResolutionEffectActive());
+    // Restored to the soft base 2340x1560, not the physical 3120x2080.
+    EXPECT_EQ(screenSession1->GetScreenProperty().GetMirrorWidth(), 2340u);
+    EXPECT_EQ(screenSession1->GetScreenProperty().GetMirrorHeight(), 1560u);
+    EXPECT_EQ(screenSession1->GetScreenProperty().GetScreenAreaWidth(), 2340u);
+    ssm_->MarkResolutionEffectIdle();
+    ssm_->screenSessionMap_.erase(51);
+    ssm_->screenSessionMap_.erase(52);
+}
+
+/**
  * @tc.name: SetResolutionEffect
  * @tc.desc: SetResolutionEffect
  * @tc.type: FUNC
@@ -3858,6 +3973,41 @@ HWTEST_F(ScreenSessionManagerTest, SetSupportsInput, TestSize.Level1)
 }
 
 /**
+ * @tc.name: RSIOPluginRenderParamUpdate
+ * @tc.desc: RSIOPluginRenderParamUpdate with invalid display or params
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, RSIOPluginRenderParamUpdate, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RSIOPluginRenderParamUpdate start";
+    std::vector<uint8_t> params = { 0x01, 0x02, 0x03 };
+    auto ret = ssm_->RSIOPluginRenderParamUpdate(DISPLAY_ID_INVALID, params);
+    EXPECT_EQ(ret, DMError::DM_ERROR_INVALID_PARAM);
+
+    ret = ssm_->RSIOPluginRenderParamUpdate(0, std::vector<uint8_t>());
+    EXPECT_EQ(ret, DMError::DM_ERROR_INVALID_PARAM);
+
+    DisplayId illegalDisplay = 10000;
+    ret = ssm_->RSIOPluginRenderParamUpdate(illegalDisplay, params);
+    EXPECT_EQ(ret, DMError::DM_ERROR_INVALID_PARAM);
+    GTEST_LOG_(INFO) << "RSIOPluginRenderParamUpdate end";
+}
+
+/**
+ * @tc.name: SetSkipColorSpaceConversion
+ * @tc.desc: normal function
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, SetSkipColorSpaceConversion, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "SetSkipColorSpaceConversion start";
+    bool isSkipColorSpaceConversion = true;
+    auto ret = ssm_->SetSkipColorSpaceConversion(0, isSkipColorSpaceConversion);
+    EXPECT_EQ(ret, DMError::DM_ERROR_ILLEGAL_PARAM);
+    GTEST_LOG_(INFO) << "SetSkipColorSpaceConversion end";
+}
+
+/**
  * @tc.name: GetBundleName
  * @tc.desc: normal function
  * @tc.type: FUNC
@@ -4011,19 +4161,19 @@ HWTEST_F(ScreenSessionManagerTest, CheckNeedNotifyTest, TestSize.Level1)
     std::vector<DisplayId> displayIds = {1, 2, 3};
     std::unordered_map<DisplayId, bool> privacyBundleDisplayId;
     
-    bool result = ssm_->CheckNeedNotify(dispalyIds, privacyBundleDisplayId);
+    bool result = ssm_->CheckNeedNotify(displayIds, privacyBundleDisplayId);
     EXPECT_FALSE(result);
 
     privacyBundleDisplayId = {{4, true}, {5, false}};
-    result = ssm_->CheckNeedNotify(dispalyIds, privacyBundleDisplayId);
+    result = ssm_->CheckNeedNotify(displayIds, privacyBundleDisplayId);
     EXPECT_FALSE(result);
 
     privacyBundleDisplayId = {{1, true}, {2, false}};
-    result = ssm_->CheckNeedNotify(dispalyIds, privacyBundleDisplayId);
+    result = ssm_->CheckNeedNotify(displayIds, privacyBundleDisplayId);
     EXPECT_TRUE(result);
 
     privacyBundleDisplayId = {{1, true}, {2, true}};
-    result = ssm_->CheckNeedNotify(dispalyIds, privacyBundleDisplayId);
+    result = ssm_->CheckNeedNotify(displayIds, privacyBundleDisplayId);
     EXPECT_TRUE(result);
 }
 

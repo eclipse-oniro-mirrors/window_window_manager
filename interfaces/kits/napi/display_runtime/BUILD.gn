@@ -39,6 +39,7 @@ ohos_shared_library("display_napi") {
     "js_display_listener.cpp",
     "js_display_manager.cpp",
     "js_display_module.cpp",
+    "js_secondary_display_controller.cpp",
   ]
 
   configs = [

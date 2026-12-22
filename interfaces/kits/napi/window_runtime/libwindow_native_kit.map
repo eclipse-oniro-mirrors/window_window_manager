@@ -113,6 +113,7 @@
             OHOS::Rosen::JsTransitionController::SetJsController*;
             OHOS::Rosen::JsWindow::*JsWindow*;
             OHOS::Rosen::JsWindow::BindDialogTarget*;
+            OHOS::Rosen::JsWindow::BindWindowCrossProcess*;
             OHOS::Rosen::JsWindow::ChangeCallingWindowId*;
             OHOS::Rosen::JsWindow::ClearWindowMask*;
             OHOS::Rosen::JsWindow::ClientToGlobalDisplay*;
@@ -225,6 +226,7 @@
             OHOS::Rosen::JsWindow::SetMainWindowRaiseByClickEnabled*;
             OHOS::Rosen::JsWindow::SetOutsideTouchable*;
             OHOS::Rosen::JsWindow::SetParentWindow*;
+            OHOS::Rosen::JsWindow::SetPointerInterceptable*;
             OHOS::Rosen::JsWindow::SetPreferredOrientation*;
             OHOS::Rosen::JsWindow::SetPrivacyMode*;
             OHOS::Rosen::JsWindow::SetRaiseByClickEnabled*;
@@ -400,6 +402,7 @@
 
             OHOS::Rosen::ACROSS_DISPLAYS_CHANGE_CB;
             OHOS::Rosen::AVOID_AREA_CHANGE_CB;
+            OHOS::Rosen::AVOID_AREA_INSETS_CHANGE_CB;
             OHOS::Rosen::DIALOG_DEATH_RECIPIENT_CB;
             OHOS::Rosen::DIALOG_TARGET_TOUCH_CB;
             OHOS::Rosen::EXTENSION_SECURE_LIMIT_CHANGE_CB;

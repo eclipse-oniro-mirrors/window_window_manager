@@ -299,6 +299,16 @@ int32_t WindowOption::GetRealParentId() const
     return realParentId_;
 }
 
+void WindowOption::SetCallerPersistentId(int32_t callerPersistentId)
+{
+    callerPersistentId_ = callerPersistentId;
+}
+
+int32_t WindowOption::GetCallerPersistentId() const
+{
+    return callerPersistentId_;
+}
+
 void WindowOption::SetParentWindowType(WindowType parentWindowType)
 {
     parentWindowType_ = parentWindowType;
@@ -451,6 +461,16 @@ void WindowOption::SetZLevelAboveParentLoosened(bool zLevelAboveParentLoosened)
 bool WindowOption::IsSubWindowZLevelAboveParentLoosened() const
 {
     return zLevelAboveParentLoosened_;
+}
+
+void WindowOption::SetBindDock(bool bindDock)
+{
+    bindDock_ = bindDock;
+}
+ 
+bool WindowOption::IsSubWindowBindDock() const
+{
+    return bindDock_;
 }
 
 int64_t WindowOption::GetStartModalExtensionTimeStamp() const

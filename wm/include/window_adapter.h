@@ -23,6 +23,7 @@
 #include "window.h"
 #include "window_property.h"
 #include "wm_single_instance.h"
+#include "ws_common.h"
 #include "zidl/window_interface.h"
 #include "zidl/window_manager_interface.h"
 
@@ -94,8 +95,11 @@ public:
     virtual WMError GetAllWindowLayoutInfo(DisplayId displayId, std::vector<sptr<WindowLayoutInfo>>& infos,
         const WindowInfoOptions& option = WindowInfoOptions(), bool useHookedSize = true);
     virtual WMError GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos);
+    virtual WMError GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos, std::string& errMsg);
     virtual WMError GetMainWindowSnapshot(const std::vector<int32_t>& windowIds,
         const WindowSnapshotConfiguration& config, const sptr<IRemoteObject>& callback);
+    virtual WMError GetMainWindowSnapshot(const std::vector<int32_t>& windowIds,
+        const WindowSnapshotConfiguration& config, const sptr<IRemoteObject>& callback, std::string& errMsg);
     virtual WMError SetWindowSnapshotSkip(int32_t windowId, bool isSkip);
     virtual WMError GetGlobalWindowMode(DisplayId displayId, GlobalWindowMode& globalWinMode);
     virtual WMError GetTopNavDestinationName(int32_t windowId, std::string& topNavDestName);
@@ -123,7 +127,8 @@ public:
     virtual void GetAllGroupInfo(std::unordered_map<DisplayId, DisplayGroupId>& displayId2GroupIdMap,
         std::vector<sptr<FocusChangeInfo>>& allFocusInfoList);
     virtual void GetFocusWindowInfoByAbilityToken(FocusChangeInfo& focusInfo, const sptr<IRemoteObject>& abilityToken);
-    virtual WMError UpdateSessionAvoidAreaListener(int32_t persistentId, bool haveListener);
+    virtual WMError UpdateSessionAvoidAreaListener(int32_t persistentId, bool haveListener,
+        AvoidAreaListenerType listenerType = AvoidAreaListenerType::AVOID_AREA_CHANGE);
     virtual WMError UpdateSessionTouchOutsideListener(int32_t& persistentId, bool haveListener);
     virtual WMError NotifyWindowExtensionVisibilityChange(int32_t pid, int32_t uid, bool visible);
     virtual WMError UpdateSessionWindowVisibilityListener(int32_t persistentId, bool haveListener);
@@ -168,6 +173,8 @@ public:
     virtual WMError GetHostWindowRect(int32_t hostWindowId, Rect& rect, bool useHookedSize = false);
     virtual WMError GetHostGlobalScaledRect(int32_t hostWindowId, Rect& globalScaledRect,
         bool useHookedSize = false);
+    virtual WMError UpdateExtensionParent(const sptr<IRemoteObject>& token,
+        const UpdateExtensionParentParams& params, uint32_t& newSubWindowLevel);
     virtual WMError GetFreeMultiWindowEnableState(bool& enable);
     virtual WMError GetCallingWindowWindowStatus(uint32_t callingWindowId, WindowStatus& windowStatus);
     virtual WMError GetCallingWindowRect(uint32_t callingWindowId, Rect& rect);
@@ -188,8 +195,8 @@ public:
     virtual WMError SetStartWindowBackgroundColor(
         const std::string& moduleName, const std::string& abilityName, uint32_t color, int32_t uid,
         std::string& errMsg);
-    virtual WMError MoveTargetWindow(int32_t windowId, int32_t posX, int32_t posY);
-    virtual WMError ResizeWindow(int32_t windowId, int32_t width, int32_t height);
+    virtual WMError MoveById(int32_t windowId, int32_t posX, int32_t posY);
+    virtual WMError ResizeById(int32_t windowId, int32_t width, int32_t height);
 
     /*
      * Window Recover
@@ -223,6 +230,8 @@ public:
      * Sub Window
      */
     virtual WMError SetParentWindow(int32_t subWindowId, int32_t newParentWindowId);
+    virtual WMError BindWindowCrossProcess(int32_t subWindowId, int32_t newParentWindowId,
+        int32_t& subWindowLevel, bool& isPcAppInPad, bool& isPcAppInpadCompatibleMode);
 
     virtual WMError GetDisplayIdByWindowId(const std::vector<uint64_t>& windowIds,
         std::unordered_map<uint64_t, DisplayId>& windowDisplayIdMap);

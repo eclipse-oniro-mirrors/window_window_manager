@@ -959,6 +959,11 @@ bool ConvertSessionInfoState(napi_env env, napi_value jsObject, SessionInfo& ses
     if (!ConvertFromJsValueProperty(env, jsObject, "windowMode", sessionInfo.windowMode)) {
         return false;
     }
+    bool skipPointerEventIntercept = false;
+    if (!ConvertFromJsValueProperty(env, jsObject, "skipPointerEventIntercept", skipPointerEventIntercept)) {
+        return false;
+    }
+    sessionInfo.advancedFeatureFlag_.set(ADVANCED_FEATURE_BIT_SKIP_POINTER_EVENT_INTERCEPT, skipPointerEventIntercept);
     std::vector<std::string> combinedCompatibleConfig;
     napi_value jsCombinedCompatibleConfig = nullptr;
     napi_get_named_property(env, jsObject, "combinedCompatibleConfig", &jsCombinedCompatibleConfig);
@@ -2153,6 +2158,11 @@ napi_value CreateJsWindowCreateParamsObj(napi_env env,
         napi_set_named_property(env, objValue, "excludeFromRecent",
             CreateJsValue(env, *(windowCreateParams->excludeFromRecent)));
     }
+
+    if (windowCreateParams->positionZ) {
+        napi_set_named_property(env, objValue, "positionZ",
+            CreateJsValue(env, *(windowCreateParams->positionZ)));
+    }
     return objValue;
 }
 
@@ -2318,6 +2328,10 @@ napi_value CreateJsSessionInfo(napi_env env, const SessionInfo& sessionInfo,
         CreateJsValue(env, sessionInfo.reuseSessionInGamePreLaunch_));
     napi_set_named_property(env, objValue, "nativeHideWindow",
         CreateJsValue(env, sessionInfo.nativeHideWindow_));
+    if (sessionInfo.positionZ != nullptr) {
+        napi_set_named_property(env, objValue, "positionZ",
+            CreateJsValue(env, *(sessionInfo.positionZ)));
+    }
     return objValue;
 }
 
@@ -2923,6 +2937,7 @@ napi_value CreateJsSessionEventParam(napi_env env, const SessionEventParam& para
     napi_set_named_property(env, objValue, "windowGlobalPosX", CreateJsValue(env, param.windowGlobalPosX_));
     napi_set_named_property(env, objValue, "windowGlobalPosY", CreateJsValue(env, param.windowGlobalPosY_));
     napi_set_named_property(env, objValue, "titleButtonEventType", CreateJsValue(env, param.titleButtonEventType_));
+    napi_set_named_property(env, objValue, "isExcludeFromDockInner", CreateJsValue(env, param.isExcludeFromDockInner));
     // snapshotAnimationConfig
     napi_value animConfigObj = nullptr;
     napi_create_object(env, &animConfigObj);

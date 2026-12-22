@@ -199,15 +199,15 @@ namespace {
         FoldScreenController fsc_(mutex, taskScheduler);
         fsc_.foldScreenPolicy_ = new FoldScreenPolicy();
         bool wasFoldStatusLocked = fsc_.foldScreenPolicy_->GetPhysicalFoldLockFlag();
-        FoldStatus previousForceFoldStatus = fsc_.foldScreenPolicy_->GetForceFoldStatus();
+        FoldStatus previousForceFoldStatus = fsc_.foldScreenPolicy_->GetForcedFoldStatus();
         DMError ret = fsc_.ForceSetFoldStatusAndLock(FoldStatus::FOLDED);
         if (ret == DMError::DM_OK) {
             ASSERT_EQ(fsc_.foldScreenPolicy_->GetPhysicalFoldLockFlag(), true);
-            ASSERT_EQ(fsc_.foldScreenPolicy_->GetForceFoldStatus(), FoldStatus::FOLDED);
+            ASSERT_EQ(fsc_.foldScreenPolicy_->GetForcedFoldStatus(), FoldStatus::FOLDED);
             fsc_.RestorePhysicalFoldStatus();
         } else {
             ASSERT_EQ(fsc_.foldScreenPolicy_->GetPhysicalFoldLockFlag(), wasFoldStatusLocked);
-            ASSERT_EQ(fsc_.foldScreenPolicy_->GetForceFoldStatus(), previousForceFoldStatus);
+            ASSERT_EQ(fsc_.foldScreenPolicy_->GetForcedFoldStatus(), previousForceFoldStatus);
         }
     }
 
@@ -239,17 +239,17 @@ namespace {
         FoldScreenController fsc_(mutex, taskScheduler);
         fsc_.foldScreenPolicy_ = new FoldScreenPolicy();
         bool wasFoldStatusLocked = fsc_.foldScreenPolicy_->GetPhysicalFoldLockFlag();
-        FoldStatus previousForcedFoldStatus = fsc_.foldScreenPolicy_->GetForceFoldStatus();
+        FoldStatus previousForcedFoldStatus = fsc_.foldScreenPolicy_->GetForcedFoldStatus();
         g_errLog.clear();
 
         fsc_.ForceSetFoldStatusAndLock(FoldStatus::FOLDED);
         DMError ret = fsc_.RestorePhysicalFoldStatus();
         if (ret == DMError::DM_OK) {
             ASSERT_EQ(fsc_.foldScreenPolicy_->GetPhysicalFoldLockFlag(), false);
-            ASSERT_EQ(fsc_.foldScreenPolicy_->GetForceFoldStatus(), FoldStatus::UNKNOWN);
+            ASSERT_EQ(fsc_.foldScreenPolicy_->GetForcedFoldStatus(), FoldStatus::UNKNOWN);
         } else {
             ASSERT_EQ(fsc_.foldScreenPolicy_->GetPhysicalFoldLockFlag(), wasFoldStatusLocked);
-            ASSERT_EQ(fsc_.foldScreenPolicy_->GetForceFoldStatus(), previousForcedFoldStatus);
+            ASSERT_EQ(fsc_.foldScreenPolicy_->GetForcedFoldStatus(), previousForcedFoldStatus);
         }
 
         g_errLog.clear();
@@ -357,7 +357,7 @@ namespace {
         FoldStatus wasFoldStatus = fsc_.GetFoldStatus();
         DMError ret = fsc_.ForceSetFoldStatusAndLock(FoldStatus::FOLDED);
         if (ret == DMError::DM_OK) {
-            EXPECT_EQ(fsc_.GetFoldStatus(), fsc_.foldScreenPolicy_->GetForceFoldStatus());
+            EXPECT_EQ(fsc_.GetFoldStatus(), fsc_.foldScreenPolicy_->GetForcedFoldStatus());
             EXPECT_TRUE(g_errLog.find("foldScreenPolicy_ lock fold status") == std::string::npos);
             fsc_.RestorePhysicalFoldStatus();
         } else {
@@ -888,8 +888,7 @@ namespace {
         LOG_SetCallback(MyLogCallback);
         std::recursive_mutex displayInfoMutex;
         std::shared_ptr<TaskScheduler> screenPowerTaskScheduler = std::shared_ptr<TaskScheduler>();
-        FoldScreenController foldScreenController(displayInfoMutex, screenPowerTaskScheduler,
-            screenPowerTaskScheduler);
+        FoldScreenController foldScreenController(displayInfoMutex, screenPowerTaskScheduler);
         DMRect mainScreenRegion = {0, 0, 1920, 1080};
         foldScreenController.foldScreenPolicy_ = nullptr;
 
@@ -912,8 +911,7 @@ namespace {
         LOG_SetCallback(MyLogCallback);
         std::recursive_mutex displayInfoMutex;
         std::shared_ptr<TaskScheduler> screenPowerTaskScheduler = std::shared_ptr<TaskScheduler>();
-        FoldScreenController foldScreenController(displayInfoMutex, screenPowerTaskScheduler,
-            screenPowerTaskScheduler);
+        FoldScreenController foldScreenController(displayInfoMutex, screenPowerTaskScheduler);
         DMRect mainScreenRegion = {0, 0, 1920, 1080};
         auto mockPolicy = sptr<FoldScreenPolicy>::MakeSptr();
         foldScreenController.foldScreenPolicy_ = mockPolicy;
@@ -935,8 +933,7 @@ namespace {
     {
         std::recursive_mutex displayInfoMutex;
         std::shared_ptr<TaskScheduler> screenPowerTaskScheduler = std::shared_ptr<TaskScheduler>();
-        FoldScreenController foldScreenController(displayInfoMutex, screenPowerTaskScheduler,
-            screenPowerTaskScheduler);
+        FoldScreenController foldScreenController(displayInfoMutex, screenPowerTaskScheduler);
         foldScreenController.sensorFoldStateManager_ = nullptr;
         EXPECT_FALSE(foldScreenController.GetTentMode());
     }
@@ -951,8 +948,7 @@ namespace {
     {
         std::recursive_mutex displayInfoMutex;
         std::shared_ptr<TaskScheduler> screenPowerTaskScheduler = std::shared_ptr<TaskScheduler>();
-        FoldScreenController foldScreenController(displayInfoMutex, screenPowerTaskScheduler,
-            screenPowerTaskScheduler);
+        FoldScreenController foldScreenController(displayInfoMutex, screenPowerTaskScheduler);
         foldScreenController.sensorFoldStateManager_ = new SensorFoldStateManager();
         foldScreenController.sensorFoldStateManager_->SetTentMode(1);
         EXPECT_TRUE(foldScreenController.GetTentMode());
@@ -966,8 +962,7 @@ namespace {
     HWTEST_F(FoldScreenControllerTest, SetIsClearingBootAnimation, TestSize.Level1)
     {
         std::recursive_mutex mutex;
-        auto fsc_ = sptr<FoldScreenController>::MakeSptr(mutex, std::shared_ptr<TaskScheduler>(),
-            std::shared_ptr<TaskScheduler>());
+        auto fsc_ = sptr<FoldScreenController>::MakeSptr(mutex, std::shared_ptr<TaskScheduler>());
         fsc_->foldScreenPolicy_ = nullptr;
         fsc_->SetIsClearingBootAnimation(false);
         fsc_->foldScreenPolicy_ = fsc_->GetFoldScreenPolicy(DisplayDeviceType::SINGLE_DISPLAY_DEVICE);

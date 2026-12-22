@@ -149,6 +149,24 @@ int32_t DisplayManagerAgentStub::OnRemoteRequest(uint32_t code, MessageParcel& d
             NotifyFoldStatusChanged(static_cast<FoldStatus>(foldStatus));
             break;
         }
+        case TRANS_ID_ON_TENT_MODE_CHANGED: {
+            uint32_t tentMode;
+            if (!data.ReadUint32(tentMode)) {
+                TLOGE(WmsLogTag::DMS, "Read TentMode failed");
+                return -1;
+            }
+            NotifyTentModeChanged(static_cast<TentMode>(tentMode));
+            break;
+        }
+        case TRANS_ID_ON_SECONDARY_DISPLAY_AVAILABLE_CHANGED: {
+            bool isAvailable = false;
+            if (!data.ReadBool(isAvailable)) {
+                TLOGE(WmsLogTag::DMS, "Read isAvailable failed");
+                return -1;
+            }
+            NotifySecondaryDisplayAvailable(isAvailable);
+            break;
+        }
         case TRANS_ID_ON_DISPLAY_CHANGE_INFO_CHANGED: {
             sptr<DisplayChangeInfo> info;
             info = DisplayChangeInfo::Unmarshalling(data);

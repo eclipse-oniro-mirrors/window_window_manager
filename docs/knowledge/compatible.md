@@ -52,9 +52,9 @@
  UpdateHookWindowInfo       UpdateAppHookDisplayInfo /          SetForceSplitEnable
  (main_session.cpp)         UpdateDisplayHookInfo               (main_session.cpp)
  │                          │                                   │
- │ 存property+diff          ▼                                   ├─ setSelectModeCallback_
- │ 变化才下发               组装 DMHookInfo                     │   → SSM::SetSelectMode (全局selectMode_)
- ▼                          ▼                                   ├─ property->SetForceSplitEnable
+ │ 存property+diff          ▼                                   ├─ property->SetSelectMode
+ │ 变化才下发               组装 DMHookInfo                     ├─ property->SetForceSplitEnable
+ ▼                          ▼                                   ▼
  SessionStageProxy::        ScreenSessionManagerClient::        ▼
  UpdateAppHookWindowInfo    UpdateDisplayHookInfo            SessionStageProxy::
  (IPC→app)                  (IPC→DMServer)                  SetForceSplitEnable
@@ -190,12 +190,16 @@ WSError MainSession::UpdateHookWindowInfo(const HookWindowInfo& hookWindowInfo)
   3. `selectMode`: number（`SelectMode`，WIDE_MODE=0 / SQUARE_MODE=1 / INVALID_MODE=2）
 - → `session->SetForceSplitEnable(...)`（MainSession override）。
 
-### 5.2 MainSession::SetForceSplitEnable（`main_session.cpp:776`）
+### 5.2 MainSession::SetForceSplitEnable（`main_session.cpp`）
 
-`PostTask`（task 名 `"SetForceSplitEnable"`）内依次：
-1. `setSelectModeCallback_(selectMode)` —— 回调在 SSM `CreateSceneSession`（`scene_session_manager.cpp:3477-3485`，**仅主窗口**）时注册为 `SSM::SetSelectMode`（`:22544`）：把 `selectMode_` 存为 SSM 全局原子变量（`TLOGI` 记录旧→新值）。
-2. `property->SetForceSplitEnable(isForceSplitEnabled)` —— 落窗口 property（`window_session_property.cpp:2858`，IPC 序列化/反序列化支持见 `:1860`）。
-3. `sessionStage_->SetForceSplitEnable(isForceSplitEnabled, needUpdateViewport, selectMode)` —— IPC 通知 app（ArkUI）开启/关闭分栏。
+函数体仅 `PostTask`（task 名 `"SetForceSplitEnable"`）后**恒返回 `WS_OK`**，副作用全部在 task 内（`Session::PostTask` 在 `handler_` 为空或当前已在 runner 线程时**内联同步执行**——单测环境无 handler，因此对单测是同步语义）：
+
+1. property 判空 guard：为空则记日志跳过，**不再同步返回 `WS_ERROR_NULLPTR`**（唯一调用方 NAPI `OnSetForceSplitEnable` 忽略返回值，生产无可观察差异）。
+2. `property->SetSelectMode(selectMode)` —— selectMode 落窗口 property（`selectModeMutex_` 保护）。
+3. `property->SetForceSplitEnable(isForceSplitEnabled)` —— 落窗口 property（`window_session_property.cpp:2858`，IPC 序列化/反序列化支持见 `:1860`）。
+4. `sessionStage_->SetForceSplitEnable(isForceSplitEnabled, needUpdateViewport, selectMode)` —— IPC 通知 app（ArkUI）开启/关闭分栏。
+
+property 写入与 stage IPC 同在 task 内且写在前，保证 app 侧感知 mode 切换前 WMS property 已落库（依赖 `GetSelectMode()` 分派的 `NotifySplitRatioChanged` 不会读到旧 mode）；代价是 NAPI 调用返回瞬间 property 尚未更新，生产上无读取方依赖该时点。
 
 ### 5.3 IPC（WMS → app）与查询（app → WMS）
 
@@ -203,9 +207,8 @@ WSError MainSession::UpdateHookWindowInfo(const HookWindowInfo& hookWindowInfo)
 - Stub：`session_stage_stub.cpp:1743` `HandleSetForceSplitEnable` → app 侧 `ISessionStage::SetForceSplitEnable`（ArkUI 实现分栏布局与视口更新）。
 - 反向查询（app → WMS，`SessionProxy` → `SessionStub`）：
   - `GetForceSplitEnable(bool&)`：proxy `session_proxy.cpp:2968` → stub `HandleGetForceSplitEnable`（`session_stub.cpp:2192`）→ `SceneSession::GetForceSplitEnable`（`scene_session.cpp:9169`，读 property）。
-  - `GetSelectMode(SelectMode&)`：proxy `:3000` → `HandleGetSelectMode`（`:2176`）→ `SceneSession::GetSelectMode`（`scene_session.cpp:9180`，PostSyncTask）经 `getSelectModeFunc_`（SSM 注册于 `scene_session_manager.cpp:3408`）读 SSM 全局 `selectMode_`。
+  - `GetSelectMode(SelectMode&)`：proxy `:3000` → `HandleGetSelectMode`（`:2176`）→ `SceneSession::GetSelectMode`（`scene_session.cpp`，直接读 `WindowSessionProperty::selectMode_`，`selectModeMutex_` 保护，不切线程）。
   - `GetAppForceLandscapeConfig(AppForceLandscapeConfig&)`：proxy `:2939` → `HandleGetAppForceLandscapeConfig`（`:2159`）→ `SceneSession::GetAppForceLandscapeConfig`（`scene_session.cpp:9160`）。
-- 另有独立 NAPI `sceneSessionManager.setSelectMode`（绑定 `js_scene_session_manager.cpp:317`）可直接设置 SSM 全局 `selectMode_`。
 
 ### 5.4 分栏全屏联动（app 全屏状态 → 屏幕 hook）
 
@@ -231,7 +234,10 @@ app: SessionProxy::NotifyIsFullScreenInForceSplitMode(isFullScreen)   (session_p
 
 ### 5.5 分栏比例联动（分栏 ↔ 窗口 hook）
 
-`MainSession::NotifySplitRatioChanged(float newRatio)`（`main_session.cpp:673`，app 侧经 `SessionProxy::NotifySplitRatioChanged`（`session_proxy.cpp:4572`）→ `HandleNotifySplitRatioChanged`（`session_stub.cpp:2914`）触发）：`property->SetWidthHookRatio(newRatio)`（`window_session_property.cpp:2880`）+ `splitRatioChangeCallback_`（`RegisterSplitRatioChangeCallback` 注册）。即分栏比例直接写进窗口 hook 的 `widthHookRatio`，两条链路在此交汇。
+`MainSession::NotifySplitRatioChanged(float newRatio)`（`main_session.cpp`，app 侧经 `SessionProxy::NotifySplitRatioChanged`（`session_proxy.cpp:4572`）→ `HandleNotifySplitRatioChanged`（`session_stub.cpp:2914`）触发）：`property->SetWidthHookRatio(newRatio)`（`window_session_property.cpp:2880`）+ `property->SetLastDragRatio(GetSelectMode(), newRatio)` 按当前 mode 落 `wideSplitRatio_`/`squareSplitRatio_`（setter 内部分派，`INVALID_MODE` 写入为 no-op——修复了旧 map 实现会存入 INVALID_MODE 脏条目的问题）+ `splitRatioChangeCallback_(wideRatio, squareRatio)`（`RegisterSplitRatioChangeCallback` 注册；两值取自 `GetSplitRatios()` 单锁一致快照，未拖拽过的 mode 传 `INVALID_SPLIT_RATIO`(0)——TS 侧判定无效值直接跳过，不得用默认值覆盖已持久化的比例）。即分栏比例直接写进窗口 hook 的 `widthHookRatio`，两条链路在此交汇。客户端对称逻辑：`WindowSceneSessionImpl::NotifySplitRatioChanged`（`window_scene_session_impl.cpp`，先校验主窗口/enableHookWindow/值变化 + ratio ∈ `VALID_SPLIT_RATIOS` 离散值，再 IPC）在 host 返回 `WM_OK` 后同步写本地 `property->SetLastDragRatio(GetSelectMode(), newRatio)`，property 为空直接返回 `WM_ERROR_NULLPTR`——客户端分栏比例字段否则仅在 Connect reply（`UnmarshallingSplitRatios`）写入一次，缺这步则运行期重跑 `SetForceSplitConfig`（`SetUIContentInner` 与 `NotifyAppForceLandscapeConfigUpdated` 两个调用点）时会拿 Connect 陈旧快照去覆盖 SCB 新配置（字段为 `INVALID_SPLIT_RATIO` 时保留 SCB 配置值，不覆盖）。JS 回调 `splitRatioChange` 出参为 `(wideRatio, squareRatio)` 全量状态，SCB 对有效值（>0）覆盖存储、对无效值（`INVALID_SPLIT_RATIO`=0）直接跳过，无需自行归属 mode；**旧版单参 `(newRatio)` 签名不兼容，window_scene_board 需同版本落地**。
+TS 重连恢复（SCB crash 后 host property 仍在）：`ProcessSplitRatioChangeRegister`（`js_scene_session.cpp`）在注册回调时若 `wideSplitRatio_`/`squareSplitRatio_` 任一有效（!=`INVALID_SPLIT_RATIO`），直接 `OnSplitRatioChange(wideRatio, squareRatio)` **只读推送**——不走 `NotifySplitRatioChanged`（其 `SetLastDragRatio(GetSelectMode(), ...)` 副作用会在"切过 mode 未拖拽"时把 `widthHookRatio` 误写进当前 mode 字段），也不以 `widthHookRatio != DEFAULT_WINDOW_SIZE_HOOK_RATIO` 作门控（该字段与窗口 hook 链路共用，会误触发）；两字段均无效时不推送，TS 保留自身持久化值。
+防御性反序列化：Connect reply（`session_proxy.cpp`）与 property 全量反序列化（`window_session_property.cpp`）**共用** `WindowSessionProperty::UnmarshallingSplitRatios`（不再有 `ReadLastDragRatioMap`/`UnmarshallingLastDragRatioMap` 两份需人工同步的实现）。线格式为**定长两个 float**（先 wide 后 square，无 size/条目列表；**与旧"size+条目列表"格式不兼容，proxy/stub/property 需同版本落地**）：任一 `ReadFloat(var)` 失败视为 parcel 错位，**两值整体丢弃、不写半截数据**；ratio 合法性收敛于 `WindowSessionProperty::IsValidSplitRatio`：须落在 `[SMALL_SPLIT_RATIO, LARGE_SPLIT_RATIO]`（即 [1/3, 2/3]，`MathHelper::LessNotEqual/GreatNotEqual` 区间校验，同 `JsSceneSessionManager::OnSetAppForceLandscapeConfig`），并显式拒绝 NaN（NaN 会同时通过两个 MathHelper 比较），无效值逐个重置为 `INVALID_SPLIT_RATIO`；selectMode 白名单与 `LAST_DRAG_RATIO_MAP_MAX_SIZE` 已随条目列表格式一并移除。
+WMS 重启恢复：`selectMode`/`wideSplitRatio`+`squareSplitRatio` 已追加在 `WindowSessionProperty::Marshalling/Unmarshalling` **末尾**（`MarshallingSplitRatios`/`UnmarshallingSplitRatios`，防御语义见上），且 `CopyFrom` 末尾经 `GetSplitRatios()` 快照 + `SetSplitRatios` 成对复制（单锁读写，两值一致）。WMS 重启后客户端 `RecoverAndReconnectSceneSession` 把自身 property 缓存值随 IPC 带回，经 `Session::Reconnect → SetSessionPropertyForReconnect → CopyFrom` 落回服务端 property；普通 Connect 路径因 `InitSessionPropertyWhenConnect` 先用服务端现值回填（仅主窗口），客户端陈旧缓存不会覆盖服务端状态。
 
 ### 5.6 页面状态上报（app → SCB JS）
 
@@ -280,11 +286,11 @@ app 侧的兼容能力声明（"适配了沉浸式/事件映射/比例缩放/拖
 ## 7. 线程与 IPC 模型要点
 
 - **NAPI → session**：均在 JS 线程解析参数，`weakSession_.promote()` 判活后调用。
-- **session 内部**：`UpdateAppHookWindowInfo`/`SetForceSplitEnable` 均通过 `PostTask`（task 名即函数名字符串）切到 session 任务线程，lambda 捕 `wptr` 防悬挂；`GetSelectMode` 用 `PostSyncTask`。
+- **session 内部**：`UpdateAppHookWindowInfo`/`SetForceSplitEnable` 均通过 `PostTask`（task 名即函数名字符串）切到 session 任务线程，lambda 捕 `wptr` 防悬挂；`GetSelectMode`/`GetForceSplitEnable` 直接读 property（互斥保护，不切线程）。
 - **WMS → app IPC**：`SessionStageProxy`，`TF_ASYNC` 单向；`HookWindowInfo` 走 Parcelable，SetForceSplitEnable 走原始字段（bool/bool/uint32）。
 - **WMS → DMServer IPC**：`ScreenSessionManagerClient` → `ScreenSessionManagerProxy`（统一架构下 DM 与 WM 同进程部署，仍走 zidl 接口隔离）。
 - **互斥量**：`pendingAppHookDisplayInfoMutex_`（pending 暂存）、`hookInfoMutex_`（DM 侧 displayHookMap_）、`fullScreenInForceSplitUidSetMutex_`（分栏全屏 uid 集合）、`hookWindowInfoMutex_`/`selectModeMutex_`（property）。
-- `selectMode_`（SSM）与 `isFullScreenInForceSplit_`（MainSession）为原子变量。
+- `isFullScreenInForceSplit_`（MainSession）为原子变量。
 
 ## 8. 验证与排障
 
@@ -302,7 +308,7 @@ app 侧的兼容能力声明（"适配了沉浸式/事件映射/比例缩放/拖
 | 避让区 hook（兼容能力消费） | `window_scene\test\unittest\scene_session_test5.cpp` | `ws_scene_session_test` | HookAvoidAreaInCompatibleMode（门控/类型/密度分支） |
 | 屏幕 hook（DM 侧） | `window_scene\test\dms_unittest\screen_session_manager_test_eight.cpp` 等 | `ws_screen_session_manager_test_eight` | UpdateDisplayHookInfo001-002、NotifyIsFullScreenInForceSplitMode、GetDisplayHookInfo |
 | 屏幕 hook（DM IPC 两侧） | `window_scene\test\dms_unittest\screen_session_manager_proxy_test.cpp` / `screen_session_manager_proxy_ut_test.cpp` / `screen_session_manager_client_test.cpp` | `ws_screen_session_manager_proxy_test` / `ws_screen_session_manager_proxy_ut_test` / `ws_screen_session_manager_client_test` | GetDisplayHookInfo（proxy 读写序）、UpdateDisplayHookInfo、NotifyIsFullScreenInForceSplitMode。**注意**：`proxy_test` 与 `proxy_ut_test` 构建门控不同（前者 sceneboard=true、后者 false），分别覆盖两种架构形态，改 IPC 时**两个文件都要同步改** |
-| 分栏 | `window_scene\test\unittest\main_session_test.cpp` | `ws_main_session_test` | SetForceSplitEnable01-05、RegisterSetSelectModeCallback01、NotifyIsFullScreenInForceSplitMode |
+| 分栏 | `window_scene\test\unittest\main_session_test.cpp` | `ws_main_session_test` | SetForceSplitEnable01-04、NotifyIsFullScreenInForceSplitMode |
 | 分栏（IPC） | `window_scene\test\unittest\session_stage_proxy_test.cpp` / `session_stage_stub_test.cpp` | `ws_session_stage_proxy_test` / `ws_session_stage_stub_test` | SetForceSplitEnable01、HandleSetForceSplitEnable01-02 |
 | 分栏/兼容 property | `window_scene\test\unittest\window_session_property_test.cpp` / `compatible_mode_property_test.cpp` | `ws_window_session_property_test` / `ws_compatible_mode_property_test` | SetForceSplitEnable001、IsAdaptTo* 系列 |
 
@@ -331,7 +337,7 @@ hdc shell "chmod +x /data/local/tmp/wm_ut/ws_main_session_test && \
 |----------|----------|
 | 窗口 hook 逻辑（`MainSession::UpdateHookWindowInfo`/`UpdateAppHookWindowInfo`） | `ws_main_session_test` 的 UpdateHookWindowInfo01-04 + `ws_compatible_mode_main_session_test` |
 | 屏幕 hook 逻辑（SSM/Session/DM） | `ws_scene_session_manager_one_test` 的 UpdateAppHookDisplayInfo001-002 + `ws_session_test`（prelaunch）+ `ws_layout_test`（pending）；动 DM 侧另加 `ws_screen_session_manager_test_eight` |
-| 分栏逻辑（`SetForceSplitEnable`/selectMode/全屏联动） | `ws_main_session_test` 的 SetForceSplitEnable01-05 + NotifyIsFullScreenInForceSplitMode |
+| 分栏逻辑（`SetForceSplitEnable`/selectMode/全屏联动） | `ws_main_session_test` 的 SetForceSplitEnable01-04 + NotifyIsFullScreenInForceSplitMode |
 | IPC 协议（proxy/stub/Parcelable 字段） | 上表对应行 + `ws_session_stage_proxy_test` + `ws_session_stage_stub_test`（两侧必须同时改、同时测） |
 | property 序列化 | `ws_window_session_property_test`（+ `ws_compatible_mode_property_test`） |
 
@@ -350,14 +356,14 @@ hdc shell "chmod +x /data/local/tmp/wm_ut/ws_main_session_test && \
 
 ## 9. 易错点 / 注意事项
 
-1. **入口文件**：`updateAppHookDisplayInfo`/`updateDisplayHookInfo`/`notifyHookOrientationChange`/`setAppForceLandscapeConfig`/`setSelectMode` 在 `js_scene_session_manager.cpp`；`updateHookWindowInfo`/`setForceSplitEnable` 在 `js_scene_session.cpp`。
+1. **入口文件**：`updateAppHookDisplayInfo`/`updateDisplayHookInfo`/`notifyHookOrientationChange`/`setAppForceLandscapeConfig` 在 `js_scene_session_manager.cpp`；`updateHookWindowInfo`/`setForceSplitEnable` 在 `js_scene_session.cpp`。
 2. **notifyWindowChange 双面性**：property 落库时强制 false（`main_session.cpp:760`），但 IPC 下发给 app 的 `UpdateAppHookWindowInfo` 传原始值（`main_session.cpp:767`）。
 3. **disable 语义清洗**：`UpdateAppHookDisplayInfo` 在 enable=false 时强制 `enableHookRotation_=false`、`enableHookDisplayOrientation_=false`（`scene_session_manager.cpp:19223-19225`），防止残留半开状态。
 4. **pending 路径的 uid**：persistentId 分支暂存的 hookInfo 在 Connect 后用 `callingUid_`（app 真实 uid）下发，JS 传的 uid 被忽略。
 5. **diff 才下发**：窗口 hook 属性无变化不会 IPC 通知 app；排障时"设了没反应"先确认值是否真的变化（浮点用 NearZero 容差比较）。
 6. **权限**：DM 侧 `UpdateDisplayHookInfo`/`NotifyIsFullScreenInForceSplitMode` 要求 `IsSystemCalling()`；NAPI 层面依赖 SCB 进程调用。
-7. **仅主窗口**：`SetSelectModeCallback`/`PageEnableCallback` 只在主窗口 session 注册；`SetSessionPropertyForReconnect` 只对主窗口恢复 hook/分栏 property。
-8. **两条 selectMode 存储**：SSM 全局 `selectMode_`（setSelectMode NAPI 与 SetForceSplitEnable 回调写）与 `WindowSessionProperty::selectMode_`（property，随 IPC 传递）是两个状态，勿混淆。
+7. **仅主窗口**：`PageEnableCallback` 只在主窗口 session 注册；`InitSessionPropertyWhenConnect` 只对主窗口携带 hook/分栏 property（含 `selectMode`）。
+8. **selectMode 单一存储**：只有 `WindowSessionProperty::selectMode_`（`MainSession::SetForceSplitEnable` 写入，`SceneSession::GetSelectMode` 直接读取）。历史上的 SSM 全局 `selectMode_`、`setSelectModeCallback_`、`getSelectModeFunc_` 与 NAPI `setSelectMode` 已全部移除，勿再引入第二份全局状态。
 9. **`isAbilityHook`/`GetIsAbilityHookOff`**（session.cpp:1780 等）属于会话恢复/委托（delegator）机制，与本文 hook 机制无关，仅名字相近。
 10. **已知缺陷：JS 无法置位 `enableHookRotation`**：`ConvertHookInfoFromJs`（`js_scene_utils.cpp:1178-1183`）条件写反——属性存在且**转换成功**时反而走 else 强制赋 false；缺失/转换失败时才赋值（此时局部变量恒为 false）。对比同函数紧邻的 `enableHookDisplayOrientation`（`:1192-1198`）为正确写法（成功才赋值）。后果：`updateAppHookDisplayInfo` 的 JS 调用方传 `enableHookRotation: true` 无效，rotation hook 从 JS 侧开不了——排障"JS 设了不生效"先查这里；C++ 内部路径（prelaunch `HandlePrelaunchDisplayHook` 直接组装 `HookInfo`）不受影响。这是真实缺陷（可修，不属于 §10-3 所列刻意清洗），但属 NAPI 参数语义，修复前按 §10 Ask before #1 征询。
 11. **避让区 hook 的行为细节**（`scene_session.cpp:3512`，门控 `CompatibleModeProperty::IsAdaptToImmersive()`，见 §6.2）：①仅 `TYPE_SYSTEM`（顶部，`HOOK_SYSTEM_BAR_HEIGHT=40` × 密度）与 `TYPE_NAVIGATION_INDICATOR`（底部，`HOOK_AI_BAR_HEIGHT=28` × 密度；常量在 `:112-113`）两类被改写，其余类型记错误日志直接返回；②默认像素比 `vpr = 1.9f`，**行内注释错写为 3.5f——以代码为准，勿按注释"修正"代码或按注释理解行为**；③密度取 `GetDisplayHookInfo(GetCallingUid())`，为 0（该 app 未配置虚拟显示）时用默认值；④优先级陷阱：app 窗口带 `WINDOW_FLAG_NEED_AVOID` 时在 hook 分支**之前**早退（`:3226-3231`，连 hook 避让区也拿不到）；PIP 模式不 hook AI 导航条（`:3431`）。
@@ -372,7 +378,7 @@ hdc shell "chmod +x /data/local/tmp/wm_ut/ws_main_session_test && \
 1. **不得破坏 IPC 字段序**：`HookWindowInfo` 的 Parcel 序（bool→float→bool→bool）、`SetForceSplitEnable` 的写序（bool/bool/uint32）是跨进程契约。新增字段只能在读写两侧（`Marshalling`/`Unmarshalling`、proxy 写入与 stub 读取）**同步追加在末尾**；禁止插入、重排、删除已有字段。
 2. **不得绕过权限校验**：DM 侧 `UpdateDisplayHookInfo`/`NotifyIsFullScreenInForceSplitMode` 的 `SessionPermission::IsSystemCalling()` 校验失败是预期行为，禁止删除或放宽校验来"修复"调用失败。
 3. **不得"修复"刻意的语义清洗**：property 落库时 `notifyWindowChange` 强制置 false（§9.2）、`enable=false` 时 hook 开关强制清 false（§9.3）、pending 路径忽略 JS 传入 uid 改用 `callingUid_`（§9.4），均为设计行为，不是 bug。
-4. **不得合并两套 selectMode 状态**：SSM 全局 `selectMode_` 与 `WindowSessionProperty::selectMode_` 是独立状态（§9.8），禁止互相赋值或删除其一。
+4. **不得再引入第二份 selectMode 状态**：selectMode 唯一存储为 `WindowSessionProperty::selectMode_`（§9.8），禁止新增 SSM 全局副本或回调转发链路。
 5. **不得在 NAPI/JS 线程直接调用 `sessionStage_` IPC**：必须沿用 `PostTask` 模式（弱引用提升判活，task 名即函数名）。
 6. **不得缩小 gtest filter 规避失败用例**（见 §8 回退要求）。
 7. **IPC 改动必须同步"源"的全部四处，不得只改一侧**：`window_scene` 的 zidl proxy/stub 是**手写源码**（本模块无 .idl），以 `session_stage` 为例，一处 IPC 变更需人工同步：接口纯虚类（`session_stage_interface.h`）、proxy 写入（`session_stage_proxy.cpp`）、stub 分发+handler（`session_stage_stub.cpp`）、IPC code 枚举（`session_stage_ipc_interface_code.h`）；相邻模块 `dmserver`/`wmserver`/`dm_lite` 的 proxy/stub 则是 `.idl` **生成产物**（见各模块根目录 `*.idl`），须改 `.idl` 后经构建重新生成，不得直接手改生成文件。

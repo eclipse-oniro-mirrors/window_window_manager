@@ -45,6 +45,7 @@ struct DestroyWindowContext {
     wptr<Window> weakToken;
     std::shared_ptr<NativeReference> jsWindowRef;
     const char* where;
+    std::string windowName;
     WMError errCode = WMError::WM_OK;
 };
 class JsWindow final {
@@ -199,6 +200,7 @@ public:
     static napi_value CreateSubWindowWithOptions(napi_env env, napi_callback_info info);
     static napi_value SetSubWindowModal(napi_env env, napi_callback_info info);
     static napi_value SetParentWindow(napi_env env, napi_callback_info info);
+    static napi_value BindWindowCrossProcess(napi_env env, napi_callback_info info);
     static napi_value GetParentWindow(napi_env env, napi_callback_info info);
 
     /*
@@ -269,6 +271,9 @@ public:
     static napi_value GetAvoidArea(napi_env env, napi_callback_info info);
     static napi_value GetWindowAvoidAreaSync(napi_env env, napi_callback_info info);
     static napi_value GetWindowAvoidAreaIgnoringVisibilitySync(napi_env env, napi_callback_info info);
+    static napi_value GetAvoidAreaInsets(napi_env env, napi_callback_info info);
+    static napi_value OnAvoidAreaInsetsChange(napi_env env, napi_callback_info info);
+    static napi_value OffAvoidAreaInsetsChange(napi_env env, napi_callback_info info);
     static napi_value SetSpecificSystemBarEnabled(napi_env env, napi_callback_info info);
     static napi_value SetSystemAvoidAreaEnabled(napi_env env, napi_callback_info info);
     static napi_value IsSystemAvoidAreaEnabled(napi_env env, napi_callback_info info);
@@ -288,6 +293,7 @@ public:
     static napi_value IsReceiveDragEventEnabled(napi_env env, napi_callback_info info);
     static napi_value SetSeparationTouchEnabled(napi_env env, napi_callback_info info);
     static napi_value IsSeparationTouchEnabled(napi_env env, napi_callback_info info);
+    static napi_value SetPointerInterceptable(napi_env env, napi_callback_info info);
 
 private:
     const std::string& GetWindowName() const;
@@ -470,6 +476,7 @@ private:
     napi_value OnCreateSubWindowWithOptions(napi_env env, napi_callback_info info);
     napi_value OnSetSubWindowModal(napi_env env, napi_callback_info info);
     napi_value OnSetParentWindow(napi_env env, napi_callback_info info);
+    napi_value OnBindWindowCrossProcess(napi_env env, napi_callback_info info);
     napi_value OnGetParentWindow(napi_env env, napi_callback_info info);
 
     /*
@@ -559,6 +566,9 @@ private:
     napi_value OnGetAvoidArea(napi_env env, napi_callback_info info);
     napi_value OnGetWindowAvoidAreaSync(napi_env env, napi_callback_info info);
     napi_value OnGetWindowAvoidAreaIgnoringVisibilitySync(napi_env env, napi_callback_info info);
+    napi_value OnGetAvoidAreaInsets(napi_env env, napi_callback_info info);
+    napi_value OnRegisterAvoidAreaInsetsChange(napi_env env, napi_callback_info info);
+    napi_value OnUnregisterAvoidAreaInsetsChange(napi_env env, napi_callback_info info);
     napi_value OnSetSpecificSystemBarEnabled(napi_env env, napi_callback_info info);
     napi_value OnSetImmersiveModeEnabledState(napi_env env, napi_callback_info info);
     napi_value OnGetImmersiveModeEnabledState(napi_env env, napi_callback_info info);
@@ -578,6 +588,7 @@ private:
     napi_value OnIsReceiveDragEventEnabled(napi_env env, napi_callback_info info);
     napi_value OnSetSeparationTouchEnabled(napi_env env, napi_callback_info info);
     napi_value OnIsSeparationTouchEnabled(napi_env env, napi_callback_info info);
+    napi_value OnSetPointerInterceptable(napi_env env, napi_callback_info info);
 };
 }  // namespace Rosen
 }  // namespace OHOS

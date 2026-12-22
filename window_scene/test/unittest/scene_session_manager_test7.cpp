@@ -378,12 +378,12 @@ HWTEST_F(SceneSessionManagerTest7, RegisterIAbilityManagerCollaborator01, TestSi
     ASSERT_NE(nullptr, ssm_);
     MockAccesstokenKit::MockIsSACalling(true);
     MockAccesstokenKit::MockIsSystemApp(true);
-    MockAccesstokenKit::VerifyCallingPermission(true);
+    MockAccesstokenKit::MockAccessTokenKitRet(0);
     auto ret = ssm_->RegisterIAbilityManagerCollaborator(type, nullptr);
-    EXPECT_EQ(ret.errCode, WSError::WS_ERROR_NULLPTR);
+    EXPECT_EQ(ret, WSError::WS_ERROR_NULLPTR);
 
     ret = ssm_->RegisterIAbilityManagerCollaborator(type, collaborator);
-    EXPECT_EQ(ret.errCode, WSError::WS_ERROR_NULLPTR);
+    EXPECT_EQ(ret, WSError::WS_ERROR_NULLPTR);
     EXPECT_TRUE(ssm_->collaboratorMap_.size() == 0);
     EXPECT_TRUE(ssm_->collaboratorDeathRecipientMap_.size() == 0);
 }
@@ -413,7 +413,7 @@ HWTEST_F(SceneSessionManagerTest7, UnregisterIAbilityManagerCollaborator01, Test
 
     MockAccesstokenKit::MockIsSACalling(true);
     MockAccesstokenKit::MockIsSystemApp(true);
-    MockAccesstokenKit::VerifyCallingPermission(true);
+    MockAccesstokenKit::MockAccessTokenKitRet(0);
     auto ret = ssm_->UnregisterIAbilityManagerCollaborator(type);
     EXPECT_TRUE(ssm_->collaboratorMap_.size() == 0);
     EXPECT_TRUE(ssm_->collaboratorDeathRecipientMap_.size() == 0);
@@ -439,23 +439,23 @@ HWTEST_F(SceneSessionManagerTest7, ProcessBackEvent, TestSize.Level1)
     focusGroup->SetFocusedSessionId(1);
     ssm_->needBlockNotifyFocusStatusUntilForeground_ = true;
     auto ret = ssm_->ProcessBackEvent();
-    EXPECT_EQ(ret.errCode, WSError::WS_OK);
+    EXPECT_EQ(ret, WSError::WS_OK);
     ssm_->needBlockNotifyFocusStatusUntilForeground_ = false;
     sessionInfo.isSystem_ = true;
     ssm_->rootSceneProcessBackEventFunc_ = nullptr;
     ret = ssm_->ProcessBackEvent();
-    EXPECT_EQ(ret.errCode, WSError::WS_OK);
+    EXPECT_EQ(ret, WSError::WS_OK);
     RootSceneProcessBackEventFunc func = []() {};
     ssm_->rootSceneProcessBackEventFunc_ = func;
     ASSERT_NE(nullptr, ssm_->rootSceneProcessBackEventFunc_);
     ret = ssm_->ProcessBackEvent();
-    EXPECT_EQ(ret.errCode, WSError::WS_OK);
+    EXPECT_EQ(ret, WSError::WS_OK);
     sessionInfo.isSystem_ = false;
     ret = ssm_->ProcessBackEvent();
-    EXPECT_EQ(ret.errCode, WSError::WS_OK);
+    EXPECT_EQ(ret, WSError::WS_OK);
     ssm_->rootSceneProcessBackEventFunc_ = nullptr;
     ret = ssm_->ProcessBackEvent();
-    EXPECT_EQ(ret.errCode, WSError::WS_OK);
+    EXPECT_EQ(ret, WSError::WS_OK);
 }
 
 /**
@@ -1006,7 +1006,7 @@ HWTEST_F(SceneSessionManagerTest7, ProcessBackEvent01, TestSize.Level1)
     ssm_->sceneSessionMap_.insert(std::make_pair(1, sceneSession));
     ssm_->needBlockNotifyFocusStatusUntilForeground_ = true;
     auto ret = ssm_->ProcessBackEvent();
-    EXPECT_EQ(ret.errCode, WSError::WS_OK);
+    EXPECT_EQ(ret, WSError::WS_OK);
 }
 
 /**
@@ -1029,7 +1029,7 @@ HWTEST_F(SceneSessionManagerTest7, ProcessBackEvent02, TestSize.Level1)
     ssm_->needBlockNotifyFocusStatusUntilForeground_ = false;
     ssm_->rootSceneProcessBackEventFunc_ = nullptr;
     auto ret = ssm_->ProcessBackEvent();
-    EXPECT_EQ(ret.errCode, WSError::WS_OK);
+    EXPECT_EQ(ret, WSError::WS_OK);
 }
 
 /**
@@ -1054,7 +1054,7 @@ HWTEST_F(SceneSessionManagerTest7, ProcessBackEvent03, TestSize.Level1)
     ssm_->rootSceneProcessBackEventFunc_ = func;
     ASSERT_NE(nullptr, ssm_->rootSceneProcessBackEventFunc_);
     auto ret = ssm_->ProcessBackEvent();
-    EXPECT_EQ(ret.errCode, WSError::WS_OK);
+    EXPECT_EQ(ret, WSError::WS_OK);
 }
 
 /**
@@ -1077,7 +1077,7 @@ HWTEST_F(SceneSessionManagerTest7, ProcessBackEvent04, TestSize.Level1)
     ssm_->needBlockNotifyFocusStatusUntilForeground_ = false;
     ssm_->rootSceneProcessBackEventFunc_ = nullptr;
     auto ret = ssm_->ProcessBackEvent();
-    EXPECT_EQ(ret.errCode, WSError::WS_OK);
+    EXPECT_EQ(ret, WSError::WS_OK);
 }
 
 /**
@@ -1102,7 +1102,7 @@ HWTEST_F(SceneSessionManagerTest7, ProcessBackEvent05, TestSize.Level1)
     ssm_->rootSceneProcessBackEventFunc_ = func;
     ASSERT_NE(nullptr, ssm_->rootSceneProcessBackEventFunc_);
     auto ret = ssm_->ProcessBackEvent();
-    EXPECT_EQ(ret.errCode, WSError::WS_OK);
+    EXPECT_EQ(ret, WSError::WS_OK);
 }
 
 /**

@@ -202,7 +202,10 @@ ohos_unittest("dm_display_manager_adapter_test_two") {
 ohos_unittest("dm_display_manager_test") {
   module_out_path = module_out_path
 
-  include_dirs = [ "../../src" ]
+  include_dirs = [
+    "../../src",
+    "../../../window_scene/screen_session_manager/include",
+  ]
 
   sources = [ "display_manager_test.cpp" ]
 
@@ -276,6 +279,7 @@ config("dm_unittest_common_public_config") {
     "../../../window_scene/common/include",
     "../../../window_scene/screen_session_manager/include",
     "../../../window_scene/screen_session_manager_client/include",
+    "../../../window_scene/session_manager/include",
     "${dmserver_gen_path}",
   ]
 }

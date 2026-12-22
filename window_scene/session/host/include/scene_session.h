@@ -116,8 +116,6 @@ using NotifyForceSplitFunc = std::function<AppForceLandscapeConfig(const std::st
 using NotifyForceSplitEnableFunc = std::function<bool(const std::string& bundleName)>;
 using PageEnableCallback = std::function<void(const std::string& bundleName, int32_t windowId,
     const std::string& action, const std::string& message)>;
-using SetSelectModeCallback = std::function<void(SelectMode selectMode)>;
-using GetSelectModeFunc = std::function<SelectMode()>;
 using UpdatePrivateStateAndNotifyFunc = std::function<void(int32_t persistentId)>;
 using UpdateScreenshotAppEventRegisteredFunc = std::function<void(int32_t persistentId, bool isRegister)>;
 using PiPStateChangeCallback = std::function<void(const std::string& bundleName, bool isForeground)>;
@@ -177,7 +175,7 @@ using FindScenePanelRsNodeByZOrderFunc = std::function<std::shared_ptr<Rosen::RS
     uint32_t targetZOrder)>;
 using ForceSplitFullScreenChangeCallback = std::function<void(uint32_t uid, bool isFullScreen)>;
 using CompatibleModeChangeCallback = std::function<void(CompatibleStyleMode mode)>;
-using SplitRatioChangeCallback = std::function<void(float newRatio)>;
+using SplitRatioChangeCallback = std::function<void(float wideRatio, float squareRatio)>;
 using NotifyRotationLockChangeFunc = std::function<void(bool locked)>;
 using NotifySnapshotSkipChangeFunc = std::function<void(bool isSkip)>;
 using GetIsRecentStateFunc = std::function<bool()>;
@@ -445,6 +443,8 @@ public:
     virtual FloatingBallTemplateInfo GetFbTemplateInfo() const { return fbTemplateInfo_; };
     virtual void SetFbTemplateInfo(const FloatingBallTemplateInfo& fbTemplateInfo) {};
     virtual uint32_t GetFbWindowId() const { return 0; };
+    void SetFbAutoRestoreBlocked(bool blocked) { fbAutoRestoreBlocked_ = blocked; };
+    bool IsFbAutoRestoreBlocked() const { return fbAutoRestoreBlocked_; };
     virtual void SetFloatingBallUpdateCallback(NotifyUpdateFloatingBallFunc&& func) {};
     virtual void SetFloatingBallStopCallback(NotifyStopFloatingBallFunc&& func) {};
     virtual void SetFloatingBallRestoreMainWindowCallback(NotifyRestoreFloatingBallMainWindowFunc&& func) {};
@@ -504,6 +504,7 @@ public:
     void SetSystemSceneForceUIFirst(bool forceUIFirst);
     void SetUIFirstSwitch(RSUIFirstSwitch uiFirstSwitch);
     void MarkSystemSceneUIFirst(bool isForced, bool isUIFirstEnabled);
+    void ReleaseGpuMemory();
     void SetRequestedOrientation(Orientation orientation, bool needAnimation = true);
     WSError SetDefaultRequestedOrientation(Orientation orientation);
     void SetWindowAnimationFlag(bool needDefaultAnimationFlag);
@@ -535,7 +536,6 @@ public:
     virtual bool IsFullScreenInForceSplit() { return false; }
     virtual void RegisterCompatibleModeChangeCallback(CompatibleModeChangeCallback&& callback) {}
     virtual void RegisterPageEnableCallback(PageEnableCallback&& callback) {}
-    virtual void RegisterSetSelectModeCallback(SetSelectModeCallback&& callback) {}
     virtual void RegisterSplitRatioChangeCallback(SplitRatioChangeCallback&& callback) {}
 
     /*
@@ -568,6 +568,7 @@ public:
      */
     void SetIsLayoutFullScreen(bool isLayoutFullScreen);
     bool IsLayoutFullScreen() const;
+    WSError StartMoveWindow() override;
     WMError StartMovingWithOptions(const StartMovingOptions& options) override;
     WSError StartMovingWithCoordinate(int32_t offsetX, int32_t offsetY,
         int32_t pointerPosX, int32_t pointerPosY, DisplayId displayId) override;
@@ -603,6 +604,8 @@ public:
     WMError SetSeparationTouchEnabled(const std::vector<int32_t>& parameters) override;
     WMError LockCursor(const std::vector<int32_t>& parameters) override;
     WMError UnlockCursor(const std::vector<int32_t>& parameters) override;
+    WMError SetPointerInterceptable(const std::vector<int32_t>& parameters) override;
+    void PropagatePointerInterceptableToSubSessions(bool skipIntercept);
     void RegisterRecoverWindowEffectCallback(NotifyRecoverWindowEffectFunc&& func);
     WSError RecoverWindowEffect(bool recoverCorner, bool recoverShadow) override;
     void SetDragDisabledAreas(const std::vector<Rect>& areas);
@@ -894,6 +897,7 @@ public:
     bool IsShowOnLockScreen(uint32_t lockScreenZOrder);
     void AddExtensionTokenInfo(const UIExtensionTokenInfo& tokenInfo);
     void RemoveExtensionTokenInfo(const sptr<IRemoteObject>& abilityToken);
+    std::optional<UIExtensionTokenInfo> GetExtensionTokenInfo(int32_t persistentId);
     bool HasExtensionTokenInfoWithTokenID(uint32_t callingTokenId);
     void CheckExtensionOnLockScreenToClose();
     void CloseExtensionSync(const UIExtensionTokenInfo& tokenInfo);
@@ -901,10 +905,12 @@ public:
     void AddNormalModalUIExtension(const ExtensionWindowEventInfo& extensionInfo);
     void RemoveNormalModalUIExtension(int32_t persistentId);
     void UpdateNormalModalUIExtension(const ExtensionWindowEventInfo& extensionInfo);
+    std::optional<ExtensionWindowEventInfo> GetNormalModalUIExtensionEventInfo(int32_t persistentId);
     std::optional<ExtensionWindowEventInfo> GetLastModalUIExtensionEventInfo();
     Vector2f GetSessionGlobalPosition(bool useUIExtension);
     void AddUIExtSurfaceNodeId(uint64_t surfaceNodeId, int32_t persistentId);
     void RemoveUIExtSurfaceNodeId(int32_t persistentId);
+    uint64_t GetUIExtSurfaceNodeId(int32_t persistentId);
     int32_t GetUIExtPersistentIdBySurfaceNodeId(uint64_t surfaceNodeId) const;
     void GetAllUIExtensionTokenInfo(std::vector<MMI::UIExtensionInfo>& uiExtensionInfoList) const;
     bool IsFreeMultiWindowMode() const
@@ -960,8 +966,7 @@ public:
     void SetAppDragResizeType(DragResizeType dragResizeType) { appDragResizeType_ = dragResizeType; }
     DragResizeType GetAppDragResizeType() const { return appDragResizeType_; }
     void SetWindowMovingCallback(NotifyWindowMovingFunc&& func);
-    DMRect CalcRectForStatusBar();
-    WSError SetMoveAvailableArea(DisplayId displayId);
+    DMRect CalcRectForStatusBar(DisplayId displayId) const;
     bool IsDragMoving() const override;
     bool IsDragZooming() const override;
     bool IsCrossDisplayDragSupported() const;
@@ -1044,7 +1049,6 @@ public:
     bool IsAnyParentSessionDragZooming() const override;
     bool IsNeedNotifyDragEventOnNextVsync() const;
     void NotifiedDragEventOnNextVsync();
-    void RegisterSelectModeFunc(GetSelectModeFunc&& func);
     WMError GetSelectMode(SelectMode& selectMode) override;
     void SetFindScenePanelRsNodeByZOrderFunc(FindScenePanelRsNodeByZOrderFunc&& func);
     void NotifyWindowStatusDidChangeAfterShowWindow() override;
@@ -1363,6 +1367,7 @@ protected:
     virtual void NotifyRestoreFloatingBallMainWindow(const std::shared_ptr<AAFwk::Want>& want) {};
     std::mutex fbClickMutex_;
     uint8_t fbClickCnt_ {0};
+    bool fbAutoRestoreBlocked_ {false};
     FloatingBallTemplateInfo fbTemplateInfo_ = {};
     mutable std::mutex fbTemplateMutex_;
 
@@ -1477,8 +1482,9 @@ private:
     bool DragResizeWhenEndFilter(SizeChangeReason reason);
     void NotifyDragEventOnNextVsync(SizeChangeReason reason);
     bool IsDragResizeScale(SizeChangeReason reason);
+    bool IsScaledWindow() const;
     void InitializeCrossMoveDrag();
-    WSError InitializeMoveInputBar();
+    SessionEventParam BuildDefaultStartMoveParam();
     void HandleMoveDragSurfaceBounds(WSRect& rect, WSRect& globalRect, SizeChangeReason reason,
                                      TargetRectUpdateMode mode = TargetRectUpdateMode::UPDATED_IMMEDIATELY);
     void HandleMoveDragEnd(WSRect& rect, SizeChangeReason reason);
@@ -1493,8 +1499,11 @@ private:
     void NotifyCompatibleFloatAfterThrowSlip(const WSRect& rect);
     void SetDragResizeTypeDuringDrag(DragResizeType dragResizeType) { dragResizeTypeDuringDrag_ = dragResizeType; }
     DragResizeType GetDragResizeTypeDuringDrag() const { return dragResizeTypeDuringDrag_; }
+    WSError HandleStartMoveEvent(const SessionEventParam& param);
     void HandleSessionDragEvent(SessionEvent event);
+    void HandleSessionEventWithoutCallback(SessionEvent event, const SessionEventParam& param);
     NotifySessionEventFunc onSessionEvent_;
+    bool needNotifyIsExcludeFromDockInner_ = false;
     void ProcessWindowMoving(const std::shared_ptr<MMI::PointerEvent>& pointerEvent);
     void HandleSubSessionCrossNode(SizeChangeReason reason);
     bool IsAncoInFullScreen();
@@ -1676,9 +1685,8 @@ private:
     /*
      * Window Layout
      */
-    GetSelectModeFunc getSelectModeFunc_ = nullptr;
     bool SaveAspectRatio(float ratio);
-    WSError UpdateRectForDrag(const WSRect& rect);
+    WSError UpdateRectForDrag(const WSRect& rect, SizeChangeReason reason, bool notifyDragRectOnVsync);
     void UpdateSessionRectPosYFromClient(SizeChangeReason reason, DisplayId& configDisplayId, WSRect& rect);
     void HandleSubSessionSurfaceNode(bool isAdd, DisplayId draggingOrMovingParentDisplayId);
     virtual void HandleSubSessionSurfaceNodeByWindowAnchor(SizeChangeReason reason, DisplayId displayId) {}
@@ -1851,7 +1859,7 @@ private:
     virtual void SetSubWindowBoundsDuringCross(const WSRect& parentRect, bool isGlobal, bool needFlush) {}
     void ApplySessionEventParam(SessionEvent event, const SessionEventParam& param);
     std::atomic<bool> shouldFollowParentWhenShow_ = true;
-    bool isDragging_ = false;
+    bool notifyDragRectOnVsync_ = false;
     std::atomic<bool> isCrossAxisOfLayout_ = false;
     std::atomic<uint32_t> crossAxisState_ = 0;
 

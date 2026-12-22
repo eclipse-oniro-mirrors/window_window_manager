@@ -34,6 +34,7 @@ extern const std::string WINDOW_SIZE_CHANGE_CB;
 extern const std::string SYSTEM_BAR_TINT_CHANGE_CB;
 extern const std::string SYSTEM_AVOID_AREA_CHANGE_CB;
 extern const std::string AVOID_AREA_CHANGE_CB;
+extern const std::string AVOID_AREA_INSETS_CHANGE_CB;
 extern const std::string LIFECYCLE_EVENT_CB;
 extern const std::string WINDOW_STAGE_EVENT_CB;
 extern const std::string WINDOW_STAGE_LIFECYCLE_EVENT_CB;
@@ -93,6 +94,7 @@ class JsWindowListener : public IWindowChangeListener,
                          public IWindowVisibilityChangedListener,
                          public IOcclusionStateChangedListener,
                          public IWindowHoverStateChangeListener,
+                         public IWindowTentModeChangeListener,
                          public IFrameMetricsChangedListener,
                          public IDisplayIdChangeListener,
                          public ISystemDensityChangeListener,
@@ -117,7 +119,8 @@ class JsWindowListener : public IWindowChangeListener,
                          public IKeyboardDidHideListener,
                          public IFreeWindowModeChangeListener,
                          public IParentLifecycleEventListener,
-                         public IFocusStateChangedListener {
+                         public IFocusStateChangedListener,
+                         public IAvoidAreaInsetsChangedListener {
 public:
     JsWindowListener(napi_env env, std::shared_ptr<NativeReference> callback, CaseType caseType)
         : env_(env), jsCallBack_(callback), caseType_(caseType), weakRef_(wptr<JsWindowListener> (this)) {}
@@ -128,6 +131,7 @@ public:
     void OnModeChange(WindowMode mode, bool hasDeco) override;
     void OnAvoidAreaChanged(const AvoidArea avoidArea, AvoidAreaType type,
         const sptr<OccupiedAreaChangeInfo>& info = nullptr) override;
+    void OnAvoidAreaInsetsChanged() override;
     void AfterForeground() override;
     void AfterBackground() override;
     void AfterFocused() override;
@@ -162,6 +166,7 @@ public:
     void OnWindowVisibilityChangedCallback(const bool isVisible) override;
     void OnOcclusionStateChanged(const WindowVisibilityState state) override;
     void OnWindowHoverStateChange(bool hoverState) override;
+    void OnWindowTentModeChange(bool isInTentMode) override;
     void OnFrameMetricsChanged(const FrameMetrics& metrics) override;
     void OnDisplayIdChanged(DisplayId displayId) override;
     void OnSystemDensityChanged(float density) override;

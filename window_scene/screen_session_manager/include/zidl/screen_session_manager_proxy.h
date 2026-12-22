@@ -177,6 +177,9 @@ public:
     void UpdateAdaptiveResolutionHook(int32_t uid, bool enable,
         const DMAdaptiveResolutionConfig& config) override;
     bool IsDisplayHookedByUid(int32_t uid) override;
+    bool GetSecondaryDisplayAvailable(int32_t uid) override;
+    DMError StartSecondaryDisplay() override;
+    DMError StopSecondaryDisplay() override;
 
     virtual void DumpAllScreensInfo(std::string& dumpInfo) override;
     virtual void DumpSpecialScreenInfo(ScreenId id, std::string& dumpInfo) override;
@@ -202,6 +205,7 @@ public:
 
     FoldStatus GetFoldStatus() override;
     SuperFoldStatus GetSuperFoldStatus() override;
+    TentMode GetTentModeStatus() override;
     float GetSuperRotation() override;
     void SetLandscapeLockStatus(bool isLocked) override;
     ExtendScreenConnectStatus GetExtendScreenConnectStatus() override;
@@ -280,6 +284,7 @@ public:
     DMError SetSupportsInput(DisplayId displayId, bool supportsInput) override;
     DMError GetBundleName(DisplayId displayId, std::string& bundleName) override;
     DMError SetPrimaryDisplaySystemDpi(float dpi) override;
+    DMError SetPrimaryDisplaySystemDpi(float dpi, ScreenId screenId) override;
     DMError SetVirtualScreenAutoRotation(ScreenId screenId, bool enable) override;
     DMError SetVirtualScreenCursorMode(ScreenId screenId, RSVirtualScreenCursorMode mode) override;
     DMError SetScreenPrivacyWindowTagSwitch(ScreenId screenId, const std::vector<std::string>& privacyWindowTag,
@@ -289,6 +294,13 @@ public:
     DMError GetRoundedCorner(DisplayId displayId, int& radius) override;
     sptr<IRemoteObject> GetRenderSession(ScreenId screenId) override;
     void SetHoverBlockList(const std::vector<std::string>& hoverBlockList) override;
+    DMError RSIOPluginRenderParamUpdate(DisplayId displayId, const std::vector<uint8_t>& params) override;
+    DMError SetSkipColorSpaceConversion(DisplayId displayId, bool isSkipColorSpaceConversion) override;
+    DMError MakeWindowMirror(ScreenId mainId, const std::vector<ScreenId>& screenIds,
+        const WindowMirrorOption& option) override;
+    DMError StopWindowMirror(const std::vector<ScreenId>& mirrorScreenIds) override;
+    DMError UpdateWindowMirror(ScreenId mainId, const std::vector<ScreenId>& screenIds,
+        const WindowMirrorOption& option) override;
 private:
     static inline BrokerDelegator<ScreenSessionManagerProxy> delegator_;
 };

@@ -16,6 +16,7 @@
 #include "session/host/include/zidl/session_proxy.h"
 
 #include "ability_start_setting.h"
+#include <cmath>
 #include <ipc_types.h>
 #include <message_option.h>
 #include <transaction/rs_transaction.h>
@@ -32,7 +33,9 @@
 #include "rate_limited_logger.h"
 #include "session/host/include/zidl/session_ipc_interface_code.h"
 #include "window_manager_hilog.h"
+#include "wm_math.h"
 #include "wm_animation_common.h"
+
 namespace OHOS::Rosen {
 namespace {
 constexpr HiviewDFX::HiLogLabel LABEL = { LOG_CORE, HILOG_DOMAIN_WINDOW, "SessionProxy" };
@@ -161,7 +164,7 @@ WSError SessionProxy::Background(bool isFromClient, const std::string& identityT
 {
     MessageParcel data;
     MessageParcel reply;
-    MessageOption option(MessageOption::TF_ASYNC);
+    MessageOption option(MessageOption::TF_SYNC);
     if (!data.WriteInterfaceToken(GetDescriptor())) {
         TLOGE(WmsLogTag::WMS_LIFE, "WriteInterfaceToken failed");
         return WSError::WS_ERROR_IPC_FAILED;
@@ -447,6 +450,9 @@ WSError SessionProxy::Connect(const sptr<ISessionStage>& sessionStage, const spt
             return WSError::WS_ERROR_IPC_FAILED;
         }
         property->SetHookWindowInfo(*hookWindowInfo);
+        // Connect reply carries the split ratios in the same fixed two-float layout as
+        // WindowSessionProperty::Marshalling, so reuse the shared defensive reader
+        WindowSessionProperty::UnmarshallingSplitRatios(reply, property);
         property->SetCompatibleModeProperty(reply.ReadParcelable<CompatibleModeProperty>());
         property->SetUseControlState(reply.ReadBool());
         property->SetAncoRealBundleName(reply.ReadString());
@@ -3749,6 +3755,31 @@ WMError SessionProxy::StartMovingWithOptions(const StartMovingOptions& options)
 
     int32_t ret = reply.ReadInt32();
     return static_cast<WMError>(ret);
+}
+
+WSError SessionProxy::StartMoveWindow()
+{
+    MessageParcel data;
+    if (!data.WriteInterfaceToken(GetDescriptor())) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "Failed to write interface token.");
+        return WSError::WS_ERROR_IPC_FAILED;
+    }
+
+    sptr<IRemoteObject> remote = Remote();
+    if (remote == nullptr) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "remote is null");
+        return WSError::WS_ERROR_IPC_FAILED;
+    }
+
+    MessageParcel reply;
+    MessageOption option(MessageOption::TF_SYNC);
+    int sendRet = remote->SendRequest(
+        static_cast<uint32_t>(SessionInterfaceCode::TRANS_ID_START_MOVE_WINDOW), data, reply, option);
+    if (sendRet != ERR_NONE) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "Failed to send request, error = %{public}d", sendRet);
+        return WSError::WS_ERROR_IPC_FAILED;
+    }
+    return static_cast<WSError>(reply.ReadInt32());
 }
 
 WSError SessionProxy::StartMovingWithCoordinate(int32_t offsetX, int32_t offsetY,

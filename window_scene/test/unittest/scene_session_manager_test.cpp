@@ -1813,6 +1813,9 @@ HWTEST_F(SceneSessionManagerTest, TestIsPiPForbidden, TestSize.Level1)
     ASSERT_TRUE(ssm_->IsPiPForbidden(property, WindowType::WINDOW_TYPE_PIP));
     ASSERT_TRUE(!ssm_->IsPiPForbidden(property, WindowType::WINDOW_TYPE_FLOAT));
 
+    uint64_t displayIdForPad = 1002;
+    sptr<ScreenSession> screenSessionForPad = new ScreenSession();
+    ScreenSessionManagerClient::GetInstance().screenSessionMap_.insert({ displayIdForPad, screenSessionForPad });
     screenSessionForPad->SetName("CustomScbScreen");
     ssm_->SetPipEnableByScreenId(displayIdForPad, false);
     ASSERT_TRUE(ssm_->IsPiPForbidden(property, WindowType::WINDOW_TYPE_PIP));
@@ -2210,9 +2213,9 @@ HWTEST_F(SceneSessionManagerTest, IsAppBoundSystemTray001, TestSize.Level1)
     LOG_SetCallback(MyLogCallback);
 
     ssm_->UpdateAppBoundSystemTrayStatus("2000-app_instance_0", 1000, true);
-    ASSERT_EQ(ssm_->IsAppBoundSystemTray(1000, 2000, "app_instance_0"), true);
+    ASSERT_EQ(ssm_->IsSessionBoundedSystemTray(1000, 2000, "app_instance_0"), true);
 
-    ASSERT_EQ(ssm_->IsAppBoundSystemTray(1001, 2001, "app_instance_0"), false);
+    ASSERT_EQ(ssm_->IsSessionBoundedSystemTray(1001, 2001, "app_instance_0"), false);
     ssm_->appsWithBoundSystemTrayMap_.clear();
     LOG_SetCallback(nullptr);
 }
@@ -2261,23 +2264,6 @@ HWTEST_F(SceneSessionManagerTest, NotifySupportRotationRegistered, TestSize.Leve
     WMError ret = WMError::WM_OK;
     ret = ssm_->NotifySupportRotationRegistered();
     EXPECT_EQ(ret, WMError::WM_OK);
-}
-
-/**
- * @tc.name: SetSelectMode
- * @tc.desc: SetSelectMode test
- * @tc.type: FUNC
- */
-HWTEST_F(SceneSessionManagerTest, SetSelectMode, TestSize.Level1)
-{
-    ssm_->SetSelectMode(SelectMode::WIDE_MODE);
-    EXPECT_EQ(ssm_->GetSelectMode(), SelectMode::WIDE_MODE);
-
-    ssm_->SetSelectMode(SelectMode::SQUARE_MODE);
-    EXPECT_EQ(ssm_->GetSelectMode(), SelectMode::SQUARE_MODE);
-
-    ssm_->SetSelectMode(SelectMode::INVALID_MODE);
-    EXPECT_EQ(ssm_->GetSelectMode(), SelectMode::INVALID_MODE);
 }
 
 /**

@@ -21,6 +21,7 @@
 #include "ani.h"
 #include "ani_err_utils.h"
 #include <ani_signature_builder.h>
+#include "ani_secondary_display_controller.h"
 #include "display.h"
 #include "display_ani.h"
 #include "display_ani_listener.h"
@@ -895,18 +896,19 @@ void DisplayManagerAni::OnConvertRelativeToGlobalCoordinate(
     }
 }
 
-void DisplayManagerAni::CreateVirtualScreen(ani_env* env, ani_object virtualScreenConfig, ani_long nativeObj)
+ani_long DisplayManagerAni::CreateVirtualScreen(ani_env* env, ani_object virtualScreenConfig, ani_long nativeObj)
 {
     TLOGI(WmsLogTag::DMS, "[ANI] begin");
     if (env == nullptr) {
         TLOGE(WmsLogTag::DMS, "[ANI] env is nullptr");
-        return;
+        return static_cast<ani_long>(SCREEN_ID_INVALID);
     }
     DisplayManagerAni* displayManagerAni = reinterpret_cast<DisplayManagerAni*>(nativeObj);
     if (displayManagerAni != nullptr) {
-        displayManagerAni->OnCreateVirtualScreen(env, virtualScreenConfig);
+        return displayManagerAni->OnCreateVirtualScreen(env, virtualScreenConfig);
     } else {
         TLOGI(WmsLogTag::DMS, "[ANI] null ptr");
+        return static_cast<ani_long>(SCREEN_ID_INVALID);
     }
 }
 
@@ -1242,6 +1244,25 @@ ani_object DisplayManagerAni::OnGetBrightnessInfoAni(ani_env* env, ani_long disp
         DisplayAniUtils::CvtBrightnessInfo(env, brightnessObj, brightnessInfo);
         return brightnessObj;
     }
+}
+
+ani_boolean DisplayManagerAni::IsSecondaryDisplaySupported(ani_env* env)
+{
+    bool supported = true;
+    TLOGI(WmsLogTag::DMS, "[ANI] isSecondaryDisplaySupported = %{public}u", supported);
+    return static_cast<ani_boolean>(supported);
+}
+
+ani_ref DisplayManagerAni::CreateSecondaryDisplayControllerSync(ani_env* env)
+{
+    TLOGI(WmsLogTag::DMS, "[ANI] begin");
+    auto controller = SingletonContainer::Get<DisplayManager>().CreateSecondaryDisplayController();
+    if (controller == nullptr) {
+        TLOGE(WmsLogTag::DMS, "[ANI] CreateSecondaryDisplayController failed");
+        AniErrUtils::ThrowBusinessError(env, DmErrorCode::DM_ERROR_SYSTEM_INNORMAL, "");
+        return nullptr;
+    }
+    return CreateAniSecondaryDisplayControllerObject(env, controller);
 }
 }
 }

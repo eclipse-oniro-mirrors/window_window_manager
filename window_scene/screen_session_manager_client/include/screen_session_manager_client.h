@@ -151,6 +151,7 @@ public:
     void OnTentModeChange(TentMode tentMode) override;
     void SetInternalClipToBounds(ScreenId screenId, bool clipToBounds) override;
     DMError SetPrimaryDisplaySystemDpi(float dpi);
+    DMError SetPrimaryDisplaySystemDpi(float dpi, ScreenId screenId);
     void FreezeScreen(ScreenId screenId, bool isFreeze);
     std::shared_ptr<Media::PixelMap> GetScreenSnapshotWithAllWindows(ScreenId screenId, float scaleX, float scaleY,
         bool isFreeze);
@@ -163,6 +164,9 @@ public:
     void UnRegisterTransRSEventListener(const RSExposedEventType& type, const sptr<ITransRSEventListener>& listener);
     void RegisterScreenClosedStateChangeListener(IScreenClosedStateListener* listener);
     void OnScreenClosedStateChange(ScreenClosedState screenClosedState) override;
+    WSError OnRegisterSessionSurfaceListenerChanged(const sptr<ISessionSurfaceListener>& listener,
+        const std::vector<int32_t>& persistentIdList) override;
+    WSError OnUnregisterSessionSurfaceListenerChanged(const sptr<ISessionSurfaceListener>& listener) override;
 
     /*
      * RS Client Multi Instance

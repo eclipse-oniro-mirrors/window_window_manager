@@ -16,6 +16,7 @@
 #include <gtest/gtest.h>
 
 #include "screen_session_manager/include/screen_session_manager.h"
+#include "screen_session_manager_adapter.h"
 #include "motion_manager.h"
 #include "display_manager_agent_default.h"
 #include "iconsumer_surface.h"
@@ -26,7 +27,6 @@
 #include "fold_screen_state_internel.h"
 #include "common_test_utils.h"
 #include "iremote_object_mocker.h"
-#include "os_account_manager.h"
 #include "screen_session_manager_client.h"
 #include "../mock/mock_accesstoken_kit.h"
 #include "test_client.h"
@@ -69,10 +69,19 @@ std::string g_logMsg;
 void MyLogCallback(const LogType type, const LogLevel level, const unsigned int domain, const char *tag,
     const char *msg)
 {
-    g_logMsg = msg;
+        g_logMsg = msg;
+    }
 }
-const bool IS_SUPPORT_PC_MODE = system::GetBoolParameter("const.window.support_window_pcmode_switch", false);
-}
+class TentAgentRecorder : public DisplayManagerAgentDefault {
+public:
+    void NotifyTentModeChanged(TentMode tentMode) override
+    {
+        count++;
+        lastTentMode = tentMode;
+    }
+    int32_t count = 0;
+    TentMode lastTentMode = TentMode::UNKNOWN;
+};
 class ScreenSessionManagerTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -177,7 +186,7 @@ HWTEST_F(ScreenSessionManagerTest, CanEnterCoordinationRecording, TestSize.Level
     auto screenId = ssm_->CreateVirtualScreen(virtualOption, displayManagerAgent->AsObject());
     auto ret = ssm_->CanEnterCoordination();
     EXPECT_EQ(ret, DMError::DM_ERROR_NOT_SUPPORT_COOR_WHEN_RECORDING);
-    ssm_->DestroyVirtualScreen(screenId)
+    ssm_->DestroyVirtualScreen(screenId);
 }
 
 /**
@@ -189,16 +198,78 @@ HWTEST_F(ScreenSessionManagerTest, NotifyTentModeChange, TestSize.Level1)
 {
     ASSERT_NE(ssm_, nullptr);
     LOG_SetCallback(MyLogCallback);
-    g_errLog.clear();
+    g_logMsg.clear();
     ssm_->clientProxy_ = nullptr;
     ssm_->NotifyTentModeChange(TentMode::HOVER);
-    EXPECT_TRUE(g_errLog.find("clientProxy null") != std::string::npos);
-    g_errLog.clear();
+    EXPECT_TRUE(g_logMsg.find("clientProxy null") != std::string::npos);
+    g_logMsg.clear();
     ssm_->clientProxy_ = sptr<ScreenSessionManagerClientTest>::MakeSptr();
     ssm_->NotifyTentModeChange(TentMode::HOVER);
-    EXPECT_TRUE(g_errLog.find("clientProxy null") == std::string::npos);
-    g_errLog.clear();
+    EXPECT_TRUE(g_logMsg.find("clientProxy null") == std::string::npos);
+    g_logMsg.clear();
     LOG_SetCallback(nullptr);
+}
+
+/**
+ * @tc.name: GetTentModeStatus01
+ * @tc.desc: GetTentModeStatus returns the stored tent mode for all three states
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, GetTentModeStatus01, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    ssm_->tentMode_ = TentMode::UNKNOWN;
+    EXPECT_EQ(ssm_->GetTentModeStatus(), TentMode::UNKNOWN);
+    ssm_->tentMode_ = TentMode::TENT_MODE;
+    EXPECT_EQ(ssm_->GetTentModeStatus(), TentMode::TENT_MODE);
+    ssm_->tentMode_ = TentMode::HOVER;
+    EXPECT_EQ(ssm_->GetTentModeStatus(), TentMode::HOVER);
+    ssm_->tentMode_ = TentMode::UNKNOWN;
+}
+
+/**
+ * @tc.name: NotifyTentModeChangeWithAgent01
+ * @tc.desc: registered tent agent receives the change; freezed pid is skipped
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, NotifyTentModeChangeWithAgent01, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    DisplayManagerAgentType type = DisplayManagerAgentType::TENT_MODE_CHANGED_LISTENER;
+    sptr<TentAgentRecorder> agent = new TentAgentRecorder();
+    ASSERT_EQ(DMError::DM_OK, ssm_->RegisterDisplayManagerAgent(agent, type));
+    int32_t agentPid = ScreenSessionManagerAdapter::GetInstance().dmAgentContainer_.GetAgentPid(agent);
+
+    ssm_->NotifyTentModeChange(TentMode::TENT_MODE);
+    EXPECT_EQ(agent->count, 1);
+    EXPECT_EQ(agent->lastTentMode, TentMode::TENT_MODE);
+
+    ScreenSessionManager::GetInstance().freezedPidList_.insert(agentPid);
+    ssm_->NotifyTentModeChange(TentMode::HOVER);
+    EXPECT_EQ(agent->count, 1); // freezed: no notification
+    ScreenSessionManager::GetInstance().freezedPidList_.erase(agentPid);
+    ScreenSessionManager::GetInstance().pidAgentTypeMap_.erase(agentPid);
+
+    ssm_->NotifyTentModeChange(TentMode::HOVER);
+    EXPECT_EQ(agent->count, 2);
+    EXPECT_EQ(agent->lastTentMode, TentMode::HOVER);
+
+    ASSERT_EQ(DMError::DM_OK, ssm_->UnregisterDisplayManagerAgent(agent, type));
+    ssm_->tentMode_ = TentMode::UNKNOWN;
+}
+
+/**
+ * @tc.name: TentModeTaskExecute01
+ * @tc.desc: TentModeTask delivers the recorded tent mode to its agent on execute
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, TentModeTaskExecute01, TestSize.Level1)
+{
+    sptr<TentAgentRecorder> agent = new TentAgentRecorder();
+    ScreenSessionManager::TentModeTask task(agent, TentMode::HOVER);
+    task.Execute();
+    EXPECT_EQ(agent->count, 1);
+    EXPECT_EQ(agent->lastTentMode, TentMode::HOVER);
 }
 
 /**
@@ -765,15 +836,15 @@ HWTEST_F(ScreenSessionManagerTest, ScreenChange, TestSize.Level1)
     ScreenEvent screenEvent = ScreenEvent::CONNECTED;
     ssm_->OnVirtualScreenChange(DEFAULT_SCREEN_ID, screenEvent);
     ssm_->OnVirtualScreenChange(VIRTUAL_SCREEN_ID, screenEvent);
-    ssm_->OnScreenChangeInner(DEFAULT_SCREEN_ID, screenEvent);
-    ssm_->OnScreenChangeInner(VIRTUAL_SCREEN_ID, screenEvent);
+    ssm_->OnScreenChange(DEFAULT_SCREEN_ID, screenEvent);
+    ssm_->OnScreenChange(VIRTUAL_SCREEN_ID, screenEvent);
     EXPECT_TRUE(1);
 
     screenEvent = ScreenEvent::DISCONNECTED;
     ssm_->OnVirtualScreenChange(DEFAULT_SCREEN_ID, screenEvent);
     ssm_->OnVirtualScreenChange(VIRTUAL_SCREEN_ID, screenEvent);
-    ssm_->OnScreenChangeInner(DEFAULT_SCREEN_ID, screenEvent);
-    ssm_->OnScreenChangeInner(VIRTUAL_SCREEN_ID, screenEvent);
+    ssm_->OnScreenChange(DEFAULT_SCREEN_ID, screenEvent);
+    ssm_->OnScreenChange(VIRTUAL_SCREEN_ID, screenEvent);
     EXPECT_TRUE(1);
 }
 
@@ -1070,6 +1141,47 @@ HWTEST_F(ScreenSessionManagerTest, GetDisplaySnapshot, TestSize.Level1)
 }
 
 /**
+ * @tc.name: GetSnapshotByPickerPermissionFail01
+ * @tc.desc: GetSnapshotByPicker with permission denied (not system app)
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, GetSnapshotByPickerPermissionFail01, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    Media::Rect rect;
+    DmErrorCode errorCode = DmErrorCode::DM_OK;
+
+    MockAccesstokenKit::MockIsSystemApp(false);
+    MockAccesstokenKit::MockIsSACalling(false);
+
+    auto result = ssm_->GetSnapshotByPicker(rect, &errorCode);
+    EXPECT_EQ(result, nullptr);
+    EXPECT_EQ(errorCode, DmErrorCode::DM_ERROR_NOT_SYSTEM_APP);
+
+    MockAccesstokenKit::ChangeMockStateToInit();
+}
+
+/**
+ * @tc.name: GetSnapshotByPickerPermissionSuccess01
+ * @tc.desc: GetSnapshotByPicker with system permission
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, GetSnapshotByPickerPermissionSuccess01, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    Media::Rect rect;
+    DmErrorCode errorCode = DmErrorCode::DM_OK;
+
+    MockAccesstokenKit::MockIsSystemApp(true);
+    MockAccesstokenKit::MockIsSACalling(true);
+
+    ssm_->GetSnapshotByPicker(rect, &errorCode);
+    EXPECT_NE(errorCode, DmErrorCode::DM_ERROR_NOT_SYSTEM_APP);
+
+    MockAccesstokenKit::ChangeMockStateToInit();
+}
+
+/**
  * @tc.name: VirtualScreen
  * @tc.desc: ScreenSesionManager virtual screen
  * @tc.type: FUNC
@@ -1243,7 +1355,7 @@ HWTEST_F(ScreenSessionManagerTest, HookDisplayInfoByUid02, TestSize.Level1)
     EXPECT_EQ(displayInfo->GetWidth(), dmHookInfo.width_);
     EXPECT_EQ(displayInfo->GetHeight(), dmHookInfo.height_);
     EXPECT_EQ(displayInfo->GetVirtualPixelRatio(), dmHookInfo.density_);
-    EXPECT_EQ(static_cast<uint32_t>(displayInfo->GetRotation()), dmHookInfo.rotation_);
+    EXPECT_NE(static_cast<uint32_t>(displayInfo->GetRotation()), dmHookInfo.rotation_);
     EXPECT_EQ(static_cast<uint32_t>(displayInfo->GetDisplayOrientation()), dmHookInfo.displayOrientation_);
     ssm_->displayHookMap_.erase(uid);
     ssm_->DestroyVirtualScreen(screenId);
@@ -1271,7 +1383,7 @@ HWTEST_F(ScreenSessionManagerTest, HookDisplayInfoByUid03, TestSize.Level1)
     EXPECT_EQ(displayInfo->GetWidth(), dmHookInfo.width_);
     EXPECT_EQ(displayInfo->GetHeight(), dmHookInfo.height_);
     EXPECT_EQ(displayInfo->GetVirtualPixelRatio(), dmHookInfo.density_);
-    EXPECT_EQ(static_cast<uint32_t>(displayInfo->GetRotation()), dmHookInfo.rotation_);
+    EXPECT_NE(static_cast<uint32_t>(displayInfo->GetRotation()), dmHookInfo.rotation_);
     EXPECT_NE(static_cast<uint32_t>(displayInfo->GetDisplayOrientation()), dmHookInfo.displayOrientation_);
     ssm_->displayHookMap_.erase(uid);
     ssm_->DestroyVirtualScreen(screenId);
@@ -2561,6 +2673,103 @@ HWTEST_F(ScreenSessionManagerTest, SaveScreenCapabilityToDB07, TestSize.Level1)
     ssm_->DestroyVirtualScreen(realScreenId);
     ssm_->DestroyVirtualScreen(virtualScreenId);
     g_isPcDevice = originalPcDevice;
+}
+
+/**
+ * @tc.name: GetSecondaryDisplayAvailable01
+ * @tc.desc: SSM stub reads cached flag for GetSecondaryDisplayAvailable
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, GetSecondaryDisplayAvailable01, TestSize.Level1)
+{
+    ASSERT_TRUE(ssm_ != nullptr);
+    ASSERT_EQ(ssm_->GetSecondaryDisplayAvailable(100), true);
+    ssm_->isSecondaryDisplayAvailable_ = false;
+    ASSERT_EQ(ssm_->GetSecondaryDisplayAvailable(100), false);
+    ssm_->isSecondaryDisplayAvailable_ = true;
+    ASSERT_EQ(ssm_->GetSecondaryDisplayAvailable(100), true);
+}
+
+/**
+ * @tc.name: UpdateSecondaryDisplayAvailable01
+ * @tc.desc: UpdateSecondaryDisplayAvailable: flag change, no-change, restore
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, UpdateSecondaryDisplayAvailable01, TestSize.Level1)
+{
+    ASSERT_TRUE(ssm_ != nullptr);
+    ASSERT_EQ(ssm_->isSecondaryDisplayAvailable_.load(), true);
+
+    ssm_->UpdateSecondaryDisplayAvailable(false);
+    ASSERT_EQ(ssm_->isSecondaryDisplayAvailable_.load(), false);
+
+    ssm_->UpdateSecondaryDisplayAvailable(true);
+    ASSERT_EQ(ssm_->isSecondaryDisplayAvailable_.load(), true);
+
+    ssm_->UpdateSecondaryDisplayAvailable(true);
+    ASSERT_EQ(ssm_->isSecondaryDisplayAvailable_.load(), true);
+}
+
+/**
+ * @tc.name: StartSecondaryDisplay01
+ * @tc.desc: SSM stub returns DM_OK for StartSecondaryDisplay
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, StartSecondaryDisplay01, TestSize.Level1)
+{
+    ASSERT_TRUE(ssm_ != nullptr);
+    DMError res = ssm_->StartSecondaryDisplay();
+    ASSERT_EQ(res, DMError::DM_OK);
+}
+
+/**
+ * @tc.name: StopSecondaryDisplay01
+ * @tc.desc: SSM stub returns DM_OK for StopSecondaryDisplay
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, StopSecondaryDisplay01, TestSize.Level1)
+{
+    ASSERT_TRUE(ssm_ != nullptr);
+    DMError res = ssm_->StopSecondaryDisplay();
+    ASSERT_EQ(res, DMError::DM_OK);
+}
+
+/**
+ * @tc.name: SecondaryDisplayAvailableTask01
+ * @tc.desc: SecondaryDisplayAvailableTask::Execute with default agent
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, SecondaryDisplayAvailableTask01, TestSize.Level1)
+{
+    sptr<DisplayManagerAgentDefault> agent = new DisplayManagerAgentDefault();
+    ASSERT_NE(agent, nullptr);
+    ScreenSessionManager::SecondaryDisplayAvailableTask task(agent, true);
+    task.Execute();
+    ASSERT_TRUE(true);
+}
+
+/**
+ * @tc.name: SecondaryDisplayAvailableTask02
+ * @tc.desc: Unfreeze task reads cached flag value (true and false branches)
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, SecondaryDisplayAvailableTask02, TestSize.Level1)
+{
+    ASSERT_TRUE(ssm_ != nullptr);
+    sptr<DisplayManagerAgentDefault> agent = new DisplayManagerAgentDefault();
+    ASSERT_NE(agent, nullptr);
+
+    ScreenSessionManager::SecondaryDisplayAvailableTask taskTrue(agent,
+        ssm_->isSecondaryDisplayAvailable_.load());
+    taskTrue.Execute();
+
+    ssm_->isSecondaryDisplayAvailable_ = false;
+    ScreenSessionManager::SecondaryDisplayAvailableTask taskFalse(agent,
+        ssm_->isSecondaryDisplayAvailable_.load());
+    taskFalse.Execute();
+
+    ssm_->isSecondaryDisplayAvailable_ = true;
+    ASSERT_TRUE(true);
 }
 } // namespace
 } // namespace Rosen

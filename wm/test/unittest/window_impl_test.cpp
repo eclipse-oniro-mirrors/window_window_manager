@@ -403,6 +403,106 @@ HWTEST_F(WindowImplTest, SetWindowType01, TestSize.Level1)
 }
 
 /**
+ * @tc.name: SetWindowTypeWithErrMsg01
+ * @tc.desc: SetWindowType with errMsg output parameter, errMsg is cleared when the operation succeeds
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowImplTest, SetWindowTypeWithErrMsg01, TestSize.Level1)
+{
+    std::unique_ptr<Mocker> m = std::make_unique<Mocker>();
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("SetWindowTypeWithErrMsg01");
+    sptr<WindowImpl> window = sptr<WindowImpl>::MakeSptr(option);
+    EXPECT_CALL(m->Mock(), GetSystemConfig(_)).WillOnce(Return(WMError::WM_OK));
+    EXPECT_CALL(m->Mock(), CreateWindow(_, _, _, _, _)).Times(1).WillOnce(Return(WMError::WM_OK));
+    ASSERT_EQ(WMError::WM_OK, window->Create(INVALID_WINDOW_ID));
+
+    std::string errMsg = "stale error message";
+    ASSERT_EQ(WMError::WM_OK, window->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW, errMsg));
+    EXPECT_TRUE(errMsg.empty());
+
+    EXPECT_CALL(m->Mock(), DestroyWindow(_)).Times(1).WillOnce(Return(WMError::WM_OK));
+    ASSERT_EQ(WMError::WM_OK, window->Destroy());
+}
+
+/**
+ * @tc.name: SetWindowTypeWithErrMsg02
+ * @tc.desc: SetWindowType with errMsg output parameter, errMsg tells the developer the window type is invalid
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowImplTest, SetWindowTypeWithErrMsg02, TestSize.Level1)
+{
+    std::unique_ptr<Mocker> m = std::make_unique<Mocker>();
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("SetWindowTypeWithErrMsg02");
+    sptr<WindowImpl> window = sptr<WindowImpl>::MakeSptr(option);
+    EXPECT_CALL(m->Mock(), GetSystemConfig(_)).WillOnce(Return(WMError::WM_OK));
+    EXPECT_CALL(m->Mock(), CreateWindow(_, _, _, _, _)).Times(1).WillOnce(Return(WMError::WM_OK));
+    ASSERT_EQ(WMError::WM_OK, window->Create(INVALID_WINDOW_ID));
+
+    // WINDOW_TYPE_UI_EXTENSION is neither an app window nor a system window
+    std::string errMsg;
+    ASSERT_EQ(WMError::WM_ERROR_INVALID_PARAM, window->SetWindowType(WindowType::WINDOW_TYPE_UI_EXTENSION, errMsg));
+    EXPECT_EQ(errMsg, "Invalid window type");
+
+    EXPECT_CALL(m->Mock(), DestroyWindow(_)).Times(1).WillOnce(Return(WMError::WM_OK));
+    ASSERT_EQ(WMError::WM_OK, window->Destroy());
+}
+
+/**
+ * @tc.name: SetWindowTypeWithErrMsg03
+ * @tc.desc: SetWindowType with errMsg output parameter, errMsg tells the developer the window is not created
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowImplTest, SetWindowTypeWithErrMsg03, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("SetWindowTypeWithErrMsg03");
+    sptr<WindowImpl> window = sptr<WindowImpl>::MakeSptr(option);
+
+    // WINDOW_TYPE_SYSTEM_ALARM_WINDOW does not require the system calling permission
+    std::string errMsg;
+    ASSERT_EQ(WMError::WM_ERROR_INVALID_WINDOW,
+        window->SetWindowType(WindowType::WINDOW_TYPE_SYSTEM_ALARM_WINDOW, errMsg));
+    EXPECT_EQ(errMsg, "The window is not created or destroyed");
+}
+
+/**
+ * @tc.name: ShowWithErrMsg01
+ * @tc.desc: Show with errMsg output parameter, errMsg tells the developer show with options is not supported
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowImplTest, ShowWithErrMsg01, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("ShowWithErrMsg01");
+    sptr<WindowImpl> window = sptr<WindowImpl>::MakeSptr(option);
+    window->SetShowWithOptions(true);
+
+    std::string errMsg;
+    ASSERT_EQ(WMError::WM_ERROR_DEVICE_NOT_SUPPORT,
+        window->Show(0, false, true, false, INVALID_REQUEST_ID, INVALID_REQUEST_ID, errMsg));
+    EXPECT_EQ(errMsg, "Capability not supported when show with options");
+}
+
+/**
+ * @tc.name: ShowWithErrMsg02
+ * @tc.desc: Show with errMsg output parameter, errMsg tells the developer the window is not created
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowImplTest, ShowWithErrMsg02, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("ShowWithErrMsg02");
+    sptr<WindowImpl> window = sptr<WindowImpl>::MakeSptr(option);
+
+    std::string errMsg;
+    ASSERT_EQ(WMError::WM_ERROR_INVALID_WINDOW,
+        window->Show(0, false, true, false, INVALID_REQUEST_ID, INVALID_REQUEST_ID, errMsg));
+    EXPECT_EQ(errMsg, "The window is not created or destroyed");
+}
+
+/**
  * @tc.name: SetWindowMode01
  * @tc.desc: SetWindowMode
  * @tc.type: FUNC

@@ -179,6 +179,7 @@ enum class DisplaySourceMode : uint32_t {
     MIRROR = 2,
     EXTEND = 3,
     ALONE = 4,
+    SECONDARY = 5,
 };
 
 /**
@@ -713,6 +714,13 @@ struct DMRect {
             posX_ + width_ <= a.posX_ + a.width_ && posY_ + height_ <= a.posY_ + a.height_);
     }
 
+    std::string ToString() const
+    {
+        std::ostringstream oss;
+        oss << "[" << posX_ << ", " << posY_ << ", " << width_ << ", " << height_ << "]";
+        return oss.str();
+    }
+
     static DMRect NONE()
     {
         return {0, 0, 0, 0};
@@ -1038,6 +1046,7 @@ enum class DisplayModeChangeReason : uint32_t {
     SETMODE,
     FORCE_SET,
     RECOVER_FROM_CACHE_MODE,
+    SECONDARY_DISPLAY,
 };
 
 enum class ScreenClosedState : uint32_t {

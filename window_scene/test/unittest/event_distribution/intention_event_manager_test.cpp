@@ -142,6 +142,119 @@ HWTEST_F(IntentionEventManagerTest, CheckPointerEvent, TestSize.Level0)
 }
 
 /**
+ * @tc.name: UpdatePointerIdForDoubleDispatch
+ * @tc.desc: UpdatePointerIdForDoubleDispatch branch coverage test
+ * @tc.type: FUNC
+ */
+HWTEST_F(IntentionEventManagerTest, UpdatePointerIdForDoubleDispatch, TestSize.Level1)
+{
+    auto pointerEvent = MMI::PointerEvent::Create();
+    ASSERT_NE(nullptr, pointerEvent);
+    pointerEvent->SetDispatchTimes(0);
+    pointerEvent->SetPointerId(10);
+    MMI::PointerEvent::PointerItem item;
+    item.SetPointerId(10);
+    pointerEvent->AddPointerItem(item);
+    inputEventListener_->UpdatePointerIdForDoubleDispatch(pointerEvent);
+    EXPECT_EQ(10, pointerEvent->GetPointerId());
+
+    pointerEvent = MMI::PointerEvent::Create();
+    ASSERT_NE(nullptr, pointerEvent);
+    pointerEvent->SetDispatchTimes(1);
+    pointerEvent->SetPointerId(10);
+    inputEventListener_->UpdatePointerIdForDoubleDispatch(pointerEvent);
+    EXPECT_EQ(10, pointerEvent->GetPointerId());
+
+    pointerEvent = MMI::PointerEvent::Create();
+    ASSERT_NE(nullptr, pointerEvent);
+    pointerEvent->SetDispatchTimes(2);
+    pointerEvent->SetPointerId(10);
+    item = MMI::PointerEvent::PointerItem();
+    item.SetPointerId(10);
+    pointerEvent->AddPointerItem(item);
+    inputEventListener_->UpdatePointerIdForDoubleDispatch(pointerEvent);
+    EXPECT_EQ(20010, pointerEvent->GetPointerId());
+    MMI::PointerEvent::PointerItem updatedItem;
+    ASSERT_TRUE(pointerEvent->GetPointerItem(20010, updatedItem));
+    EXPECT_EQ(20010, updatedItem.GetPointerId());
+}
+
+/**
+ * @tc.name: UpdatePointerIdForRedispatch
+ * @tc.desc: UpdatePointerIdForRedispatch branch coverage test
+ * @tc.type: FUNC
+ */
+HWTEST_F(IntentionEventManagerTest, UpdatePointerIdForRedispatch, TestSize.Level1)
+{
+    auto pointerEvent = MMI::PointerEvent::Create();
+    ASSERT_NE(nullptr, pointerEvent);
+    pointerEvent->redispatchCount_ = 0;
+    pointerEvent->SetPointerId(0);
+    MMI::PointerEvent::PointerItem item;
+    item.SetPointerId(0);
+    pointerEvent->AddPointerItem(item);
+    inputEventListener_->UpdatePointerIdForRedispatch(pointerEvent);
+    EXPECT_EQ(0, pointerEvent->GetPointerId());
+
+    pointerEvent = MMI::PointerEvent::Create();
+    ASSERT_NE(nullptr, pointerEvent);
+    pointerEvent->redispatchCount_ = 1;
+    pointerEvent->SetPointerId(0);
+    MMI::PointerEvent::PointerItem item0;
+    item0.SetPointerId(0);
+    item0.SetOriginPointerId(0);
+    pointerEvent->AddPointerItem(item0);
+    MMI::PointerEvent::PointerItem item1;
+    item1.SetPointerId(1);
+    item1.SetOriginPointerId(1);
+    pointerEvent->AddPointerItem(item1);
+    inputEventListener_->UpdatePointerIdForRedispatch(pointerEvent);
+    EXPECT_EQ(10000, pointerEvent->GetPointerId());
+    MMI::PointerEvent::PointerItem updatedItem;
+    ASSERT_TRUE(pointerEvent->GetPointerItem(10000, updatedItem));
+    EXPECT_EQ(10000, updatedItem.GetPointerId());
+    EXPECT_EQ(0, updatedItem.GetOriginPointerId());
+    ASSERT_TRUE(pointerEvent->GetPointerItem(10001, updatedItem));
+    EXPECT_EQ(10001, updatedItem.GetPointerId());
+    EXPECT_EQ(1, updatedItem.GetOriginPointerId());
+}
+
+/**
+ * @tc.name: OnInputEventPointerRedispatch
+ * @tc.desc: OnInputEvent pointer redispatch branch test
+ * @tc.type: FUNC
+ */
+HWTEST_F(IntentionEventManagerTest, OnInputEventPointerRedispatch, TestSize.Level1)
+{
+    SceneSessionManager::GetInstance().SetEnableInputEvent(true);
+    auto pointerEvent = MMI::PointerEvent::Create();
+    ASSERT_NE(nullptr, pointerEvent);
+    SessionInfo info;
+    info.bundleName_ = "IntentionEventManager";
+    info.moduleName_ = "InputEventListener";
+    info.isSystem_ = true;
+    sptr<SceneSession::SpecificSessionCallback> callback = sptr<SceneSession::SpecificSessionCallback>::MakeSptr();
+    ASSERT_NE(nullptr, callback);
+    sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, callback);
+    ASSERT_NE(nullptr, sceneSession);
+    SceneSessionManager::GetInstance().sceneSessionMap_.emplace(std::make_pair(0, sceneSession));
+
+    pointerEvent->SetTargetWindowId(0);
+    pointerEvent->SetPointerAction(MMI::PointerEvent::POINTER_ACTION_MOVE);
+    pointerEvent->SetDispatchTimes(0);
+    pointerEvent->redispatchCount_ = 1;
+    pointerEvent->SetPointerId(0);
+    MMI::PointerEvent::PointerItem item;
+    item.SetPointerId(0);
+    pointerEvent->AddPointerItem(item);
+    inputEventListener_->OnInputEvent(pointerEvent);
+    EXPECT_EQ(10000, pointerEvent->GetPointerId());
+    MMI::PointerEvent::PointerItem updatedItem;
+    ASSERT_TRUE(pointerEvent->GetPointerItem(10000, updatedItem));
+    EXPECT_EQ(10000, updatedItem.GetPointerId());
+}
+
+/**
  * @tc.name: OnInputEventPointer1
  * @tc.desc: OnInputEventPointer1 Test
  * @tc.type: FUNC
@@ -150,6 +263,7 @@ HWTEST_F(IntentionEventManagerTest, OnInputEventPointer1, TestSize.Level0)
 {
     auto pointerEvent = MMI::PointerEvent::Create();
     EXPECT_NE(nullptr, pointerEvent);
+    pointerEvent->redispatchCount_ = 0;
     SessionInfo info;
     info.bundleName_ = "IntentionEventManager";
     info.moduleName_ = "InputEventListener";
@@ -240,6 +354,7 @@ HWTEST_F(IntentionEventManagerTest, OnInputEvent0, TestSize.Level1)
     inputEventListener_->OnInputEvent(pointerEvent);
     pointerEvent = MMI::PointerEvent::Create();
     EXPECT_NE(nullptr, pointerEvent);
+    pointerEvent->redispatchCount_ = 0;
 
     pointerEvent->SetTargetWindowId(0);
     inputEventListener_->OnInputEvent(pointerEvent);

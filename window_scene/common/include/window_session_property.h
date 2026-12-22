@@ -23,6 +23,7 @@
 #include "interfaces/include/ws_common.h"
 #include "interfaces/include/ws_common_inner.h"
 #include "wm_common.h"
+#include "wm_common_inner.h"
 #include "dm_common.h"
 #include <cfloat>
 #include "pixel_map.h"
@@ -230,6 +231,8 @@ public:
     static void UnmarshallingHookWindowInfo(Parcel& parcel, WindowSessionProperty* property);
     bool MarshallingSupportWindowModes(Parcel& parcel) const;
     static void UnmarshallingSupportWindowModes(Parcel& parcel, WindowSessionProperty* property);
+    bool MarshallingSplitRatios(Parcel& parcel) const;
+    static void UnmarshallingSplitRatios(Parcel& parcel, WindowSessionProperty* property);
 
     void SetTextFieldPositionY(double textFieldPositionY);
     void SetTextFieldHeight(double textFieldHeight);
@@ -271,6 +274,10 @@ public:
     bool IsSubWindowOutlineEnabled() const;
     void SetZLevelAboveParentLoosened(bool zLevelAboveParentLoosened);
     bool IsSubWindowZLevelAboveParentLoosened() const;
+    void SetBindDock(bool bindDock);
+    bool IsSubWindowBindDock() const;
+    void SetSubWindowTitle(const std::string& subWindowTitle);
+    std::string GetSubWindowTitle() const;
     void SetWindowAnchorInfo(const WindowAnchorInfo& windowAnchorInfo);
     WindowAnchorInfo GetWindowAnchorInfo() const;
     // Set attached window limits from a specific source window (by persistentId)
@@ -320,6 +327,12 @@ public:
     void SetHookWindowInfo(const HookWindowInfo& hookWindowInfo);
     HookWindowInfo GetHookWindowInfo() const;
     void SetWidthHookRatio(float ratio);
+    void SetLastDragRatio(SelectMode selectMode, float ratio);
+    void SetSplitRatios(float wideSplitRatio, float squareSplitRatio);
+    // returns a consistent snapshot: {wideSplitRatio, squareSplitRatio}
+    std::pair<float, float> GetSplitRatios() const;
+    // ratio must fall in [SMALL_SPLIT_RATIO, LARGE_SPLIT_RATIO]; NaN is rejected explicitly
+    static bool IsValidSplitRatio(float ratio);
     void SetRotationLocked(bool locked);
     bool GetRotationLocked() const;
     void SetDragDisabledAreas(const std::vector<Rect>& areas);
@@ -463,6 +476,8 @@ public:
 
     void SetIsCrossProcessWindow(bool isCrossProcess);
     bool GetIsCrossProcessWindow() const;
+    void SetIsBoundCrossProcessWindow(bool isBoundCrossProcess);
+    bool GetIsBoundCrossProcessWindow() const;
     void SetTitleAndDockHoverEnabled(bool titleHoverEnabled, bool dockHoverEnabled);
     bool GetTitleHoverShowEnabled() const;
     bool GetDockHoverShowEnabled() const;
@@ -655,6 +670,8 @@ private:
     uint32_t subWindowLevel_ = 0;
     bool subWindowOutlineEnabled_ = false;
     bool zLevelAboveParentLoosened_ = false;
+    bool bindDock_ = false;
+    std::string subWindowTitle_ = { "" };
     WindowAnchorInfo windowAnchorInfo_;
     // Store window limits from attached windows (preserving insertion order for priority)
     // Parent window stores limits from its sub windows, sub window stores limits from its parent
@@ -744,6 +761,10 @@ private:
     HookWindowInfo hookWindowInfo_;
     mutable std::mutex selectModeMutex_;
     SelectMode selectMode_ = SelectMode::INVALID_MODE;
+    // last drag split ratio per select mode; INVALID_SPLIT_RATIO means never dragged
+    mutable std::mutex splitRatioMutex_;
+    float wideSplitRatio_ = INVALID_SPLIT_RATIO;
+    float squareSplitRatio_ = INVALID_SPLIT_RATIO;
     bool isPcAppInpadCompatibleMode_ = false;
     bool isPcAppInpadSpecificSystemBarInvisible_ = false;
     bool isPcAppInpadOrientationLandscape_ = false;
@@ -781,6 +802,7 @@ private:
     int32_t frameNum_ = 0;
     bool isAppBufferReady_ = false;
     bool isCrossProcessWindow_ = false;
+    bool isBoundCrossProcessWindow_ = false;
     bool titleHoverShowEnabled_ = true;
     bool dockHoverShowEnabled_ = true;
 };
@@ -932,6 +954,8 @@ struct AppForceLandscapeConfig : public Parcelable {
     bool isRouter_ = false;
     bool containsConfig_ = false;
     bool configEnable_ = false;
+    float lastWideDragRatio_ = DEFAULT_SPLIT_RATIO;
+    float lastSquareDragRatio_ = DEFAULT_SPLIT_RATIO;
     AppForceLandscapeConfig() {}
     AppForceLandscapeConfig(const std::string& configJsonStr, bool isRouter, bool containsConfig)
         : configJsonStr_(configJsonStr), isRouter_(isRouter), containsConfig_(containsConfig) {}
@@ -940,7 +964,9 @@ struct AppForceLandscapeConfig : public Parcelable {
     {
         if (!parcel.WriteString(configJsonStr_) ||
             !parcel.WriteBool(isRouter_) ||
-            !parcel.WriteBool(containsConfig_)) {
+            !parcel.WriteBool(containsConfig_) ||
+            !parcel.WriteFloat(lastWideDragRatio_) ||
+            !parcel.WriteFloat(lastSquareDragRatio_)) {
             return false;
         }
         return true;
@@ -954,7 +980,9 @@ struct AppForceLandscapeConfig : public Parcelable {
         }
         if (!parcel.ReadString(config->configJsonStr_) ||
             !parcel.ReadBool(config->isRouter_) ||
-            !parcel.ReadBool(config->containsConfig_)) {
+            !parcel.ReadBool(config->containsConfig_) ||
+            !parcel.ReadFloat(config->lastWideDragRatio_) ||
+            !parcel.ReadFloat(config->lastSquareDragRatio_)) {
             return nullptr;
         }
         return config.release();

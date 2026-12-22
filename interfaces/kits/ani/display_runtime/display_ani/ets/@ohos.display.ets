@@ -570,6 +570,103 @@ function minusRoundedCornerArray(cornerArr: Array<RoundedCorner>): void {
 
 export native function isFoldable(): boolean;
 
+export native function isSecondaryDisplaySupportedNative(): boolean;
+
+export function isSecondaryDisplaySupported(): boolean {
+    return isSecondaryDisplaySupportedNative();
+}
+
+export interface SecondaryDisplayAvailableEvent {
+    isAvailable: boolean;
+}
+
+export interface SecondaryDisplayController {
+    isSecondaryDisplayAvailable(): boolean;
+    onSecondaryDisplayAvailable(callback: (event: SecondaryDisplayAvailableEvent) => void): void;
+    offSecondaryDisplayAvailable(callback?: (event: SecondaryDisplayAvailableEvent) => void): void;
+    startSecondaryDisplay(): Promise<void>;
+    stopSecondaryDisplay(): Promise<void>;
+}
+
+export native function secondaryDisplayControllerFinalizerCallback(nativeObj: long): void;
+let secondaryDisplayControllerFinalizerRegister: FinalizationRegistry<long> =
+    new FinalizationRegistry<long>(secondaryDisplayControllerFinalizerCallback);
+
+export class SecondaryDisplayControllerImpl implements SecondaryDisplayController {
+    private nativeObj: long = 0;
+    public setNativeObj(nativeObject: long): void {
+        if (this.nativeObj) {
+            secondaryDisplayControllerFinalizerRegister.unregister(this);
+        }
+        this.nativeObj = nativeObject;
+        secondaryDisplayControllerFinalizerRegister.register(this, this.nativeObj, this);
+    }
+
+    public native isSecondaryDisplayAvailableNative(nativeObj: long): boolean;
+    public isSecondaryDisplayAvailable(): boolean {
+        if (!this.nativeObj) {
+            return false;
+        }
+        return this.isSecondaryDisplayAvailableNative(this.nativeObj);
+    }
+
+    public native startSecondaryDisplayNative(nativeObj: long): void;
+    public startSecondaryDisplay(): Promise<void> {
+        return new Promise<void>((resolve: (value: undefined) => void,
+            reject: (error: BusinessError) => void): void => {
+            try {
+                this.startSecondaryDisplayNative(this.nativeObj);
+                resolve(undefined);
+            } catch (err) {
+                reject(err as BusinessError);
+            }
+        });
+    }
+
+    public native stopSecondaryDisplayNative(nativeObj: long): void;
+    public stopSecondaryDisplay(): Promise<void> {
+        return new Promise<void>((resolve: (value: undefined) => void,
+            reject: (error: BusinessError) => void): void => {
+            try {
+                this.stopSecondaryDisplayNative(this.nativeObj);
+                resolve(undefined);
+            } catch (err) {
+                reject(err as BusinessError);
+            }
+        });
+    }
+
+    public native onSecondaryDisplayAvailableNative(nativeObj: long, callback: Object): void;
+    public onSecondaryDisplayAvailable(callback: (event: SecondaryDisplayAvailableEvent) => void): void {
+        if (!this.nativeObj || !callback) {
+            return;
+        }
+        this.onSecondaryDisplayAvailableNative(this.nativeObj, callback);
+    }
+
+    public native offSecondaryDisplayAvailableNative(nativeObj: long, callback?: Object): void;
+    public offSecondaryDisplayAvailable(callback?: (event: SecondaryDisplayAvailableEvent) => void): void {
+        if (!this.nativeObj) {
+            return;
+        }
+        this.offSecondaryDisplayAvailableNative(this.nativeObj, callback);
+    }
+}
+
+export native function createSecondaryDisplayControllerSync(): SecondaryDisplayController;
+
+export function createSecondaryDisplayController(): Promise<SecondaryDisplayController> {
+    return new Promise<SecondaryDisplayController>((resolve: (value: SecondaryDisplayController) => void,
+        reject: (error: BusinessError) => void): void => {
+        try {
+            let controller: SecondaryDisplayController = createSecondaryDisplayControllerSync();
+            resolve(controller);
+        } catch (err) {
+            reject(err as BusinessError);
+        }
+    });
+}
+
 export native function isCapturedWithoutParam(): boolean;
 
 export native function isCapturedByBundleNameList(bundleNameList: Array<string>): boolean;
@@ -795,6 +892,11 @@ export native function syncOff(type: string, nativeObj: long, callback?: object)
 export function displayEventCallBack(cb: object, cbArg: long): void {
     const func = cb as (cbArg: long) => void;
     func(cbArg as long);
+}
+
+export function secondaryDisplayEventCallBack(cb: object, isAvailable: boolean): void {
+    const func = cb as (event: SecondaryDisplayAvailableEvent) => void;
+    func({ isAvailable: isAvailable } as SecondaryDisplayAvailableEvent);
 }
 
 export function foldStatusCallback(cb: object, cbArg: int): void {

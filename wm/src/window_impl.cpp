@@ -515,18 +515,28 @@ WMError WindowImpl::GetWindowStateSnapshot(std::string& winStateSnapshotJsonStr)
 
 WMError WindowImpl::SetWindowType(WindowType type)
 {
+    std::string errMsg;
+    return SetWindowType(type, errMsg);
+}
+
+WMError WindowImpl::SetWindowType(WindowType type, std::string& errMsg)
+{
+    errMsg.clear();
     WLOGFD("window id: %{public}u, type:%{public}u.", property_->GetWindowId(), static_cast<uint32_t>(type));
     if (type != WindowType::WINDOW_TYPE_SYSTEM_ALARM_WINDOW && !Permission::IsSystemCalling() &&
         !Permission::IsStartByHdcd()) {
         WLOGFE("set window type permission denied!");
+        errMsg = "Not system app";
         return WMError::WM_ERROR_NOT_SYSTEM_APP;
     }
     if (!IsWindowValid()) {
+        errMsg = "The window is not created or destroyed";
         return WMError::WM_ERROR_INVALID_WINDOW;
     }
     if (state_ == WindowState::STATE_CREATED) {
         if (!(WindowHelper::IsAppWindow(type) || WindowHelper::IsSystemWindow(type))) {
             WLOGFE("window type is invalid %{public}u.", type);
+            errMsg = "Invalid window type";
             return WMError::WM_ERROR_INVALID_PARAM;
         }
         property_->SetWindowType(type);
@@ -535,6 +545,9 @@ WMError WindowImpl::SetWindowType(WindowType type)
         return WMError::WM_OK;
     }
     if (property_->GetWindowType() != type) {
+        WLOGFE("window type mismatch, current type: %{public}u, target type: %{public}u",
+            static_cast<uint32_t>(property_->GetWindowType()), static_cast<uint32_t>(type));
+        errMsg = "Invalid window type";
         return WMError::WM_ERROR_INVALID_PARAM;
     }
     return WMError::WM_OK;
@@ -2065,14 +2078,24 @@ WMError WindowImpl::Show(uint32_t reason, bool withAnimation, bool withFocus,
 WMError WindowImpl::Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
     int32_t requestId, int32_t scbRequestId)
 {
+    std::string errMsg;
+    return Show(reason, withAnimation, withFocus, waitAttach, requestId, scbRequestId, errMsg);
+}
+
+WMError WindowImpl::Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
+    int32_t requestId, int32_t scbRequestId, std::string& errMsg)
+{
+    errMsg.clear();
     HITRACE_METER_FMT(HITRACE_TAG_WINDOW_MANAGER, __PRETTY_FUNCTION__);
     WLOGFD("Window Show [name:%{public}s, id:%{public}u, mode: %{public}u], reason:%{public}u, "
         "withAnimation:%{public}d", name_.c_str(), property_->GetWindowId(), GetWindowMode(), reason, withAnimation);
     if (IsShowWithOptions()) {
         SetShowWithOptions(false);
+        errMsg = "Capability not supported when show with options";
         return WMError::WM_ERROR_DEVICE_NOT_SUPPORT;
     }
     if (!IsWindowValid()) {
+        errMsg = "The window is not created or destroyed";
         return WMError::WM_ERROR_INVALID_WINDOW;
     }
     UpdateDecorEnable(true);

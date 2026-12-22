@@ -733,6 +733,7 @@ constexpr float MINIMUM_BRIGHTNESS = 0.0f;
 constexpr float MAXIMUM_BRIGHTNESS = 1.0f;
 
 constexpr uint32_t INVALID_WINDOW_ID = 0;
+constexpr int32_t INVALID_REQUEST_ID = 0;
 constexpr int32_t INVALID_PID = -1;
 constexpr int32_t INVALID_UID = -1;
 
@@ -1101,6 +1102,14 @@ enum class AvoidAreaType : uint32_t {
 };
 
 /**
+ * @brief Enumerates avoid area listener type for IPC.
+ */
+enum class AvoidAreaListenerType : uint32_t {
+    AVOID_AREA_CHANGE = 0,
+    AVOID_AREA_INSETS_CHANGE,
+};
+
+/**
  * @brief Enumerates color space.
  */
 enum class ColorSpace : uint32_t {
@@ -1317,6 +1326,20 @@ public:
         return topRect_.IsUninitializedRect() && leftRect_.IsUninitializedRect() &&
             rightRect_.IsUninitializedRect() && bottomRect_.IsUninitializedRect();
     }
+};
+
+/**
+ * @struct AvoidAreaInsets
+ *
+ * @brief Aggregated avoid area insets from all non-keyboard avoid area types.
+ *        Each value is the maximum distance the window content needs to avoid
+ *        from the corresponding edge.
+ */
+struct AvoidAreaInsets {
+    uint32_t left_ { 0 };
+    uint32_t top_ { 0 };
+    uint32_t right_ { 0 };
+    uint32_t bottom_ { 0 };
 };
 
 /**
@@ -1693,6 +1716,7 @@ enum WindowVisibilityState : uint32_t {
 enum class WindowPostureMode : uint32_t {
     START = 0,
     DESKTOP_MODE = START,
+    TENT_MODE,
     END,
 };
 

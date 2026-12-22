@@ -34,6 +34,7 @@ const std::string WINDOW_SIZE_CHANGE_CB = "windowSizeChange";
 const std::string SYSTEM_BAR_TINT_CHANGE_CB = "systemBarTintChange";
 const std::string SYSTEM_AVOID_AREA_CHANGE_CB = "systemAvoidAreaChange";
 const std::string AVOID_AREA_CHANGE_CB = "avoidAreaChange";
+const std::string AVOID_AREA_INSETS_CHANGE_CB = "avoidAreaInsetsChange";
 const std::string LIFECYCLE_EVENT_CB = "lifeCycleEvent";
 const std::string WINDOW_STAGE_EVENT_CB = "windowStageEvent";
 const std::string WINDOW_STAGE_LIFECYCLE_EVENT_CB = "windowStageLifecycleEvent";
@@ -227,6 +228,23 @@ void JsWindowListener::OnAvoidAreaChanged(const AvoidArea avoidArea, AvoidAreaTy
         }
     };
     if (napi_send_event(env_, jsCallback, napi_eprio_immediate, "OnAvoidAreaChanged") != napi_status::napi_ok) {
+        TLOGE(WmsLogTag::WMS_IMMS, "Failed to send event");
+    }
+}
+
+void JsWindowListener::OnAvoidAreaInsetsChanged()
+{
+    TLOGD(WmsLogTag::WMS_IMMS, "insets changed");
+    auto jsCallback = [self = weakRef_, env = env_] {
+        auto thisListener = self.promote();
+        if (!thisListener || !env) {
+            TLOGE(WmsLogTag::WMS_IMMS, "thisListener or env is nullptr");
+            return;
+        }
+        HandleScope handleScope(env);
+        thisListener->CallJsMethod(AVOID_AREA_INSETS_CHANGE_CB.c_str(), nullptr, 0);
+    };
+    if (napi_send_event(env_, jsCallback, napi_eprio_immediate, "OnAvoidAreaInsetsChanged") != napi_status::napi_ok) {
         TLOGE(WmsLogTag::WMS_IMMS, "Failed to send event");
     }
 }
@@ -904,6 +922,26 @@ void JsWindowListener::OnWindowHoverStateChange(bool hoverState)
         TLOGNI(WmsLogTag::WMS_ATTRIBUTE, "%{public}s: hoverState=%{public}d", where, hoverState);
     };
     napi_status status = napi_send_event(env_, jsCallback, napi_eprio_high, "OnWindowHoverStateChange");
+    if (status != napi_status::napi_ok) {
+        TLOGE(WmsLogTag::WMS_ATTRIBUTE, "failed to send event: retStatus=%{public}d", static_cast<int32_t>(status));
+    }
+}
+
+void JsWindowListener::OnWindowTentModeChange(bool isInTentMode)
+{
+    const char* const where = __func__;
+    auto jsCallback = [self = weakRef_, isInTentMode, where, env = env_] {
+        auto thisListener = self.promote();
+        if (thisListener == nullptr || env == nullptr) {
+            TLOGNE(WmsLogTag::WMS_ATTRIBUTE, "%{public}s: listener or env is null", where);
+            return;
+        }
+        HandleScope handleScope(env);
+        napi_value argv[] = { CreateJsValue(env, isInTentMode) };
+        thisListener->CallJsMethod(WINDOW_POSTURE_CHANGE_CB.c_str(), argv, ArraySize(argv));
+        TLOGNI(WmsLogTag::WMS_ATTRIBUTE, "%{public}s: isInTentMode=%{public}d", where, isInTentMode);
+    };
+    napi_status status = napi_send_event(env_, jsCallback, napi_eprio_high, "OnWindowTentModeChange");
     if (status != napi_status::napi_ok) {
         TLOGE(WmsLogTag::WMS_ATTRIBUTE, "failed to send event: retStatus=%{public}d", static_cast<int32_t>(status));
     }

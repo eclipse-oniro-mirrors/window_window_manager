@@ -1794,35 +1794,31 @@ HWTEST_F(SceneSessionTest6, NotifyRemovePrelaunchStartingWindow, TestSize.Level1
 }
 
 /**
- * @tc.name: GetMoveRectForWindowDrag_Test
- * @tc.desc: GetMoveRectForWindowDrag_Test
+ * @tc.name: GetMoveRectForWindowDrag
+ * @tc.desc: Input method floating windows use the keyboard panel as their moving geometry
  * @tc.type: FUNC
  */
 HWTEST_F(SceneSessionTest6, GetMoveRectForWindowDrag, TestSize.Level0)
 {
     SessionInfo info;
-    // Case 1: sessionProperty is null
     sptr<SceneSession> session = sptr<SceneSession>::MakeSptr(info, nullptr);
-    session->property_ = nullptr;
-    WSRect rect1 = session->GetMoveRectForWindowDrag();
-    EXPECT_EQ(rect1, session->GetGlobalOrWinRect());
+    session->GetSessionProperty()->SetWindowType(WindowType::WINDOW_TYPE_INPUT_METHOD_FLOAT);
+    session->keyboardPanelSession_ = sptr<SceneSession>::MakeSptr(info, nullptr);
+    const WSRect panelRect = { 10, 20, 300, 200 };
+    session->keyboardPanelSession_->SetSessionRect(panelRect);
 
-    // Case 2: Window type is WINDOW_TYPE_INPUT_METHOD_FLOAT and keyboardPanelSession_ is not null
+    EXPECT_EQ(session->GetMoveRectForWindowDrag(), panelRect);
+
+    session->GetSessionProperty()->SetWindowType(WindowType::WINDOW_TYPE_FLOAT);
+    EXPECT_EQ(session->GetMoveRectForWindowDrag(), session->GetGlobalOrWinRect());
+
+    session->property_ = nullptr;
+    EXPECT_EQ(session->GetMoveRectForWindowDrag(), session->GetGlobalOrWinRect());
+
     session->property_ = sptr<WindowSessionProperty>::MakeSptr();
     session->property_->SetWindowType(WindowType::WINDOW_TYPE_INPUT_METHOD_FLOAT);
-    session->keyboardPanelSession_ = sptr<SceneSession>::MakeSptr(info, nullptr);
-    WSRect rect2 = session->GetMoveRectForWindowDrag();
-    EXPECT_EQ(rect2, session->keyboardPanelSession_->GetSessionRect());
-
-    // Case 3: Window type is WINDOW_TYPE_INPUT_METHOD_FLOAT and keyboardPanelSession_ is null
     session->keyboardPanelSession_ = nullptr;
-    WSRect rect3 = session->GetMoveRectForWindowDrag();
-    EXPECT_EQ(rect3, session->GetGlobalOrWinRect());
-
-    // Case 4: Window type is not WINDOW_TYPE_INPUT_METHOD_FLOAT
-    session->property_->SetWindowType(WindowType::WINDOW_TYPE_FLOAT);
-    WSRect rect4 = session->GetMoveRectForWindowDrag();
-    EXPECT_EQ(rect4, session->GetGlobalOrWinRect());
+    EXPECT_EQ(session->GetMoveRectForWindowDrag(), session->GetGlobalOrWinRect());
 }
 
 /**
@@ -2487,6 +2483,32 @@ HWTEST_F(SceneSessionTest6, NotifyDpiForceScaleToClient02, Function | SmallTest 
     session->SetWindowStartDensity(2.0f);
     EXPECT_CALL(*sessionStageMocker, UpdateDpiForceScaleChange(1.5f, true, 2.0f)).Times(1);
     session->NotifyDpiForceScaleToClient();
+}
+
+/**
+ * @tc.name: NotifyDpiForceScaleToClient03
+ * @tc.desc: Test start density recorded from current screen density on first sync
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest6, NotifyDpiForceScaleToClient03, Function | SmallTest | Level1)
+{
+    auto display = DisplayManager::GetInstance().GetDefaultDisplay();
+    ASSERT_NE(display, nullptr);
+    float currDensity = display->GetVirtualPixelRatio();
+    ASSERT_GT(currDensity, 0.0f);
+
+    SessionInfo info;
+    sptr<SceneSession> session = sptr<SceneSession>::MakeSptr(info, nullptr);
+    auto sessionStageMocker = sptr<SessionStageMocker>::MakeSptr();
+    session->sessionStage_ = sessionStageMocker;
+    session->SetDpiForceScale(1.5f);
+    session->SetIsDpiForceScale(true);
+    // windowStartDensity defaults to 0.0f, valid display -> recorded as screen density
+    session->property_->SetDisplayId(display->GetId());
+    EXPECT_CALL(*sessionStageMocker, UpdateDpiForceScaleChange(1.5f, true, currDensity)).Times(1);
+    session->NotifyDpiForceScaleToClient();
+    // recorded with current screen density and passed to client as windowStartDensity
+    EXPECT_FLOAT_EQ(session->GetWindowStartDensity(), currDensity);
 }
 
 /**

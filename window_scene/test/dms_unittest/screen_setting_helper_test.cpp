@@ -276,7 +276,7 @@ namespace {
     {
         int32_t screenId = 0;
         std::string key = "test";
-        auto result = ScreenSettingHelper::GetSettingRotationScreenID(screenId, key);
+        auto result = ScreenSettingHelper::GetSettingRotationScreenId(screenId, key);
         ASSERT_EQ(result, false);
     }
 
@@ -289,7 +289,7 @@ namespace {
     {
         int32_t screenId = 0;
         std::string key = "screen_rotation_screen_id_value";
-        auto result = ScreenSettingHelper::GetSettingRotationScreenID(screenId, key);
+        auto result = ScreenSettingHelper::GetSettingRotationScreenId(screenId, key);
         ASSERT_EQ(result, false);
     }
 
@@ -417,47 +417,6 @@ namespace {
         ASSERT_FALSE(ret);
     }
 
-    /**
-     * @tc.name: ConvertStrToUInt64Test01
-     * @tc.desc: ConvertStrToUInt64Test01
-     * @tc.type: FUNC
-     */
-    HWTEST_F(ScreenSettingHelperTest, ConvertStrToUInt64Test01, TestSize.Level1)
-    {
-        uint64_t num = 0;
-        std::string str = "fvcea";
-        bool ret = ScreenSettingHelper::ConvertStrToUint64(str, num);
-        ASSERT_FALSE(ret);
-        ASSERT_EQ(num, 0);
-    }
-
-    /**
-     * @tc.name: ConvertStrToUInt64Test02
-     * @tc.desc: ConvertStrToUInt64Test02
-     * @tc.type: FUNC
-     */
-    HWTEST_F(ScreenSettingHelperTest, ConvertStrToUInt64Test02, TestSize.Level1)
-    {
-        uint64_t num = 0;
-        std::string str = "2349z";
-        bool ret = ScreenSettingHelper::ConvertStrToUint64(str, num);
-        ASSERT_FALSE(ret);
-        ASSERT_EQ(num, 0);
-    }
-
-    /**
-     * @tc.name: ConvertStrToUInt64Test03
-     * @tc.desc: ConvertStrToUInt64Test03
-     * @tc.type: FUNC
-     */
-    HWTEST_F(ScreenSettingHelperTest, ConvertStrToUint64Test03, TestSize.Level1)
-    {
-        uint64_t num = 0;
-        std::string str = "2349";
-        bool ret = ScreenSettingHelper::ConvertStrToUint64(str, num);
-        ASSERT_TRUE(ret);
-        ASSERT_EQ(num, 2349);
-    }
 
     /**
      * @tc.name: RegisterSettingWireCastObserver01

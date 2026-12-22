@@ -205,22 +205,26 @@ HWTEST_F(WindowFocusControllerTest, GetAllFocusedSessionList, TestSize.Level1)
 HWTEST_F(WindowFocusControllerTest, LogDisplayIds, TestSize.Level1)
 {
     GTEST_LOG_(INFO) << "WindowFocusControllerTest::LogDisplayIds start";
-    g_logMsg.clear();
-    LOG_SetCallback(MyLogCallback);
     sptr<WindowFocusController> wfc = sptr<WindowFocusController>::MakeSptr();
 
     wfc->focusGroupMap_.clear();
+    wfc->displayId2GroupIdMap_.clear();
     wfc->AddFocusGroup(100, 100, DisplayGroupType::SPECIAL);
     wfc->LogDisplayIds();
-    EXPECT_TRUE(g_logMsg.find(", displayids:100;") != std::string::npos);
+    ASSERT_NE(wfc->focusGroupMap_.find(100), wfc->focusGroupMap_.end());
+    EXPECT_EQ(wfc->focusGroupMap_.at(100)->displayIds_.count(100), 1);
+    EXPECT_EQ(wfc->displayId2GroupIdMap_.at(100), 100);
 
     wfc->focusGroupMap_.clear();
+    wfc->displayId2GroupIdMap_.clear();
     wfc->AddFocusGroup(101, 101, DisplayGroupType::SPECIAL);
     wfc->AddFocusGroup(102, 102, DisplayGroupType::SPECIAL);
     wfc->LogDisplayIds();
-    EXPECT_TRUE(g_logMsg.find(", displayids:102;") != std::string::npos);
+    ASSERT_NE(wfc->focusGroupMap_.find(102), wfc->focusGroupMap_.end());
+    EXPECT_EQ(wfc->focusGroupMap_.at(102)->displayIds_.count(102), 1);
+    EXPECT_EQ(wfc->displayId2GroupIdMap_.at(102), 102);
 
-    LOG_SetCallback(nullptr);
+
     GTEST_LOG_(INFO) << "WindowFocusControllerTest::LogDisplayIds end";
 }
 

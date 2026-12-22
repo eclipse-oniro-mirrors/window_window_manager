@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (c) 2023 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -90,6 +90,7 @@ constexpr int32_t WINDOW_CONNECT_TIMEOUT = 1000;
 constexpr int32_t WINDOW_LIFECYCLE_TIMEOUT = 100;
 constexpr int32_t MIN_ROTATION_VALUE = 0;
 constexpr int32_t MAX_ROTATION_VALUE = 3;
+constexpr int32_t SNAPSHOT_ROTATION_DURATION = 1;
 constexpr int32_t DISPLAY_ID_C = 999;
 constexpr uint32_t SNAPSHOT_TIMEOUT = 2000; // MS
 constexpr float ADAPTIVE_SCALE_EPSILON = 0.0001f;
@@ -215,6 +216,7 @@ std::map<int32_t, std::vector<sptr<IDisplayMoveListener>>> WindowSessionImpl::di
 std::map<int32_t, std::vector<std::pair<sptr<IWindowChangeListener>, bool>>> WindowSessionImpl::windowChangeListeners_;
 std::map<int32_t, std::vector<sptr<IWindowCrossAxisListener>>> WindowSessionImpl::windowCrossAxisListeners_;
 std::map<int32_t, std::vector<sptr<IAvoidAreaChangedListener>>> WindowSessionImpl::avoidAreaChangeListeners_;
+std::map<int32_t, std::vector<sptr<IAvoidAreaInsetsChangedListener>>> WindowSessionImpl::avoidAreaInsetsChangeListeners_;
 std::map<int32_t, std::vector<sptr<IDialogDeathRecipientListener>>> WindowSessionImpl::dialogDeathRecipientListeners_;
 std::map<int32_t, std::vector<sptr<IDialogTargetTouchListener>>> WindowSessionImpl::dialogTargetTouchListener_;
 std::map<int32_t, std::vector<sptr<IOccupiedAreaChangeListener>>> WindowSessionImpl::occupiedAreaChangeListeners_;
@@ -273,6 +275,7 @@ std::recursive_mutex WindowSessionImpl::windowStageLifeCycleListenerMutex_;
 std::recursive_mutex WindowSessionImpl::windowChangeListenerMutex_;
 std::recursive_mutex WindowSessionImpl::windowCrossAxisListenerMutex_;
 std::recursive_mutex WindowSessionImpl::avoidAreaChangeListenerMutex_;
+std::recursive_mutex WindowSessionImpl::avoidAreaInsetsChangeListenerMutex_;
 std::recursive_mutex WindowSessionImpl::dialogDeathRecipientListenerMutex_;
 std::recursive_mutex WindowSessionImpl::dialogTargetTouchListenerMutex_;
 std::recursive_mutex WindowSessionImpl::occupiedAreaChangeListenerMutex_;
@@ -328,6 +331,9 @@ std::map<int32_t, std::vector<sptr<IParentWindowStatusChangeListener>>>
 std::recursive_mutex WindowSessionImpl::windowHoverStateChangeListenerMutex_;
 std::map<int32_t, std::vector<sptr<IWindowHoverStateChangeListener>>>
     WindowSessionImpl::windowHoverStateChangeListeners_;
+std::recursive_mutex WindowSessionImpl::windowTentModeChangeListenerMutex_;
+std::map<int32_t, std::vector<sptr<IWindowTentModeChangeListener>>>
+    WindowSessionImpl::windowTentModeChangeListeners_;
 bool WindowSessionImpl::isUIExtensionAbilityProcess_ = false;
 
 #define CALL_LIFECYCLE_LISTENER(windowLifecycleCb, listeners, isGamePreLaunch)  \
@@ -470,6 +476,8 @@ void WindowSessionImpl::InitPropertyFromOption(const sptr<WindowOption>& option)
     property_->SetConstrainedModal(option->IsConstrainedModal());
     property_->SetSubWindowOutlineEnabled(option->IsSubWindowOutlineEnabled());
     property_->SetZLevelAboveParentLoosened(option->IsSubWindowZLevelAboveParentLoosened());
+    property_->SetBindDock(option->IsSubWindowBindDock());
+    property_->SetSubWindowTitle(option->GetSubWindowTitle());
     property_->SetIsCrossProcessWindow(option->IsCrossProcessWindow());
     layoutCallback_ = sptr<FutureCallback>::MakeSptr();
     getTargetInfoCallback_ = sptr<FutureCallback>::MakeSptr();
@@ -765,6 +773,7 @@ ColorSpace WindowSessionImpl::GetColorSpace()
 
 WMError WindowSessionImpl::WindowSessionCreateCheck(std::string& errMsg)
 {
+    errMsg.clear();
     if (vsyncStation_ == nullptr || !vsyncStation_->IsVsyncReceiverCreated()) {
         RecordLifeCycleExceptionEvent(WMError::WM_ERROR_NULLPTR,
             WMErrorReason::WM_REASON_WINDOW_CREATE_ERR, "vsync station inner error");
@@ -787,7 +796,8 @@ WMError WindowSessionImpl::WindowSessionCreateCheck(std::string& errMsg)
         for (const auto& item : windowSessionMap_) {
             if (item.second.second && item.second.second->property_ &&
                 item.second.second->property_->GetWindowType() == WindowType::WINDOW_TYPE_FLOAT_CAMERA) {
-                    WLOGFE("Camera floating window is already exists.");
+                    WLOGFE("Camera floating window already exists.");
+                    errMsg = "Camera floating window already exists.";
                     RecordLifeCycleExceptionEvent(WMError::WM_ERROR_REPEAT_OPERATION,
                         WMErrorReason::WM_REASON_WINDOW_CREATE_ERR, "camera floating window already exists");
                     return WMError::WM_ERROR_REPEAT_OPERATION;
@@ -895,7 +905,8 @@ WMError WindowSessionImpl::Connect()
             token, identityToken_);
     }
 
-    PictureInPictureManager::SetMultiPipConfig(windowSystemConfig_.pipMultiConfig_);
+    PictureInPictureManager::SetMultiPipConfig(windowSystemConfig_.pipMultiConfig_,
+        GetType(), property_->GetWindowName());
 
     if (SysCapUtil::GetBundleName() != AppExecFwk::Constants::SCENE_BOARD_BUNDLE_NAME &&
         WindowHelper::IsMainWindow(GetType()) && !property_->GetMissionInfo().startupInvisibility_) {
@@ -931,8 +942,14 @@ WMError WindowSessionImpl::Connect()
     if (IsInCompatScaleMode() || WindowHelper::IsUIExtensionWindow(GetType())) {
         RegisterWindowScaleCallback();
     }
-    FloatViewManager::isSupportFloatView_ = windowSystemConfig_.supportCreateFloatView_;
-    FloatingBallManager::isSupportFloatingBall_ = windowSystemConfig_.supportCreateFloatingBall_;
+    if (WindowHelper::IsMainWindow(GetType())) {
+        FloatViewManager::isSupportFloatView_ = windowSystemConfig_.supportCreateFloatView_;
+        FloatingBallManager::isSupportFloatingBall_ = windowSystemConfig_.supportCreateFloatingBall_;
+        TLOGI(WmsLogTag::WMS_SYSTEM,
+            "Connect id:%{public}d, type:%{public}u, supportCreateFloatView:%{public}d, "
+            "supportCreateFloatingBall:%{public}d", GetPersistentId(), property_->GetWindowType(),
+            windowSystemConfig_.supportCreateFloatView_, windowSystemConfig_.supportCreateFloatingBall_);
+    }
     SetAppHookWindowInfo(property_->GetHookWindowInfo());
     return static_cast<WMError>(ret);
 }
@@ -982,6 +999,20 @@ sptr<WindowSessionImpl> WindowSessionImpl::GetWindowWithId(uint32_t windowId)
         }
     }
     TLOGD(WmsLogTag::WMS_SYSTEM, "Cannot find Window!");
+    return nullptr;
+}
+
+sptr<WindowSessionImpl> WindowSessionImpl::GetExtensionWindowWithId(uint32_t windowId)
+{
+    std::shared_lock<std::shared_mutex> lock(windowExtensionSessionMutex_);
+    for (const auto& window : GetWindowExtensionSessionSet()) {
+        if (window && windowId == window->GetPersistentId()) {
+            TLOGD(WmsLogTag::WMS_UIEXT, "find extension window %{public}s, id %{public}d",
+                window->GetWindowName().c_str(), windowId);
+            return window;
+        }
+    }
+    TLOGD(WmsLogTag::WMS_UIEXT, "Cannot find extension window!");
     return nullptr;
 }
 
@@ -1191,11 +1222,20 @@ WMError WindowSessionImpl::Show(uint32_t reason, bool withAnimation, bool withFo
 WMError WindowSessionImpl::Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
     int32_t requestId, int32_t scbRequestId)
 {
+    std::string errMsg;
+    return Show(reason, withAnimation, withFocus, waitAttach, requestId, scbRequestId, errMsg);
+}
+
+WMError WindowSessionImpl::Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
+    int32_t requestId, int32_t scbRequestId, std::string& errMsg)
+{
+    errMsg.clear();
     TLOGI(WmsLogTag::WMS_LIFE, "[requestId: %{public}d][scbRequestId: %{public}d]name:%{public}s, id:%{public}d, "
         "type:%{public}u, reason:%{public}u, state:%{public}u", requestId, scbRequestId,
         property_->GetWindowName().c_str(), property_->GetPersistentId(), GetType(), reason, state_);
     if (IsWindowSessionInvalid()) {
         WLOGFE("session is invalid");
+        errMsg = "Session is invalid";
         return WMError::WM_ERROR_INVALID_WINDOW;
     }
     if (state_ == WindowState::STATE_SHOWN) {
@@ -1364,6 +1404,7 @@ WMError WindowSessionImpl::Destroy(bool needNotifyServer, bool needClearListener
     ClearVsyncStation();
     ReleaseRSContext();
     UnregisterFoldStatusListener();
+    UnregisterTentModeListener();
     return WMError::WM_OK;
 }
 
@@ -1453,7 +1494,7 @@ void WindowSessionImpl::UpdateRectByReason(const Rect& wmRect, const Rect& preRe
     if (handler_ != nullptr && (wmReason == WindowSizeChangeReason::ROTATION ||
         wmReason == WindowSizeChangeReason::SNAPSHOT_ROTATION)) {
         if (WindowLimitsThreshold::LimitsThresholdEnabled()) {
-            UpdateDensity();
+            UpdateDensityForRectUpdate();
         }
         postTaskDone_ = false;
         UpdateRectForRotation(wmRect, preRect, wmReason, config, avoidAreas);
@@ -1583,6 +1624,7 @@ void WindowSessionImpl::UpdateRectForRotation(const Rect& wmRect, const Rect& pr
         window->UpdateVirtualPixelRatio(display);
         auto rsUIContext = window->GetRSUIContext();
         const std::shared_ptr<RSTransaction>& rsTransaction = config.rsTransaction_;
+        window->SetRotationTransactionDuration(config, rsTransaction);
         window->BeginRSTransaction(rsTransaction);
         window->rotationAnimationCount_++;
         auto rotationAnimationCallBackExecuted = std::make_shared<std::atomic_bool>(false);
@@ -1620,6 +1662,21 @@ void WindowSessionImpl::UpdateRectForRotation(const Rect& wmRect, const Rect& pr
         }
         window->postTaskDone_ = true;
     }, "WMS_WindowSessionImpl_UpdateRectForRotation");
+}
+
+void WindowSessionImpl::SetRotationTransactionDuration(const SceneAnimationConfig& config,
+        const std::shared_ptr<RSTransaction>& rsTransaction)
+{
+    if (rsTransaction == nullptr) {
+        return;
+    }
+    int32_t preTransactionDuration = rsTransaction->GetDuration();
+    if (config.animationDuration_ == SNAPSHOT_ROTATION_DURATION) {
+        rsTransaction->SetDuration(SNAPSHOT_ROTATION_DURATION);
+    }
+    TLOGI(WmsLogTag::WMS_LAYOUT, "SetTransactionDuration id:%{public}d, "
+        "preTransactionDuration:%{public}d, postTransactionDuration:%{public}d",
+        GetPersistentId(), preTransactionDuration, rsTransaction->GetDuration());
 }
 
 void WindowSessionImpl::StartRotationAnimationTimeoutTask(	const std::shared_ptr<AppExecFwk::EventHandler>& handler,
@@ -1975,6 +2032,11 @@ void WindowSessionImpl::GetTitleButtonVisible(bool& hideMaximizeButton, bool& hi
         TLOGW(WmsLogTag::WMS_DECOR, "isCloseVisible param INVALID");
     }
     hideCloseButton = hideCloseButton || (!windowTitleVisibleFlags_.isCloseVisible);
+}
+
+void WindowSessionImpl::UpdateDensityForRectUpdate()
+{
+    UpdateDensity();
 }
 
 void WindowSessionImpl::UpdateDensity()
@@ -2433,17 +2495,19 @@ void WindowSessionImpl::UpdateViewportConfig(const Rect& rect, WindowSizeChangeR
 {
     // update avoid areas to listeners
     if (reason != WindowSizeChangeReason::OCCUPIED_AREA_CHANGE) {
+        bool anyChanged = false;
         for (const auto& [type, avoidArea] : avoidAreas) {
             TLOGD(WmsLogTag::WMS_IMMS, "avoid type %{public}u area %{public}s",
                 type, avoidArea.ToString().c_str());
-            if (!IsFloatNavigationAvoidAreaEnabled(type)) {
-                continue;
-            }
+            anyChanged |= UpdateRawAvoidAreaMap(type, avoidArea);
             if (UpdateLastAvoidAreaIfChanged(type, avoidArea)) {
                 sptr<AvoidArea> notifyArea = new AvoidArea(avoidArea);
                 HookAvoidAreaForHookedViewport(*notifyArea);
                 NotifyAvoidAreaChange(notifyArea, type);
             }
+        }
+        if (anyChanged) {
+            NotifyAvoidAreaInsetsChange();
         }
     }
 
@@ -2499,9 +2563,6 @@ void WindowSessionImpl::UpdateViewportConfig(const Rect& rect, WindowSizeChangeR
     if (property) {
         selectMode = property->GetSelectMode();
         forceSplitEnable = property->GetForceSplitEnable();
-        if (selectMode == SelectMode::INVALID_MODE && GetSelectMode(selectMode) != WMError::WM_OK) {
- 	         TLOGE(WmsLogTag::WMS_COMPAT, "get selectMode failed, windowId: %{public}d", GetPersistentId());
- 	     }
     }
     auto config = FillViewportConfig(viewportRect, density, orientation, transformHint, GetDisplayId());
     FillForceSplitConfig(config, selectMode, forceSplitEnable);
@@ -2526,6 +2587,13 @@ void WindowSessionImpl::UpdateViewportConfig(const Rect& rect, WindowSizeChangeR
     std::map<AvoidAreaType, AvoidArea> avoidAreasForViewport =
         reason == WindowSizeChangeReason::OCCUPIED_AREA_CHANGE && !avoidAreas.empty() ?
         avoidAreas : GetLastAvoidAreaMapCopy();
+    for (auto it = avoidAreasForViewport.begin(); it != avoidAreasForViewport.end();) {
+        if (ShouldSkipAvoidAreaUpdate(it->first)) {
+            it = avoidAreasForViewport.erase(it);
+        } else {
+            ++it;
+        }
+    }
     HookAvoidAreasForHookedViewport(avoidAreasForViewport);
     uiContent->UpdateViewportConfig(config, reason, rsTransaction, avoidAreasForViewport,
         HookOccupiedAreaInfoForHookedViewport(occupiedAreaInfo_));
@@ -3030,9 +3098,22 @@ void WindowSessionImpl::SetForceSplitConfig(const AppForceLandscapeConfig& confi
     if (config.containsConfig_) {
         forceSplitConfig.isRouter = config.isRouter_;
         forceSplitConfig.configJsonStr = config.configJsonStr_;
+        forceSplitConfig.lastWideDragRatio = config.lastWideDragRatio_;
+        forceSplitConfig.lastSquareDragRatio = config.lastSquareDragRatio_;
+        if (property_ != nullptr) {
+            auto [wideSplitRatio, squareSplitRatio] = property_->GetSplitRatios();
+            if (wideSplitRatio != INVALID_SPLIT_RATIO) {
+                forceSplitConfig.lastWideDragRatio = wideSplitRatio;
+            }
+            if (squareSplitRatio != INVALID_SPLIT_RATIO) {
+                forceSplitConfig.lastSquareDragRatio = squareSplitRatio;
+            }
+        }
     }
-    TLOGI(WmsLogTag::WMS_COMPAT, "containsConfig:%{public}u isRouter:[%{public}u] size:[%{public}zu]",
-        config.containsConfig_, forceSplitConfig.isRouter, forceSplitConfig.configJsonStr.size());
+    TLOGI(WmsLogTag::WMS_COMPAT, "containsConfig:%{public}u isRouter:[%{public}u] size:[%{public}zu] "
+        "lastWideDragRatio:[%{public}f] lastSquareDragRatio:[%{public}f]",
+        config.containsConfig_, forceSplitConfig.isRouter, forceSplitConfig.configJsonStr.size(),
+        forceSplitConfig.lastWideDragRatio, forceSplitConfig.lastSquareDragRatio);
     uiContent->SetForceSplitConfig(
         config.containsConfig_ ? std::make_optional(forceSplitConfig) : std::nullopt);
 }
@@ -3651,6 +3732,10 @@ bool WindowSessionImpl::UpdateDecorEnable(bool needNotify, WindowMode mode)
 
 bool WindowSessionImpl::updateDecorWhenDockAutoHide(bool decorVisible)
 {
+    const std::string deviceType = OHOS::system::GetParameter("const.product.devicetype", "");
+    if (deviceType == "2in1") {
+        return decorVisible;
+    }
     const bool isPcMode = system::GetBoolParameter("persist.sceneboard.ispcmode", false);
     if (isPcMode && windowSystemConfig_.isDockAutoHide_ && !isDecorHiddenByApp_ && !isMaximizeInvoked_ && !IsAnco() &&
         GetWindowMode() == WindowMode::WINDOW_MODE_FULLSCREEN && !property_->IsAdaptToImmersive()) {
@@ -3689,6 +3774,7 @@ void WindowSessionImpl::NotifyModeChange(WindowMode mode, bool hasDeco)
     }
     UpdateProperty(WSPropertyChangeAction::ACTION_UPDATE_MODE);
     UpdateProperty(WSPropertyChangeAction::ACTION_UPDATE_DECOR_ENABLE);
+    UpdateTentState(DisplayManager::GetInstance().GetTentModeStatus());
 }
 
 std::shared_ptr<RSSurfaceNode> WindowSessionImpl::GetSurfaceNode() const
@@ -4331,13 +4417,22 @@ bool WindowSessionImpl::GetTouchable() const
 
 WMError WindowSessionImpl::SetWindowType(WindowType type)
 {
+    std::string errMsg;
+    return SetWindowType(type, errMsg);
+}
+
+WMError WindowSessionImpl::SetWindowType(WindowType type, std::string& errMsg)
+{
+    errMsg.clear();
     TLOGD(WmsLogTag::DEFAULT, "%{public}u type %{public}u", GetWindowId(), static_cast<uint32_t>(type));
     if (type != WindowType::WINDOW_TYPE_SYSTEM_ALARM_WINDOW && !SessionPermission::IsSystemCalling()) {
         TLOGE(WmsLogTag::DEFAULT, "permission denied!");
+        errMsg = "Not system app";
         return WMError::WM_ERROR_NOT_SYSTEM_APP;
     }
     if (IsWindowSessionInvalid()) {
-        TLOGE(WmsLogTag::DEFAULT, "Session is invalid");
+        errMsg = "Session is invalid";
+        TLOGE(WmsLogTag::DEFAULT, "%{public}s", errMsg.c_str());
         return WMError::WM_ERROR_INVALID_WINDOW;
     }
     property_->SetWindowType(type);
@@ -5970,6 +6065,14 @@ void WindowSessionImpl::RecoverSessionListener()
         }
     }
     {
+        std::lock_guard<std::recursive_mutex> lockListener(avoidAreaInsetsChangeListenerMutex_);
+        if (avoidAreaInsetsChangeListeners_.find(persistentId) != avoidAreaInsetsChangeListeners_.end() &&
+            !avoidAreaInsetsChangeListeners_[persistentId].empty()) {
+            SingletonContainer::Get<WindowAdapter>().UpdateSessionAvoidAreaListener(persistentId, true,
+                AvoidAreaListenerType::AVOID_AREA_INSETS_CHANGE);
+        }
+    }
+    {
         std::lock_guard<std::recursive_mutex> lockListener(touchOutsideListenerMutex_);
         if (touchOutsideListeners_.find(persistentId) != touchOutsideListeners_.end() &&
             !touchOutsideListeners_[persistentId].empty()) {
@@ -6433,6 +6536,10 @@ void WindowSessionImpl::ClearListenersById(int32_t persistentId)
         ClearUselessListeners(avoidAreaChangeListeners_, persistentId);
     }
     {
+        std::lock_guard<std::recursive_mutex> lockListener(avoidAreaInsetsChangeListenerMutex_);
+        ClearUselessListeners(avoidAreaInsetsChangeListeners_, persistentId);
+    }
+    {
         std::lock_guard<std::recursive_mutex> lockListener(dialogDeathRecipientListenerMutex_);
         ClearUselessListeners(dialogDeathRecipientListeners_, persistentId);
     }
@@ -6563,6 +6670,10 @@ void WindowSessionImpl::ClearListenersById(int32_t persistentId)
     {
         std::lock_guard<std::recursive_mutex> lockListener(windowHoverStateChangeListenerMutex_);
         ClearUselessListeners(windowHoverStateChangeListeners_, persistentId);
+    }
+    {
+        std::lock_guard<std::recursive_mutex> lockListener(windowTentModeChangeListenerMutex_);
+        ClearUselessListeners(windowTentModeChangeListeners_, persistentId);
     }
     ClearSwitchFreeMultiWindowListenersById(persistentId);
     TLOGI(WmsLogTag::WMS_LIFE, "Clear success, id: %{public}d.", GetPersistentId());
@@ -7849,6 +7960,17 @@ EnableIfSame<T, IAvoidAreaChangedListener,
     return windowChangeListeners;
 }
 
+template<typename T>
+EnableIfSame<T, IAvoidAreaInsetsChangedListener,
+    std::vector<sptr<IAvoidAreaInsetsChangedListener>>> WindowSessionImpl::GetListeners()
+{
+    std::vector<sptr<IAvoidAreaInsetsChangedListener>> windowChangeListeners;
+    for (auto& listener : avoidAreaInsetsChangeListeners_[GetPersistentId()]) {
+        windowChangeListeners.push_back(listener);
+    }
+    return windowChangeListeners;
+}
+
 void WindowSessionImpl::NotifyAvoidAreaChange(const sptr<AvoidArea>& avoidArea, AvoidAreaType type)
 {
     if (type == AvoidAreaType::TYPE_TITLE_BUTTON) {
@@ -7878,6 +8000,20 @@ void WindowSessionImpl::NotifyAvoidAreaChange(const sptr<AvoidArea>& avoidArea, 
     }
 }
 
+void WindowSessionImpl::NotifyAvoidAreaInsetsChange()
+{
+    std::vector<sptr<IAvoidAreaInsetsChangedListener>> listeners;
+    {
+        std::lock_guard<std::recursive_mutex> lockListener(avoidAreaInsetsChangeListenerMutex_);
+        listeners = GetListeners<IAvoidAreaInsetsChangedListener>();
+    }
+    for (auto& listener : listeners) {
+        if (listener) {
+            listener->OnAvoidAreaInsetsChanged();
+        }
+    }
+}
+
 WSError WindowSessionImpl::NotifyTransferComponentData(const AAFwk::WantParams& wantParams)
 {
     return WSError::WS_OK;
@@ -7891,6 +8027,9 @@ WSErrorCode WindowSessionImpl::NotifyTransferComponentDataSync(const AAFwk::Want
 
 bool WindowSessionImpl::UpdateLastAvoidAreaIfChanged(AvoidAreaType type, const AvoidArea& avoidArea)
 {
+    if (ShouldSkipAvoidAreaUpdate(type)) {
+        return false;
+    }
     std::lock_guard<std::mutex> lock(lastAvoidAreaMapMutex_);
     auto iter = lastAvoidAreaMap_.find(type);
     if ((iter != lastAvoidAreaMap_.end() && iter->second == avoidArea) ||
@@ -7911,6 +8050,119 @@ std::map<AvoidAreaType, AvoidArea> WindowSessionImpl::GetLastAvoidAreaMapCopy() 
     return lastAvoidAreaMapCopy;
 }
 
+std::map<AvoidAreaType, AvoidArea> WindowSessionImpl::GetRawAvoidAreaMapCopy() const
+{
+    std::lock_guard<std::mutex> lock(rawAvoidAreaMapMutex_);
+    return rawAvoidAreaMap_;
+}
+
+bool WindowSessionImpl::UpdateRawAvoidAreaMap(AvoidAreaType type, const AvoidArea& avoidArea)
+{
+    if (type == AvoidAreaType::TYPE_KEYBOARD || type == AvoidAreaType::TYPE_TITLE_BUTTON) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(rawAvoidAreaMapMutex_);
+    auto iter = rawAvoidAreaMap_.find(type);
+    if (iter != rawAvoidAreaMap_.end() && iter->second == avoidArea) {
+        return false;
+    }
+    rawAvoidAreaMap_[type] = avoidArea;
+    return true;
+}
+
+bool WindowSessionImpl::ShouldSkipAvoidAreaUpdate(AvoidAreaType type, int32_t apiVersion) const
+{
+    if (!IsFloatNavigationAvoidAreaEnabled(type)) {
+        return true;
+    }
+    uint32_t currentApiVersion = GetTargetAPIVersionByApplicationInfo();
+    apiVersion = (apiVersion == API_VERSION_INVALID) ? static_cast<int32_t>(currentApiVersion) : apiVersion;
+    if ((apiVersion < API_VERSION_18 || !property_->GetAvoidAreaOption()) &&
+        WindowHelper::IsSystemWindow(GetType())) {
+        return true;
+    }
+    return false;
+}
+
+WMError WindowSessionImpl::GetAvoidAreaInsets(AvoidAreaInsets& insets)
+{
+    if (IsWindowSessionInvalid()) {
+        return WMError::WM_ERROR_INVALID_WINDOW;
+    }
+    auto rawMap = GetRawAvoidAreaMapCopy();
+    if (rawMap.empty()) {
+        auto hostSession = GetHostSession();
+        CHECK_HOST_SESSION_RETURN_ERROR_IF_NULL(hostSession, WMError::WM_ERROR_NULLPTR);
+        std::map<AvoidAreaType, AvoidArea> allAvoidAreas;
+        if (hostSession->GetAllAvoidAreas(allAvoidAreas) != WSError::WS_OK) {
+            return WMError::WM_ERROR_SYSTEM_ABNORMALLY;
+        }
+        for (const auto& [type, avoidArea] : allAvoidAreas) {
+            UpdateRawAvoidAreaMap(type, avoidArea);
+        }
+        rawMap = GetRawAvoidAreaMapCopy();
+    }
+    Rect windowRect = GetRect();
+    auto updateInset = [](uint32_t& inset, const Rect& rect, int32_t value) {
+        if (!rect.IsUninitializedRect()) {
+            inset = std::max(inset, static_cast<uint32_t>(std::max(value, 0)));
+        }
+    };
+    for (const auto& [type, area] : rawMap) {
+        updateInset(insets.left_, area.leftRect_, area.leftRect_.posX_ + static_cast<int32_t>(area.leftRect_.width_));
+        updateInset(insets.top_, area.topRect_, area.topRect_.posY_ + static_cast<int32_t>(area.topRect_.height_));
+        updateInset(insets.right_, area.rightRect_, static_cast<int32_t>(windowRect.width_) - area.rightRect_.posX_);
+        updateInset(insets.bottom_, area.bottomRect_, static_cast<int32_t>(windowRect.height_) - area.bottomRect_.posY_);
+    }
+    return WMError::WM_OK;
+}
+
+WMError WindowSessionImpl::RegisterAvoidAreaInsetsChangeListener(
+    const sptr<IAvoidAreaInsetsChangedListener>& listener)
+{
+    auto persistentId = GetPersistentId();
+    TLOGI(WmsLogTag::WMS_IMMS, "win %{public}d", persistentId);
+    if (!listener) {
+        TLOGE(WmsLogTag::WMS_IMMS, "listener is null");
+        return WMError::WM_ERROR_NULLPTR;
+    }
+    {
+        std::lock_guard<std::recursive_mutex> lockListener(avoidAreaInsetsChangeListenerMutex_);
+        WMError ret = RegisterListener(avoidAreaInsetsChangeListeners_[persistentId], listener);
+        if (ret != WMError::WM_OK) {
+            return ret;
+        }
+        if (avoidAreaInsetsChangeListeners_[persistentId].size() != 1) {
+            return WMError::WM_OK;
+        }
+    }
+    return SingletonContainer::Get<WindowAdapter>().UpdateSessionAvoidAreaListener(persistentId, true,
+        AvoidAreaListenerType::AVOID_AREA_INSETS_CHANGE);
+}
+
+WMError WindowSessionImpl::UnregisterAvoidAreaInsetsChangeListener(
+    const sptr<IAvoidAreaInsetsChangedListener>& listener)
+{
+    auto persistentId = GetPersistentId();
+    TLOGI(WmsLogTag::WMS_IMMS, "win %{public}d", persistentId);
+    if (!listener) {
+        TLOGE(WmsLogTag::WMS_IMMS, "listener is null");
+        return WMError::WM_ERROR_NULLPTR;
+    }
+    {
+        std::lock_guard<std::recursive_mutex> lockListener(avoidAreaInsetsChangeListenerMutex_);
+        WMError ret = UnregisterListenerInMap(avoidAreaInsetsChangeListeners_, persistentId, listener);
+        if (ret != WMError::WM_OK) {
+            return ret;
+        }
+        if (!avoidAreaInsetsChangeListeners_[persistentId].empty()) {
+            return WMError::WM_OK;
+        }
+    }
+    return SingletonContainer::Get<WindowAdapter>().UpdateSessionAvoidAreaListener(persistentId, false,
+        AvoidAreaListenerType::AVOID_AREA_INSETS_CHANGE);
+}
+
 WSError WindowSessionImpl::UpdateAvoidArea(const sptr<AvoidArea>& avoidArea, AvoidAreaType type)
 {
     auto task = [weak = wptr(this), avoidArea, type] {
@@ -7918,8 +8170,8 @@ WSError WindowSessionImpl::UpdateAvoidArea(const sptr<AvoidArea>& avoidArea, Avo
         if (!window || !avoidArea) {
             return;
         }
-        if (!window->IsFloatNavigationAvoidAreaEnabled(type)) {
-            return;
+        if (window->UpdateRawAvoidAreaMap(type, *avoidArea)) {
+            window->NotifyAvoidAreaInsetsChange();
         }
         if (window->UpdateLastAvoidAreaIfChanged(type, *avoidArea)) {
             sptr<AvoidArea> notifyArea = new AvoidArea(*avoidArea);
@@ -10266,6 +10518,7 @@ void WindowSessionImpl::NotifySingleHandTransformChange(const SingleHandTransfor
     } else {
         TLOGW(WmsLogTag::WMS_LAYOUT, "id:%{public}d, uiContent is nullptr", GetPersistentId());
     }
+    UpdateTentState(DisplayManager::GetInstance().GetTentModeStatus());
 }
 
 void WindowSessionImpl::SubmitNoInteractionMonitorTask(int32_t eventId,
@@ -10805,6 +11058,9 @@ WMError WindowSessionImpl::OnExtensionMessage(uint32_t code, int32_t persistentI
         case static_cast<uint32_t>(Extension::Businesscode::UNREGISTER_SCREENSHOT_LISTENER): {
             return HandleUIExtUnregisterScreenshotListener(code, persistentId, data);
         }
+        case static_cast<uint32_t>(Extension::Businesscode::NOTIFY_HOST_ON_PARENT_CHANGED): {
+            return HandleNotifyHostOnParentChanged(code, persistentId, data);
+        }
         default: {
             TLOGI(WmsLogTag::WMS_UIEXT, "Message was not processed, businessCode: %{public}u", code);
             break;
@@ -11002,6 +11258,80 @@ WMError WindowSessionImpl::HandleUIExtUnregisterKeyboardDidHideListener(uint32_t
     return WMError::WM_OK;
 }
 
+WMError WindowSessionImpl::HandleNotifyHostOnParentChanged(uint32_t code, int32_t persistentId,
+    const AAFwk::Want& data)
+{
+    int32_t oldParentWindowId = data.GetIntParam(Extension::OLD_PARENT_WINDOW_ID, -1);
+    TLOGI(WmsLogTag::WMS_UIEXT, "persistentId: %{public}d  old: %{public}d  current: %{public}d",
+        persistentId, oldParentWindowId, GetPersistentId());
+    if (oldParentWindowId == GetPersistentId()) {
+        TLOGI(WmsLogTag::WMS_UIEXT, "oldParentWindowId equals current window id, skip processing");
+        return WMError::WM_OK;
+    }
+    bool hasRectChangeListener = data.GetBoolParam(Extension::HAS_HOST_WINDOW_RECT_CHANGE_LISTENER, false);
+    bool hasKeyboardDidShow = data.GetBoolParam(Extension::HAS_KEYBOARD_DID_SHOW_LISTENER, false);
+    bool hasKeyboardDidHide = data.GetBoolParam(Extension::HAS_KEYBOARD_DID_HIDE_LISTENER, false);
+    bool hasRectChangeInGlobalDisplay =
+        data.GetBoolParam(Extension::HAS_RECT_CHANGE_IN_GLOBAL_DISPLAY_LISTENER, false);
+    bool hasTouchOutsideListener = data.GetBoolParam(Extension::HAS_TOUCH_OUTSIDE_LISTENER, false);
+    bool hasScreenshotListener = data.GetBoolParam(Extension::HAS_SCREENSHOT_LISTENER, false);
+
+    // Register listeners on new host (self) based on provider's listener state
+    if (hasRectChangeListener) {
+        HandleRegisterHostWindowRectChangeListener(code, persistentId, data);
+    }
+    if (hasKeyboardDidShow) {
+        HandleUIExtRegisterKeyboardDidShowListener(code, persistentId, data);
+    }
+    if (hasKeyboardDidHide) {
+        HandleUIExtRegisterKeyboardDidHideListener(code, persistentId, data);
+    }
+    if (hasRectChangeInGlobalDisplay) {
+        HandleRegisterHostRectChangeInGlobalDisplayListener(code, persistentId, data);
+    }
+    if (hasTouchOutsideListener) {
+        HandleUIExtRegisterTouchOutsideListener(code, persistentId, data);
+    }
+    if (hasScreenshotListener) {
+        HandleUIExtRegisterScreenshotListener(code, persistentId, data);
+    }
+
+    // Clean up old host listener registrations
+    if (oldParentWindowId <= 0) {
+        TLOGI(WmsLogTag::WMS_UIEXT, "Skip old host cleanup, oldParentWindowId: %{public}d", oldParentWindowId);
+        return WMError::WM_OK;
+    }
+    sptr<WindowSessionImpl> oldHostWindow = GetWindowWithId(static_cast<uint32_t>(oldParentWindowId));
+    if (oldHostWindow == nullptr) {
+        // Old host may be a UEC extension window, search in the extension session set
+        oldHostWindow = GetExtensionWindowWithId(static_cast<uint32_t>(oldParentWindowId));
+    }
+    if (oldHostWindow == nullptr) {
+        TLOGI(WmsLogTag::WMS_UIEXT, "Old host window not found, id: %{public}d", oldParentWindowId);
+        return WMError::WM_OK;
+    }
+    if (hasRectChangeListener) {
+        oldHostWindow->HandleUnregisterHostWindowRectChangeListener(code, persistentId, data);
+    }
+    if (hasKeyboardDidShow) {
+        oldHostWindow->HandleUIExtUnregisterKeyboardDidShowListener(code, persistentId, data);
+    }
+    if (hasKeyboardDidHide) {
+        oldHostWindow->HandleUIExtUnregisterKeyboardDidHideListener(code, persistentId, data);
+    }
+    if (hasRectChangeInGlobalDisplay) {
+        oldHostWindow->HandleUnregisterHostRectChangeInGlobalDisplayListener(code, persistentId, data);
+    }
+    if (hasTouchOutsideListener) {
+        oldHostWindow->HandleUIExtUnregisterTouchOutsideListener(code, persistentId, data);
+    }
+    if (hasScreenshotListener) {
+        oldHostWindow->HandleUIExtUnregisterScreenshotListener(code, persistentId, data);
+    }
+    TLOGI(WmsLogTag::WMS_UIEXT, "Cleaned up old host listeners, oldParentId: %{public}d", oldParentWindowId);
+    return WMError::WM_OK;
+}
+
 bool WindowSessionImpl::IsValidCrossState(int32_t state) const
 {
     return state >= static_cast<int32_t>(CrossAxisState::STATE_INVALID) &&
@@ -11018,6 +11348,17 @@ void WindowSessionImpl::UpdateSubWindowInfo(uint32_t subWindowLevel,
     for (auto& subWindow : subWindows) {
         if (subWindow != nullptr) {
             subWindow->UpdateSubWindowInfo(subWindowLevel + 1, context);
+        }
+    }
+}
+
+void WindowSessionImpl::UpdateSubWindowInfoForExtension(
+    const std::vector<sptr<WindowSessionImpl>>& subWindows, uint32_t newSubWindowLevel)
+{
+    auto context = GetContext();
+    for (const auto& subWindow : subWindows) {
+        if (subWindow != nullptr) {
+            subWindow->UpdateSubWindowInfo(newSubWindowLevel, context);
         }
     }
 }
@@ -11490,8 +11831,80 @@ WMError WindowSessionImpl::UnregisterParentLifecycleEventListener(const sptr<IPa
     return UnregisterListenerInMap(parentLifecycleEventListeners_, GetPersistentId(), listener);
 }
 
+void WindowSessionImpl::HandleBoundParentDestroyed()
+{
+    if (state_ == WindowState::STATE_DESTROYED) {
+        return;
+    }
+    TLOGI(WmsLogTag::WMS_LIFE, "Parent destroyed, destroy bound sub window, id: %{public}d",
+        GetPersistentId());
+    Destroy(false, true, 0, false);
+}
+
+void WindowSessionImpl::HandleBoundParentForeground(const std::vector<sptr<IWindowLifeCycle>>& lifecycleListeners)
+{
+    if (state_ == WindowState::STATE_HIDDEN && !IsLoosenedWithPcOrFreeMultiMode() &&
+        GetRequestWindowState() == WindowState::STATE_SHOWN) {
+        state_ = WindowState::STATE_SHOWN;
+        CALL_LIFECYCLE_LISTENER(AfterForeground, lifecycleListeners, false);
+    }
+}
+
+void WindowSessionImpl::HandleBoundParentBackground(const std::vector<sptr<IWindowLifeCycle>>& lifecycleListeners)
+{
+    if (state_ == WindowState::STATE_SHOWN && !IsLoosenedWithPcOrFreeMultiMode()) {
+        state_ = WindowState::STATE_HIDDEN;
+        CALL_LIFECYCLE_LISTENER(AfterBackground, lifecycleListeners, false);
+    }
+}
+
+void WindowSessionImpl::PostHandleBoundParentLifecycleEvent(ParentLifeCycleEvent eventType)
+{
+    if (handler_ == nullptr) {
+        TLOGE(WmsLogTag::WMS_LIFE, "handler_ is null, event: %{public}u, id: %{public}d",
+            static_cast<uint32_t>(eventType), GetPersistentId());
+        return;
+    }
+    wptr<WindowSessionImpl> weak = this;
+    auto task = [weak, eventType, where = __func__]() {
+        auto window = weak.promote();
+        if (window == nullptr) {
+            TLOGE(WmsLogTag::WMS_LIFE, "%{public}s window is null", where);
+            return;
+        }
+        window->HandleBoundParentLifecycleEvent(eventType);
+    };
+    if (!handler_->PostTask(task, "WMS_WindowSessionImpl_HandleBoundParentLifecycleEvent")) {
+        TLOGE(WmsLogTag::WMS_LIFE, "PostTask failed, event: %{public}u, id: %{public}d",
+            static_cast<uint32_t>(eventType), GetPersistentId());
+    }
+}
+
+void WindowSessionImpl::HandleBoundParentLifecycleEvent(ParentLifeCycleEvent eventType)
+{
+    if (eventType == ParentLifeCycleEvent::DESTROYED) {
+        HandleBoundParentDestroyed();
+        return;
+    }
+    std::lock_guard<std::recursive_mutex> lockListener(lifeCycleListenerMutex_);
+    auto lifecycleListeners = GetListeners<IWindowLifeCycle>();
+    switch (eventType) {
+        case ParentLifeCycleEvent::FOREGROUND:
+            HandleBoundParentForeground(lifecycleListeners);
+            break;
+        case ParentLifeCycleEvent::BACKGROUND:
+            HandleBoundParentBackground(lifecycleListeners);
+            break;
+        default:
+            break;
+    }
+}
+
 WSError WindowSessionImpl::NotifyParentLifecycleEvent(ParentLifeCycleEvent eventType)
 {
+    if (property_ != nullptr && property_->GetIsBoundCrossProcessWindow()) {
+        PostHandleBoundParentLifecycleEvent(eventType);
+    }
     std::lock_guard<std::mutex> lockListener(parentLifecycleEventListenerMutex_);
     auto parentLifecycleEventListeners = GetListeners<IParentLifecycleEventListener>();
     for (auto& listener : parentLifecycleEventListeners) {
@@ -11679,6 +12092,7 @@ WSError WindowSessionImpl::UpdateLSState(bool isLSState)
         isLSState_ = isLSState;
     }
     UpdateHoverState(property_->GetWindowRect(), DisplayManager::GetInstance().GetFoldStatus());
+    UpdateTentState(DisplayManager::GetInstance().GetTentModeStatus());
     return WSError::WS_OK;
 }
 
@@ -11686,6 +12100,11 @@ bool WindowSessionImpl::GetLSState() const
 {
     std::lock_guard<std::mutex> lock(isLSStateMutex_);
     return isLSState_;
+}
+
+SingleHandTransform WindowSessionImpl::GetSingleHandTransform() const
+{
+    return singleHandTransform_;
 }
 
 void WindowSessionImpl::UpdateHoverState(const Rect& windowRect, FoldStatus foldStatus)
@@ -11760,6 +12179,152 @@ void WindowSessionImpl::FoldStatusListener::OnFoldStatusChanged(FoldStatus foldS
         return;
     }
     windowSessionimpl_->UpdateHoverState(windowSessionimpl_->property_->GetWindowRect(), foldStatus);
+}
+
+bool WindowSessionImpl::CheckWindowCanInTentMode()
+{
+    return false;
+}
+
+bool WindowSessionImpl::GetWindowTentState()
+{
+    bool tentMode = DisplayManager::GetInstance().GetTentModeStatus() == TentMode::TENT_MODE;
+    bool windowStateCheck = CheckWindowCanInTentMode();
+    TLOGD(WmsLogTag::WMS_ATTRIBUTE, "in tentMode: %{public}d windowStateCheck: %{public}d",
+        tentMode, windowStateCheck);
+    return tentMode && windowStateCheck;
+}
+
+WMError WindowSessionImpl::RegisterWindowTentModeChangeListener(
+    const sptr<IWindowTentModeChangeListener>& listener)
+{
+    TLOGD(WmsLogTag::DEFAULT, "in");
+    std::lock_guard<std::recursive_mutex> lockListener(windowTentModeChangeListenerMutex_);
+    if (listener == nullptr) {
+        TLOGE(WmsLogTag::DEFAULT, "listener is nullptr!");
+        return WMError::WM_ERROR_NULLPTR;
+    }
+    WMError err = RegisterListener(windowTentModeChangeListeners_[GetPersistentId()], listener);
+    if (err != WMError::WM_OK) {
+        return err;
+    }
+    RegisterTentModeListener();
+    return WMError::WM_OK;
+}
+
+WMError WindowSessionImpl::UnregisterWindowTentModeChangeListener(
+    const sptr<IWindowTentModeChangeListener>& listener)
+{
+    TLOGD(WmsLogTag::DEFAULT, "in");
+    bool unregisterFlag = false;
+    {
+        std::lock_guard<std::recursive_mutex> lockListener(windowTentModeChangeListenerMutex_);
+        auto persistentId = GetPersistentId();
+        WMError err = UnregisterListenerInMap(windowTentModeChangeListeners_, persistentId, listener);
+        if (err != WMError::WM_OK) {
+            return err;
+        }
+        auto it = windowTentModeChangeListeners_.find(persistentId);
+        if (it != windowTentModeChangeListeners_.end() && it->second.empty()) {
+            windowTentModeChangeListeners_.erase(persistentId);
+        }
+        unregisterFlag = windowTentModeChangeListeners_.empty();
+    }
+    if (unregisterFlag) {
+        UnregisterTentModeListener();
+    }
+    return WMError::WM_OK;
+}
+
+void WindowSessionImpl::RegisterTentModeListener()
+{
+    if (tentModeListener_ != nullptr) {
+        TLOGW(WmsLogTag::DEFAULT, "tent mode listener is exist!");
+        return;
+    }
+    tentModeListener_ = new TentModeListener(this);
+    auto ret = DisplayManager::GetInstance().RegisterTentModeListener(tentModeListener_);
+    if (ret != DMError::DM_OK) {
+        TLOGE(WmsLogTag::DEFAULT, "register tent mode listener failed, err: %{public}u",
+            static_cast<uint32_t>(ret));
+        tentModeListener_ = nullptr;
+        return;
+    }
+    bool isInTentMode = DisplayManager::GetInstance().GetTentModeStatus() == TentMode::TENT_MODE &&
+        CheckWindowCanInTentMode();
+    {
+        std::lock_guard<std::mutex> lock(tentStateMutex_);
+        tentState_ = isInTentMode;
+    }
+}
+
+void WindowSessionImpl::UnregisterTentModeListener()
+{
+    if (tentModeListener_ == nullptr) {
+        TLOGW(WmsLogTag::DEFAULT, "tent mode listener is null!");
+        return;
+    }
+
+    auto ret = DisplayManager::GetInstance().UnregisterTentModeListener(tentModeListener_);
+    if (ret != DMError::DM_OK) {
+        TLOGE(WmsLogTag::DEFAULT, "unregister tent mode listener failed!");
+    }
+    tentModeListener_ = nullptr;
+}
+
+void WindowSessionImpl::UpdateTentState(TentMode tentMode)
+{
+    bool newTentState = tentMode == TentMode::TENT_MODE && CheckWindowCanInTentMode();
+    {
+        std::lock_guard<std::mutex> lock(tentStateMutex_);
+        if (newTentState == tentState_) {
+            return;
+        }
+        tentState_ = newTentState;
+    }
+    if (handler_ == nullptr) {
+        TLOGE(WmsLogTag::DEFAULT, "handler_ is null!");
+        return;
+    }
+    handler_->PostTask([weakThis = wptr(this), newTentState, where = __func__] {
+        auto window = weakThis.promote();
+        if (window == nullptr) {
+            TLOGE(WmsLogTag::DEFAULT, "%{public}s: window is null!", where);
+            return;
+        }
+        window->NotifyWindowTentModeChange(newTentState);
+    });
+}
+
+void WindowSessionImpl::NotifyWindowTentModeChange(bool isInTentMode)
+{
+    TLOGD(WmsLogTag::DEFAULT, "NotifyWindowTentModeChange begin, id:%{public}d, isInTentMode:%{public}d",
+        GetPersistentId(), isInTentMode);
+    std::vector<sptr<IWindowTentModeChangeListener>> windowTentModeChangeListeners;
+    {
+        std::lock_guard<std::recursive_mutex> lockListener(windowTentModeChangeListenerMutex_);
+        auto it = windowTentModeChangeListeners_.find(GetPersistentId());
+        if (it == windowTentModeChangeListeners_.end()) {
+            return;
+        }
+        for (const auto& listener : it->second) {
+            windowTentModeChangeListeners.push_back(listener);
+        }
+    }
+    for (auto& listener : windowTentModeChangeListeners) {
+        if (listener != nullptr) {
+            listener->OnWindowTentModeChange(isInTentMode);
+        }
+    }
+}
+
+void WindowSessionImpl::TentModeListener::OnTentModeChanged(TentMode tentMode)
+{
+    if (windowSessionimpl_ == nullptr) {
+        TLOGE(WmsLogTag::DEFAULT, "windowSessionimpl is null!");
+        return;
+    }
+    windowSessionimpl_->UpdateTentState(tentMode);
 }
 
 int32_t WindowSessionImpl::GetMainWindowHeight()

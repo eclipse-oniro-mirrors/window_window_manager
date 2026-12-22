@@ -77,7 +77,9 @@ public:
     void OnTransRSEvent(const sptr<RSEventDataBase>& param) override;
     void SetDisplayNodeRSScreenId(ScreenId screenId, ScreenId rsScreenId) override;
     void OnScreenClosedStateChange(ScreenClosedState screenClosedState) override;
-
+    WSError OnRegisterSessionSurfaceListenerChanged(const sptr<ISessionSurfaceListener>& listener,
+        const std::vector<int32_t>& persistentIdList) override;
+    WSError OnUnregisterSessionSurfaceListenerChanged(const sptr<ISessionSurfaceListener>& listener) override;
 private:
     static inline BrokerDelegator<ScreenSessionManagerClientProxy> delegator_;
     bool ScreenConnectWriteParam(const SessionOption& SessionOption, ScreenEvent screenEvent, MessageParcel& data);

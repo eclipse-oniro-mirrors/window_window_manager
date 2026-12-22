@@ -320,6 +320,11 @@ bool WindowOption::IsSubWindowZLevelAboveParentLoosened() const
 {
     return zLevelAboveParentLoosened_;
 }
+
+void WindowOption::SetBindDock(bool bindDock)
+{
+    bindDock_ = bindDock;
+}
 } // namespace Rosen
 } // namespace OHOS
 

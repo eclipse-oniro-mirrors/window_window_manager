@@ -25,6 +25,7 @@
 #include "window_manager_hilog.h"
 #include "singleton_container.h"
 #include "window_adapter.h"
+#include "window_error_msg.h"
 
 namespace OHOS {
 namespace Rosen {
@@ -285,6 +286,9 @@ WMErrorResult FloatViewController::CreateFloatViewWindow()
         weakRef_);
     if (window == nullptr || errCode != WMError::WM_OK) {
         TLOGW(WmsLogTag::WMS_SYSTEM, "Window create failed, reason: %{public}d", errCode);
+        if (errCode == WMError::WM_ERROR_INVALID_PERMISSION) {
+            return { errCode, WindowErrorMsg::GetFullErrorMsg(WmErrorCode::WM_ERROR_NO_PERMISSION) };
+        }
         if (errCode == WMError::WM_ERROR_FLOAT_CONFLICT_WITH_OTHERS) {
             return { WMError::WM_ERROR_FLOAT_CONFLICT_WITH_OTHERS,
                      "App has already started floating ball or pip window." };

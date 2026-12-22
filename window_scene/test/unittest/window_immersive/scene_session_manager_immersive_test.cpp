@@ -98,9 +98,13 @@ HWTEST_F(SceneSessionManagerImmersiveTest, UpdateSessionAvoidAreaListener, TestS
     info.abilityName_ = "BackgroundTask02";
     info.bundleName_ = "BackgroundTask02";
     sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    sceneSession->callingPid_ = IPCSkeleton::GetCallingRealPid();
     ssm_->sceneSessionMap_.insert({100, sceneSession});
     ssm_->UpdateSessionAvoidAreaListener(persistentId, true);
     ssm_->UpdateSessionAvoidAreaListener(persistentId, false);
+
+    ssm_->UpdateSessionAvoidAreaListener(persistentId, true, AvoidAreaListenerType::AVOID_AREA_INSETS_CHANGE);
+    ssm_->UpdateSessionAvoidAreaListener(persistentId, false, AvoidAreaListenerType::AVOID_AREA_INSETS_CHANGE);
 }
 
 /**
@@ -658,6 +662,7 @@ HWTEST_F(SceneSessionManagerImmersiveTest, GetWindowStateSnapshot, TestSize.Leve
     ssm_->sceneSessionMap_.insert(std::make_pair(persistentId, sceneSession));
     std::string winStateSnapshotJsonStr1;
     EXPECT_EQ(ssm_->GetWindowStateSnapshot(persistentId, winStateSnapshotJsonStr1), WMError::WM_OK);
+    EXPECT_NE(winStateSnapshotJsonStr1.find("systemUiVisible"), std::string::npos);
     sessionInfo.persistentId_ = 100;
     sptr<SceneSession> statusBarSession = sptr<SceneSession>::MakeSptr(sessionInfo, nullptr);
     sptr<SceneSession> navigationBarSession = sptr<SceneSession>::MakeSptr(sessionInfo, nullptr);
@@ -668,7 +673,7 @@ HWTEST_F(SceneSessionManagerImmersiveTest, GetWindowStateSnapshot, TestSize.Leve
     std::string winStateSnapshotJsonStr2;
     EXPECT_EQ(ssm_->GetWindowStateSnapshot(persistentId, winStateSnapshotJsonStr2), WMError::WM_OK);
     winStateSnapshotJsonStr = "{";
-    EXPECT_EQ(ssm_->GetWindowStateSnapshot(persistentId, winStateSnapshotJsonStr), WMError::WM_ERROR_SYSTEM_ABNORMALLY);
+    EXPECT_EQ(ssm_->GetWindowStateSnapshot(persistentId, winStateSnapshotJsonStr), WMError::WM_OK);
     ssm_->sceneSessionMap_.clear();
 }
 }

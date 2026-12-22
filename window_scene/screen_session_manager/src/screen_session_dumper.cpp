@@ -35,6 +35,7 @@
 #include "session_permission.h"
 #include "unique_fd.h"
 #include "window_helper.h"
+#include "label/wm_label.h"
 
 namespace OHOS {
 namespace Rosen {
@@ -51,6 +52,8 @@ constexpr int DUMPER_PARAM_INDEX_FOUR = 4;
 constexpr int DUMPER_PARAM_INDEX_FIVE = 5;
 constexpr int DUMPER_PARAM_INDEX_SIX = 6;
 const std::string ARG_DUMP_LCD_STATUS = "-lcd";
+const std::string ARG_SHOW_LABEL = "showlabel";
+const std::string ARG_CLEAR_LABEL = "clearlabel";
 
 constexpr int MOTION_SENSOR_PARAM_SIZE = 2;
 const std::string STATUS_FOLD_HALF = "-z";
@@ -213,6 +216,16 @@ void ScreenSessionDumper::OutputDumpInfo()
     dumpInfo_.clear();
 }
 
+void ScreenSessionDumper::ExecuteShowLabelCommand()
+{
+    dumpInfo_ = WmLabelCounter::GetInstance().QueryLabels();
+}
+
+void ScreenSessionDumper::ExecuteClearLabelCommand()
+{
+    dumpInfo_ = WmLabelCounter::GetInstance().ClearLabels();
+}
+
 
 void ScreenSessionDumper::ExecuteDumpCmd()
 {
@@ -239,6 +252,14 @@ void ScreenSessionDumper::ExecuteDumpCmd()
     } else if (params_[0] == ARG_DUMP_LCD_STATUS) {
         ShowCurrentLcdStatus(SCREEN_ID_FULL);
         ShowCurrentLcdStatus(SCREEN_ID_MAIN);
+    } else if (params_[0] == ARG_SHOW_LABEL) {
+        ExecuteShowLabelCommand();
+        OutputDumpInfo();
+        return;
+    } else if (params_[0] == ARG_CLEAR_LABEL) {
+        ExecuteClearLabelCommand();
+        OutputDumpInfo();
+        return;
     }
     ExecuteInjectCmd();
     OutputDumpInfo();
@@ -1212,21 +1233,29 @@ void ScreenSessionDumper::SetSuperFoldStatusChange(std::string input)
         SuperFoldStatusChangeEvents superFoldStatus = static_cast<SuperFoldStatusChangeEvents>(value);
         switch (superFoldStatus) {
             case SuperFoldStatusChangeEvents::KEYBOARD_ON:
-                return SetSuperFoldHallValue(HALL_HAVE_KEYBOARD_THRESHOLD);
+                SetSuperFoldHallValue(HALL_HAVE_KEYBOARD_THRESHOLD);
+                break;
             case SuperFoldStatusChangeEvents::KEYBOARD_OFF:
-                return SetSuperFoldHallValue(HALL_REMOVE_KEYBOARD_THRESHOLD);
+                SetSuperFoldHallValue(HALL_REMOVE_KEYBOARD_THRESHOLD);
+                break;
             case SuperFoldStatusChangeEvents::ANGLE_CHANGE_EXPANDED:
-                return SetSuperFoldPostureAndPower(ANGLE_CHANGE_EXPANDED);
+                SuperFoldStateManager::GetInstance().HandleSuperFoldStatusChange(superFoldStatus);
+                SetSuperFoldPowerValue(ANGLE_CHANGE_EXPANDED);
+                break;
             case SuperFoldStatusChangeEvents::ANGLE_CHANGE_HALF_FOLDED:
-                return SetSuperFoldPostureAndPower(ANGLE_CHANGE_HALF_FOLDED);
+                SuperFoldStateManager::GetInstance().HandleSuperFoldStatusChange(superFoldStatus);
+                SetSuperFoldPowerValue(ANGLE_CHANGE_HALF_FOLDED);
+                break;
             case SuperFoldStatusChangeEvents::ANGLE_CHANGE_FOLDED:
-                return SetSuperFoldPostureAndPower(ANGLE_CHANGE_FOLDED);
+                SuperFoldStateManager::GetInstance().HandleSuperFoldStatusChange(superFoldStatus);
+                SetSuperFoldPowerValue(ANGLE_CHANGE_FOLDED);
+                break;
             default:
                 SuperFoldStateManager::GetInstance().HandleSuperFoldStatusChange(superFoldStatus);
-                TLOGI(WmsLogTag::DMS, "state: %{public}d, event: %{public}d",
-                    SuperFoldStateManager::GetInstance().GetCurrentStatus(), value);
                 break;
         }
+        TLOGI(WmsLogTag::DMS, "state: %{public}d, event: %{public}d",
+            SuperFoldStateManager::GetInstance().GetCurrentStatus(), value);
     }
 #endif
 }
@@ -1587,6 +1616,16 @@ void ScreenSessionDumper::SetSuperFoldPostureValue(const int32_t postureVal)
 
 void ScreenSessionDumper::SetSuperFoldPostureAndPower(const int32_t postureVal)
 {
+    if (postureVal < ANGLE_CHANGE_FOLDED || postureVal > ANGLE_CHANGE_EXPANDED) {
+        TLOGE(WmsLogTag::DMS, "postureVal is out of range.");
+        return;
+    }
+    SetSuperFoldPostureValue(postureVal);
+    SetSuperFoldPowerValue(postureVal);
+}
+
+void ScreenSessionDumper::SetSuperFoldPowerValue(const int32_t postureVal)
+{
     auto state = ScreenClosedState::UNKNOWN;
     auto curDisplayMode = ScreenSessionManager::GetInstance().GetFoldDisplayMode();
     bool isScreenOn = true;
@@ -1594,14 +1633,13 @@ void ScreenSessionDumper::SetSuperFoldPostureAndPower(const int32_t postureVal)
         if (curDisplayMode == FoldDisplayMode::MAIN) {
             state = ScreenClosedState::OPEN;
         }
-    } else if (postureVal >=ANGLE_CHANGE_FOLDED &&  postureVal <= ANGLE_CHANGE_FOLDED_BEGIN) {
+    } else if (postureVal >= ANGLE_CHANGE_FOLDED && postureVal <= ANGLE_CHANGE_FOLDED_BEGIN) {
         state = ScreenClosedState::CLOSE;
         isScreenOn = PowerMgr::PowerMgrClient::GetInstance().IsFoldScreenOn();
     } else {
         TLOGE(WmsLogTag::DMS, "postureVal is out of range.");
         return;
     }
-    SetSuperFoldPostureValue(postureVal);
     ScreenSessionManager::GetInstance().SetScreenSwitchState(state, isScreenOn);
 }
 

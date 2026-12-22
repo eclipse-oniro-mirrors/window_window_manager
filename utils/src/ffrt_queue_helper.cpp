@@ -230,7 +230,7 @@ void FfrtQueueHelper::OnStatTimer(void* data)
 
 void FfrtQueueHelper::ParseAndReportStat()
 {
-    TLOGNI(WmsLogTag::WMS_LIFE, "ffrt statistics: ParseAndReportStat enter");
+    TLOGND(WmsLogTag::WMS_LIFE, "ffrt statistics: ParseAndReportStat enter");
     if (!statEnabled_ || statBuffer_ == nullptr || statBufferSize_ == 0) {
         return;
     }

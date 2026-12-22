@@ -37,6 +37,7 @@ const std::string SCENE_INPUT_MANAGER_THREAD = "SceneInputManager";
 const std::string FLUSH_DISPLAY_INFO_THREAD = "OS_FlushDisplayInfoThread";
 
 constexpr int MAX_WINDOWINFO_NUM = 15;
+constexpr int DEFAULT_DISPLAYID = 0;
 constexpr int EMPTY_FOCUS_WINDOW_ID = -1;
 constexpr int INVALID_PERSISTENT_ID = 0;
 constexpr int DEFAULT_SCREEN_POS = 0;
@@ -280,7 +281,7 @@ void SceneInputManager::FilterSyncedScreens(std::map<ScreenId, ScreenProperty>& 
             continue;
         }
         if (!screenSession->isInUse()) {
-            TLOGD(WmsLogTag::WMS_EVENT, "screen session not in use, screenId=%{public}" PRIu64 "", it->first);
+            TLOGW(WmsLogTag::WMS_EVENT, "screenId=%{public}" PRIu64 " not in use", it->first);
             it = screensProperties.erase(it);
             continue;
         }
@@ -437,6 +438,7 @@ void SceneInputManager::FilterWindowInfoList(const std::map<ScreenId, ScreenProp
     std::vector<MMI::WindowInfo>& windowInfoList)
 {
     // Filter windowInfos which displayId is not included in the active screens.
+    const int32_t rawCount = static_cast<int32_t>(windowInfoList.size());
     for (auto it = windowInfoList.begin(); it != windowInfoList.end();) {
         if (screensProperties.count(static_cast<ScreenId>(it->displayId)) == 0) {
             TLOGD(WmsLogTag::WMS_EVENT, "filter displayId=%{public}" PRIu64 "", static_cast<uint64_t>(it->displayId));
@@ -444,6 +446,10 @@ void SceneInputManager::FilterWindowInfoList(const std::map<ScreenId, ScreenProp
         } else {
             ++it;
         }
+    }
+    if (static_cast<int32_t>(windowInfoList.size()) != rawCount) {
+        TLOGD(WmsLogTag::WMS_EVENT, "filter windowInfos, count:%{public}d",
+            rawCount - static_cast<int32_t>(windowInfoList.size()));
     }
 }
 
@@ -848,11 +854,7 @@ void SceneInputManager::UpdateDisplayAndWindowInfo(const std::vector<MMI::Screen
             iterNext = std::next(iterNewBegin, windowBatchSize);
         }
         std::map<uint64_t, std::vector<MMI::WindowInfo>> screenToWindowInfoList;
-        for (auto iter = iterNewBegin; iter != iterNext; ++iter) {
-            // Group the tail batch by the windows' real display group id instead of the hard-coded 0,
-            // otherwise multi-display windows are counted into the default group when batching.
-            screenToWindowInfoList[iter->groupId].emplace_back(*iter);
-        }
+        screenToWindowInfoList.emplace(DEFAULT_DISPLAYID, std::vector<MMI::WindowInfo>(iterNewBegin, iterNext));
         FlushChangeInfoToMMI(screenToWindowInfoList);
     }
 }

@@ -697,10 +697,14 @@ void SuperFoldPolicy::NotifyFoldStatus(ScreenClosedState screenClosedState)
     if (screenClosedState == ScreenClosedState::CLOSE) {
         foldStatus = FoldStatus::FOLDED;
     } else if (screenClosedState == ScreenClosedState::OPEN) {
-        FoldStatus phyFoldStatus = GetPhyFoldStatus();
-        foldStatus = FoldStatus::HALF_FOLD;
-        if (phyFoldStatus == FoldStatus::HALF_FOLD || phyFoldStatus == FoldStatus::EXPAND) {
-            foldStatus = phyFoldStatus;
+        if (ScreenSessionManager::GetInstance().IsSuperFoldMultiPadMode()) {
+            foldStatus = FoldStatus::EXPAND;
+        } else {
+            FoldStatus phyFoldStatus = GetPhyFoldStatus();
+            foldStatus = FoldStatus::HALF_FOLD;
+            if (phyFoldStatus == FoldStatus::HALF_FOLD || phyFoldStatus == FoldStatus::EXPAND) {
+                foldStatus = phyFoldStatus;
+            }
         }
     }
     TLOGI(WmsLogTag::DMS, "ScreenClosedState:%{public}d, foldStatus:%{public}d", screenClosedState, foldStatus);
