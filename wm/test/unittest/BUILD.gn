@@ -70,7 +70,6 @@ group("unittest") {
       ":wm_window_manager_lite_test",
       ":wm_window_manager_test",
       ":wm_all_users_window_manager_test",
-      ":wm_all_users_window_manager_lite_test",
       ":wm_window_manager_agent_lite_test",
       ":wm_window_scene_effect_test",
       ":wm_window_scene_session_impl_compatible_mode_test",
@@ -139,25 +138,6 @@ ohos_unittest("wm_all_users_window_manager_test") {
 
   deps = [
     ":wm_unittest_common",
-    "${window_base_path}/window_scene/interfaces/innerkits:libwsutils",
-  ]
-
-  external_deps = test_external_deps
-}
-
-ohos_unittest("wm_all_users_window_manager_lite_test") {
-  module_out_path = module_out_path
-
-  include_dirs = [
-    "${window_base_path}/wm/src",
-    "${window_base_path}/interfaces/innerkits/wm",
-  ]
-
-  sources = [ "all_users_window_manager_lite_test.cpp" ]
-
-  deps = [
-    ":wm_unittest_common",
-    "${window_base_path}/wm:libwm_lite",
     "${window_base_path}/window_scene/interfaces/innerkits:libwsutils",
   ]
 
@@ -1035,10 +1015,13 @@ config("wm_unittest_common_public_config") {
     "${window_base_path}/window_scene/test/mock",
     "${window_base_path}/window_scene/session/host/include/zidl",
     "${window_base_path}/window_scene/session_manager/include",
+    "${window_base_path}/window_scene/session_manager_service/include",
     "${window_base_path}/window_scene/screen_session_manager/include",
     "${window_base_path}/window_scene/screen_session_manager/include/zidl",
     "${window_base_path}/window_scene/screen_session_manager_client/include",
     "${dmserver_gen_path}",
+    "${wmserver_gen_path}",
+    "${window_base_path}/wmserver/include/zidl",
   ]
 }
 

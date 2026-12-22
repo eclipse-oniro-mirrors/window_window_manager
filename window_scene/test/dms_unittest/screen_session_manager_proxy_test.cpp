@@ -329,7 +329,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetVirtualPixelRatio, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, NotifyScreenConnectCompletion, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId id = 1001;
  
@@ -338,7 +338,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, NotifyScreenConnectCompletion, TestSize.
         screenSessionManagerProxy->NotifyScreenConnectCompletion(id);
     };
     func();
-    EXPECT_TRUE(logMsg.find("SendRequest failed") == std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("SendRequest failed") == std::string::npos);
     LOG_SetCallback(nullptr);
 }
 
@@ -959,7 +959,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetVirtualMirrorScreenCanvasRotation, Te
  */
 HWTEST_F(ScreenSessionManagerProxyTest, IsOnboardDisplay, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
 
     DisplayId displayId = 0;
@@ -968,38 +968,38 @@ HWTEST_F(ScreenSessionManagerProxyTest, IsOnboardDisplay, TestSize.Level1)
 
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     screenSessionManagerProxy->IsOnboardDisplay(displayId, isOnboardDisplay);
-    EXPECT_TRUE(logMsg.find("write interface token failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("write interface token failed") != std::string::npos);
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(false);
 
-    logMsg.clear();
+    g_logMsg.clear();
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint64ErrorFlag(true);
     screenSessionManagerProxy->IsOnboardDisplay(displayId, isOnboardDisplay);
-    EXPECT_TRUE(logMsg.find("write displayId failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("write displayId failed") != std::string::npos);
     MockMessageParcel::SetWriteUint64ErrorFlag(false);
 
-    logMsg.clear();
+    g_logMsg.clear();
     MockMessageParcel::ClearAllErrorFlag();
     sptr<MockIRemoteObject> remoteMocker = sptr<MockIRemoteObject>::MakeSptr();
     auto proxy = sptr<ScreenSessionManagerProxy>::MakeSptr(remoteMocker);
     remoteMocker->SetRequestResult(ERR_INVALID_DATA);
     proxy->IsOnboardDisplay(displayId, isOnboardDisplay);
-    EXPECT_TRUE(logMsg.find("send request failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("send request failed") != std::string::npos);
     remoteMocker->SetRequestResult(ERR_NONE);
 
-    logMsg.clear();
+    g_logMsg.clear();
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetReadBoolErrorFlag(true);
     screenSessionManagerProxy->IsOnboardDisplay(displayId, isOnboardDisplay);
-    EXPECT_TRUE(logMsg.find("read result failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("read result failed") != std::string::npos);
     MockMessageParcel::SetReadBoolErrorFlag(false);
 
-    logMsg.clear();
+    g_logMsg.clear();
     MockMessageParcel::ClearAllErrorFlag();
     remoteMocker = nullptr;
     proxy = sptr<ScreenSessionManagerProxy>::MakeSptr(remoteMocker);
     proxy->IsOnboardDisplay(displayId, isOnboardDisplay);
-    EXPECT_TRUE(logMsg.find("remote is null") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("remote is null") != std::string::npos);
     
     LOG_SetCallback(nullptr);
     MockMessageParcel::ClearAllErrorFlag();
@@ -1545,7 +1545,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetVirtualScreenMaxRefreshRate, TestSize
  */
 HWTEST_F(ScreenSessionManagerProxyTest, IsScreenRotationLocked, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     bool isLocked = true;
 
@@ -1553,7 +1553,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, IsScreenRotationLocked, TestSize.Level1)
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     EXPECT_EQ(DMError::DM_ERROR_WRITE_INTERFACE_TOKEN_FAILED,
             screenSessionManagerProxy->IsScreenRotationLocked(isLocked));
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
 
     if (SceneBoardJudgement::IsSceneBoardEnabled()) {
         EXPECT_NE(DMError::DM_ERROR_IPC_FAILED,
@@ -1571,7 +1571,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, IsScreenRotationLocked, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetCutoutInfo, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     sptr<CutoutInfo> expectation = nullptr;
     DisplayId displayId = 0;
@@ -1579,13 +1579,13 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetCutoutInfo, TestSize.Level1)
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     auto res = screenSessionManagerProxy->GetCutoutInfo(displayId);
-    EXPECT_TRUE(logMsg.find("failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("failed") != std::string::npos);
     EXPECT_EQ(res, expectation);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint64ErrorFlag(true);
     res = screenSessionManagerProxy->GetCutoutInfo(displayId);
-    EXPECT_TRUE(logMsg.find("write displayId failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("write displayId failed") != std::string::npos);
     EXPECT_EQ(res, expectation);
 
     MockMessageParcel::ClearAllErrorFlag();
@@ -1600,7 +1600,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetCutoutInfo, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetCutoutInfo2, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     sptr<CutoutInfo> expectation = nullptr;
     DisplayId displayId = 0;
@@ -1628,7 +1628,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetCutoutInfo2, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, HasImmersiveWindow, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     bool immersive = true;
 
@@ -1642,7 +1642,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, HasImmersiveWindow, TestSize.Level1)
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     EXPECT_EQ(DMError::DM_ERROR_WRITE_INTERFACE_TOKEN_FAILED,
         screenSessionManagerProxy->HasImmersiveWindow(0u, immersive));
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint64ErrorFlag(true);
@@ -1656,7 +1656,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, HasImmersiveWindow, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, ConvertScreenIdToRsScreenId, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1001;
     ScreenId rsScreenId = 1002;
@@ -1664,7 +1664,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, ConvertScreenIdToRsScreenId, TestSize.Le
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     auto ret = screenSessionManagerProxy->ConvertScreenIdToRsScreenId(screenId, rsScreenId);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
     EXPECT_EQ(ret, false);
 
     MockMessageParcel::ClearAllErrorFlag();
@@ -1684,7 +1684,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, ConvertScreenIdToRsScreenId, TestSize.Le
  */
 HWTEST_F(ScreenSessionManagerProxyTest, HasPrivateWindow, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     bool hasPrivateWindow = true;
     DisplayId displayId = 0;
@@ -1693,7 +1693,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, HasPrivateWindow, TestSize.Level1)
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     EXPECT_EQ(DMError::DM_ERROR_WRITE_INTERFACE_TOKEN_FAILED,
             screenSessionManagerProxy->HasPrivateWindow(displayId, hasPrivateWindow));
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint64ErrorFlag(true);
@@ -1717,14 +1717,14 @@ HWTEST_F(ScreenSessionManagerProxyTest, HasPrivateWindow, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, DumpAllScreensInfo, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     std::string dumpInfo;
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     screenSessionManagerProxy->DumpAllScreensInfo(dumpInfo);
-    EXPECT_TRUE(logMsg.find("failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("failed") != std::string::npos);
     EXPECT_EQ(dumpInfo, "");
 
     MockMessageParcel::ClearAllErrorFlag();
@@ -1739,7 +1739,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, DumpAllScreensInfo, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, DumpSpecialScreenInfo, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId id = 1001;
     std::string dumpInfo;
@@ -1747,13 +1747,13 @@ HWTEST_F(ScreenSessionManagerProxyTest, DumpSpecialScreenInfo, TestSize.Level1)
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     screenSessionManagerProxy->DumpSpecialScreenInfo(id, dumpInfo);
-    EXPECT_TRUE(logMsg.find("failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("failed") != std::string::npos);
     EXPECT_EQ(dumpInfo, "");
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint64ErrorFlag(true);
     screenSessionManagerProxy->DumpSpecialScreenInfo(id, dumpInfo);
-    EXPECT_TRUE(logMsg.find("write ScreenId failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("write ScreenId failed") != std::string::npos);
     EXPECT_EQ(dumpInfo, "");
 
     MockMessageParcel::ClearAllErrorFlag();
@@ -1768,19 +1768,19 @@ HWTEST_F(ScreenSessionManagerProxyTest, DumpSpecialScreenInfo, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, SetFoldDisplayMode, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     FoldDisplayMode displayMode = FoldDisplayMode::UNKNOWN;
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     screenSessionManagerProxy->SetFoldDisplayMode(displayMode);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken Failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken Failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint32ErrorFlag(true);
     screenSessionManagerProxy->SetFoldDisplayMode(displayMode);
-    EXPECT_TRUE(logMsg.find("Write displayMode failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write displayMode failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     screenSessionManagerProxy->SetFoldDisplayMode(displayMode);
@@ -1801,7 +1801,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetFoldDisplayMode, TestSize.Level1)
 HWTEST_F(ScreenSessionManagerProxyTest, SetFoldDisplayModeAsync, TestSize.Level1)
 {
     FoldDisplayMode displayMode = FoldDisplayMode::UNKNOWN;
-    screenSessionManagerProxy->SetFoldDisplayModeAsync(displayMode);
+    screenSessionManagerProxy->SetFoldDisplayMode(displayMode);
     if (screenSessionManagerProxy->IsFoldable() && !FoldScreenStateInternel::IsSuperFoldDisplayDevice()) {
         EXPECT_NE(ScreenSessionManager::GetInstance().foldScreenController_, nullptr);
     } else if (FoldScreenStateInternel::IsDualDisplayFoldDevice()) {
@@ -1818,7 +1818,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetFoldDisplayModeAsync, TestSize.Level1
  */
 HWTEST_F(ScreenSessionManagerProxyTest, SetFoldDisplayModeFromJs, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     FoldDisplayMode displayMode = FoldDisplayMode::UNKNOWN;
 
@@ -1826,12 +1826,12 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetFoldDisplayModeFromJs, TestSize.Level
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     EXPECT_EQ(DMError::DM_ERROR_WRITE_INTERFACE_TOKEN_FAILED,
         screenSessionManagerProxy->SetFoldDisplayModeFromJs(displayMode));
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken Failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken Failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint32ErrorFlag(true);
     EXPECT_EQ(DMError::DM_ERROR_IPC_FAILED, screenSessionManagerProxy->SetFoldDisplayModeFromJs(displayMode));
-    EXPECT_TRUE(logMsg.find("Write displayMode failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write displayMode failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     if (SceneBoardJudgement::IsSceneBoardEnabled()) {
@@ -1864,13 +1864,13 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetFoldStatusLocked, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetFoldDisplayMode, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     EXPECT_EQ(FoldDisplayMode::UNKNOWN, screenSessionManagerProxy->GetFoldDisplayMode());
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken Failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken Failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     EXPECT_EQ(FoldDisplayMode::UNKNOWN, screenSessionManagerProxy->GetFoldDisplayMode());
@@ -1883,13 +1883,13 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetFoldDisplayMode, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, IsFoldable, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     screenSessionManagerProxy->IsFoldable();
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     screenSessionManagerProxy->IsFoldable();
@@ -1904,13 +1904,13 @@ HWTEST_F(ScreenSessionManagerProxyTest, IsFoldable, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, IsCaptured, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     auto ret = screenSessionManagerProxy->IsCaptured();
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
     EXPECT_EQ(ret, false);
 
     MockMessageParcel::ClearAllErrorFlag();
@@ -1925,13 +1925,13 @@ HWTEST_F(ScreenSessionManagerProxyTest, IsCaptured, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetFoldStatus, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     auto foldStatus = screenSessionManagerProxy->GetFoldStatus();
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
     EXPECT_EQ(foldStatus, FoldStatus::UNKNOWN);
 
     MockMessageParcel::ClearAllErrorFlag();
@@ -1946,26 +1946,26 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetFoldStatus, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetTentModeStatus, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     auto tentMode = screenSessionManagerProxy->GetTentModeStatus();
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
     EXPECT_EQ(tentMode, TentMode::UNKNOWN);
 
     MockMessageParcel::ClearAllErrorFlag();
     tentMode = screenSessionManagerProxy->GetTentModeStatus();
     EXPECT_EQ(tentMode, TentMode::UNKNOWN);
-    EXPECT_TRUE(logMsg.find("Read tentMode failed") != std::string::npos); // real parcel read on empty reply
+    EXPECT_TRUE(g_logMsg.find("Read tentMode failed") != std::string::npos); // real parcel read on empty reply
 
     sptr<MockIRemoteObject> remoteMocker = sptr<MockIRemoteObject>::MakeSptr();
     auto proxy = sptr<ScreenSessionManagerProxy>::MakeSptr(remoteMocker);
     remoteMocker->SetRequestResult(ERR_INVALID_DATA);
     tentMode = proxy->GetTentModeStatus();
     EXPECT_EQ(tentMode, TentMode::UNKNOWN);
-    EXPECT_TRUE(logMsg.find("SendRequest failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("SendRequest failed") != std::string::npos);
     remoteMocker->SetRequestResult(ERR_NONE);
 }
 
@@ -1976,13 +1976,13 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetTentModeStatus, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetSuperFoldStatus, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     auto superFoldStatus = screenSessionManagerProxy->GetSuperFoldStatus();
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
     EXPECT_EQ(superFoldStatus, SuperFoldStatus::UNKNOWN);
 
     MockMessageParcel::ClearAllErrorFlag();
@@ -1997,13 +1997,13 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetSuperFoldStatus, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetSuperRotation, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     EXPECT_FLOAT_EQ(screenSessionManagerProxy->GetSuperRotation(), -1.f);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     EXPECT_FLOAT_EQ(screenSessionManagerProxy->GetSuperRotation(), 0);
@@ -2033,13 +2033,13 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetLandscapeLockStatus, Function | Small
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetCurrentFoldCreaseRegion, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     auto foldCreaseRegion = screenSessionManagerProxy->GetCurrentFoldCreaseRegion();
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
     EXPECT_EQ(foldCreaseRegion, nullptr);
 
     MockMessageParcel::ClearAllErrorFlag();
@@ -2054,23 +2054,26 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetCurrentFoldCreaseRegion, TestSize.Lev
  */
 HWTEST_F(ScreenSessionManagerProxyTest, MakeUniqueScreen, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     const std::vector<ScreenId> screenIds {1001, 1002, 1003};
     std::vector<DisplayId> displayIds;
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
-    EXPECT_EQ(DMError::DM_ERROR_NULLPTR, screenSessionManagerProxy->MakeUniqueScreen(screenIds, displayIds));
-    EXPECT_TRUE(logMsg.find("writeInterfaceToken failed") != std::string::npos);
+    EXPECT_EQ(DMError::DM_ERROR_NULLPTR, screenSessionManagerProxy->MakeUniqueScreen(screenIds, displayIds,
+        UniqueScreenRotationOptions()));
+    EXPECT_TRUE(g_logMsg.find("writeInterfaceToken failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint32ErrorFlag(true);
-    EXPECT_EQ(DMError::DM_ERROR_INVALID_PARAM, screenSessionManagerProxy->MakeUniqueScreen(screenIds, displayIds));
-    EXPECT_TRUE(logMsg.find("write screenIds size failed") != std::string::npos);
+    EXPECT_EQ(DMError::DM_ERROR_INVALID_PARAM, screenSessionManagerProxy->MakeUniqueScreen(screenIds, displayIds,
+        UniqueScreenRotationOptions()));
+    EXPECT_TRUE(g_logMsg.find("write screenIds size failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
-    EXPECT_EQ(DMError::DM_OK, screenSessionManagerProxy->MakeUniqueScreen(screenIds, displayIds));
+    EXPECT_EQ(DMError::DM_OK, screenSessionManagerProxy->MakeUniqueScreen(screenIds, displayIds,
+        UniqueScreenRotationOptions()));
 }
 
 /**
@@ -2080,19 +2083,19 @@ HWTEST_F(ScreenSessionManagerProxyTest, MakeUniqueScreen, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, SetClient, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     const sptr<IScreenSessionManagerClient> client = nullptr;
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     screenSessionManagerProxy->SetClient(client);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
     EXPECT_EQ(client, nullptr);
 
     MockMessageParcel::ClearAllErrorFlag();
     screenSessionManagerProxy->SetClient(client);
-    EXPECT_TRUE(logMsg.find("WriteRemoteObject failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteRemoteObject failed") != std::string::npos);
     EXPECT_EQ(client, nullptr);
 }
 
@@ -2103,13 +2106,13 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetClient, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, SwitchUser, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     screenSessionManagerProxy->SwitchUser();
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     screenSessionManagerProxy->SwitchUser();
@@ -2124,19 +2127,19 @@ HWTEST_F(ScreenSessionManagerProxyTest, SwitchUser, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetScreenProperty, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1001;
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     screenSessionManagerProxy->GetScreenProperty(screenId);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint64ErrorFlag(true);
     screenSessionManagerProxy->GetScreenProperty(screenId);
-    EXPECT_TRUE(logMsg.find("Write screenId failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write screenId failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     screenSessionManagerProxy->GetScreenProperty(screenId);
@@ -2151,7 +2154,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetScreenProperty, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetDisplayHookInfo, Function | SmallTest | Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     int32_t uid = 0;
     DMHookInfo hookInfo;
@@ -2159,7 +2162,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetDisplayHookInfo, Function | SmallTest
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     screenSessionManagerProxy->GetDisplayHookInfo(uid, hookInfo);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     screenSessionManagerProxy->GetDisplayHookInfo(uid, hookInfo);
@@ -2174,7 +2177,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetDisplayHookInfo, Function | SmallTest
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetScreenCapture, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ASSERT_TRUE(screenSessionManagerProxy != nullptr);
 
@@ -2185,19 +2188,19 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetScreenCapture, TestSize.Level1)
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     auto res = screenSessionManagerProxy->GetScreenCapture(option, &errorCode);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
     EXPECT_EQ(res, nullptr);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint64ErrorFlag(true);
     res = screenSessionManagerProxy->GetScreenCapture(option, &errorCode);
-    EXPECT_TRUE(logMsg.find("Write displayId or isNeedNotify or isNeedPointer failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write displayId or isNeedNotify or isNeedPointer failed") != std::string::npos);
     EXPECT_EQ(res, nullptr);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteBoolErrorFlag(true);
     res = screenSessionManagerProxy->GetScreenCapture(option, &errorCode);
-    EXPECT_TRUE(logMsg.find("Write displayId or isNeedNotify or isNeedPointer failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write displayId or isNeedNotify or isNeedPointer failed") != std::string::npos);
     EXPECT_EQ(res, nullptr);
 
     MockMessageParcel::ClearAllErrorFlag();
@@ -2212,14 +2215,14 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetScreenCapture, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetPrimaryDisplayInfo, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ASSERT_TRUE(screenSessionManagerProxy != nullptr);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     auto res = screenSessionManagerProxy->GetPrimaryDisplayInfo();
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
     EXPECT_EQ(res, nullptr);
 
     MockMessageParcel::ClearAllErrorFlag();
@@ -2234,7 +2237,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetPrimaryDisplayInfo, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetDisplaySnapshotWithOption01, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ASSERT_TRUE(screenSessionManagerProxy != nullptr);
 
@@ -2245,13 +2248,13 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetDisplaySnapshotWithOption01, TestSize
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     auto res = screenSessionManagerProxy->GetDisplaySnapshotWithOption(option, &errorCode);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
     EXPECT_EQ(res, nullptr);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint64ErrorFlag(true);
     res = screenSessionManagerProxy->GetDisplaySnapshotWithOption(option, &errorCode);
-    EXPECT_TRUE(logMsg.find("Write displayId or isNeedNotify or isNeedPointer failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write displayId or isNeedNotify or isNeedPointer failed") != std::string::npos);
     EXPECT_EQ(res, nullptr);
 
     MockMessageParcel::ClearAllErrorFlag();
@@ -2267,7 +2270,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetDisplaySnapshotWithOption01, TestSize
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetDisplaySnapshotWithOption02, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ASSERT_TRUE(screenSessionManagerProxy != nullptr);
 
@@ -2278,19 +2281,19 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetDisplaySnapshotWithOption02, TestSize
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteFloatErrorFlag(true);
     auto res = screenSessionManagerProxy->GetDisplaySnapshotWithOption(option, &errorCode);
-    EXPECT_TRUE(logMsg.find("Write scale or rect failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write scale or rect failed") != std::string::npos);
     EXPECT_EQ(res, nullptr);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInt32ErrorFlag(true);
     res = screenSessionManagerProxy->GetDisplaySnapshotWithOption(option, &errorCode);
-    EXPECT_TRUE(logMsg.find("Write scale or rect failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write scale or rect failed") != std::string::npos);
     EXPECT_EQ(res, nullptr);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint32ErrorFlag(true);
     res = screenSessionManagerProxy->GetDisplaySnapshotWithOption(option, &errorCode);
-    EXPECT_TRUE(logMsg.find("Write scale or rect failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write scale or rect failed") != std::string::npos);
     EXPECT_EQ(res, nullptr);
 
     MockMessageParcel::ClearAllErrorFlag();
@@ -2305,7 +2308,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetDisplaySnapshotWithOption02, TestSize
  */
 HWTEST_F(ScreenSessionManagerProxyTest, SetScreenSkipProtectedWindow, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ASSERT_TRUE(screenSessionManagerProxy != nullptr);
 
@@ -2315,13 +2318,13 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetScreenSkipProtectedWindow, TestSize.L
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     auto res = screenSessionManagerProxy->SetScreenSkipProtectedWindow(screenIds, isEnable);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
     EXPECT_EQ(res, DMError::DM_ERROR_WRITE_INTERFACE_TOKEN_FAILED);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteBoolErrorFlag(true);
     res = screenSessionManagerProxy->SetScreenSkipProtectedWindow(screenIds, isEnable);
-    EXPECT_TRUE(logMsg.find("Write isEnable failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write isEnable failed") != std::string::npos);
     EXPECT_EQ(res, DMError::DM_ERROR_WRITE_DATA_FAILED);
 
     MockMessageParcel::ClearAllErrorFlag();
@@ -2336,7 +2339,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetScreenSkipProtectedWindow, TestSize.L
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetDisplayCapability, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ASSERT_TRUE(screenSessionManagerProxy != nullptr);
     std::string capabilitInfo;
@@ -2345,7 +2348,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetDisplayCapability, TestSize.Level1)
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     EXPECT_EQ(DMError::DM_ERROR_WRITE_INTERFACE_TOKEN_FAILED,
             screenSessionManagerProxy->GetDisplayCapability(capabilitInfo));
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     if (SceneBoardJudgement::IsSceneBoardEnabled()) {
@@ -2364,18 +2367,18 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetDisplayCapability, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, SetFoldStatusExpandAndLocked, Function | SmallTest | Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     screenSessionManagerProxy->SetFoldStatusExpandAndLocked(false);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken Failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken Failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint32ErrorFlag(true);
     screenSessionManagerProxy->SetFoldStatusExpandAndLocked(false);
-    EXPECT_TRUE(logMsg.find("Write lock fold display status failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write lock fold display status failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     screenSessionManagerProxy->SetFoldStatusExpandAndLocked(false);
@@ -2389,20 +2392,20 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetFoldStatusExpandAndLocked, Function |
  */
 HWTEST_F(ScreenSessionManagerProxyTest, SetPrimaryDisplaySystemDpi, Function | SmallTest | Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     float dpi = 2.2f;
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     auto ret = screenSessionManagerProxy->SetPrimaryDisplaySystemDpi(dpi);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
     EXPECT_EQ(DMError::DM_ERROR_WRITE_INTERFACE_TOKEN_FAILED, ret);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteFloatErrorFlag(true);
     ret = screenSessionManagerProxy->SetPrimaryDisplaySystemDpi(dpi);
-    EXPECT_TRUE(logMsg.find("write dpi failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("write dpi failed") != std::string::npos);
     EXPECT_EQ(DMError::DM_ERROR_IPC_FAILED, ret);
 
     MockMessageParcel::ClearAllErrorFlag();
@@ -2417,7 +2420,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetPrimaryDisplaySystemDpi, Function | S
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetScreenAreaOfDisplayArea, Function | SmallTest | Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     DisplayId displayId = 0;
     DMRect displayArea = DMRect::NONE();
@@ -2427,25 +2430,25 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetScreenAreaOfDisplayArea, Function | S
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     auto ret = screenSessionManagerProxy->GetScreenAreaOfDisplayArea(displayId, displayArea, screenId, screenArea);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
     EXPECT_EQ(DMError::DM_ERROR_WRITE_INTERFACE_TOKEN_FAILED, ret);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint64ErrorFlag(true);
     ret = screenSessionManagerProxy->GetScreenAreaOfDisplayArea(displayId, displayArea, screenId, screenArea);
-    EXPECT_TRUE(logMsg.find("Write displayId failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write displayId failed") != std::string::npos);
     EXPECT_EQ(DMError::DM_ERROR_IPC_FAILED, ret);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInt32ErrorFlag(true);
     ret = screenSessionManagerProxy->GetScreenAreaOfDisplayArea(displayId, displayArea, screenId, screenArea);
-    EXPECT_TRUE(logMsg.find("Write displayArea failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write displayArea failed") != std::string::npos);
     EXPECT_EQ(DMError::DM_ERROR_IPC_FAILED, ret);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint32ErrorFlag(true);
     ret = screenSessionManagerProxy->GetScreenAreaOfDisplayArea(displayId, displayArea, screenId, screenArea);
-    EXPECT_TRUE(logMsg.find("Write displayArea failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write displayArea failed") != std::string::npos);
     EXPECT_EQ(DMError::DM_ERROR_IPC_FAILED, ret);
 
     MockMessageParcel::ClearAllErrorFlag();
@@ -2484,16 +2487,16 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetPhysicalScreenIds, Function | SmallTe
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     ret = screenSessionManagerProxy->GetPhysicalScreenIds(screenIds);
-    EXPECT_EQ(DMRect::DM_ERROR_WRITE_INTERFACE_TOKEN_FAILED, ret);
+    EXPECT_EQ(DMError::DM_ERROR_WRITE_INTERFACE_TOKEN_FAILED, ret);
     
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(false);
     MockMessageParcel::SetReadInt32ErrorFlag(true);
     ret = screenSessionManagerProxy->GetPhysicalScreenIds(screenIds);
-    EXPECT_EQ(DMRect::DM_ERROR_IPC_FAILED, ret);
+    EXPECT_EQ(DMError::DM_ERROR_IPC_FAILED, ret);
 
     MockMessageParcel::SetReadInt32ErrorFlag(false);
     ret = screenSessionManagerProxy->GetPhysicalScreenIds(screenIds);
-    EXPECT_EQ(DMRect::DM_OK, ret);
+    EXPECT_EQ(DMError::DM_OK, ret);
 }
 
 /**
@@ -2509,8 +2512,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetVirtualScreenAutoRotation, Function |
     auto res = screenSessionManagerProxy->SetVirtualScreenAutoRotation(screenId, enable);
     EXPECT_EQ(DMError::DM_ERROR_INVALID_PARAM, res);
 
-    ScreenId screenId = 111;
-    bool enable = false;
+    screenId = 111;
 
     auto ret = screenSessionManagerProxy->SetVirtualScreenAutoRotation(screenId, enable);
     EXPECT_EQ(DMError::DM_ERROR_INVALID_PARAM, ret);
@@ -2529,44 +2531,44 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetVirtualScreenCursorMode, Function | S
     sptr<MockIRemoteObject> remoteMocker = nullptr;
     auto proxy = sptr<ScreenSessionManagerProxy>::MakeSptr(remoteMocker);
     DMError ret = proxy->SetVirtualScreenCursorMode(cursorScreenId, RSVirtualScreenCursorMode::HIDE);
-    EXPECT_TRUE(logMsg.find("remote is null") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("remote is null") != std::string::npos);
     EXPECT_EQ(ret, DMError::DM_ERROR_IPC_FAILED);
 
-    logMsg.clear();
+    g_logMsg.clear();
     MockMessageParcel::ClearAllErrorFlag();
     remoteMocker = sptr<MockIRemoteObject>::MakeSptr();
     proxy = sptr<ScreenSessionManagerProxy>::MakeSptr(remoteMocker);
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     ret = proxy->SetVirtualScreenCursorMode(cursorScreenId, RSVirtualScreenCursorMode::HIDE);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
     EXPECT_EQ(ret, DMError::DM_ERROR_WRITE_INTERFACE_TOKEN_FAILED);
 
-    logMsg.clear();
+    g_logMsg.clear();
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint64ErrorFlag(true);
     ret = proxy->SetVirtualScreenCursorMode(cursorScreenId, RSVirtualScreenCursorMode::HIDE);
-    EXPECT_TRUE(logMsg.find("Write screenId failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write screenId failed") != std::string::npos);
     EXPECT_EQ(ret, DMError::DM_ERROR_IPC_FAILED);
 
-    logMsg.clear();
+    g_logMsg.clear();
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint8ErrorFlag(true);
     ret = proxy->SetVirtualScreenCursorMode(cursorScreenId, RSVirtualScreenCursorMode::HIDE);
-    EXPECT_TRUE(logMsg.find("Write cursor mode failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write cursor mode failed") != std::string::npos);
     EXPECT_EQ(ret, DMError::DM_ERROR_IPC_FAILED);
 
-    logMsg.clear();
+    g_logMsg.clear();
     MockMessageParcel::ClearAllErrorFlag();
     remoteMocker->SetRequestResult(ERR_INVALID_DATA);
     ret = proxy->SetVirtualScreenCursorMode(cursorScreenId, RSVirtualScreenCursorMode::HIDE);
-    EXPECT_TRUE(logMsg.find("SendRequest failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("SendRequest failed") != std::string::npos);
     EXPECT_EQ(ret, DMError::DM_ERROR_IPC_FAILED);
     remoteMocker->SetRequestResult(ERR_NONE);
 
-    logMsg.clear();
+    g_logMsg.clear();
     MockMessageParcel::ClearAllErrorFlag();
     proxy->SetVirtualScreenCursorMode(cursorScreenId, RSVirtualScreenCursorMode::HIDE);
-    EXPECT_TRUE(logMsg.find("SendRequest failed") == std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("SendRequest failed") == std::string::npos);
     MockMessageParcel::ClearAllErrorFlag();
     LOG_SetCallback(nullptr);
 }
@@ -2578,7 +2580,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetVirtualScreenCursorMode, Function | S
  */
 HWTEST_F(ScreenSessionManagerProxyTest, SetScreenPrivacyWindowTagSwitch, Function | SmallTest | Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId mainScreenId = 0;
     std::vector<std::string> privacyWindowTag{"test1", "test2"};
@@ -2586,33 +2588,33 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetScreenPrivacyWindowTagSwitch, Functio
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     screenSessionManagerProxy->SetScreenPrivacyWindowTagSwitch(mainScreenId, privacyWindowTag, true);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint64ErrorFlag(true);
     screenSessionManagerProxy->SetScreenPrivacyWindowTagSwitch(mainScreenId, privacyWindowTag, true);
-    EXPECT_TRUE(logMsg.find("Write screenId failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write screenId failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteBoolErrorFlag(true);
     screenSessionManagerProxy->SetScreenPrivacyWindowTagSwitch(mainScreenId, privacyWindowTag, true);
-    EXPECT_TRUE(logMsg.find("Write enable failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write enable failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     screenSessionManagerProxy->SetScreenPrivacyWindowTagSwitch(mainScreenId, privacyWindowTag, true);
-    EXPECT_TRUE(logMsg.find("SendRequest failed") == std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("SendRequest failed") == std::string::npos);
 
     sptr<MockIRemoteObject> remoteMocker = sptr<MockIRemoteObject>::MakeSptr();
     auto proxy = sptr<ScreenSessionManagerProxy>::MakeSptr(remoteMocker);
     remoteMocker->SetRequestResult(ERR_INVALID_DATA);
     proxy->SetScreenPrivacyWindowTagSwitch(mainScreenId, privacyWindowTag, true);
-    EXPECT_TRUE(logMsg.find("SendRequest failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("SendRequest failed") != std::string::npos);
     remoteMocker->SetRequestResult(ERR_NONE);
 
     remoteMocker = nullptr;
     proxy = sptr<ScreenSessionManagerProxy>::MakeSptr(remoteMocker);
     proxy->SetScreenPrivacyWindowTagSwitch(mainScreenId, privacyWindowTag, true);
-    EXPECT_TRUE(logMsg.find("remote is null") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("remote is null") != std::string::npos);
     LOG_SetCallback(nullptr);
 }
 
@@ -2649,7 +2651,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, NotifySwitchUserAnimationFinish, TestSiz
  */
 HWTEST_F(ScreenSessionManagerProxyTest, NotifyIsFullScreenInForceSplitMode, TestSize.Level3)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     MockMessageParcel::ClearAllErrorFlag();
     auto proxy = sptr<ScreenSessionManagerProxy>::MakeSptr(nullptr);
@@ -2662,17 +2664,17 @@ HWTEST_F(ScreenSessionManagerProxyTest, NotifyIsFullScreenInForceSplitMode, Test
     remoteMocker->SetRequestResult(ERR_NONE);
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     proxy->NotifyIsFullScreenInForceSplitMode(0, true);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
     MockMessageParcel::ClearAllErrorFlag();
 
     MockMessageParcel::SetWriteInt32ErrorFlag(true);
     proxy->NotifyIsFullScreenInForceSplitMode(0, true);
-    EXPECT_TRUE(logMsg.find("Write uid failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write uid failed") != std::string::npos);
     MockMessageParcel::ClearAllErrorFlag();
 
     MockMessageParcel::SetWriteBoolErrorFlag(true);
     proxy->NotifyIsFullScreenInForceSplitMode(0, true);
-    EXPECT_TRUE(logMsg.find("Write isFullScreen failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write isFullScreen failed") != std::string::npos);
     MockMessageParcel::ClearAllErrorFlag();
     LOG_SetCallback(nullptr);
 }
@@ -2770,19 +2772,19 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetRoundedCorner, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetSupportsInput, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     bool supportInput;
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     screenSessionManagerProxy->GetSupportsInput(0, supportInput);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint64ErrorFlag(true);
     screenSessionManagerProxy->GetSupportsInput(0, supportInput);
-    EXPECT_TRUE(logMsg.find("Write displayId failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write displayId failed") != std::string::npos);
     LOG_SetCallback(nullptr);
 }
 
@@ -2793,24 +2795,24 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetSupportsInput, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, SetSupportsInput, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     bool supportInput = true;
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     screenSessionManagerProxy->SetSupportsInput(0, supportInput);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint64ErrorFlag(true);
     screenSessionManagerProxy->SetSupportsInput(0, supportInput);
-    EXPECT_TRUE(logMsg.find("Write displayId failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write displayId failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteBoolErrorFlag(true);
     screenSessionManagerProxy->SetSupportsInput(0, supportInput);
-    EXPECT_TRUE(logMsg.find("Write supportsInput failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write supportsInput failed") != std::string::npos);
     LOG_SetCallback(nullptr);
 }
 
@@ -2821,19 +2823,19 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetSupportsInput, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetRoundedCorner02, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     int radius;
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     screenSessionManagerProxy->GetRoundedCorner(0, radius);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint64ErrorFlag(true);
     screenSessionManagerProxy->GetRoundedCorner(0, radius);
-    EXPECT_TRUE(logMsg.find("Write displayId failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write displayId failed") != std::string::npos);
     LOG_SetCallback(nullptr);
 
     auto proxyNull = sptr<ScreenSessionManagerProxy>::MakeSptr(nullptr);
@@ -2940,19 +2942,19 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetSupportsInput01, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetBundleName, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     std::string bundleName = "";
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     screenSessionManagerProxy->GetBundleName(0, bundleName);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint64ErrorFlag(true);
     screenSessionManagerProxy->GetBundleName(0, bundleName);
-    EXPECT_TRUE(logMsg.find("Write displayId failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write displayId failed") != std::string::npos);
     LOG_SetCallback(nullptr);
 }
 
@@ -3012,7 +3014,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetBundleName01, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, SetOrientation02, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1234;
     Orientation orientation = Orientation::HORIZONTAL;
@@ -3020,7 +3022,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetOrientation02, TestSize.Level1)
     // remote == nullptr
     auto proxyNull = sptr<ScreenSessionManagerProxy>::MakeSptr(nullptr);
     proxyNull->SetOrientation(screenId, orientation, false);
-    EXPECT_TRUE(logMsg.find("remote is null") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("remote is null") != std::string::npos);
  
     // WriteInterfaceToken failed
     sptr<MockIRemoteObject> remoteMocker = sptr<MockIRemoteObject>::MakeSptr();
@@ -3028,43 +3030,43 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetOrientation02, TestSize.Level1)
     ASSERT_NE(proxy, nullptr);
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
-    logMsg.clear();
+    g_logMsg.clear();
     proxy->SetOrientation(screenId, orientation, false);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
  
     // Write screenId failed
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint64ErrorFlag(true);
-    logMsg.clear();
+    g_logMsg.clear();
     proxy->SetOrientation(screenId, orientation, false);
-    EXPECT_TRUE(logMsg.find("Write screenId failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write screenId failed") != std::string::npos);
  
     // Write orientation failed
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint32ErrorFlag(true);
-    logMsg.clear();
+    g_logMsg.clear();
     proxy->SetOrientation(screenId, orientation, false);
-    EXPECT_TRUE(logMsg.find("Write orientation failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write orientation failed") != std::string::npos);
  
     // Write isFromNapi failed
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteBoolErrorFlag(true);
-    logMsg.clear();
+    g_logMsg.clear();
     proxy->SetOrientation(screenId, orientation, false);
-    EXPECT_TRUE(logMsg.find("Write isFromNapi failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write isFromNapi failed") != std::string::npos);
  
     // SendRequest failed
     MockMessageParcel::ClearAllErrorFlag();
-    logMsg.clear();
+    g_logMsg.clear();
     remoteMocker->SetRequestResult(ERR_INVALID_DATA);
     proxy->SetOrientation(screenId, orientation, false);
-    EXPECT_TRUE(logMsg.find("SendRequest failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("SendRequest failed") != std::string::npos);
     remoteMocker->SetRequestResult(ERR_NONE);
  
     MockMessageParcel::ClearAllErrorFlag();
-    logMsg.clear();
+    g_logMsg.clear();
     proxy->SetOrientation(screenId, orientation, false);
-    EXPECT_FALSE(logMsg.find("SendRequest failed") != std::string::npos);
+    EXPECT_FALSE(g_logMsg.find("SendRequest failed") != std::string::npos);
     LOG_SetCallback(nullptr);
 }
 
@@ -3075,24 +3077,24 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetOrientation02, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, SetSkipColorSpaceConversion, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     bool isSkipColorSpaceConversion = true;
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     screenSessionManagerProxy->SetSkipColorSpaceConversion(0, isSkipColorSpaceConversion);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint64ErrorFlag(true);
     screenSessionManagerProxy->SetSkipColorSpaceConversion(0, isSkipColorSpaceConversion);
-    EXPECT_TRUE(logMsg.find("Write displayId failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write displayId failed") != std::string::npos);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteBoolErrorFlag(true);
     screenSessionManagerProxy->SetSkipColorSpaceConversion(0, isSkipColorSpaceConversion);
-    EXPECT_TRUE(logMsg.find("Write isSkipColorSpaceConversion failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write isSkipColorSpaceConversion failed") != std::string::npos);
     LOG_SetCallback(nullptr);
 }
 
@@ -3158,37 +3160,37 @@ HWTEST_F(ScreenSessionManagerProxyTest, ResizeVirtualScreen, TestSize.Level1)
     DMError ret = proxy->ResizeVirtualScreen(screenId, width, height, renderWidth, renderHeight);
     EXPECT_EQ(ret, DMError::DM_ERROR_REMOTE_CREATE_FAILED);
     // write token failed
-    logMsg.clear();
+    g_logMsg.clear();
     MockMessageParcel::ClearAllErrorFlag();
-    sptr<MockIRemoteObject> remoteMocker = sptr<MockIRemoteObject>::MakeSptr();
+    remoteMocker = sptr<MockIRemoteObject>::MakeSptr();
     proxy = sptr<ScreenSessionManagerProxy>::MakeSptr(remoteMocker);
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     ret = proxy->ResizeVirtualScreen(screenId, width, height, renderWidth, renderHeight);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
     EXPECT_EQ(ret, DMError::DM_ERROR_WRITE_INTERFACE_TOKEN_FAILED);
     // Write screenId failed
-    logMsg.clear();
+    g_logMsg.clear();
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint64ErrorFlag(true);
     ret = proxy->ResizeVirtualScreen(screenId, width, height, renderWidth, renderHeight);
-    EXPECT_TRUE(logMsg.find("WriteUnit64 screenId failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteUnit64 screenId failed") != std::string::npos);
     EXPECT_EQ(ret, DMError::DM_ERROR_IPC_FAILED);
     // Write uint32 failed
-    logMsg.clear();
+    g_logMsg.clear();
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetWriteUint32ErrorFlag(true);
     ret = proxy->ResizeVirtualScreen(screenId, width, height, renderWidth, renderHeight);
-    EXPECT_TRUE(logMsg.find("WriteUnit32 width failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteUnit32 width failed") != std::string::npos);
     EXPECT_EQ(ret, DMError::DM_ERROR_IPC_FAILED);
     // SendRequest failed
-    logMsg.clear();
+    g_logMsg.clear();
     MockMessageParcel::ClearAllErrorFlag();
     remoteMocker->SetRequestResult(ERR_INVALID_DATA);
     ret = proxy->ResizeVirtualScreen(screenId, width, height, renderWidth, renderHeight);
-    EXPECT_TRUE(logMsg.find("SendRequest failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("SendRequest failed") != std::string::npos);
     remoteMocker->SetRequestResult(ERR_NONE);
     // all success
-    logMsg.clear();
+    g_logMsg.clear();
     MockMessageParcel::ClearAllErrorFlag();
     ret = proxy->ResizeVirtualScreen(screenId, width, height, renderWidth, renderHeight);
     EXPECT_EQ(ret, DMError::DM_OK);
@@ -3201,7 +3203,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, ResizeVirtualScreen, TestSize.Level1)
  * @tc.desc: mock
  * @tc.type: FUNC
  */
-HWTEST_F(ScreenSessionManagerProxyTest2, SetHoverBlockListTestMockSendRequestFail, TestSize.Level1)
+HWTEST_F(ScreenSessionManagerProxyTest, SetHoverBlockListTestMockSendRequestFail, TestSize.Level1)
 {
     g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
@@ -3232,7 +3234,7 @@ HWTEST_F(ScreenSessionManagerProxyTest2, SetHoverBlockListTestMockSendRequestFai
  * @tc.desc: mock write string vector param fail
  * @tc.type: FUNC
  */
-HWTEST_F(ScreenSessionManagerProxyTest2, SetHoverBlockListTestMockWriteParamFail, TestSize.Level1)
+HWTEST_F(ScreenSessionManagerProxyTest, SetHoverBlockListTestMockWriteParamFail, TestSize.Level1)
 {
     #define ENABLE_MOCK_WRITE_STRING_VECTOR true
     g_logMsg.clear();
@@ -3255,7 +3257,7 @@ HWTEST_F(ScreenSessionManagerProxyTest2, SetHoverBlockListTestMockWriteParamFail
  * @tc.desc: mock remote nullptr
  * @tc.type: FUNC
  */
-HWTEST_F(ScreenSessionManagerProxyTest2, SetHoverBlockListTestMockRemoteNullptr, TestSize.Level1)
+HWTEST_F(ScreenSessionManagerProxyTest, SetHoverBlockListTestMockRemoteNullptr, TestSize.Level1)
 {
     g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
@@ -3377,7 +3379,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, IsCapturedByBundleNameList006, TestSize.
  */
 HWTEST_F(ScreenSessionManagerProxyTest, SetOrientationWithOptions01, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1234;
     Orientation orientation = Orientation::HORIZONTAL;
@@ -3389,7 +3391,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetOrientationWithOptions01, TestSize.Le
     auto proxyNull = sptr<ScreenSessionManagerProxy>::MakeSptr(nullptr);
     auto ret = proxyNull->SetOrientation(screenId, orientation, options, false);
     EXPECT_EQ(ret, DMError::DM_ERROR_NULLPTR);
-    EXPECT_TRUE(logMsg.find("remote is null") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("remote is null") != std::string::npos);
     LOG_SetCallback(nullptr);
 }
 
@@ -3400,7 +3402,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetOrientationWithOptions01, TestSize.Le
  */
 HWTEST_F(ScreenSessionManagerProxyTest, SetOrientationWithOptions02, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1234;
     Orientation orientation = Orientation::HORIZONTAL;
@@ -3415,7 +3417,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetOrientationWithOptions02, TestSize.Le
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     auto ret = proxy->SetOrientation(screenId, orientation, options, false);
     EXPECT_EQ(ret, DMError::DM_ERROR_WRITE_INTERFACE_TOKEN_FAILED);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(false);
     LOG_SetCallback(nullptr);
 }
@@ -3427,7 +3429,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetOrientationWithOptions02, TestSize.Le
  */
 HWTEST_F(ScreenSessionManagerProxyTest, SetOrientationWithOptions03, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1234;
     Orientation orientation = Orientation::HORIZONTAL;
@@ -3442,7 +3444,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetOrientationWithOptions03, TestSize.Le
     MockMessageParcel::SetWriteUint64ErrorFlag(true);
     auto ret = proxy->SetOrientation(screenId, orientation, options, false);
     EXPECT_EQ(ret, DMError::DM_ERROR_IPC_FAILED);
-    EXPECT_TRUE(logMsg.find("Write screenId failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write screenId failed") != std::string::npos);
     MockMessageParcel::SetWriteUint64ErrorFlag(false);
     LOG_SetCallback(nullptr);
 }
@@ -3454,7 +3456,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetOrientationWithOptions03, TestSize.Le
  */
 HWTEST_F(ScreenSessionManagerProxyTest, SetOrientationWithOptions04, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1234;
     Orientation orientation = Orientation::HORIZONTAL;
@@ -3469,7 +3471,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetOrientationWithOptions04, TestSize.Le
     MockMessageParcel::SetWriteUint32ErrorFlag(true);
     auto ret = proxy->SetOrientation(screenId, orientation, options, false);
     EXPECT_EQ(ret, DMError::DM_ERROR_IPC_FAILED);
-    EXPECT_TRUE(logMsg.find("Write orientation failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write orientation failed") != std::string::npos);
     MockMessageParcel::SetWriteUint32ErrorFlag(false);
     LOG_SetCallback(nullptr);
 }
@@ -3481,7 +3483,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetOrientationWithOptions04, TestSize.Le
  */
 HWTEST_F(ScreenSessionManagerProxyTest, SetOrientationWithOptions05, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1234;
     Orientation orientation = Orientation::HORIZONTAL;
@@ -3496,7 +3498,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetOrientationWithOptions05, TestSize.Le
     MockMessageParcel::SetWriteBoolErrorFlag(true);
     auto ret = proxy->SetOrientation(screenId, orientation, options, false);
     EXPECT_EQ(ret, DMError::DM_ERROR_IPC_FAILED);
-    EXPECT_TRUE(logMsg.find("Write needAnimation failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write needAnimation failed") != std::string::npos);
     MockMessageParcel::SetWriteBoolErrorFlag(false);
     LOG_SetCallback(nullptr);
 }
@@ -3508,7 +3510,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetOrientationWithOptions05, TestSize.Le
  */
 HWTEST_F(ScreenSessionManagerProxyTest, SetOrientationWithOptions06, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1234;
     Orientation orientation = Orientation::HORIZONTAL;
@@ -3523,7 +3525,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetOrientationWithOptions06, TestSize.Le
     remoteMocker->SetRequestResult(ERR_INVALID_DATA);
     auto ret = proxy->SetOrientation(screenId, orientation, options, false);
     EXPECT_EQ(ret, DMError::DM_ERROR_IPC_FAILED);
-    EXPECT_TRUE(logMsg.find("SendRequest failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("SendRequest failed") != std::string::npos);
     remoteMocker->SetRequestResult(ERR_NONE);
     LOG_SetCallback(nullptr);
 }
@@ -3556,7 +3558,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetOrientationWithOptions09, TestSize.Le
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetScreenCapability01, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1001;
     ScreenCapability capability;
@@ -3564,7 +3566,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetScreenCapability01, TestSize.Level1)
     auto proxy = sptr<ScreenSessionManagerProxy>::MakeSptr(nullptr);
     auto ret = proxy->GetScreenCapability(screenId, capability);
     EXPECT_EQ(ret, DMError::DM_ERROR_NULLPTR);
-    EXPECT_TRUE(logMsg.find("remote is nullptr") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("remote is nullptr") != std::string::npos);
     LOG_SetCallback(nullptr);
 }
 
@@ -3575,7 +3577,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetScreenCapability01, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetScreenCapability02, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1001;
     ScreenCapability capability;
@@ -3586,7 +3588,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetScreenCapability02, TestSize.Level1)
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     auto ret = proxy->GetScreenCapability(screenId, capability);
     EXPECT_EQ(ret, DMError::DM_ERROR_WRITE_INTERFACE_TOKEN_FAILED);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(false);
     LOG_SetCallback(nullptr);
 }
@@ -3598,7 +3600,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetScreenCapability02, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetScreenCapability03, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1001;
     ScreenCapability capability;
@@ -3609,7 +3611,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetScreenCapability03, TestSize.Level1)
     MockMessageParcel::SetWriteUint64ErrorFlag(true);
     auto ret = proxy->GetScreenCapability(screenId, capability);
     EXPECT_EQ(ret, DMError::DM_ERROR_IPC_FAILED);
-    EXPECT_TRUE(logMsg.find("WriteUint64 screenId failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteUint64 screenId failed") != std::string::npos);
     MockMessageParcel::SetWriteUint64ErrorFlag(false);
     LOG_SetCallback(nullptr);
 }
@@ -3621,7 +3623,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetScreenCapability03, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetScreenCapability04, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1001;
     ScreenCapability capability;
@@ -3632,7 +3634,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetScreenCapability04, TestSize.Level1)
     remoteMocker->SetRequestResult(ERR_INVALID_DATA);
     auto ret = proxy->GetScreenCapability(screenId, capability);
     EXPECT_EQ(ret, DMError::DM_ERROR_IPC_FAILED);
-    EXPECT_TRUE(logMsg.find("SendRequest failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("SendRequest failed") != std::string::npos);
     remoteMocker->SetRequestResult(ERR_NONE);
     LOG_SetCallback(nullptr);
 }
@@ -3666,7 +3668,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetScreenCapability05, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, AddVirtualScreenSurface01, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1001;
     sptr<IBufferProducer> surface = nullptr;
@@ -3675,7 +3677,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, AddVirtualScreenSurface01, TestSize.Leve
     auto proxy = sptr<ScreenSessionManagerProxy>::MakeSptr(nullptr);
     auto ret = proxy->AddVirtualScreenSurface(screenId, surface, surfaceRegion);
     EXPECT_EQ(ret, DMError::DM_ERROR_REMOTE_CREATE_FAILED);
-    EXPECT_TRUE(logMsg.find("remote is nullptr") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("remote is nullptr") != std::string::npos);
     LOG_SetCallback(nullptr);
 }
 
@@ -3686,7 +3688,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, AddVirtualScreenSurface01, TestSize.Leve
  */
 HWTEST_F(ScreenSessionManagerProxyTest, AddVirtualScreenSurface02, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1001;
     sptr<IBufferProducer> surface = nullptr;
@@ -3698,7 +3700,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, AddVirtualScreenSurface02, TestSize.Leve
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     auto ret = proxy->AddVirtualScreenSurface(screenId, surface, surfaceRegion);
     EXPECT_EQ(ret, DMError::DM_ERROR_WRITE_INTERFACE_TOKEN_FAILED);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(false);
     LOG_SetCallback(nullptr);
 }
@@ -3710,7 +3712,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, AddVirtualScreenSurface02, TestSize.Leve
  */
 HWTEST_F(ScreenSessionManagerProxyTest, AddVirtualScreenSurface03, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1001;
     sptr<IBufferProducer> surface = nullptr;
@@ -3722,7 +3724,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, AddVirtualScreenSurface03, TestSize.Leve
     MockMessageParcel::SetWriteUint64ErrorFlag(true);
     auto ret = proxy->AddVirtualScreenSurface(screenId, surface, surfaceRegion);
     EXPECT_EQ(ret, DMError::DM_ERROR_IPC_FAILED);
-    EXPECT_TRUE(logMsg.find("Write screenId/surface/surfaceRegion failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write screenId/surface/surfaceRegion failed") != std::string::npos);
     MockMessageParcel::SetWriteUint64ErrorFlag(false);
     LOG_SetCallback(nullptr);
 }
@@ -3734,7 +3736,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, AddVirtualScreenSurface03, TestSize.Leve
  */
 HWTEST_F(ScreenSessionManagerProxyTest, AddVirtualScreenSurface04, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1001;
     sptr<IBufferProducer> surface = nullptr;
@@ -3746,7 +3748,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, AddVirtualScreenSurface04, TestSize.Leve
     remoteMocker->SetRequestResult(ERR_INVALID_DATA);
     auto ret = proxy->AddVirtualScreenSurface(screenId, surface, surfaceRegion);
     EXPECT_EQ(ret, DMError::DM_ERROR_IPC_FAILED);
-    EXPECT_TRUE(logMsg.find("SendRequest failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("SendRequest failed") != std::string::npos);
     remoteMocker->SetRequestResult(ERR_NONE);
     LOG_SetCallback(nullptr);
 }
@@ -3777,7 +3779,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, AddVirtualScreenSurface05, TestSize.Leve
  */
 HWTEST_F(ScreenSessionManagerProxyTest, RemoveVirtualScreenSurface01, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1001;
     sptr<IBufferProducer> surface = nullptr;
@@ -3785,7 +3787,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, RemoveVirtualScreenSurface01, TestSize.L
     auto proxy = sptr<ScreenSessionManagerProxy>::MakeSptr(nullptr);
     auto ret = proxy->RemoveVirtualScreenSurface(screenId, surface);
     EXPECT_EQ(ret, DMError::DM_ERROR_REMOTE_CREATE_FAILED);
-    EXPECT_TRUE(logMsg.find("remote is nullptr") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("remote is nullptr") != std::string::npos);
     LOG_SetCallback(nullptr);
 }
 
@@ -3796,7 +3798,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, RemoveVirtualScreenSurface01, TestSize.L
  */
 HWTEST_F(ScreenSessionManagerProxyTest, RemoveVirtualScreenSurface02, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1001;
     sptr<IBufferProducer> surface = nullptr;
@@ -3807,7 +3809,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, RemoveVirtualScreenSurface02, TestSize.L
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     auto ret = proxy->RemoveVirtualScreenSurface(screenId, surface);
     EXPECT_EQ(ret, DMError::DM_ERROR_WRITE_INTERFACE_TOKEN_FAILED);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(false);
     LOG_SetCallback(nullptr);
 }
@@ -3819,7 +3821,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, RemoveVirtualScreenSurface02, TestSize.L
  */
 HWTEST_F(ScreenSessionManagerProxyTest, RemoveVirtualScreenSurface03, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1001;
     sptr<IBufferProducer> surface = nullptr;
@@ -3830,7 +3832,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, RemoveVirtualScreenSurface03, TestSize.L
     MockMessageParcel::SetWriteUint64ErrorFlag(true);
     auto ret = proxy->RemoveVirtualScreenSurface(screenId, surface);
     EXPECT_EQ(ret, DMError::DM_ERROR_IPC_FAILED);
-    EXPECT_TRUE(logMsg.find("Write screenId/surface failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write screenId/surface failed") != std::string::npos);
     MockMessageParcel::SetWriteUint64ErrorFlag(false);
     LOG_SetCallback(nullptr);
 }
@@ -3842,7 +3844,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, RemoveVirtualScreenSurface03, TestSize.L
  */
 HWTEST_F(ScreenSessionManagerProxyTest, RemoveVirtualScreenSurface04, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1001;
     sptr<IBufferProducer> surface = nullptr;
@@ -3853,7 +3855,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, RemoveVirtualScreenSurface04, TestSize.L
     remoteMocker->SetRequestResult(ERR_INVALID_DATA);
     auto ret = proxy->RemoveVirtualScreenSurface(screenId, surface);
     EXPECT_EQ(ret, DMError::DM_ERROR_IPC_FAILED);
-    EXPECT_TRUE(logMsg.find("SendRequest failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("SendRequest failed") != std::string::npos);
     remoteMocker->SetRequestResult(ERR_NONE);
     LOG_SetCallback(nullptr);
 }
@@ -3883,7 +3885,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, RemoveVirtualScreenSurface05, TestSize.L
  */
 HWTEST_F(ScreenSessionManagerProxyTest, AddVirtualScreenSurface06, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1001;
     sptr<IBufferProducer> surface = nullptr;
@@ -3895,7 +3897,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, AddVirtualScreenSurface06, TestSize.Leve
     MockMessageParcel::SetWriteInt32ErrorFlag(true);
     auto ret = proxy->AddVirtualScreenSurface(screenId, surface, surfaceRegion);
     EXPECT_EQ(ret, DMError::DM_ERROR_IPC_FAILED);
-    EXPECT_TRUE(logMsg.find("Write screenId/surface/surfaceRegion failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write screenId/surface/surfaceRegion failed") != std::string::npos);
     MockMessageParcel::SetWriteInt32ErrorFlag(false);
     LOG_SetCallback(nullptr);
 }
@@ -3907,7 +3909,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, AddVirtualScreenSurface06, TestSize.Leve
  */
 HWTEST_F(ScreenSessionManagerProxyTest, AddVirtualScreenSurface07, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1001;
     sptr<IBufferProducer> surface = nullptr;
@@ -3930,7 +3932,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, AddVirtualScreenSurface07, TestSize.Leve
  */
 HWTEST_F(ScreenSessionManagerProxyTest, AddVirtualScreenSurface08, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1001;
     sptr<IBufferProducer> surface = nullptr;
@@ -3942,7 +3944,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, AddVirtualScreenSurface08, TestSize.Leve
     MockMessageParcel::SetWriteBoolErrorFlag(true);
     auto ret = proxy->AddVirtualScreenSurface(screenId, surface, surfaceRegion);
     EXPECT_EQ(ret, DMError::DM_ERROR_IPC_FAILED);
-    EXPECT_TRUE(logMsg.find("Write screenId/surface/surfaceRegion failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write screenId/surface/surfaceRegion failed") != std::string::npos);
     MockMessageParcel::SetWriteBoolErrorFlag(false);
     LOG_SetCallback(nullptr);
 }
@@ -3954,7 +3956,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, AddVirtualScreenSurface08, TestSize.Leve
  */
 HWTEST_F(ScreenSessionManagerProxyTest, RemoveVirtualScreenSurface06, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1001;
     sptr<IBufferProducer> surface = nullptr;
@@ -3965,7 +3967,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, RemoveVirtualScreenSurface06, TestSize.L
     MockMessageParcel::SetWriteBoolErrorFlag(true);
     auto ret = proxy->RemoveVirtualScreenSurface(screenId, surface);
     EXPECT_EQ(ret, DMError::DM_ERROR_IPC_FAILED);
-    EXPECT_TRUE(logMsg.find("Write screenId/surface failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write screenId/surface failed") != std::string::npos);
     MockMessageParcel::SetWriteBoolErrorFlag(false);
     LOG_SetCallback(nullptr);
 }
@@ -3977,7 +3979,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, RemoveVirtualScreenSurface06, TestSize.L
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetRenderSession01, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 0;
 
@@ -3985,7 +3987,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetRenderSession01, TestSize.Level1)
     auto proxy = sptr<ScreenSessionManagerProxy>::MakeSptr(remoteMocker);
     auto ret = proxy->GetRenderSession(screenId);
     EXPECT_EQ(ret, nullptr);
-    EXPECT_TRUE(logMsg.find("remote is null") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("remote is null") != std::string::npos);
     LOG_SetCallback(nullptr);
 }
 
@@ -3996,7 +3998,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetRenderSession01, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetRenderSession02, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 0;
 
@@ -4006,7 +4008,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetRenderSession02, TestSize.Level1)
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
     auto ret = proxy->GetRenderSession(screenId);
     EXPECT_EQ(ret, nullptr);
-    EXPECT_TRUE(logMsg.find("WriteInterfaceToken Failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken Failed") != std::string::npos);
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(false);
     LOG_SetCallback(nullptr);
 }
@@ -4018,7 +4020,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetRenderSession02, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetRenderSession03, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1001;
 
@@ -4028,7 +4030,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetRenderSession03, TestSize.Level1)
     MockMessageParcel::SetWriteUint64ErrorFlag(true);
     auto ret = proxy->GetRenderSession(screenId);
     EXPECT_EQ(ret, nullptr);
-    EXPECT_TRUE(logMsg.find("Write screenId failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Write screenId failed") != std::string::npos);
     MockMessageParcel::SetWriteUint64ErrorFlag(false);
     LOG_SetCallback(nullptr);
 }
@@ -4040,7 +4042,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetRenderSession03, TestSize.Level1)
  */
 HWTEST_F(ScreenSessionManagerProxyTest, GetRenderSession04, TestSize.Level1)
 {
-    logMsg.clear();
+    g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     ScreenId screenId = 1001;
 
@@ -4050,7 +4052,7 @@ HWTEST_F(ScreenSessionManagerProxyTest, GetRenderSession04, TestSize.Level1)
     remoteMocker->SetRequestResult(ERR_INVALID_DATA);
     auto ret = proxy->GetRenderSession(screenId);
     EXPECT_EQ(ret, nullptr);
-    EXPECT_TRUE(logMsg.find("Send TRANS_ID_GET_RENDER_SESSION request failed") != std::string::npos);
+    EXPECT_TRUE(g_logMsg.find("Send TRANS_ID_GET_RENDER_SESSION request failed") != std::string::npos);
     remoteMocker->SetRequestResult(ERR_NONE);
     LOG_SetCallback(nullptr);
 }

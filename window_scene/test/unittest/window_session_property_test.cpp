@@ -2221,8 +2221,9 @@ HWTEST_F(WindowSessionPropertyTest, UnmarshallingFbTemplateInfoTest, TestSize.Le
 
     Parcel parcel;
     std::shared_ptr<Media::PixelMap> icon;
-    FloatingBallTemplateInfo fbTemplateInfo {{1, "fb", "fb_content", "red", "green", "blue", 0, true, false, 0, true},
-        icon, "test"};
+    FloatingBallTemplateInfo fbTemplateInfo(
+        FloatingBallTemplateBaseInfo(1, "fb", "fb_content", "red", "green", "blue", true, 0, false, 0, true, "test"),
+        icon);
     property->UnmarshallingFbTemplateInfo(parcel, property);
     ASSERT_NE(property->GetFbTemplateInfo().template_, fbTemplateInfo.template_);
     ASSERT_NE(property->GetFbTemplateInfo().title_, fbTemplateInfo.title_);

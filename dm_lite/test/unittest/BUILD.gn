@@ -44,6 +44,15 @@ dm_unittest_common_lite_deps = [
     "//third_party/googletest:gtest_main",
   ]
 
+test_external_deps = [
+  "access_token:libaccesstoken_sdk",
+  "access_token:libnativetoken",
+  "access_token:libtoken_setproc",
+  "c_utils:utils",
+  "hilog:libhilog",
+  "ipc:ipc_single",
+]
+
 ohos_unittest("dm_display_lite_test") {
   cflags = [
     "-Dprivate = public",
@@ -56,6 +65,7 @@ ohos_unittest("dm_display_lite_test") {
 
   deps = [ ":dm_unittest_common_lite" ]
   deps += dm_unittest_common_lite_deps
+  external_deps = test_external_deps
 }
 
 ohos_unittest("dm_display_manager_adapter_lite_test") {
@@ -65,6 +75,7 @@ ohos_unittest("dm_display_manager_adapter_lite_test") {
 
   deps = [ ":dm_unittest_common_lite" ]
   deps += dm_unittest_common_lite_deps
+  external_deps = test_external_deps
 }
 
 ohos_unittest("dm_display_manager_lite_test") {
@@ -76,6 +87,7 @@ ohos_unittest("dm_display_manager_lite_test") {
 
   deps = [ ":dm_unittest_common_lite" ]
   deps += dm_unittest_common_lite_deps
+  external_deps = test_external_deps
 }
 
 ohos_unittest("dm_display_lite_power_unit_test") {
@@ -87,6 +99,7 @@ ohos_unittest("dm_display_lite_power_unit_test") {
 
   deps = [ ":dm_unittest_common_lite" ]
   deps += dm_unittest_common_lite_deps
+  external_deps = test_external_deps
 }
 
 ohos_unittest("dm_display_lite_proxy_test") {
@@ -98,6 +111,7 @@ ohos_unittest("dm_display_lite_proxy_test") {
 
   deps = [ ":dm_unittest_common_lite" ]
   deps += dm_unittest_common_lite_deps
+  external_deps = test_external_deps
 }
 
 ohos_unittest("dm_display_manager_proxy_mock_test") {
@@ -113,7 +127,8 @@ ohos_unittest("dm_display_manager_proxy_mock_test") {
   deps = [ ":dm_unittest_common_lite" ]
   deps += dm_unittest_common_lite_deps
 
-  external_deps = [
+  external_deps = test_external_deps
+  external_deps += [
     "googletest:gmock",
     "googletest:gtest",
     "googletest:gtest_main",
@@ -129,7 +144,7 @@ ohos_unittest("dm_display_manager_lite_proxy_test") {
 
   deps = [ ":dm_unittest_common_lite" ]
   deps += dm_unittest_common_lite_deps
-  external_deps = [ "hilog:libhilog" ]
+  external_deps = test_external_deps
 }
 
 ohos_unittest("dm_screen_manager_lite_test") {
@@ -141,10 +156,8 @@ ohos_unittest("dm_screen_manager_lite_test") {
 
   deps = [ ":dm_unittest_common_lite" ]
   deps += dm_unittest_common_lite_deps
-  external_deps = [
-    "hilog:libhilog",
-    "googletest:gmock",
-  ]
+  external_deps = test_external_deps
+  external_deps += [ "googletest:gmock" ]
 }
 
 ## Build dm_unittest_common_lite.a {{{

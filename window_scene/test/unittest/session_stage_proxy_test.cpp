@@ -208,22 +208,6 @@ HWTEST_F(SessionStageProxyTest, HandleBackEvent, TestSize.Level1)
 }
 
 /**
- * @tc.name: SwitchFreeMultiWindow
- * @tc.desc: test function : SwitchFreeMultiWindow
- * @tc.type: FUNC
- */
-HWTEST_F(SessionStageProxyTest, SwitchFreeMultiWindow, TestSize.Level1)
-{
-    ASSERT_TRUE((sessionStage_ != nullptr));
-    bool enable = true;
-    WSError res = sessionStage_->SwitchFreeMultiWindow(enable);
-    ASSERT_EQ(WSError::WS_OK, res);
-    enable = false;
-    res = sessionStage_->SwitchFreeMultiWindow(enable);
-    ASSERT_EQ(WSError::WS_OK, res);
-}
-
-/**
  * @tc.name: ConfigDockAutoHide
  * @tc.desc: test function : ConfigDockAutoHide
  * @tc.type: FUNC

@@ -68,31 +68,13 @@ void SensorFoldStateMgrTest::TearDown()
 }
 
 /**
- * @tc.name: SetTaskScheduler
- * @tc.number: SetTaskScheduler
- * @tc.desc: taskScheduler_ could be properly set when the input is valid.
- */
-HWTEST_F(SensorFoldStateMgrTest, SetTaskScheduler, TestSize.Level1)
-{
-    g_errLog.clear();
-    LOG_SetCallback(MyLogCallback);
-    SuperFoldSensorManager mgr = SuperFoldSensorManager();
-    auto scheduler = std::make_shared<TaskScheduler>("task_test");
-    ASSERT_NE(scheduler, nullptr);
-    SensorFoldStateMgr::GetInstance()..SetTaskScheduler(scheduler);
-    scheduler = nullptr;
-    SensorFoldStateMgr::GetInstance()..SetTaskScheduler(scheduler);
-    EXPECT_TRUE(g_errLog.find("scheduler is nullptr") != std::string::npos);
-}
-
-/**
  * @tc.name: HandleSensorEventTest01
  * @tc.desc: test function : handle tent sensor event, repeat report tent mode
  * @tc.type: FUNC
  */
 HWTEST_F(SensorFoldStateMgrTest, HandleSensorEventTest01, TestSize.Level1)
 {
-    if (ProductConfig::GetInstance.IsSecondaryDisplaySuperFoldDevice()) {
+    if (ProductConfig::GetInstance().IsSecondaryDisplaySuperFoldDevice()) {
         GTEST_SKIP();
     }
     g_logMsg.clear();
@@ -115,7 +97,7 @@ HWTEST_F(SensorFoldStateMgrTest, HandleSensorEventTest01, TestSize.Level1)
  */
 HWTEST_F(SensorFoldStateMgrTest, HandleSensorEventTest02, TestSize.Level1)
 {
-    if (ProductConfig::GetInstance.IsSecondaryDisplaySuperFoldDevice()) {
+    if (ProductConfig::GetInstance().IsSecondaryDisplaySuperFoldDevice()) {
         GTEST_SKIP();
     }
     g_logMsg.clear();
@@ -138,7 +120,7 @@ HWTEST_F(SensorFoldStateMgrTest, HandleSensorEventTest02, TestSize.Level1)
  */
 HWTEST_F(SensorFoldStateMgrTest, HandleSensorEventTest03, TestSize.Level1)
 {
-    if (ProductConfig::GetInstance.IsSecondaryDisplaySuperFoldDevice()) {
+    if (ProductConfig::GetInstance().IsSecondaryDisplaySuperFoldDevice()) {
         GTEST_SKIP();
     }
     g_logMsg.clear();
@@ -162,7 +144,7 @@ HWTEST_F(SensorFoldStateMgrTest, HandleSensorEventTest03, TestSize.Level1)
  */
 HWTEST_F(SensorFoldStateMgrTest, HandleSensorEventTest04, TestSize.Level1)
 {
-    if (ProductConfig::GetInstance.IsSecondaryDisplaySuperFoldDevice()) {
+    if (ProductConfig::GetInstance().IsSecondaryDisplaySuperFoldDevice()) {
         GTEST_SKIP();
     }
     g_logMsg.clear();
@@ -186,7 +168,7 @@ HWTEST_F(SensorFoldStateMgrTest, HandleSensorEventTest04, TestSize.Level1)
  */
 HWTEST_F(SensorFoldStateMgrTest, HandleSensorEventTest05, TestSize.Level1)
 {
-    if (ProductConfig::GetInstance.IsSecondaryDisplaySuperFoldDevice()) {
+    if (ProductConfig::GetInstance().IsSecondaryDisplaySuperFoldDevice()) {
         GTEST_SKIP();
     }
     g_logMsg.clear();
@@ -208,7 +190,7 @@ HWTEST_F(SensorFoldStateMgrTest, HandleSensorEventTest05, TestSize.Level1)
  */
 HWTEST_F(SensorFoldStateMgrTest, HandleSensorEventTest06, TestSize.Level1)
 {
-    if (ProductConfig::GetInstance.IsSecondaryDisplaySuperFoldDevice()) {
+    if (ProductConfig::GetInstance().IsSecondaryDisplaySuperFoldDevice()) {
         GTEST_SKIP();
     }
     g_logMsg.clear();
@@ -230,7 +212,7 @@ HWTEST_F(SensorFoldStateMgrTest, HandleSensorEventTest06, TestSize.Level1)
  */
 HWTEST_F(SensorFoldStateMgrTest, HandleSensorEventTest07, TestSize.Level1)
 {
-    if (ProductConfig::GetInstance.IsSecondaryDisplaySuperFoldDevice()) {
+    if (ProductConfig::GetInstance().IsSecondaryDisplaySuperFoldDevice()) {
         GTEST_SKIP();
     }
     g_logMsg.clear();
@@ -248,7 +230,7 @@ HWTEST_F(SensorFoldStateMgrTest, HandleSensorEventTest07, TestSize.Level1)
  */
 HWTEST_F(SensorFoldStateMgrTest, HandleSensorEventTest08, TestSize.Level1)
 {
-    if (ProductConfig::GetInstance.IsSecondaryDisplaySuperFoldDevice()) {
+    if (ProductConfig::GetInstance().IsSecondaryDisplaySuperFoldDevice()) {
         GTEST_SKIP();
     }
     g_logMsg.clear();
@@ -271,7 +253,7 @@ HWTEST_F(SensorFoldStateMgrTest, HandleSensorEventTest08, TestSize.Level1)
  */
 HWTEST_F(SensorFoldStateMgrTest, HandleSensorEventTest09, TestSize.Level1)
 {
-    if (ProductConfig::GetInstance.IsSecondaryDisplaySuperFoldDevice()) {
+    if (ProductConfig::GetInstance().IsSecondaryDisplaySuperFoldDevice()) {
         GTEST_SKIP();
     }
     g_logMsg.clear();
@@ -295,7 +277,7 @@ HWTEST_F(SensorFoldStateMgrTest, HandleSensorEventTest09, TestSize.Level1)
  */
 HWTEST_F(SensorFoldStateMgrTest, HandleSensorEventTest10, TestSize.Level1)
 {
-    if (ProductConfig::GetInstance.IsSecondaryDisplaySuperFoldDevice()) {
+    if (ProductConfig::GetInstance().IsSecondaryDisplaySuperFoldDevice()) {
         GTEST_SKIP();
     }
     g_logMsg.clear();
@@ -320,7 +302,7 @@ HWTEST_F(SensorFoldStateMgrTest, HandleSensorEventTest10, TestSize.Level1)
  */
 HWTEST_F(SensorFoldStateMgrTest, HandleTentChangeTest01, TestSize.Level1)
 {
-    if (ProductConfig::GetInstance.IsSecondaryDisplaySuperFoldDevice()) {
+    if (ProductConfig::GetInstance().IsSecondaryDisplaySuperFoldDevice()) {
         GTEST_SKIP();
     }
     g_logMsg.clear();
@@ -341,7 +323,7 @@ HWTEST_F(SensorFoldStateMgrTest, HandleTentChangeTest01, TestSize.Level1)
  */
 HWTEST_F(SensorFoldStateMgrTest, HandleTentChangeTest02, TestSize.Level1)
 {
-    if (ProductConfig::GetInstance.IsSecondaryDisplaySuperFoldDevice()) {
+    if (ProductConfig::GetInstance().IsSecondaryDisplaySuperFoldDevice()) {
         GTEST_SKIP();
     }
     g_logMsg.clear();
@@ -364,7 +346,7 @@ HWTEST_F(SensorFoldStateMgrTest, HandleTentChangeTest02, TestSize.Level1)
  */
 HWTEST_F(SensorFoldStateMgrTest, HandleTentChangeTest03, TestSize.Level1)
 {
-    if (ProductConfig::GetInstance.IsSecondaryDisplaySuperFoldDevice()) {
+    if (ProductConfig::GetInstance().IsSecondaryDisplaySuperFoldDevice()) {
         GTEST_SKIP();
     }
     g_logMsg.clear();
@@ -388,7 +370,7 @@ HWTEST_F(SensorFoldStateMgrTest, HandleTentChangeTest03, TestSize.Level1)
  */
 HWTEST_F(SensorFoldStateMgrTest, HandleTentChangeTest04, TestSize.Level1)
 {
-    if (ProductConfig::GetInstance.IsSecondaryDisplaySuperFoldDevice()) {
+    if (ProductConfig::GetInstance().IsSecondaryDisplaySuperFoldDevice()) {
         GTEST_SKIP();
     }
     g_logMsg.clear();

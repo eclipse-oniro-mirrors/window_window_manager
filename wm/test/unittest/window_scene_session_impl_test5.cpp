@@ -2204,7 +2204,7 @@ HWTEST_F(WindowSceneSessionImplTest5, SetWindowAnchorInfo02, Function | SmallTes
 
     // Setup PC configuration
     window->windowSystemConfig_.freeMultiWindowSupport_ = true;
-    window->windowSystemConfig_.windowUIType_ = windowUIType::PC_WINDOW;
+    window->windowSystemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
 
     WindowAnchorInfo windowAnchorInfo = { true, WindowAnchor::BOTTOM_END, 0, 0 };
     property->subWindowLevel_ = 1;
@@ -2253,7 +2253,7 @@ HWTEST_F(WindowSceneSessionImplTest5, SetWindowAnchorInfo03, Function | SmallTes
     property->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
 
     window->windowSystemConfig_.freeMultiWindowSupport_ = true;
-    window->windowSystemConfig_.windowUIType_ = windowUIType::PC_WINDOW;
+    window->windowSystemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
 
     // Test non-attach mode with invalid subwindow level
     WindowAnchorInfo windowAnchorInfo = { true, WindowAnchor::BOTTOM_END, 0, 0 };
@@ -2279,9 +2279,9 @@ HWTEST_F(WindowSceneSessionImplTest5, SetWindowAnchorInfo03, Function | SmallTes
     ret = window->SetWindowAnchorInfo(windowAnchorInfo);
     EXPECT_EQ(ret, WMError::WM_ERROR_DEVICE_NOT_SUPPORT);
 
-    // Test with windowAnchorInfo_ (private member)
+    // Test with windowAnchorInfo (private member)
     windowAnchorInfo.isFromAttachOrDetach_ = false;
-    ret = window->SetWindowAnchorInfo(windowAnchorInfo_);
+    ret = window->SetWindowAnchorInfo(windowAnchorInfo);
     EXPECT_EQ(ret, WMError::WM_ERROR_DEVICE_NOT_SUPPORT);
 
     // Test success case with device support
@@ -2303,7 +2303,7 @@ HWTEST_F(WindowSceneSessionImplTest5, SetWindowAnchorInfoWithCoordinate01, Funct
     sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
     auto property = window->GetProperty();
     SessionInfo sessionInfo;
-    sptr<WindowSceneSessionImpl> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
+    sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
     window->hostSession_ = session;
     property->persistentId_ = 100;
     window->state_ = WindowState::STATE_CREATED;
@@ -2313,8 +2313,8 @@ HWTEST_F(WindowSceneSessionImplTest5, SetWindowAnchorInfoWithCoordinate01, Funct
 
     property->compatibleModeProperty_ = sptr<CompatibleModeProperty>::MakeSptr();
 
-    property_->compatibleModeProperty_->isAdaptToCompatibleDevice_ = true;
-    EXPECT_TREE(property_->compatibleModeProperty_->isAdaptToCompatibleDevice_);
+    property->compatibleModeProperty_->isAdaptToCompatibleDevice_ = true;
+    EXPECT_TRUE(property->compatibleModeProperty_->isAdaptToCompatibleDevice_);
     window->windowSystemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
     window->windowSystemConfig_.freeMultiWindowSupport_ = true;
     WMError ret = window->SetWindowAnchorInfo(windowAnchorInfo);
@@ -2330,7 +2330,7 @@ HWTEST_F(WindowSceneSessionImplTest5, SetWindowAnchorInfoWithCoordinate01, Funct
     ret = window->SetWindowAnchorInfo(windowAnchorInfo);
     EXPECT_EQ(ret, WMError::WM_OK);
 
-    property_->compatibleModeProperty_->isAdaptToCompatibleDevice_ = false;
+    property->compatibleModeProperty_->isAdaptToCompatibleDevice_ = false;
     window->windowSystemConfig_.windowUIType_ = WindowUIType::PHONE_WINDOW;
     window->windowSystemConfig_.freeMultiWindowSupport_ = false;
     ret = window->SetWindowAnchorInfo(windowAnchorInfo);
@@ -2403,14 +2403,14 @@ HWTEST_F(WindowSceneSessionImplTest5, GetTargetOrientationConfigInfo, Function |
     std::map<Rosen::WindowType, Rosen::SystemBarProperty> targetProperties;
     Rosen::SystemBarProperty targetStatusBarProperty;
     targetProperties[Rosen::WindowType::WINDOW_TYPE_STATUS_BAR] = targetStatusBarProperty;
-    std::make_shared<Ace::ViewportConfig> targetConfig;
+    auto targetConfig = std::make_shared<Ace::ViewportConfig>();
     std::map<AvoidAreaType, AvoidArea> targetAvoidAreas;
     Rosen::ViewportConfigAndAvoidArea targetViewportConfigAndAvoidArea = { targetConfig, targetAvoidAreas };
 
     std::map<Rosen::WindowType, Rosen::SystemBarProperty> currentProperties;
     Rosen::SystemBarProperty currentStatusBarProperty;
     currentProperties[Rosen::WindowType::WINDOW_TYPE_STATUS_BAR] = currentStatusBarProperty;
-    std::make_shared<Ace::ViewportConfig> currentConfig;
+    auto currentConfig = std::make_shared<Ace::ViewportConfig>();
     std::map<AvoidAreaType, AvoidArea> currentAvoidAreas;
     Rosen::ViewportConfigAndAvoidArea currentViewportConfigAndAvoidArea = { currentConfig, currentAvoidAreas };
 

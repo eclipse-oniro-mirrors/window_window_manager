@@ -69,7 +69,7 @@ HWTEST_F(SceneSessionTest2, RaiseAboveTarget, TestSize.Level1)
         sptr<SceneSession::SpecificSessionCallback>::MakeSptr();
     ASSERT_NE(specificCallback_, nullptr);
     sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
-    ASSERT__NE(sceneSession, nullptr);
+    ASSERT_NE(sceneSession, nullptr);
     sceneSession->isActive_ = true;
 
     sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
@@ -2277,7 +2277,7 @@ HWTEST_F(SceneSessionTest2, PendingSessionActivationCopiesPositionZOnPc, TestSiz
  
     SessionInfo capturedInfo;
     sceneSession->pendingSessionActivationFunc_ =
-        [&capturedInfo](SessionInfo& sessionInfo, const DisplayInterceptPendingQuery& interceptQuery) {
+        [&capturedInfo](SessionInfo& sessionInfo) {
             capturedInfo = sessionInfo;
         };
  
@@ -2325,7 +2325,7 @@ HWTEST_F(SceneSessionTest2, PendingSessionActivationClearsPositionZOnPhone, Test
  
     SessionInfo capturedInfo;
     sceneSession->pendingSessionActivationFunc_ =
-        [&capturedInfo](SessionInfo& sessionInfo, const DisplayInterceptPendingQuery& interceptQuery) {
+        [&capturedInfo](SessionInfo& sessionInfo) {
             capturedInfo = sessionInfo;
         };
  
@@ -2367,7 +2367,7 @@ HWTEST_F(SceneSessionTest2, PendingSessionActivationKeepsNullPositionZOnPc, Test
  
     SessionInfo capturedInfo;
     sceneSession->pendingSessionActivationFunc_ =
-        [&capturedInfo](SessionInfo& sessionInfo, const DisplayInterceptPendingQuery& interceptQuery) {
+        [&capturedInfo](SessionInfo& sessionInfo) {
             capturedInfo = sessionInfo;
         };
  

@@ -29,7 +29,7 @@ constexpr uint32_t SLEEP_TIME_US = 100000;
 class MockMotionEventListener : public IMotionEventListener {
 public:
     MockMotionEventListener() : rotationCalled_(false), smartRotationCalled_(false),
-        lastRotation_(0.0f), lastSmartRotation_(0.0f), lastSmartRotation_(-1) {}
+        lastRotation_(0.0f), lastSmartRotation_(0.0f), lastSmartRotationReason_(-1) {}
     ~MockMotionEventListener() override = default;
 
     void OnMotionRotationChanged(float sensorRotation) override
@@ -42,7 +42,7 @@ public:
     {
         smartRotationCalled_ = true;
         lastSmartRotation_ = sensorRotation;
-        lastSmartRotation_ = reason;
+        lastSmartRotationReason_ = reason;
     }
 
     void Reset()
@@ -51,14 +51,14 @@ public:
         smartRotationCalled_ = false;
         lastRotation_ = 0.0f;
         lastSmartRotation_ = 0.0f;
-        lastSmartRotation_ = -1;
+        lastSmartRotationReason_ = -1;
     }
 
     bool rotationCalled_;
     bool smartRotationCalled_;
     float lastRotation_;
     float lastSmartRotation_;
-    int16_t lastSmartRotation_;
+    int16_t lastSmartRotationReason_;
 };
 }
 
@@ -193,7 +193,7 @@ HWTEST_F(SceneSessionManagerMotionTest, OnMotionSmartRotationChanged01, TestSize
     SceneSessionManager::GetInstance().OnMotionSmartRotationChanged(180.0f, SmartRotationReason::FACE);
     EXPECT_TRUE(callbackCalled);
     EXPECT_EQ(receivedRotation, 180.0f);
-    EXPECT_EQ(receivedReason, SmartRotationReason:FACE);
+    EXPECT_EQ(receivedReason, SmartRotationReason::FACE);
 }
 
 HWTEST_F(SceneSessionManagerMotionTest, OnMotionSmartRotationChanged02, TestSize.Level1)

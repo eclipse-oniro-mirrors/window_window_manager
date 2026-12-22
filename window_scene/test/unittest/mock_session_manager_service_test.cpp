@@ -69,14 +69,19 @@ public:
                       const sptr<IRemoteObject>& sessionManagerService));
 };
 
-class LocalInterfaceRemoteMocker : public IRemoteObjectMocker {
+class LocalInterfaceRemoteMocker : public IRemoteObject {
 public:
-    explicit LocalInterfaceRemoteMocker(const sptr<IRemoteBroker>& broker) : broker_(broker) {}
+    explicit LocalInterfaceRemoteMocker(const sptr<IRemoteBroker>& broker)
+        : IRemoteObject(ISceneSessionManager::GetDescriptor()), broker_(broker) {}
 
-    sptr<IRemoteBroker> QueryLocalInterface(const std::u16string& descriptor) override
-    {
-        return broker_;
-    }
+    bool IsProxyObject() const override { return false; }
+    sptr<IRemoteBroker> AsInterface() override { return broker_; }
+    int32_t GetObjectRefCount() override { return 0; }
+    int SendRequest(uint32_t, MessageParcel&, MessageParcel&, MessageOption&) override { return 0; }
+    bool CheckObjectLegality() const override { return true; }
+    bool AddDeathRecipient(const sptr<DeathRecipient>&) override { return true; }
+    bool RemoveDeathRecipient(const sptr<DeathRecipient>&) override { return true; }
+    int Dump(int, const std::vector<std::u16string>&) override { return 0; }
 
 private:
     sptr<IRemoteBroker> broker_;
