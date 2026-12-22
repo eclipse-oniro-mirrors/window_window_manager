@@ -8477,7 +8477,12 @@ void WindowSceneSessionImpl::UpdateDensity()
     UpdateDensityInner(nullptr);
 }
 
-void WindowSceneSessionImpl::UpdateDensityInner(const sptr<DisplayInfo>& info)
+void WindowSceneSessionImpl::UpdateDensityForRectUpdate()
+{
+    UpdateDensityInner(nullptr, false);
+}
+
+void WindowSceneSessionImpl::UpdateDensityInner(const sptr<DisplayInfo>& info, bool needUpdateViewportConfig)
 {
     if (WindowLimitsThreshold::LimitsThresholdEnabled()) {
         float vpr = 1.0f;
@@ -8523,10 +8528,12 @@ void WindowSceneSessionImpl::UpdateDensityInner(const sptr<DisplayInfo>& info)
 
     NotifyDisplayInfoChange(info);
 
-    auto preRect = GetRect();
-    UpdateViewportConfig(preRect, WindowSizeChangeReason::UNDEFINED, nullptr, info);
-    TLOGD(WmsLogTag::DEFAULT, "[%{public}d, %{public}d, %{public}u, %{public}u]",
-        preRect.posX_, preRect.posY_, preRect.width_, preRect.height_);
+    if (needUpdateViewportConfig) {
+        auto preRect = GetRect();
+        UpdateViewportConfig(preRect, WindowSizeChangeReason::UNDEFINED, nullptr, info);
+        TLOGD(WmsLogTag::DEFAULT, "[%{public}d, %{public}d, %{public}u, %{public}u]",
+            preRect.posX_, preRect.posY_, preRect.width_, preRect.height_);
+    }
 }
 
 /** @note @window.layout */

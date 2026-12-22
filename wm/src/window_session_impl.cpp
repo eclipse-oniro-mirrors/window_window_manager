@@ -1494,7 +1494,7 @@ void WindowSessionImpl::UpdateRectByReason(const Rect& wmRect, const Rect& preRe
     if (handler_ != nullptr && (wmReason == WindowSizeChangeReason::ROTATION ||
         wmReason == WindowSizeChangeReason::SNAPSHOT_ROTATION)) {
         if (WindowLimitsThreshold::LimitsThresholdEnabled()) {
-            UpdateDensity();
+            UpdateDensityForRectUpdate();
         }
         postTaskDone_ = false;
         UpdateRectForRotation(wmRect, preRect, wmReason, config, avoidAreas);
@@ -2032,6 +2032,11 @@ void WindowSessionImpl::GetTitleButtonVisible(bool& hideMaximizeButton, bool& hi
         TLOGW(WmsLogTag::WMS_DECOR, "isCloseVisible param INVALID");
     }
     hideCloseButton = hideCloseButton || (!windowTitleVisibleFlags_.isCloseVisible);
+}
+
+void WindowSessionImpl::UpdateDensityForRectUpdate()
+{
+    UpdateDensity();
 }
 
 void WindowSessionImpl::UpdateDensity()

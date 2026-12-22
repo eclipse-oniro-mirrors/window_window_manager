@@ -484,6 +484,7 @@ public:
     bool CheckWindowCanInTentMode() override;
 
 protected:
+    void UpdateDensityForRectUpdate() override;
     WMErrorResult CreateAndConnectSpecificSession();
     WMError CreateSystemWindow(WindowType type);
     sptr<WindowSessionImpl> FindParentSessionByParentId(uint32_t parentId);
@@ -712,7 +713,7 @@ private:
         uint32_t maskHeight);
     WMError ApplyWindowMask(const std::shared_ptr<Media::PixelMap>& mask);
     void NotifyDisplayInfoChange(const sptr<DisplayInfo>& info = nullptr);
-    void UpdateDensityInner(const sptr<DisplayInfo>& info = nullptr);
+    void UpdateDensityInner(const sptr<DisplayInfo>& info = nullptr, bool needUpdateViewportConfig = true);
     sptr<DisplayInfo> GetDisplayInfo() const;
     SessionEvent GetSessionEvent();
 
