@@ -3702,7 +3702,7 @@ void ScreenSession::UpdateScbScreenPropertyToServer(const ScreenProperty& screen
               screenBoundsRect.height_);
         return;
     }
-
+    property_.SetRsId(screenProperty.GetRsId());
     property_.SetRotation(screenProperty.GetRotation());
     property_.SetBounds(screenProperty.GetBounds());
     property_.SetDpiPhyBounds(screenProperty.GetPhyWidth(), screenProperty.GetPhyHeight());
