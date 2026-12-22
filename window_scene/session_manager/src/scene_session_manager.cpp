@@ -2515,7 +2515,7 @@ uint32_t SceneSessionManager::GetRootSceneStatusBarHeight() const
     return static_cast<uint32_t>(rootSceneSession_->GetStatusBarHeight());
 }
 
-sptr<SceneSession> SceneSessionManager::GetSceneSession(int32_t persistentId)
+sptr<SceneSession> SceneSessionManager::GetSceneSession(int32_t persistentId) const
 {
     std::shared_lock<std::shared_mutex> lock(sceneSessionMapMutex_);
     if (auto it = sceneSessionMap_.find(persistentId); it != sceneSessionMap_.end()) {
@@ -18827,7 +18827,7 @@ void SceneSessionManager::PostFlushWindowInfoTask(FlushWindowInfoTask&& task,
 }
 
 bool SceneSessionManager::GetExtensionWindowIds(const sptr<IRemoteObject>& token, int32_t& persistentId,
-    int32_t& parentId)
+    int32_t& parentId) const
 {
     // This function should be called in task
     auto iter = extSessionInfoMap_.find(token);
@@ -18837,6 +18837,24 @@ bool SceneSessionManager::GetExtensionWindowIds(const sptr<IRemoteObject>& token
     persistentId = iter->second.persistentId;
     parentId = iter->second.parentId;
     return true;
+}
+
+std::string SceneSessionManager::GetExtensionHostWindowBundleName(const sptr<IRemoteObject>& token) const
+{
+    // This function should be called in task
+    if (token == nullptr) {
+        return "";
+    }
+    int32_t persistentId = INVALID_SESSION_ID;
+    int32_t parentId = INVALID_SESSION_ID;
+    if (!GetExtensionWindowIds(token, persistentId, parentId)) {
+        return "";
+    }
+    auto hostSession = GetSceneSession(parentId);
+    if (hostSession == nullptr) {
+        return "";
+    }
+    return hostSession->GetSessionInfo().bundleName_;
 }
 
 void SceneSessionManager::DestroyExtensionSession(const sptr<IRemoteObject>& remoteExtSession, bool isConstrainedModal)

@@ -445,14 +445,16 @@ void JsRootSceneSession::PendingSessionActivation(SessionInfo& info)
             info.callerPersistentId_ = INVALID_SESSION_ID;
         }
 
+        info.hostWindowBundleName =
+            SceneSessionManager::GetInstance().GetExtensionHostWindowBundleName(info.callerToken_);
+
         auto focusedOnShow = info.want->GetBoolParam(AAFwk::Want::PARAM_RESV_WINDOW_FOCUSED, true);
         sceneSession->SetFocusedOnShow(focusedOnShow);
 
         std::string continueSessionId = info.want->GetStringParam(Rosen::PARAM_KEY::PARAM_DMS_CONTINUE_SESSION_ID_KEY);
         if (!continueSessionId.empty()) {
             info.continueSessionId_ = continueSessionId;
-            TLOGI(WmsLogTag::WMS_LIFE, "continueSessionId from ability manager: %{public}s",
-                continueSessionId.c_str());
+            TLOGI(WmsLogTag::WMS_LIFE, "continueSessionId from ability manager: %{public}s", continueSessionId.c_str());
         }
 
         // app continue report for distributed scheduled service

@@ -220,6 +220,45 @@ HWTEST_F(SceneSessionManagerTest8, DestroyExtensionSession, TestSize.Level1)
 }
 
 /**
+ * @tc.name: GetExtensionHostWindowBundleName
+ * @tc.desc: test function : GetExtensionHostWindowBundleName
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerTest8, GetExtensionHostWindowBundleName, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    ssm_->extSessionInfoMap_.clear();
+
+    // null token
+    sptr<IRemoteObject> nullToken = nullptr;
+    EXPECT_EQ(std::string(), ssm_->GetExtensionHostWindowBundleName(nullToken));
+
+    // token not registered in extSessionInfoMap_
+    sptr<IRemoteObject> token = sptr<IRemoteObjectMocker>::MakeSptr();
+    ASSERT_NE(token, nullptr);
+    EXPECT_EQ(std::string(), ssm_->GetExtensionHostWindowBundleName(token));
+
+    // token registered but host session missing
+    int32_t parentId = 8601;
+    ExtensionWindowAbilityInfo extensionWindowAbilityInfo;
+    extensionWindowAbilityInfo.persistentId = 8600;
+    extensionWindowAbilityInfo.parentId = parentId;
+    ssm_->extSessionInfoMap_.insert(std::make_pair(token, extensionWindowAbilityInfo));
+    EXPECT_EQ(std::string(), ssm_->GetExtensionHostWindowBundleName(token));
+
+    // token registered and host session exists
+    SessionInfo hostInfo;
+    hostInfo.bundleName_ = "hostBundleName";
+    sptr<SceneSession> hostSession = sptr<SceneSession>::MakeSptr(hostInfo, nullptr);
+    ASSERT_NE(hostSession, nullptr);
+    ssm_->sceneSessionMap_.insert(std::make_pair(parentId, hostSession));
+    EXPECT_EQ(std::string("hostBundleName"), ssm_->GetExtensionHostWindowBundleName(token));
+
+    ssm_->extSessionInfoMap_.clear();
+    ssm_->sceneSessionMap_.clear();
+}
+
+/**
  * @tc.name: FilterSceneSessionCovered
  * @tc.desc: test function : FilterSceneSessionCovered
  * @tc.type: FUNC
