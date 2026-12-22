@@ -2693,8 +2693,6 @@ napi_value JsWindow::OnGetGlobalScaledRect(napi_env env, napi_callback_info info
         HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.getGlobalRect", ret);
         return NapiThrowError(env, ret, "[window][getGlobalScaledRect]");
     }
-    TLOGI(WmsLogTag::WMS_LAYOUT, "Window [%{public}u, %{public}s] end",
-        windowToken_->GetWindowId(), windowToken_->GetWindowName().c_str());
     napi_value globalScaledRectObj = GetRectAndConvertToJsValue(env, globalScaledRect);
     if (globalScaledRectObj == nullptr) {
         TLOGE(WmsLogTag::WMS_LAYOUT, "globalScaledRectObj is nullptr");

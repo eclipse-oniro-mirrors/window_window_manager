@@ -27,6 +27,8 @@ tools/ohos-window/
 | 子命令 | 作用 | 可选参数 | 所需权限 |
 |--------|------|----------|----------|
 | `restore-window` | 将指定主窗口恢复到前台 | `--windowId`、`--help` | `ohos.permission.CONTROL_DEVICE` |
+| `move-window` | 将指定主窗口移动到指定位置 | `--windowId`、`--posX`、`--posY`、`--help` | `ohos.permission.CONTROL_DEVICE` |
+| `resize-window` | 将指定主窗口调整到指定尺寸 | `--windowId`、`--width`、`--height`、`--help` | `ohos.permission.CONTROL_DEVICE` |
 | `list-windows` | 查询窗口信息 | `--windowId`、`--displayId`、`--filter`、`--type`、`--help` | `ohos.permission.CONTROL_DEVICE` |
 | `screenshot` | 屏幕/窗口截图（全屏/指定矩形区域/全屏排除指定窗口） | `--displayId`、`--outputPath`、`--rect`、`--excludeWindowIds`、`--windowId`、`--format`、`--help` | `ohos.permission.CUSTOM_SCREEN_CAPTURE` |
 | `--help` / `help` | 显示帮助信息 | 无 | 无 |
@@ -125,6 +127,7 @@ ohos-window 定义了以下错误码，在命令执行失败时通过 JSON 输�
 | `ERR_DEVICE_NOT_SUPPORT` | 设备不支持 |
 | `ERR_IPC_FAILED` | IPC 通信或服务连接失败 |
 | `ERR_INVALID_OPERATION` | 当前状态不允许该操作 |
+| `ERR_WINDOW_NOT_FOUND` | 指定 windowId 的窗口不存在或已销毁 |
 
 ## 使用示例
 

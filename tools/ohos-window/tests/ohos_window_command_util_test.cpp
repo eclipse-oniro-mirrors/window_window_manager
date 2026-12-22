@@ -101,6 +101,8 @@ TEST_F(OhosWindowCommandUtilTest, CreateErrorInfoMap_0100)
         cmd.errorInfoMap_.end());
     EXPECT_NE(cmd.errorInfoMap_.find(static_cast<int32_t>(WSError::WS_ERROR_INVALID_OPERATION)),
         cmd.errorInfoMap_.end());
+    EXPECT_NE(cmd.errorInfoMap_.find(static_cast<int32_t>(WSError::WS_ERROR_INVALID_WINDOW)),
+        cmd.errorInfoMap_.end());
 }
 
 TEST_F(OhosWindowCommandUtilTest, GetErrorInfoFromCode_0100)
@@ -143,6 +145,20 @@ TEST_F(OhosWindowCommandUtilTest, GetErrorInfoFromCode_0300)
     cmd.CreateErrorInfoMap();
     auto info = cmd.GetErrorInfoFromCode(static_cast<int32_t>(WSError::WS_ERROR_INVALID_OPERATION));
     EXPECT_EQ(info.code, "ERR_INVALID_OPERATION");
+}
+
+TEST_F(OhosWindowCommandUtilTest, GetErrorInfoFromCode_0400)
+{
+    char* argv[] = {
+        const_cast<char*>("ohos-window"),
+        const_cast<char*>("restore-window"),
+        const_cast<char*>(""),
+    };
+    int argc = ARGC_SUBCOMMAND_ONLY;
+    ClawWindowShellCommand cmd(argc, argv);
+    cmd.CreateErrorInfoMap();
+    auto info = cmd.GetErrorInfoFromCode(static_cast<int32_t>(WSError::WS_ERROR_INVALID_WINDOW));
+    EXPECT_EQ(info.code, "ERR_WINDOW_NOT_FOUND");
 }
 
 TEST_F(OhosWindowCommandUtilTest, RunAsRestoreWindow_Help_0100)
