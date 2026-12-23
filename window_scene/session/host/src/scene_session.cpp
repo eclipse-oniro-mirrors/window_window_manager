@@ -4117,7 +4117,7 @@ AvoidArea SceneSession::GetAvoidAreaByTypeInner(AvoidAreaType type, const WSRect
             return avoidArea;
         }
         default: {
-            TLOGE(WmsLogTag::WMS_IMMS, "cannot find win %{public}d type %{public}u",
+            TLOGD(WmsLogTag::WMS_IMMS, "cannot find win %{public}d type %{public}u",
                 GetPersistentId(), type);
             return avoidArea;
         }

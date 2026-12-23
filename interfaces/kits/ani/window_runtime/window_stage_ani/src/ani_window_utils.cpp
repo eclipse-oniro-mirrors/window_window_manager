@@ -207,15 +207,17 @@ ani_status AniWindowUtils::GetStdString(ani_env *env, ani_string ani_str, std::s
 
 ani_status AniWindowUtils::GetStdStringVector(ani_env* env, ani_object ary, std::vector<std::string>& result)
 {
-    ani_double length;
-    ani_status ret = env->Object_GetPropertyByName_Double(ary, "length", &length);
+    ani_size length = 0;
+    ani_status ret = env->Array_GetLength(reinterpret_cast<ani_array>(ary), &length);
     if (ret != ANI_OK) {
+        TLOGE(WmsLogTag::DEFAULT, "[ANI] get array length failed, ret: %{public}d", static_cast<int32_t>(ret));
         return ret;
     }
-    for (int32_t i = 0; i< static_cast<int32_t>(length); i++) {
-        ani_ref stringRef;
-        ret = env->Object_CallMethodByName_Ref(ary, "$_get", "i:Y", &stringRef, ani_int(i));
+    for (ani_size i = 0; i< length; i++) {
+        ani_ref stringRef = nullptr;
+        ret = env->Array_Get(reinterpret_cast<ani_array>(ary), i, &stringRef);
         if (ret != ANI_OK) {
+            TLOGE(WmsLogTag::DEFAULT, "[ANI] get array element failed, ret: %{public}d", static_cast<int32_t>(ret));
             return ret;
         }
         std::string str;
