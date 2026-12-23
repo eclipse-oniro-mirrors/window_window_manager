@@ -451,8 +451,8 @@ WMErrorResult WindowSceneSessionImpl::CreateAndConnectSpecificSession()
     AdjustPropertySessionInfo(context, property_->EditSessionInfo());
 
     const WindowType type = GetType();
-    TLOGI(WmsLogTag::WMS_LIFE, "AdjustPropertySessionInfo after, appIndex:%{public}d, WindowType:%{public}u",
-        property_->GetSessionInfo().appIndex_, GetType());
+    TLOGD(WmsLogTag::WMS_LIFE, "AdjustPropertySessionInfo|%{public}d|%{public}u",
+        property_->GetSessionInfo().appIndex_, static_cast<uint32_t>(type));
 
     bool hasToastFlag = property_->GetWindowFlags() & static_cast<uint32_t>(WindowFlag::WINDOW_FLAG_IS_TOAST);
     WMErrorResult result;
@@ -820,7 +820,7 @@ WMError WindowSceneSessionImpl::Create(const std::shared_ptr<AbilityRuntime::Con
         SendCombinedCompatibleConfigToArkUI();
         TLOGD(WmsLogTag::WMS_PC, "targeAPItVersion: %{public}d", GetTargetAPIVersion());
     } else { // system or sub window
-        TLOGI(WmsLogTag::WMS_LIFE, "Create system or sub window with type=%{public}d", GetType());
+        TLOGNI(WmsLogTag::WMS_LIFE, "CreateWin|%{public}d", static_cast<int32_t>(GetType()));
         isSpecificSession = true;
         const auto& type = GetType();
         if (WindowHelper::IsSystemWindow(type)) {
@@ -2695,9 +2695,8 @@ WMError WindowSceneSessionImpl::Hide(uint32_t reason, bool withAnimation, bool i
     }
 
     const auto type = GetType();
-    TLOGI(WmsLogTag::WMS_LIFE, "id:%{public}d, type: %{public}d, reason:%{public}u, state:%{public}u, "
-        "requestState:%{public}u, isFromInnerkits:%{public}d",
-        GetPersistentId(), type, reason, state_, requestState_, isFromInnerkits);
+    TLOGI(WmsLogTag::WMS_LIFE, "%{public}d|%{public}d|%{public}u|%{public}u|%{public}u|%{public}d",
+        GetPersistentId(), static_cast<int32_t>(type), reason, state_, requestState_, isFromInnerkits);
     if (IsWindowSessionInvalid()) {
         TLOGI(WmsLogTag::WMS_LIFE, "session is invalid, id:%{public}d", GetPersistentId());
         RecordLifeCycleExceptionEvent(WMError::WM_ERROR_INVALID_WINDOW,

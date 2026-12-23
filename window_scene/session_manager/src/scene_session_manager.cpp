@@ -4056,9 +4056,8 @@ sptr<SceneSession> SceneSessionManager::RequestSceneSession(const SessionInfo& s
             UpdateAbilityHookState(session, sessionInfo.isAbilityHook_);
             return session;
         }
-        TLOGNI(WmsLogTag::WMS_LIFE, "%{public}s: appName: [%{public}s %{public}s %{public}s] "
-            "appIndex %{public}d, type %{public}u system %{public}u, isPersistentRecover %{public}u, "
-            "isAbilityHook %{public}d",
+        TLOGNI(WmsLogTag::WMS_LIFE,
+            "%{public}s|%{public}s|%{public}s|%{public}s|%{public}d|%{public}u|%{public}u|%{public}u|%{public}d",
             where, sessionInfo.bundleName_.c_str(), sessionInfo.moduleName_.c_str(),
             sessionInfo.abilityName_.c_str(), sessionInfo.appIndex_, sessionInfo.windowType_,
             static_cast<uint32_t>(sessionInfo.isSystem_), static_cast<uint32_t>(sessionInfo.isPersistentRecover_),
