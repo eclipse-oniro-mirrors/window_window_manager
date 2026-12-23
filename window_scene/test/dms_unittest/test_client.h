@@ -81,6 +81,7 @@ public:
     {
         return WSError::WS_OK;
     }
+    bool CanAnimateScreenFold() override { return true; }
     sptr<IRemoteObject> testPtr;
 };
 }

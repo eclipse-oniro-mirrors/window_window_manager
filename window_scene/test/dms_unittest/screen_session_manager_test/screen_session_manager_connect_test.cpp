@@ -95,6 +95,34 @@ HWTEST_F(ScreenSessionManagerConnectTest, ScreenDisconnectTest, TestSize.Level1)
     ScreenSessionManager::GetInstance().SetClientProxy(nullptr);
 }
 
+/**
+ * @tc.name: CanAnimateScreenFoldNoClient
+ * @tc.desc: ScreenSessionManager::CanAnimateScreenFold returns false when client proxy is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerConnectTest, CanAnimateScreenFoldNoClient, TestSize.Level1)
+{
+    ScreenSessionManager::GetInstance().SetClientProxy(nullptr);
+    EXPECT_FALSE(ScreenSessionManager::GetInstance().CanAnimateScreenFold());
+}
+ 
+/**
+ * @tc.name: CanAnimateScreenFoldWithClient
+ * @tc.desc: ScreenSessionManager::CanAnimateScreenFold delegates to the client proxy
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerConnectTest, CanAnimateScreenFoldWithClient, TestSize.Level1)
+{
+    auto screenSessionManagerClientMock = sptr<ScreenSessionManagerClientMock>::MakeSptr();
+    ScreenSessionManager::GetInstance().SetClientProxy(screenSessionManagerClientMock);
+ 
+    EXPECT_CALL(*screenSessionManagerClientMock, CanAnimateScreenFold()).Times(2)
+        .WillOnce(Return(true)).WillOnce(Return(false));
+    EXPECT_TRUE(ScreenSessionManager::GetInstance().CanAnimateScreenFold());
+    EXPECT_FALSE(ScreenSessionManager::GetInstance().CanAnimateScreenFold());
+ 
+    ScreenSessionManager::GetInstance().SetClientProxy(nullptr);
+}
 }  // namespace
 }  // namespace Rosen
 }  // namespace OHOS

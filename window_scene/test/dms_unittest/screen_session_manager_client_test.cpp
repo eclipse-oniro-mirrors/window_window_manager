@@ -115,6 +115,18 @@ public:
     int callCount_ = 0;
 };
 
+class MockCanAnimateScreenFoldListener final : public ICanAnimateScreenFoldListener {
+public:
+    ~MockCanAnimateScreenFoldListener() = default;
+    bool CanAnimateScreenFold() override
+    {
+        callCount_++;
+        return value_;
+    }
+    bool value_ = true;
+    int callCount_ = 0;
+};
+
 void ScreenSessionManagerClientTest::SetUp()
 {
     screenSessionManagerClient_ = &ScreenSessionManagerClient::GetInstance();
@@ -3084,6 +3096,60 @@ HWTEST_F(ScreenSessionManagerClientTest, UpdateSecondaryDisplayAvailable, TestSi
     EXPECT_FALSE(logMsg.find("screenSessionManager_ is null") != std::string::npos);
     logMsg.clear();
     screenSessionManagerClient_->screenSessionManager_ = nullptr;
+    LOG_SetCallback(nullptr);
+}
+
+/**
+ * @tc.name: RegisterCanAnimateScreenFoldListener
+ * @tc.desc: RegisterCanAnimateScreenFoldListener test
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerClientTest, RegisterCanAnimateScreenFoldListener, TestSize.Level1)
+{
+    logMsg.clear();
+    LOG_SetCallback(MyLogCallback);
+    screenSessionManagerClient_->RegisterCanAnimateScreenFoldListener(nullptr);
+    EXPECT_TRUE(logMsg.find("listener is null") != std::string::npos);
+    logMsg.clear();
+ 
+    MockCanAnimateScreenFoldListener* listener = new MockCanAnimateScreenFoldListener();
+    screenSessionManagerClient_->RegisterCanAnimateScreenFoldListener(listener);
+    EXPECT_EQ(screenSessionManagerClient_->canAnimateScreenFoldListener_, listener);
+    EXPECT_TRUE(logMsg.find("Success to register canAnimateScreenFold listener") != std::string::npos);
+ 
+    screenSessionManagerClient_->canAnimateScreenFoldListener_ = nullptr;
+    delete listener;
+    logMsg.clear();
+    LOG_SetCallback(nullptr);
+}
+ 
+/**
+ * @tc.name: CanAnimateScreenFold
+ * @tc.desc: CanAnimateScreenFold test with and without listener registered
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerClientTest, CanAnimateScreenFold, TestSize.Level1)
+{
+    logMsg.clear();
+    LOG_SetCallback(MyLogCallback);
+    screenSessionManagerClient_->canAnimateScreenFoldListener_ = nullptr;
+    EXPECT_FALSE(screenSessionManagerClient_->CanAnimateScreenFold());
+    EXPECT_TRUE(logMsg.find("canAnimateScreenFoldListener_ is null") != std::string::npos);
+    logMsg.clear();
+ 
+    MockCanAnimateScreenFoldListener* listener = new MockCanAnimateScreenFoldListener();
+    listener->value_ = true;
+    screenSessionManagerClient_->canAnimateScreenFoldListener_ = listener;
+    EXPECT_TRUE(screenSessionManagerClient_->CanAnimateScreenFold());
+    EXPECT_EQ(listener->callCount_, 1);
+ 
+    listener->value_ = false;
+    EXPECT_FALSE(screenSessionManagerClient_->CanAnimateScreenFold());
+    EXPECT_EQ(listener->callCount_, 2);
+ 
+    screenSessionManagerClient_->canAnimateScreenFoldListener_ = nullptr;
+    delete listener;
+    logMsg.clear();
     LOG_SetCallback(nullptr);
 }
 } // namespace Rosen

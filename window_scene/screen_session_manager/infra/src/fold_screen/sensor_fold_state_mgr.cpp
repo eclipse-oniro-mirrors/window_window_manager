@@ -30,6 +30,7 @@
 #include <power_mgr_client.h>
 #endif
 #include "ffrt.h"
+#include "fold_screen_animation.h"
 
 namespace OHOS::Rosen::DMS {
 
@@ -220,17 +221,27 @@ void SensorFoldStateMgr::HandleSensorChange(FoldStatus nextStatus)
     }
     TLOGI(WmsLogTag::DMS, "current state: %{public}d, next state: %{public}d.", globalFoldStatus_, nextStatus);
     ReportNotifyFoldStatusChange((int32_t)nextStatus);
-    PowerMgr::PowerMgrClient::GetInstance().RefreshActivity();
-
-    NotifyReportFoldStatusToScb((int32_t)nextStatus);
-
     globalFoldStatus_ = nextStatus;
-
+    PowerMgr::PowerMgrClient::GetInstance().RefreshActivity();
+ 
     FoldScreenBasePolicy::GetInstance().SetFoldStatus(globalFoldStatus_);
-    ScreenSessionManager::GetInstance().NotifyFoldStatusChanged(globalFoldStatus_);
+    FoldScreenAnimation::GetInstance().NotifyFoldStatusChanged(nextStatus);
+    if (FoldScreenBasePolicy::GetInstance().EnableDualDisplayAnim() ||
+        FoldScreenAnimation::GetInstance().IsAnimationRunning()) {
+        TLOGW(WmsLogTag::DMS, "[DMS_ANIM]playing fold screen animation.");
+        return;
+    }
+    
+    NotifyFoldStatusChanged(globalFoldStatus_);
     if (!FoldScreenBasePolicy::GetInstance().GetLockDisplayStatus()) {
         FoldScreenBasePolicy::GetInstance().SendSensorResult(globalFoldStatus_);
     }
+}
+
+void SensorFoldStateMgr::NotifyFoldStatusChanged(FoldStatus foldStatus)
+{
+    NotifyReportFoldStatusToScb((int32_t)foldStatus);
+    ScreenSessionManager::GetInstance().NotifyFoldStatusChanged(foldStatus);
 }
 
 void SensorFoldStateMgr::UpdateFoldAlgorithmStrategy(const std::vector<ScreenAxis>& axis)

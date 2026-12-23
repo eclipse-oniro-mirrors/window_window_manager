@@ -72,6 +72,7 @@ public:
         TRANS_ID_ON_SCREEN_CLOSED_STATE_CHANGE,
         TRANS_ID_REGISTER_SESSION_SURFACE_LISTENER,
         TRANS_ID_UNREGISTER_SESSION_SURFACE_LISTENER,
+        TRANS_ID_CAN_ANIMATE_SCREEN_FOLD,
     };
 
     virtual void SwitchUserCallback(std::vector<int32_t> oldScbPids, int32_t currentScbPid) = 0;
@@ -128,6 +129,7 @@ public:
     virtual WSError OnRegisterSessionSurfaceListenerChanged(const sptr<ISessionSurfaceListener>& listener,
         const std::vector<int32_t>& persistentIdList) = 0;
     virtual WSError OnUnregisterSessionSurfaceListenerChanged(const sptr<ISessionSurfaceListener>& listener) = 0;
+    virtual bool CanAnimateScreenFold() = 0;
 };
 } // namespace OHOS::Rosen
 

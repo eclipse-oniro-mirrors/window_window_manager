@@ -37,7 +37,7 @@ constexpr size_t MAX_BUFFER_SIZE = 18;
 constexpr size_t MAX_LENGTH_STRING = 64;
 }
 
-static constexpr std::array<uint32_t, 38> kValidTransIds = {{
+static constexpr std::array<uint32_t, 39> kValidTransIds = {{
     static_cast<uint32_t>(IScreenSessionManagerClient::ScreenSessionManagerClientMessage::
         TRANS_ID_ON_SCREEN_CONNECTION_CHANGED),
     static_cast<uint32_t>(IScreenSessionManagerClient::ScreenSessionManagerClientMessage::
@@ -114,6 +114,8 @@ static constexpr std::array<uint32_t, 38> kValidTransIds = {{
         TRANS_ID_ON_TRANS_RS_EVENT_TO_DESKTOP),
     static_cast<uint32_t>(IScreenSessionManagerClient::ScreenSessionManagerClientMessage::
         TRANS_ID_ON_SCREEN_CLOSED_STATE_CHANGE),
+    static_cast<uint32_t>(IScreenSessionManagerClient::ScreenSessionManagerClientMessage::
+        TRANS_ID_CAN_ANIMATE_SCREEN_FOLD),
 }};
 
 void ScreenSessionManagerClientStubFuzzTestEnhanced(FuzzedDataProvider& fdp,

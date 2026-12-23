@@ -30,6 +30,8 @@
 #include "sensor_agent_type.h"
 #include "product_ext_wrapper.h"
 #include "bundle_info_helper.h"
+#include "sensor_fold_state_mgr.h"
+#include "fold_screen_animation.h"
 
 #ifdef POWER_MANAGER_ENABLE
 #include <power_mgr_client.h>
@@ -402,6 +404,13 @@ void FoldScreenBasePolicy::CloseCoordinationScreen()
 
 void FoldScreenBasePolicy::ExitCoordination()
 {
+    if (enableDualDisplayAnim_) {
+        ExitAnimDualDisplay();
+        return;
+    }
+    if (GetScreenDisplayMode() != FoldDisplayMode::COORDINATION) {
+        return;
+    }
     std::unique_lock<std::mutex> lock(coordinationMutex_);
     if (!ScreenSessionManager::GetInstance().GetCoordinationFlag()) {
         TLOGW(WmsLogTag::DMS, "ExitCoordination skipped, current coordination flag is false");
@@ -583,6 +592,10 @@ void FoldScreenBasePolicy::SetIsClearingBootAnimation(bool isClearingBootAnimati
 bool FoldScreenBasePolicy::CheckDisplayModeChange(FoldDisplayMode& displayMode,
     DisplayModeChangeReason reason, bool isForce)
 {
+    if (enableDualDisplayAnim_) {
+        TLOGW(WmsLogTag::DMS, "[DMS_ANIM]enableDualDisplayAnim mode:%{public}d", displayMode);
+        return false;
+    }
     if (isForce) {
         TLOGI(WmsLogTag::DMS, "force change displayMode");
         SetLastCacheDisplayMode(displayMode);
@@ -897,6 +910,7 @@ void FoldScreenBasePolicy::ChangeScreenDisplayModeToFullWhenFoldScreenOff(sptr<S
 #endif
         } else {
             PowerMgr::PowerMgrClient::GetInstance().WakeupDeviceAsync();
+            FoldScreenAnimation::GetInstance().NotifyScreenPowerOnForExpand();
         }
         SetdisplayModeChangeStatus(false);
     };
@@ -1172,5 +1186,269 @@ bool FoldScreenBasePolicy::IsHoverBlockPid(const int32_t agentPid)
         auto it = std::find(hoverBlockList_.begin(), hoverBlockList_.end(), bundleName);
         return it != hoverBlockList_.end();
     }
+}
+
+void FoldScreenBasePolicy::SwitchToAnimDualDisplay(FoldDisplayMode targetDisplayMode)
+{
+    auto screenSession = ScreenSessionManager::GetInstance().GetScreenSession(SCREEN_ID_FULL);
+    if (screenSession == nullptr) {
+        TLOGW(WmsLogTag::DMS, "[DMS_ANIM]screenSession of %{public}" PRIu64 "is null", SCREEN_ID_FULL);
+        return;
+    }
+    {
+        std::lock_guard<std::recursive_mutex> lock_mode(displayModeMutex_);
+        lastDisplayMode_ = targetDisplayMode;
+    }
+ 
+    ReportFoldDisplayModeChange(targetDisplayMode);
+    FoldDisplayMode currentMode = GetCurrentDisplayMode();
+    if (currentMode == FoldDisplayMode::MAIN) {
+        MainToAnimDualDisplay(screenSession, targetDisplayMode);
+    } else if (currentMode == FoldDisplayMode::FULL) {
+        FullToAnimDualDisplay(screenSession, targetDisplayMode);
+    } else {
+        TLOGW(WmsLogTag::DMS, "[DMS_ANIM]invalid display mode: %{public}d.", currentMode);
+    }
+    {
+        std::lock_guard<std::recursive_mutex> lock_mode(displayModeMutex_);
+        currentDisplayMode_ = targetDisplayMode;
+    }
+    TLOGW(WmsLogTag::DMS, "[DMS_ANIM]switch to dual display mode: %{public}d.", targetDisplayMode);
+    ReleaseModeChangeRunning();
+    NotifyDisplayModeChanged(targetDisplayMode);
+}
+ 
+void FoldScreenBasePolicy::AnimDualDisplayToMain()
+{
+    auto screenSession = ScreenSessionManager::GetInstance().GetScreenSession(SCREEN_ID_FULL);
+    if (screenSession == nullptr) {
+        TLOGW(WmsLogTag::DMS, "screenSession of %{public}" PRIu64 "is null", SCREEN_ID_FULL);
+        return;
+    }
+ 
+    auto taskScreenOnFullOFF = [=] {
+        TLOGW(WmsLogTag::DMS, "[DMS_ANIM]CloseCoordinationScreen: FULL OFF.");
+        ScreenSessionManager::GetInstance().NotifyRSCoordination(SCREEN_ID_MAIN, false);
+        ScreenSessionManager::GetInstance().SetKeyguardDrawnDoneFlag(false);
+        ScreenSessionManager::GetInstance().SetRSScreenPowerStatusExt(SCREEN_ID_FULL,
+            ScreenPowerStatus::POWER_STATUS_OFF);
+        ScreenSessionManager::GetInstance().SetRSScreenPowerStatusExt(SCREEN_ID_MAIN,
+            ScreenPowerStatus::POWER_STATUS_OFF_FAKE);
+        ScreenSessionManager::GetInstance().SetRSScreenPowerStatusExt(SCREEN_ID_MAIN,
+            ScreenPowerStatus::POWER_STATUS_ON);
+        ScreenSessionManager::GetInstance().SetCoordinationFlag(false);
+        NotifyRefreshRateEvent(false);
+        TLOGW(WmsLogTag::DMS, "[DMS_ANIM]CloseCoordinationScreen: FULL OFF end.");
+    };
+    ScreenSessionManager::GetInstance().GetScreenPowerTaskScheduler()->
+        PostAsyncTask(taskScreenOnFullOFF, __func__);
+ 
+    if (screenSession->GetRSScreenId() == SCREEN_ID_FULL) {
+        RSInterfaces::GetInstance().NotifyScreenSwitched();
+#ifdef TP_FEATURE_ENABLE
+        SetTpFeatureConfig(TP_TYPE, MAIN_TP.c_str());
+#endif
+        SendPropertyChangeResult(screenSession, SCREEN_ID_MAIN, ScreenPropertyChangeReason::FOLD_SCREEN_FOLDING);
+    }
+ 
+    ScreenSessionManager::GetInstance().NotifyDisplayModeChanged(FoldDisplayMode::MAIN);
+    {
+        std::lock_guard<std::recursive_mutex> lock_mode(displayModeMutex_);
+        currentDisplayMode_ = FoldDisplayMode::MAIN;
+        screenId_ = SCREEN_ID_MAIN;
+    }
+}
+ 
+ 
+void FoldScreenBasePolicy::AnimDualDisplayToFull()
+{
+    auto screenSession = ScreenSessionManager::GetInstance().GetScreenSession(SCREEN_ID_FULL);
+    if (screenSession == nullptr) {
+        TLOGW(WmsLogTag::DMS, "screenSession of %{public}" PRIu64 "is null", SCREEN_ID_FULL);
+        return;
+    }
+ 
+    auto taskScreenOnMainOFF = [=] {
+        TLOGW(WmsLogTag::DMS, "[DMS_ANIM]CloseCoordinationScreen: MAIN OFF.");
+        ScreenSessionManager::GetInstance().NotifyRSCoordination(SCREEN_ID_FULL, false);
+        ScreenSessionManager::GetInstance().SetKeyguardDrawnDoneFlag(false);
+        ScreenSessionManager::GetInstance().SetRSScreenPowerStatusExt(SCREEN_ID_MAIN,
+            ScreenPowerStatus::POWER_STATUS_OFF);
+        ScreenSessionManager::GetInstance().SetCoordinationFlag(false);
+        NotifyRefreshRateEvent(false);
+        TLOGW(WmsLogTag::DMS, "[DMS_ANIM]CloseCoordinationScreen: MAIN OFF end.");
+    };
+ 
+    ScreenSessionManager::GetInstance().GetScreenPowerTaskScheduler()->
+        PostAsyncTask(taskScreenOnMainOFF, __func__);
+ 
+    if (screenSession->GetRSScreenId() == SCREEN_ID_MAIN) {
+        RSInterfaces::GetInstance().NotifyScreenSwitched();
+#ifdef TP_FEATURE_ENABLE
+        SetTpFeatureConfig(TP_TYPE, FULL_TP.c_str());
+#endif
+        SendPropertyChangeResult(screenSession, SCREEN_ID_FULL, ScreenPropertyChangeReason::FOLD_SCREEN_EXPAND);
+    }
+ 
+    ScreenSessionManager::GetInstance().NotifyDisplayModeChanged(FoldDisplayMode::FULL);
+    {
+        std::lock_guard<std::recursive_mutex> lock_mode(displayModeMutex_);
+        currentDisplayMode_ = FoldDisplayMode::FULL;
+        screenId_ = SCREEN_ID_FULL;
+    }
+}
+ 
+void FoldScreenBasePolicy::ExitAnimDualDisplay()
+{
+    SensorFoldStateMgr::GetInstance().NotifyFoldStatusChanged(currentFoldStatus_);
+    FoldDisplayMode targetMode = GetModeMatchStatus();
+    TLOGW(WmsLogTag::DMS, "[DMS_ANIM]try exit dual-display, targetMode:%{public}d.", targetMode);
+    std::unique_lock<std::mutex> lock(dualDisplayMtx_);
+    if (!enableDualDisplayAnim_) {
+        TLOGW(WmsLogTag::DMS, "[DMS_ANIM]dual-display animation is not enabled.");
+        return;
+    }
+    {
+        std::lock_guard<std::recursive_mutex> lock_mode(displayModeMutex_);
+        lastDisplayMode_ = targetMode;
+    }
+    if (targetMode == FoldDisplayMode::MAIN) {
+        AnimDualDisplayToMain();
+    } else {
+        AnimDualDisplayToFull();
+    }
+    enableDualDisplayAnim_ = false;
+}
+ 
+bool FoldScreenBasePolicy::EnableDualDisplayAnim()
+{
+    std::unique_lock<std::mutex> lock(dualDisplayMtx_);
+    return enableDualDisplayAnim_;
+}
+ 
+void FoldScreenBasePolicy::RecoverDisplayModeForAnim()
+{
+    if (!enableDualDisplayAnim_) {
+        FoldDisplayMode displayMode = GetModeMatchStatus();
+        TLOGW(WmsLogTag::DMS, "[DMS_ANIM]recover display mode:%{public}d.", displayMode);
+        if (currentDisplayMode_ != displayMode) {
+            SensorFoldStateMgr::GetInstance().NotifyFoldStatusChanged(currentFoldStatus_);
+            ChangeScreenDisplayMode(displayMode, DisplayModeChangeReason::RECOVER);
+        }
+        return;
+    }
+    ExitAnimDualDisplay();
+}
+ 
+void FoldScreenBasePolicy::FullToAnimDualDisplay(const sptr<ScreenSession>& screenSession,
+    FoldDisplayMode targetDisplayMode)
+{
+    auto taskSetScreenPower = [=] {
+        TLOGNI(WmsLogTag::DMS, "[DMS_ANIM]set screen power status, full to coordination.");
+        ScreenSessionManager::GetInstance().NotifyRSCoordination(SCREEN_ID_FULL, true);
+        ScreenSessionManager::GetInstance().SetCoordinationFlag(true);
+        std::unique_lock<std::mutex> lock(waitDualDisplayReadyMtx_);
+        ScreenSessionManager::GetInstance().WaitForCoordinationReady(lock);
+        NotifyRefreshRateEvent(true);
+        ScreenSessionManager::GetInstance().SetRSScreenPowerStatusExt(SCREEN_ID_MAIN,
+            ScreenPowerStatus::POWER_STATUS_ON);
+        TLOGNI(WmsLogTag::DMS, "[DMS_ANIM]set screen power status, full to coordination end.");
+    };
+    ScreenSessionManager::GetInstance().GetScreenPowerTaskScheduler()->
+        PostAsyncTask(taskSetScreenPower, __func__);
+    if (targetDisplayMode == FoldDisplayMode::MAIN) {
+            TLOGNI(WmsLogTag::DMS, "[DMS_ANIM]FullToAnimDualDisplay target is MAIN.");
+            RSInterfaces::GetInstance().NotifyScreenSwitched();
+#ifdef TP_FEATURE_ENABLE
+            SetTpFeatureConfig(TP_TYPE, MAIN_TP.c_str());
+#endif
+            SendPropertyChangeResult(screenSession, SCREEN_ID_MAIN, ScreenPropertyChangeReason::FOLD_SCREEN_FOLDING);
+            ScreenSessionManager::GetInstance().NotifyDisplayModeChanged(FoldDisplayMode::MAIN);
+    }
+}
+ 
+ 
+void FoldScreenBasePolicy::MainToAnimDualDisplay(const sptr<ScreenSession>& screenSession,
+    FoldDisplayMode targetDisplayMode)
+{
+    auto taskSetScreenPower = [=] {
+        TLOGNI(WmsLogTag::DMS, "[DMS_ANIM]set screen power status, main to coordination.");
+        ScreenSessionManager::GetInstance().NotifyRSCoordination(SCREEN_ID_MAIN, true);
+        ScreenSessionManager::GetInstance().SetCoordinationFlag(true);
+        std::unique_lock<std::mutex> lock(waitDualDisplayReadyMtx_);
+        ScreenSessionManager::GetInstance().WaitForCoordinationReady(lock);
+        NotifyRefreshRateEvent(true);
+        ScreenSessionManager::GetInstance().SetRSScreenPowerStatusExt(SCREEN_ID_MAIN,
+            ScreenPowerStatus::POWER_STATUS_OFF_FAKE);
+        ScreenSessionManager::GetInstance().SetRSScreenPowerStatusExt(SCREEN_ID_MAIN,
+            ScreenPowerStatus::POWER_STATUS_ON);
+        ScreenSessionManager::GetInstance().SetRSScreenPowerStatusExt(SCREEN_ID_FULL,
+            ScreenPowerStatus::POWER_STATUS_ON);
+        TLOGNI(WmsLogTag::DMS, "[DMS_ANIM]set screen power status, main to coordination end.");
+    };
+    ScreenSessionManager::GetInstance().GetScreenPowerTaskScheduler()->
+        PostAsyncTask(taskSetScreenPower, __func__);
+    if (targetDisplayMode == FoldDisplayMode::FULL) {
+        TLOGNI(WmsLogTag::DMS, "[DMS_ANIM]MainToAnimDualDisplay target is FULL.");
+        RSInterfaces::GetInstance().NotifyScreenSwitched();
+#ifdef TP_FEATURE_ENABLE
+        SetTpFeatureConfig(TP_TYPE, FULL_TP.c_str());
+#endif
+        SendPropertyChangeResult(screenSession, SCREEN_ID_FULL, ScreenPropertyChangeReason::FOLD_SCREEN_EXPAND);
+        ScreenSessionManager::GetInstance().NotifyDisplayModeChanged(FoldDisplayMode::FULL);
+    }
+}
+ 
+bool FoldScreenBasePolicy::ChangeDisplayModeForAnimation(FoldDisplayMode targetDisplayMode)
+{
+    if (!IsFoldScreenOn()) {
+        TLOGW(WmsLogTag::DMS, "[DMS_ANIM]power off.");
+        return false;
+    }
+    if (GetPhysicalFoldLockFlag()) {
+        TLOGW(WmsLogTag::DMS, "[DMS_ANIM]displaymode locked, mode: %{public}d.", targetDisplayMode);
+        return false;
+    }
+    if (isClearingBootAnimation_) {
+        TLOGW(WmsLogTag::DMS, "[DMS_ANIM]bootAnimation, mode: %{public}d.", targetDisplayMode);
+        return false;
+    }
+ 
+    if (targetDisplayMode == FoldDisplayMode::UNKNOWN) {
+        TLOGW(WmsLogTag::DMS, "[DMS_ANIM]target display mode is unknown.");
+        return false;
+    }
+ 
+    std::unique_lock<std::mutex> lock(dualDisplayMtx_);
+    DMError err = ScreenSessionManager::GetInstance().CanEnterCoordination();
+    if (err != DMError::DM_OK) {
+        TLOGW(WmsLogTag::DMS, "[DMS_ANIM]can not enter coordination :%{public}d.", err);
+        return false;
+    }
+    if (enableDualDisplayAnim_ || lastDisplayMode_ == FoldDisplayMode::COORDINATION) {
+        TLOGW(WmsLogTag::DMS, "[DMS_ANIM]dual-display animation is enbled, last mode: %{public}d", lastDisplayMode_);
+        return false;
+    }
+    enableDualDisplayAnim_ = true;
+    if (!ClaimModeChangeRunning(false)) {
+        TLOGW(WmsLogTag::DMS, "[DMS_ANIM]last process not complete, mode:%{public}d.", targetDisplayMode);
+        enableDualDisplayAnim_ = false;
+        return false;
+    }
+ 
+    TLOGW(WmsLogTag::DMS, "[DMS_ANIM]start change displaymode: %{public}d.", targetDisplayMode);
+    SensorFoldStateMgr::GetInstance().NotifyFoldStatusChanged(currentFoldStatus_);
+    SetLastCacheDisplayMode(targetDisplayMode);
+    SwitchToAnimDualDisplay(targetDisplayMode);
+ 
+    UpdateDeviceStatus(targetDisplayMode);
+    NotifyDisplayModeChanged(FoldDisplayMode::COORDINATION);
+    SwitchScrollParam(targetDisplayMode);
+    return true;
+}
+ 
+void FoldScreenBasePolicy::NotifyFirstFrameCommit(uint64_t screenId, int64_t rsFirstFrameTime)
+{
+    FoldScreenAnimation::GetInstance().NotifyFirstFrameCommit(screenId, rsFirstFrameTime);
 }
 } // namespace OHOS::Rosen

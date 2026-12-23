@@ -27,7 +27,7 @@
 #include "fold_screen_base_policy.h"
 #include "fold_crease_region_controller.h"
 #include "fold_screen_state_internel.h"
-
+#include "fold_screen_animation.h"
 #undef private
 #undef protected
 
@@ -682,6 +682,153 @@ HWTEST_F(FoldScreenBasePolicyTest, GetScreenActiveModeRectMap, TestSize.Level1)
     policy->screenActiveModeRectMap_.insert(std::make_pair(FoldDisplayMode::MAIN, bounds));
     auto map = policy->GetScreenActiveModeRectMap();
     EXPECT_EQ(map.size(), 1);
+}
+
+/**
+ * @tc.name: EnableDualDisplayAnimTest
+ * @tc.desc: test function : EnableDualDisplayAnim reflects enableDualDisplayAnim_
+ * @tc.type: FUNC
+ */
+HWTEST_F(FoldScreenBasePolicyTest, EnableDualDisplayAnimTest, TestSize.Level1)
+{
+    auto& policy = FoldScreenBasePolicy::GetInstance();
+    bool original = policy.enableDualDisplayAnim_;
+    policy.enableDualDisplayAnim_ = false;
+    EXPECT_FALSE(policy.EnableDualDisplayAnim());
+    policy.enableDualDisplayAnim_ = true;
+    EXPECT_TRUE(policy.EnableDualDisplayAnim());
+    policy.enableDualDisplayAnim_ = original;
+}
+ 
+/**
+ * @tc.name: CheckDisplayModeChangeAnimBranchTest
+ * @tc.desc: test function : CheckDisplayModeChange returns false when dual-display anim enabled
+ * @tc.type: FUNC
+ */
+HWTEST_F(FoldScreenBasePolicyTest, CheckDisplayModeChangeAnimBranchTest, TestSize.Level1)
+{
+    g_logMsg.clear();
+    LOG_SetCallback(MyLogCallback);
+    auto& policy = FoldScreenBasePolicy::GetInstance();
+    bool original = policy.enableDualDisplayAnim_;
+    policy.enableDualDisplayAnim_ = true;
+ 
+    FoldDisplayMode targetMode = FoldDisplayMode::FULL;
+    bool ret = policy.CheckDisplayModeChange(targetMode, DisplayModeChangeReason::DEFAULT, true);
+ 
+    EXPECT_FALSE(ret);
+    EXPECT_TRUE(g_logMsg.find("[DMS_ANIM]enableDualDisplayAnim") != std::string::npos);
+ 
+    policy.enableDualDisplayAnim_ = original;
+    LOG_SetCallback(nullptr);
+}
+ 
+/**
+ * @tc.name: ExitCoordinationAnimBranchTest
+ * @tc.desc: test function : ExitCoordination routes to ExitAnimDualDisplay while anim enabled
+ * @tc.type: FUNC
+ */
+HWTEST_F(FoldScreenBasePolicyTest, ExitCoordinationAnimBranchTest, TestSize.Level1)
+{
+    g_logMsg.clear();
+    LOG_SetCallback(MyLogCallback);
+    auto& policy = FoldScreenBasePolicy::GetInstance();
+    bool originalEnable = policy.enableDualDisplayAnim_;
+    FoldStatus originalStatus = policy.currentFoldStatus_;
+ 
+    policy.enableDualDisplayAnim_ = true;
+    policy.currentFoldStatus_ = FoldStatus::UNKNOWN;
+    policy.ExitCoordination();
+ 
+    // ExitAnimDualDisplay always clears the anim flag on the enabled path.
+    EXPECT_FALSE(policy.enableDualDisplayAnim_);
+    EXPECT_TRUE(g_logMsg.find("[DMS_ANIM]try exit dual-display") != std::string::npos);
+ 
+    policy.enableDualDisplayAnim_ = originalEnable;
+    policy.currentFoldStatus_ = originalStatus;
+    LOG_SetCallback(nullptr);
+}
+ 
+/**
+ * @tc.name: NotifyFirstFrameCommitTest
+ * @tc.desc: test function : NotifyFirstFrameCommit delegates to FoldScreenAnimation
+ * @tc.type: FUNC
+ */
+HWTEST_F(FoldScreenBasePolicyTest, NotifyFirstFrameCommitTest, TestSize.Level1)
+{
+    // Default FoldScreenAnimation::NotifyFirstFrameCommit is a no-op; verify the delegation
+    // path does not crash and keeps the anim flag untouched.
+    auto& policy = FoldScreenBasePolicy::GetInstance();
+    bool original = policy.enableDualDisplayAnim_;
+    policy.NotifyFirstFrameCommit(0, 0);
+    EXPECT_EQ(policy.enableDualDisplayAnim_, original);
+}
+ 
+/**
+ * @tc.name: FoldScreenAnimationIsAnimationRunningTest
+ * @tc.desc: test function : FoldScreenAnimation::IsAnimationRunning reflects isAnimationRunning_
+ * @tc.type: FUNC
+ */
+HWTEST_F(FoldScreenBasePolicyTest, FoldScreenAnimationIsAnimationRunningTest, TestSize.Level1)
+{
+    auto& animation = FoldScreenAnimation::GetInstance();
+    bool original = animation.isAnimationRunning_;
+    animation.isAnimationRunning_ = true;
+    EXPECT_TRUE(animation.IsAnimationRunning());
+    animation.isAnimationRunning_ = false;
+    EXPECT_FALSE(animation.IsAnimationRunning());
+    animation.isAnimationRunning_ = original;
+}
+ 
+/**
+ * @tc.name: FoldScreenAnimationGetCurrentDisplayModeTest
+ * @tc.desc: test function : FoldScreenAnimation::GetCurrentDisplayMode
+ * @tc.type: FUNC
+ */
+HWTEST_F(FoldScreenBasePolicyTest, FoldScreenAnimationGetCurrentDisplayModeTest, TestSize.Level1)
+{
+    auto& policy = FoldScreenBasePolicy::GetInstance();
+    auto& animation = FoldScreenAnimation::GetInstance();
+    FoldDisplayMode original = policy.currentDisplayMode_;
+    policy.currentDisplayMode_ = FoldDisplayMode::MAIN;
+    EXPECT_EQ(animation.GetCurrentDisplayMode(), FoldDisplayMode::MAIN);
+    policy.currentDisplayMode_ = original;
+}
+ 
+/**
+ * @tc.name: FoldScreenAnimationGetDisplayModeByCurrentFoldStatusTest
+ * @tc.desc: test function : FoldScreenAnimation::GetDisplayModeByCurrentFoldStatus
+ * @tc.type: FUNC
+ */
+HWTEST_F(FoldScreenBasePolicyTest, FoldScreenAnimationGetDisplayModeByCurrentFoldStatusTest, TestSize.Level1)
+{
+    auto& policy = FoldScreenBasePolicy::GetInstance();
+    auto& animation = FoldScreenAnimation::GetInstance();
+    FoldStatus original = policy.currentFoldStatus_;
+ 
+    policy.currentFoldStatus_ = FoldStatus::EXPAND;
+    EXPECT_EQ(animation.GetDisplayModeByCurrentFoldStatus(), FoldDisplayMode::FULL);
+ 
+    policy.currentFoldStatus_ = FoldStatus::FOLDED;
+    EXPECT_EQ(animation.GetDisplayModeByCurrentFoldStatus(), FoldDisplayMode::MAIN);
+ 
+    policy.currentFoldStatus_ = original;
+}
+ 
+/**
+ * @tc.name: FoldScreenAnimationGetScreenSessionTest
+ * @tc.desc: test function : FoldScreenAnimation::GetScreenSession
+ * @tc.type: FUNC
+ */
+HWTEST_F(FoldScreenBasePolicyTest, FoldScreenAnimationGetScreenSessionTest, TestSize.Level1)
+{
+    auto& animation = FoldScreenAnimation::GetInstance();
+    // GetScreenSession simply forwards to ScreenSessionManager::GetScreenSession; it must not
+    // crash when no session is registered for the requested display id.
+    constexpr DisplayId displayId = 0;
+    auto screenSession = animation.GetScreenSession(displayId);
+    auto expected = ScreenSessionManager::GetInstance().GetScreenSession(displayId);
+    EXPECT_EQ(screenSession == nullptr, expected == nullptr);
 }
 }
 }

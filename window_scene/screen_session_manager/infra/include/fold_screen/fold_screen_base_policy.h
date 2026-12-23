@@ -150,11 +150,24 @@ public:
     bool GetBackSelf();
     const std::map<FoldDisplayMode, RRect>& GetScreenActiveModeRectMap() const;
     void SetDeviceStatusAndParam(uint32_t deviceStatus);
+    bool ChangeDisplayModeForAnimation(FoldDisplayMode targetDisplayMode);
+    void ExitAnimDualDisplay();
+    bool EnableDualDisplayAnim();
+    void RecoverDisplayModeForAnim();
+    void NotifyFirstFrameCommit(uint64_t screenId, int64_t rsFirstFrameTime);
+
 protected:
     FoldScreenBasePolicy();
     virtual ~FoldScreenBasePolicy();
 
     virtual void PreProcessTP() {};
+    void SwitchToAnimDualDisplay(FoldDisplayMode targetDisplayMode);
+    void AnimDualDisplayToMain();
+    void AnimDualDisplayToFull();
+    void FullToAnimDualDisplay(const sptr<ScreenSession>& screenSession,
+        FoldDisplayMode targetDisplayMode);
+    void MainToAnimDualDisplay(const sptr<ScreenSession>& screenSession,
+        FoldDisplayMode targetDisplayMode);
 
     // Avoid fold to expand process queues private variable
     std::atomic<int> pendingTask_{FOLD_TASK_NUM};
@@ -191,6 +204,9 @@ protected:
     std::vector<uint32_t> screenParams_ = {};
     std::vector<std::string> hoverBlockList_ = {};
     bool isBackSelf_ = false;
+    std::mutex dualDisplayMtx_;
+    std::mutex waitDualDisplayReadyMtx_;
+    bool enableDualDisplayAnim_ = false;
 
 private:
     // Atomically claim the displayModeChangeRunning_ flag to close the TOCTOU window between

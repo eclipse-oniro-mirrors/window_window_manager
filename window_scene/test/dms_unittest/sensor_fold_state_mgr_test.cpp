@@ -26,6 +26,7 @@
 #define private public
 #define protected public
 #include "sensor_fold_state_mgr.h"
+#include "fold_screen_animation.h"
 #undef private
 #undef protected
 
@@ -464,6 +465,22 @@ HWTEST_F(SensorFoldStateMgrTest, GetTentModeScreenAxis, TestSize.Level1)
     retAxis = SensorFoldStateMgr::GetInstance().GetTentModeScreenAxis(sensorStatus);
     EXPECT_EQ(retAxis.hall_, axis1.hall_);
     EXPECT_FLOAT_EQ(retAxis.angle_, axis1.angle_);
+}
+
+/**
+ * @tc.name: HandleSensorChangeUnknownTest
+ * @tc.desc: test function : HandleSensorChange early-return on UNKNOWN status
+ * @tc.type: FUNC
+ */
+HWTEST_F(SensorFoldStateMgrTest, HandleSensorChangeUnknownTest, TestSize.Level1)
+{
+    g_logMsg.clear();
+    LOG_SetCallback(MyLogCallback);
+    auto& mgr = SensorFoldStateMgr::GetInstance();
+    mgr.globalFoldStatus_ = FoldStatus::FOLDED;
+    mgr.HandleSensorChange(FoldStatus::UNKNOWN);
+    EXPECT_EQ(mgr.globalFoldStatus_, FoldStatus::FOLDED);
+    EXPECT_TRUE(g_logMsg.find("fold state is UNKNOWN") != std::string::npos);
 }
 }
 }

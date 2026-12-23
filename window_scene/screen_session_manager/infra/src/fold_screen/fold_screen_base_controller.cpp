@@ -18,6 +18,7 @@
 #include "screen_sensor_mgr.h"
 #include "window_manager_hilog.h"
 #include "product_config.h"
+#include "fold_screen_animation.h"
 
 namespace OHOS::Rosen::DMS {
 FoldScreenBaseController::FoldScreenBaseController() {}
@@ -186,6 +187,7 @@ void FoldScreenBaseController::UpdateForPhyScreenPropertyChange()
 
 void FoldScreenBaseController::ExitCoordination()
 {
+    FoldScreenAnimation::GetInstance().ForceStopAnimation();
     FoldScreenBasePolicy::GetInstance().ExitCoordination();
 }
 
@@ -291,5 +293,10 @@ void FoldScreenBaseController::SetHoverBlockList(const std::vector<std::string>&
 bool FoldScreenBaseController::IsHoverBlockPid(const int32_t agentPid)
 {
     return FoldScreenBasePolicy::GetInstance().IsHoverBlockPid(agentPid);
+}
+
+void FoldScreenBaseController::NotifyFirstFrameCommit(uint64_t screenId, int64_t rsFirstFrameTime)
+{
+    FoldScreenBasePolicy::GetInstance().NotifyFirstFrameCommit(screenId, rsFirstFrameTime);
 }
 } // namespace OHOS::Rosen

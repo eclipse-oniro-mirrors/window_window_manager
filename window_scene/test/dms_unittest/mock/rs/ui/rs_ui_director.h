@@ -23,7 +23,7 @@
 
 namespace OHOS {
 namespace Rosen {
-
+using TaskRunner = std::function<void(const std::function<void()>&, uint32_t)>;
 class RSUIDirector final {
 public:
     static std::shared_ptr<RSUIDirector> Create(sptr<IRemoteObject> connectToRenderRemote = nullptr,
@@ -40,6 +40,7 @@ public:
     {
         return rsUIContext_;
     }
+    void SetUITaskRunner(const TaskRunner&, int32_t = -1, bool = false) {}
     void Init(bool shouldCreateRenderThread, bool isMultiInstance, std::shared_ptr<RSUIContext> rsUIContext)
     {
         rsUIContext_ = rsUIContext;

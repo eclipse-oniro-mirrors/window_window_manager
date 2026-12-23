@@ -194,6 +194,10 @@ void ScreenSessionManagerClientStub::InitScreenChangeMap()
         [this](MessageParcel& data, MessageParcel& reply) {
         return HandleUnregisterSessionSurfaceListener(data, reply);
     };
+    HandleScreenChangeMap_[ScreenSessionManagerClientMessage::TRANS_ID_CAN_ANIMATE_SCREEN_FOLD] =
+        [this](MessageParcel& data, MessageParcel& reply) {
+        return HandleCanAnimateScreenFold(data, reply);
+    };
 }
 
 ScreenSessionManagerClientStub::ScreenSessionManagerClientStub()
@@ -812,6 +816,14 @@ int ScreenSessionManagerClientStub::HandleUnregisterSessionSurfaceListener(Messa
         TLOGE(WmsLogTag::DMS, "write ret failed");
         return ERR_INVALID_DATA;
     }
+    return ERR_NONE;
+}
+
+int ScreenSessionManagerClientStub::HandleCanAnimateScreenFold(MessageParcel& data, MessageParcel& reply)
+{
+    bool canAnimate = CanAnimateScreenFold();
+    reply.WriteBool(canAnimate);
+    TLOGI(WmsLogTag::DMS, "canAnimateScreenFold=%{public}d", canAnimate);
     return ERR_NONE;
 }
 } // namespace OHOS::Rosen

@@ -19,6 +19,8 @@
 #include <js_runtime_utils.h>
 
 #include "display_manager.h"
+#include "event_handler.h"
+#include "event_runner.h"
 #include "interfaces/include/ws_common.h"
 #include "js_screen_session.h"
 #include "js_screen_utils.h"
@@ -44,6 +46,7 @@ const std::string ON_SCREEN_CONNECTION_CHANGE_CALLBACK = "screenConnectChange";
 const std::string ON_TENT_MODE_CHANGE_CALLBACK = "tentModeChange";
 const std::string ON_SCREEN_CLOSED_STATE_CHANGE_CALLBACK = "screenClosedStateChange";
 const std::string ON_EXT_SCREEN_UNSUPPORT_CALLBACK = "extScreenUnsupport";
+const std::string ON_CAN_ANIMATE_SCREEN_FOLD_CALLBACK = "canAnimateScreenFold";
 const std::map<ScbScreenPowerState, ScreenPowerState> POWER_STATE_MAP {
     { ScbScreenPowerState::POWER_OFF,                  ScreenPowerState::POWER_OFF },
     { ScbScreenPowerState::POWER_DOZE,                 ScreenPowerState::POWER_DOZE },
@@ -884,6 +887,8 @@ napi_value JsScreenSessionManager::OnRegisterCallback(napi_env env, const napi_c
         RegisterScreenClosedStateChangeCallback(env, callbackRef);
     } else if (callbackType == ON_EXT_SCREEN_UNSUPPORT_CALLBACK) {
         RegisterTransRSEventCallback(env, callbackRef, RSExposedEventType::EXT_SCREEN_UNSUPPORT);
+    } else if (callbackType == ON_CAN_ANIMATE_SCREEN_FOLD_CALLBACK) {
+        RegisterCanAnimateScreenFoldCallback(env, callbackRef);
     } else {
         TLOGE(WmsLogTag::DMS, "Unsupported callback type: %{public}s.", callbackType.c_str());
         napi_delete_reference(env, callbackRef);
@@ -998,6 +1003,56 @@ void JsScreenSessionManager::UnRegisterScreenClosedStateChangeCallback(napi_env 
     } else {
         TLOGE(WmsLogTag::DMS, "[NAPI] Callback not registered");
     }
+}
+
+void JsScreenSessionManager::RegisterCanAnimateScreenFoldCallback(napi_env env, napi_ref& callback)
+{
+    TLOGI(WmsLogTag::DMS, "[NAPI] begin");
+    std::shared_ptr<NativeReference> callbackRef(reinterpret_cast<NativeReference*>(callback));
+    canAnimateScreenFoldCallback_ = callbackRef;
+    ScreenSessionManagerClient::GetInstance().RegisterCanAnimateScreenFoldListener(this);
+}
+ 
+bool JsScreenSessionManager::CanAnimateScreenFold()
+{
+    auto callback = canAnimateScreenFoldCallback_;
+    if (callback == nullptr || env_ == nullptr) {
+        TLOGW(WmsLogTag::DMS, "[NAPI]canAnimateScreenFoldCallback is null, default true");
+        return false;
+    }
+    bool result = false;
+    auto jsTask = [callback, env = env_, &result]() {
+        HITRACE_METER_FMT(HITRACE_TAG_WINDOW_MANAGER, "JsScreenSessionManager::CanAnimateScreenFold");
+        napi_handle_scope scope = nullptr;
+        if (napi_open_handle_scope(env, &scope) != napi_ok || scope == nullptr) {
+            TLOGNE(WmsLogTag::DMS, "open handle scope failed");
+            return;
+        }
+        napi_value method = callback->GetNapiValue();
+        napi_value callResult = nullptr;
+        if (method != nullptr &&
+            napi_call_function(env, NapiGetUndefined(env), method, 0, nullptr, &callResult) == napi_ok &&
+            callResult != nullptr) {
+            bool value = true;
+            if (napi_get_value_bool(env, callResult, &value) == napi_ok) {
+                result = value;
+            }
+        }
+        napi_close_handle_scope(env, scope);
+    };
+    auto mainRunner = AppExecFwk::EventRunner::GetMainEventRunner();
+    if (mainRunner == nullptr) {
+        TLOGE(WmsLogTag::DMS, "main runner is null");
+        return true;
+    }
+    if (mainRunner->IsCurrentRunnerThread()) {
+        jsTask();
+        return result;
+    }
+    auto handler = std::make_shared<AppExecFwk::EventHandler>(mainRunner);
+    handler->PostSyncTask(jsTask, "wms:JsScreenSessionManager::CanAnimateScreenFold",
+        AppExecFwk::EventQueue::Priority::IMMEDIATE);
+    return result;
 }
 
 bool JsScreenSessionManager::ObtainCallBackInfo(napi_env env, const napi_callback_info info,
