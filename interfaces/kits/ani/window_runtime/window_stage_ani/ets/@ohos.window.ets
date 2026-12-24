@@ -1830,7 +1830,7 @@ export class WindowCreateParamsInternal implements WindowCreateParams {
     minimizeOnStart?: boolean;
     excludeFromDock?: boolean;
     excludeFromRecent?: boolean;
-    positionZ: number;
+    positionZ?: number;
 }
 
 export interface WindowShowParams {
