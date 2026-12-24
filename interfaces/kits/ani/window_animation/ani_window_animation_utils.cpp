@@ -187,6 +187,36 @@ std::shared_ptr<bool> GetOptionalSharedBoolProp(ani_env* env, ani_object aniObje
     return std::make_shared<bool>(static_cast<bool>(boolValue));
 }
 
+std::shared_ptr<int32_t> GetOptionalSharedInt32Prop(ani_env* env, ani_object aniObject, const char* propName)
+{
+    RETURN_IF_NULL(env, nullptr);
+    RETURN_IF_NULL(aniObject, nullptr);
+    RETURN_IF_NULL(propName, nullptr);
+ 
+    ani_ref propRef = nullptr;
+    ani_status status = env->Object_GetPropertyByName_Ref(aniObject, propName, &propRef);
+    if (status != ANI_OK) {
+        return nullptr;
+    }
+ 
+    ani_boolean isUndefined = ANI_TRUE;
+    if (env->Reference_IsUndefined(propRef, &isUndefined) != ANI_OK || isUndefined) {
+        return nullptr;
+    }
+ 
+    ani_int intValue = 0;
+    ani_status intStatus =
+        env->Object_CallMethodByName_Int(static_cast<ani_object>(propRef), "toInt", nullptr, &intValue);
+    if (intStatus != ANI_OK) {
+        intStatus = env->Object_GetPropertyByName_Int(aniObject, propName, &intValue);
+        if (intStatus != ANI_OK) {
+            TLOGE(WmsLogTag::DEFAULT, "[ANI] Failed to convert %{public}s to int.", propName);
+            return nullptr;
+        }
+    }
+    return std::make_shared<int32_t>(static_cast<int32_t>(intValue));
+}
+
 std::string GetAnimationCurveItemName(WindowAnimationCurve curve)
 {
     std::string name = "LINEAR";
@@ -725,6 +755,17 @@ bool ConvertWindowCreateParamsFromAniValue(ani_env* env, ani_object aniObject,
 
     windowCreateParams.excludeFromRecent =
         GetOptionalSharedBoolProp(env, aniObject, "excludeFromRecent");
+
+    windowCreateParams.positionZ =
+        GetOptionalSharedInt32Prop(env, aniObject, "positionZ");
+    if (windowCreateParams.positionZ != nullptr &&
+        *windowCreateParams.positionZ != static_cast<int32_t>(WindowPosition::TOP) &&
+        *windowCreateParams.positionZ != static_cast<int32_t>(WindowPosition::BOTTOM)) {
+        TLOGE(WmsLogTag::WMS_HIERARCHY, "[ANI] Invalid positionZ: %{public}d, reset to TOP",
+            *windowCreateParams.positionZ);
+        windowCreateParams.positionZ =
+            std::make_shared<int32_t>(static_cast<int32_t>(WindowPosition::TOP));
+    }
     return true;
 }
 
