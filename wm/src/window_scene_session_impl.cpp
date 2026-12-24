@@ -7573,7 +7573,7 @@ void WindowSceneSessionImpl::UpdateSubWindowDragEnabled(bool freeMultiWindowEnab
         return;
     }
     const bool decorEnabled = property_->IsDecorEnable();
-    const bool dragEnabled = decorEnabled && freeMultiWindowEnable;
+    const bool dragEnabled = decorEnabled && (freeMultiWindowEnable || property_->GetIsPcAppInPad());
     property_->SetDragEnabled(dragEnabled);
     UpdateProperty(WSPropertyChangeAction::ACTION_UPDATE_DRAGENABLED);
     TLOGI(WmsLogTag::WMS_LAYOUT,
