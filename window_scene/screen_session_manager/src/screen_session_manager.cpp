@@ -14952,7 +14952,7 @@ void ScreenSessionManager::HandleDefaultMultiScreenMode(sptr<ScreenSession> inte
         TLOGNFW(WmsLogTag::DMS, "same rsId: %{public}" PRIu64, innerRsId);
         return;
     }
-    if (IS_SUPPORT_PC_MODE) {
+    if (IS_SUPPORT_PC_MODE && !FoldScreenStateInternel::IsSuperFoldMultiDisplayDevice()) {
         TLOGNFI(WmsLogTag::DMS, "default mode mirror");
         SetMultiScreenMode(innerRsId, externalRsId, MultiScreenMode::SCREEN_MIRROR);
         ReportHandleScreenEvent(ScreenEvent::CONNECTED, ScreenCombination::SCREEN_MIRROR);

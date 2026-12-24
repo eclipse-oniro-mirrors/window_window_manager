@@ -4084,7 +4084,7 @@ HWTEST_F(ScreenSessionManagerTest, HandleDefaultMultiScreenModeTest2, TestSize.L
 
 /**
  * @tc.name: HandleDefaultMultiScreenModeTest3
- * @tc.desc: Test HandleDefaultMultiScreenMode with same rsid screen Session
+ * @tc.desc: Test HandleDefaultMultiScreenMode default mode excludes super fold multi display device
  * @tc.type: FUNC
  */
 HWTEST_F(ScreenSessionManagerTest, HandleDefaultMultiScreenModeTest3, TestSize.Level1)
@@ -4100,7 +4100,7 @@ HWTEST_F(ScreenSessionManagerTest, HandleDefaultMultiScreenModeTest3, TestSize.L
     Session1->rsId_ = 51;
     Session2->rsId_ = 52;
     ssm_->HandleDefaultMultiScreenMode(Session1, Session2);
-    if (IS_SUPPORT_PC_MODE) {
+    if (IS_SUPPORT_PC_MODE && !FoldScreenStateInternel::IsSuperFoldMultiDisplayDevice()) {
         EXPECT_TRUE(g_errLog.find("default mode mirror") != std::string::npos);
     } else {
         EXPECT_TRUE(g_errLog.find("default mode extend") != std::string::npos);
