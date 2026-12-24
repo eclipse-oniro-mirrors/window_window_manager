@@ -22,6 +22,7 @@
 #include <parameters.h>
 #include "fold_screen_state_internel.h"
 #include "fold_screen_controller/super_fold_state_manager.h"
+#include <algorithm>
 
 namespace OHOS {
 namespace Rosen {
@@ -131,6 +132,55 @@ void ScreenSettingHelper::RegisterSettingOffScreenRenderObserver(SettingObserver
         TLOGW(WmsLogTag::DMS, "failed, ret=%{public}d", ret);
         offScreenRenderObserver_ = nullptr;
     }
+}
+
+int32_t ScreenSettingHelper::GetUserSetExtendDeviceDirection(const std::string& mainSerial,
+const std::string& extendSerial)
+{
+// DB：1 横向排列，2 纵向排列。无内置屏存 "小serial 大serial;dir"，有内置屏存 "扩展屏serial;dir"
+std::string value = "";
+SettingProvider& provider = SettingProvider::GetInstance(DISPLAY_MANAGER_SERVICE_SA_ID);
+ErrCode ret = provider.GetStringValueMultiUser(SETTING_USER_SET_EXTEND_DEVICE_DIRECTION_KEY, value);
+if (ret != ERR_OK) {
+TLOGW(WmsLogTag::DMS, "get extend device direction failed, ret:%{public}d", ret);
+return 0;
+}
+std::vectorstd::string entries = {};
+if (!SplitString(entries, RemoveInvalidChar(value), ',')) {
+TLOGE(WmsLogTag::DMS, "split direction entries failed");
+return 0;
+}
+std::string expectSmall = std::min(mainSerial, extendSerial);
+std::string expectLarge = std::max(mainSerial, extendSerial);
+for (const auto& entry : entries) {
+std::vectorstd::string parts = {};
+if (!SplitString(parts, entry, ';') || parts.size() != 2 || !IsNumber(parts[1])) {
+continue;
+}
+int32_t direction = static_cast<int32_t>(strtol(parts[1].c_str(), nullptr, PARAM_NUM_TEN));
+if (parts[0].find(' ') == std::string::npos) {
+// 有内置屏：单 key 为外部（非内置）屏序列号，外接屏可能作为主屏或副屏
+if (parts[0] == mainSerial || parts[0] == extendSerial) {
+TLOGNFI(WmsLogTag::DMS, "matched external serial:%{public}s, direction:%{public}d",
+parts[0].c_str(), direction);
+return direction;
+}
+continue;
+}
+// 无内置屏：键为升序序列号对
+std::vectorstd::string pair = {};
+if (!SplitString(pair, parts[0], ' ') || pair.size() != 2) {
+continue;
+}
+if (pair[DATA_INDEX_ZERO] == expectSmall && pair[DATA_INDEX_ONE] == expectLarge) {
+TLOGNFI(WmsLogTag::DMS, "matched serial pair:%{public}s %{public}s, direction:%{public}d",
+pair[DATA_INDEX_ZERO].c_str(), pair[DATA_INDEX_ONE].c_str(), direction);
+return direction;
+}
+}
+TLOGW(WmsLogTag::DMS, "no matched direction, main:%{public}s, extend:%{public}s",
+mainSerial.c_str(), extendSerial.c_str());
+return 0;
 }
  
 bool ScreenSettingHelper::GetSettingOffScreenRenderValue(bool& offScreenRenderValue, const std::string& key)
