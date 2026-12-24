@@ -2455,6 +2455,11 @@ void ScreenSessionManager::SetMultiScreenDefaultRelativePosition()
         }
     }
     if (extendSession != nullptr && mainSession != nullptr) {
+        // 优先按保存的 A/B 屏坐标恢复相对位置，成功则直接返回
+        if (TrySetMultiScreenRelativePositionBySavedPosition(mainSession, extendSession)) {
+        return;
+        }
+        // 以下为原有默认逻辑：无保存信息或恢复失败时按左右排列
         ScreenProperty mainProperty = mainSession->GetScreenProperty();
         int32_t mainWidth = mainProperty.GetBounds().rect_.GetWidth();
         int32_t mainHeight = mainProperty.GetBounds().rect_.GetHeight();
