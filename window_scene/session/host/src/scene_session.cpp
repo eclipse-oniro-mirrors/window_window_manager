@@ -8707,6 +8707,15 @@ std::vector<sptr<SceneSession>> SceneSession::GetSubSession() const
     return subSession_;
 }
 
+void SceneSession::SetSubSessionsAttachState(bool isAttach)
+{
+    for (const auto& subSession : GetSubSession()) {
+        if (subSession) {
+            subSession->SetAttachState(isAttach, subSession->GetWindowMode());
+        }
+    }
+}
+
 std::vector<sptr<SceneSession>> SceneSession::GetToastSession() const
 {
     return toastSession_;
