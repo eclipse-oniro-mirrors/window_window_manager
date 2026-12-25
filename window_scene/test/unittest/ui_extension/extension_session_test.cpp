@@ -13,6 +13,10 @@
  * limitations under the License.
  */
 
+#include <chrono>
+#include <future>
+#include <thread>
+
 #include <gtest/gtest.h>
 
 #include "extension_session.h"
@@ -1024,6 +1028,129 @@ HWTEST_F(ExtensionSessionTest, NotifyDumpInfo, TestSize.Level1)
     extensionSession_->sessionStage_ = nullptr;
     res = extensionSession_->NotifyDumpInfo(params, info);
     ASSERT_EQ(WSError::WS_ERROR_NULLPTR, res);
+}
+
+/**
+ * @tc.name: ExtensionSyncIpcPendingGuard
+ * @tc.desc: test pending guard for extension sync ipcs
+ * @tc.type: FUNC
+ */
+HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcPendingGuard, TestSize.Level1)
+{
+    extensionSession_->state_ = SessionState::STATE_CONNECT;
+    extensionSession_->sessionStage_ = mockSessionStage_;
+    extensionSession_->windowEventChannel_ = mockEventChannel_;
+
+    AAFwk::WantParams wantParams;
+    AAFwk::WantParams reWantParams;
+    extensionSession_->isTransferringComponentDataSync_.store(true);
+    EXPECT_CALL(*mockSessionStage_, NotifyTransferComponentDataSync).Times(0);
+    auto res = extensionSession_->TransferComponentDataSync(wantParams, reWantParams);
+    ASSERT_EQ(res, WSErrorCode::WS_ERROR_TRANSFER_DATA_FAILED);
+    ASSERT_TRUE(extensionSession_->isTransferringComponentDataSync_.load());
+    extensionSession_->isTransferringComponentDataSync_.store(false);
+
+    std::vector<std::string> params;
+    std::vector<std::string> info { "unchanged" };
+    extensionSession_->isTransferringAccessibilityDumpChildInfo_.store(true);
+    EXPECT_CALL(*mockEventChannel_, TransferAccessibilityDumpChildInfo).Times(0);
+    WSError ret = extensionSession_->TransferAccessibilityDumpChildInfo(params, info);
+    ASSERT_EQ(ret, WSError::WS_ERROR_IPC_FAILED);
+    ASSERT_EQ(info.size(), 1u);
+    ASSERT_EQ(info[0], "unchanged");
+    ASSERT_TRUE(extensionSession_->isTransferringAccessibilityDumpChildInfo_.load());
+    extensionSession_->isTransferringAccessibilityDumpChildInfo_.store(false);
+
+    extensionSession_->isTransferringDumpInfo_.store(true);
+    EXPECT_CALL(*mockSessionStage_, NotifyDumpInfo).Times(0);
+    ret = extensionSession_->NotifyDumpInfo(params, info);
+    ASSERT_EQ(ret, WSError::WS_ERROR_IPC_FAILED);
+    ASSERT_EQ(info.size(), 1u);
+    ASSERT_EQ(info[0], "unchanged");
+    ASSERT_TRUE(extensionSession_->isTransferringDumpInfo_.load());
+    extensionSession_->isTransferringDumpInfo_.store(false);
+}
+
+/**
+ * @tc.name: ExtensionSyncIpcResultPropagation
+ * @tc.desc: test result propagation, output assignment and flag cleanup for extension sync ipcs
+ * @tc.type: FUNC
+ */
+HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcResultPropagation, TestSize.Level1)
+{
+    extensionSession_->state_ = SessionState::STATE_CONNECT;
+    extensionSession_->sessionStage_ = mockSessionStage_;
+    extensionSession_->windowEventChannel_ = mockEventChannel_;
+
+    AAFwk::WantParams wantParams;
+    AAFwk::WantParams reWantParams;
+    EXPECT_CALL(*mockSessionStage_, NotifyTransferComponentDataSync)
+        .WillOnce(Return(WSErrorCode::WS_ERROR_NOT_REGISTER_SYNC_CALLBACK));
+    auto res = extensionSession_->TransferComponentDataSync(wantParams, reWantParams);
+    ASSERT_EQ(res, WSErrorCode::WS_ERROR_NOT_REGISTER_SYNC_CALLBACK);
+    ASSERT_FALSE(extensionSession_->isTransferringComponentDataSync_.load());
+
+    std::vector<std::string> params { "param" };
+    std::vector<std::string> info;
+    EXPECT_CALL(*mockEventChannel_, TransferAccessibilityDumpChildInfo)
+        .WillOnce([](const std::vector<std::string>&, std::vector<std::string>& out) {
+            out.emplace_back("childInfo");
+            return WSError::WS_OK;
+        });
+    WSError ret = extensionSession_->TransferAccessibilityDumpChildInfo(params, info);
+    ASSERT_EQ(ret, WSError::WS_OK);
+    ASSERT_EQ(info.size(), 1u);
+    ASSERT_EQ(info[0], "childInfo");
+    ASSERT_FALSE(extensionSession_->isTransferringAccessibilityDumpChildInfo_.load());
+
+    info.clear();
+    EXPECT_CALL(*mockSessionStage_, NotifyDumpInfo)
+        .WillOnce([](const std::vector<std::string>&, std::vector<std::string>& out) {
+            out.emplace_back("dumpInfo");
+            return WSError::WS_OK;
+        });
+    ret = extensionSession_->NotifyDumpInfo(params, info);
+    ASSERT_EQ(ret, WSError::WS_OK);
+    ASSERT_EQ(info.size(), 1u);
+    ASSERT_EQ(info[0], "dumpInfo");
+    ASSERT_FALSE(extensionSession_->isTransferringDumpInfo_.load());
+}
+
+/**
+ * @tc.name: ExtensionSyncIpcTimeout
+ * @tc.desc: test extension sync ipc timeout does not overwrite output and clears flag after task finishes
+ * @tc.type: FUNC
+ */
+HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcTimeout, TestSize.Level1)
+{
+    extensionSession_->state_ = SessionState::STATE_CONNECT;
+    extensionSession_->sessionStage_ = mockSessionStage_;
+
+    auto unblock = std::make_shared<std::promise<void>>();
+    auto unblockFuture = unblock->get_future().share();
+    EXPECT_CALL(*mockSessionStage_, NotifyDumpInfo)
+        .WillOnce([unblockFuture](const std::vector<std::string>&, std::vector<std::string>& out) {
+            unblockFuture.wait();
+            out.emplace_back("lateInfo");
+            return WSError::WS_OK;
+        });
+
+    std::vector<std::string> params;
+    std::vector<std::string> info { "original" };
+    WSError ret = extensionSession_->NotifyDumpInfo(params, info);
+    ASSERT_EQ(ret, WSError::WS_ERROR_IPC_FAILED);
+    ASSERT_EQ(info.size(), 1u);
+    ASSERT_EQ(info[0], "original");
+    ASSERT_TRUE(extensionSession_->isTransferringDumpInfo_.load());
+
+    unblock->set_value();
+    constexpr int32_t maxWaitTimes = 100;
+    for (int32_t i = 0; i < maxWaitTimes && extensionSession_->isTransferringDumpInfo_.load(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    ASSERT_FALSE(extensionSession_->isTransferringDumpInfo_.load());
+    ASSERT_EQ(info.size(), 1u);
+    ASSERT_EQ(info[0], "original");
 }
 
 /**
