@@ -89,6 +89,8 @@ struct RSVirtualScreenOption {
     int32_t flags = 0;
     std::vector<NodeId> whiteList = {};
     HDRMode hdrMode = HDRMode::NONE;
+    VirtualScreenScene scene = VirtualScreenScene::DEFAULT;
+    VirtualScreenVoteMode voteMode = VirtualScreenVoteMode::VOTE_ENABLED;
 };
 
 class RSInterfaces {

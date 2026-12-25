@@ -62,6 +62,8 @@ struct VirtualScreenOption {
     VirtualScreenCaller caller_ {VirtualScreenCaller::UNKNOWN};
     HDRMode hdrMode_ {HDRMode::NONE};
     std::vector<RecordPolicy> recordPolicies_ {};
+    VirtualScreenScene virtualScreenScene_ {VirtualScreenScene::DEFAULT};
+    VirtualScreenVoteMode virtualScreenVoteMode_ {VirtualScreenVoteMode::VOTE_ENABLED};
 };
 
 struct ScreenCapability {

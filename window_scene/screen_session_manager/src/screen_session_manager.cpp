@@ -9358,6 +9358,8 @@ ScreenId ScreenSessionManager::CreateVirtualScreen(VirtualScreenOption option,
     rsOption.flags = option.flags_;
     rsOption.whiteList = option.missionIds_;
     rsOption.hdrMode = option.hdrMode_;
+    rsOption.scene = option.virtualScreenScene_;
+    rsOption.voteMode = option.virtualScreenVoteMode_;
     int32_t rsErrorCode = 0;
     ScreenId rsId = rsInterface_.CreateVirtualScreen(rsOption, &rsErrorCode);
     if (rsId == SCREEN_ID_INVALID) {

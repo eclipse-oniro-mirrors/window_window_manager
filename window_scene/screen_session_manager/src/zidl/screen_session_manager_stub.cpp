@@ -398,6 +398,8 @@ int32_t ScreenSessionManagerStub::OnRemoteRequestInner(uint32_t code, MessagePar
             for (const auto& recordPolicy : recordPolicyValues) {
                 recordPolicies.push_back(static_cast<RecordPolicy>(recordPolicy));
             }
+            VirtualScreenScene virtualScreenScene = static_cast<VirtualScreenScene>(data.ReadUint8());
+            VirtualScreenVoteMode virtualScreenVoteMode = static_cast<VirtualScreenVoteMode>(data.ReadUint8());
             bool isSurfaceValid = data.ReadBool();
             sptr<Surface> surface = nullptr;
             if (isSurfaceValid) {
@@ -429,7 +431,9 @@ int32_t ScreenSessionManagerStub::OnRemoteRequestInner(uint32_t code, MessagePar
                 .screenId_ = screenIdParam,
                 .caller_ = caller,
                 .hdrMode_ = hdrMode,
-                .recordPolicies_ = recordPolicies
+                .recordPolicies_ = recordPolicies,
+                .virtualScreenScene_ = virtualScreenScene,
+                .virtualScreenVoteMode_ = virtualScreenVoteMode
             };
             DMError errCode = DMError::DM_OK;
             ScreenId screenId = CreateVirtualScreen(virScrOption, virtualScreenAgent, &errCode);

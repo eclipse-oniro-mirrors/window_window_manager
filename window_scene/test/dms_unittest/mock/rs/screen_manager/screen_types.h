@@ -243,6 +243,18 @@ enum class HDRMode : uint32_t {
     HDR_MODE_BUTT,
 };
 
+enum class VirtualScreenScene : uint8_t {
+    DEFAULT = 0,
+    SCREEN_RECORD,
+    SCENE_MAX,
+};
+
+enum class VirtualScreenVoteMode : uint8_t {
+    VOTE_ENABLED = 0,
+    VOTE_DISABLED,
+    VOTE_MODE_MAX,
+};
+
 enum class DualScreenStatus : uint64_t {
     DUAL_SCREEN_EXIT = 0,
     DUAL_SCREEN_ENTER,

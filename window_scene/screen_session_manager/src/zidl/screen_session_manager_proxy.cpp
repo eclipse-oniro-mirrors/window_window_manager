@@ -1202,7 +1202,9 @@ ScreenId ScreenSessionManagerProxy::CreateVirtualScreen(VirtualScreenOption virt
         data.WriteUint32(virtualOption.phyWidth_) && data.WriteUint32(virtualOption.phyHeight_) &&
         data.WriteUint32(virtualOption.renderWidth_) && data.WriteUint32(virtualOption.renderHeight_) &&
         data.WriteInt32(virtualOption.screenId_) && data.WriteUint32(static_cast<uint32_t>(virtualOption.caller_)) &&
-        data.WriteUint32(static_cast<uint32_t>(virtualOption.hdrMode_)) && data.WriteUInt32Vector(recordPolicies);
+        data.WriteUint32(static_cast<uint32_t>(virtualOption.hdrMode_)) && data.WriteUInt32Vector(recordPolicies) &&
+        data.WriteUint8(static_cast<uint8_t>(virtualOption.virtualScreenScene_)) &&
+        data.WriteUint8(static_cast<uint8_t>(virtualOption.virtualScreenVoteMode_));
     if (virtualOption.surface_ != nullptr && virtualOption.surface_->GetProducer() != nullptr) {
         res = res &&
             data.WriteBool(true) &&
