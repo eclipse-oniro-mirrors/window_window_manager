@@ -41,6 +41,11 @@ struct MultiScreenInfo {
     MultiScreenPositionOptions secondaryScreenOption;
 };
 
+struct ScreenModeDetail {
+    MultiScreenSourceMode screenMode = MultiScreenSourceMode::SCREEN_MAIN;
+    MultiScreenPositionOptions position;
+};
+
 struct MultiScreenModeInfo {
     std::string mainScreen;
     bool isSameSerialNumber = false;

@@ -761,6 +761,8 @@ protected:
     bool RecoverRestoredMultiScreenMode(sptr<ScreenSession> screenSession);
     void HandleDefaultMultiScreenMode(sptr<ScreenSession> internalSession, sptr<ScreenSession> screenSession);
     void SetMultiScreenDefaultRelativePosition();
+    bool FindRecoveryInfo(sptr<ScreenSession> defaultScreen, sptr<ScreenSession> screenSession,
+        MultiScreenModeInfo& info);
     bool TrySetMultiScreenRelativePositionBySavedPosition(sptr<ScreenSession>& mainSession,
         sptr<ScreenSession>& extendSession);
     bool CalcSavedPositionOffset(uint32_t aX, uint32_t aY, uint32_t bX, uint32_t bY,

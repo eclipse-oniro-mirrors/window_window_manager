@@ -2251,6 +2251,38 @@ bool ScreenSessionManager::GetIsCurrentInUseById(ScreenId screenId)
     return true;
 }
 
+bool ScreenSessionManager::FindRecoveryInfo(sptr<ScreenSession> defaultScreen,
+    sptr<ScreenSession> screenSession, MultiScreenModeInfo& info)
+{
+    std::map<std::string, MultiScreenModeInfo> multiScreenInfoMap =
+        ScreenSettingHelper::GetMultiScreenModeInfo();
+    LogMultiScreenInfoMap(multiScreenInfoMap);
+    std::string connectSerialNumber = screenSession->GetSerialNumber();
+    TLOGNFI(WmsLogTag::DMS, "connectSerialNumber: %{public}s, rsScreenId: %{public}" PRIu64,
+        connectSerialNumber.c_str(), screenSession->GetRSScreenId());
+    std::string defaultSerialNumber = defaultScreen->GetSerialNumber();
+    std::string recoveryKey = defaultSerialNumber + " " + connectSerialNumber;
+    if (connectSerialNumber < defaultSerialNumber) {
+        recoveryKey = connectSerialNumber + " " + defaultSerialNumber;
+    }
+    TLOGNFI(WmsLogTag::DMS, "defaultSerialNumber: %{public}s, recoveryKey: %{public}s",
+        defaultSerialNumber.c_str(), recoveryKey.c_str());
+    if (!CheckMapHasKey(multiScreenInfoMap, recoveryKey)) {
+        TLOGNFI(WmsLogTag::DMS, "recoveryKey not found in map, key: %{public}s", recoveryKey.c_str());
+        return false;
+    }
+    info = multiScreenInfoMap[recoveryKey];
+    TLOGNFI(WmsLogTag::DMS,
+        "found recovery info, mainScreen: %{public}s, "
+        "isSameSerial: %{public}d, screenDetails size: %{public}zu",
+        info.mainScreen.c_str(), info.isSameSerialNumber, info.screenDetails.size());
+    if (info.mainScreen.empty()) {
+        TLOGE(WmsLogTag::DMS, "mainScreen is empty, skip recovery");
+        return false;
+    }
+    return true;
+}
+
 bool ScreenSessionManager::TrySetMultiScreenRelativePositionBySavedPosition(
     sptr<ScreenSession>& mainSession, sptr<ScreenSession>& extendSession)
 {
