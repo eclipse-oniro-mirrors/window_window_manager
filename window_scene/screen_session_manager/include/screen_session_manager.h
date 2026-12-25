@@ -42,6 +42,7 @@
 #include "fold_screen_controller/fold_screen_controller.h"
 #include "fold_screen_controller/fold_screen_sensor_manager.h"
 #include "fold_screen_controller/super_fold_state_manager.h"
+#include "window_manager_hilog.h"
 #include "window_mirror_option.h"
 
 namespace OHOS::Rosen {
@@ -63,6 +64,24 @@ struct ScaleProperty {
     ScaleProperty(float scaleX, float scaleY, float pivotX, float pivotY) : scaleX(scaleX), scaleY(scaleY),
                                                                             pivotX(pivotX), pivotY(pivotY) {}
 };
+
+template <typename T>
+bool CheckMapHasKey(const std::map<std::string, T>& infoMap, const std::string& serialNumber)
+{
+    if (infoMap.empty()) {
+        TLOGNFE(WmsLogTag::DMS, "map is empty");
+        return false;
+    }
+    if (serialNumber.empty()) {
+        TLOGNFE(WmsLogTag::DMS, "key is empty");
+        return false;
+    }
+    if (infoMap.find(serialNumber) == infoMap.end()) {
+        TLOGNFE(WmsLogTag::DMS, "key not found in map");
+        return false;
+    }
+    return true;
+}
 
 class ScreenSessionManager : public SystemAbility, public ScreenSessionManagerStub, public IScreenChangeListener {
 DECLARE_SYSTEM_ABILITY(ScreenSessionManager)
@@ -763,6 +782,7 @@ protected:
     void SetMultiScreenDefaultRelativePosition();
     bool FindRecoveryInfo(sptr<ScreenSession> defaultScreen, sptr<ScreenSession> screenSession,
         MultiScreenModeInfo& info);
+    void LogMultiScreenInfoMap(const std::map<std::string, MultiScreenModeInfo>& multiScreenInfoMap);
     bool TrySetMultiScreenRelativePositionBySavedPosition(sptr<ScreenSession>& mainSession,
         sptr<ScreenSession>& extendSession);
     bool CalcSavedPositionOffset(uint32_t aX, uint32_t aY, uint32_t bX, uint32_t bY,

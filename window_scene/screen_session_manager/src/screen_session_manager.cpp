@@ -2283,6 +2283,28 @@ bool ScreenSessionManager::FindRecoveryInfo(sptr<ScreenSession> defaultScreen,
     return true;
 }
 
+void ScreenSessionManager::LogMultiScreenInfoMap(
+    const std::map<std::string, MultiScreenModeInfo>& multiScreenInfoMap)
+{
+    std::ostringstream oss;
+    oss << "size=" << multiScreenInfoMap.size() << " {";
+    for (const auto& [key, modeInfo] : multiScreenInfoMap) {
+        oss << "[" << key << ": main=" << modeInfo.mainScreen
+            << ", isSameSerial=" << modeInfo.isSameSerialNumber
+            << ", details={";
+        for (const auto& [serial, detail] : modeInfo.screenDetails) {
+            oss << serial << "->mode="
+                << static_cast<uint32_t>(detail.screenMode)
+                << ",id=" << detail.position.screenId_
+                << ",pos=(" << detail.position.startX_
+                << "," << detail.position.startY_ << "); ";
+        }
+        oss << "}], ";
+    }
+    oss << "}";
+    TLOGNFI(WmsLogTag::DMS, "multiScreenInfoMap: %{public}s", oss.str().c_str());
+}
+
 bool ScreenSessionManager::TrySetMultiScreenRelativePositionBySavedPosition(
     sptr<ScreenSession>& mainSession, sptr<ScreenSession>& extendSession)
 {

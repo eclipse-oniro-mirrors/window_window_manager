@@ -183,6 +183,40 @@ int32_t ScreenSettingHelper::GetUserSetExtendDeviceDirection(const std::string& 
         mainSerial.c_str(), extendSerial.c_str());
     return 0;
 }
+
+std::map<std::string, MultiScreenModeInfo> ScreenSettingHelper::GetMultiScreenModeInfo(
+    const std::string& key)
+{
+    std::map<std::string, MultiScreenModeInfo> multiScreenModeInfoMap = {};
+    std::string value = "";
+    SettingProvider& settingProvider = SettingProvider::GetInstance(DISPLAY_MANAGER_SERVICE_SA_ID);
+    ErrCode ret = settingProvider.GetStringValueMultiUser(key, value);
+    TLOGW(WmsLogTag::DMS, "value=%{public}s", value.c_str());
+    if (ret != ERR_OK) {
+        TLOGE(WmsLogTag::DMS, "failed, ret=%{public}d", ret);
+        return multiScreenModeInfoMap;
+    }
+    std::string validString = RemoveInvalidChar(value);
+    std::vector<std::string> restoredScreen = {};
+    bool split = SplitString(restoredScreen, validString, ',');
+    if (!split) {
+        TLOGE(WmsLogTag::DMS, "split screen failed");
+        return multiScreenModeInfoMap;
+    }
+    for (auto infoString : restoredScreen) {
+        std::vector<std::string> infoVector = {};
+        split = SplitString(infoVector, infoString, ';');
+        if (!split || infoVector.size() != VALID_MULTI_SCREEN_MODE_INFO_SIZE) {
+            TLOGE(WmsLogTag::DMS, "split info failed");
+            continue;
+        }
+        MultiScreenModeInfo info = {};
+        if (ParseMultiScreenModeEntry(info, infoVector)) {
+            multiScreenModeInfoMap[infoVector[INDEX_MULTI_SCREEN_SERIAL]] = info;
+        }
+    }
+    return multiScreenModeInfoMap;
+}
  
 bool ScreenSettingHelper::GetSettingOffScreenRenderValue(bool& offScreenRenderValue, const std::string& key)
 {
