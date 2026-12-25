@@ -44,7 +44,7 @@ ohos_unittest("scene_session_manager_pattern_test") {
     "graphic_2d:window_animation",
     "hilog:libhilog",
     "input:libmmi-napi",
-    "ipc:ipc_core",
+    "ipc:ipc_single",
     "relational_store:native_rdb",
   ]
 }
