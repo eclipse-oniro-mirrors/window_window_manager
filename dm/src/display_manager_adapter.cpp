@@ -705,6 +705,15 @@ DMError BaseAdapter::UnregisterDisplayManagerAgent(const sptr<IDisplayManagerAge
     return ConvertToDMError(errCode, dmError);
 }
 
+bool DisplayManagerAdapter::GetSecondaryDisplayAvailable()
+{
+    INIT_PROXY_CHECK_RETURN(false);
+    if (screenSessionManagerServiceProxy_) {
+        return screenSessionManagerServiceProxy_->GetSecondaryDisplayAvailable();
+    }
+    return false;
+}
+
 DMError DisplayManagerAdapter::StartSecondaryDisplay()
 {
     INIT_PROXY_CHECK_RETURN(DMError::DM_ERROR_INIT_DMS_PROXY_LOCKED);
@@ -1376,17 +1385,6 @@ TentMode DisplayManagerAdapter::GetTentModeStatus()
     }
 
     return TentMode::UNKNOWN;
-}
-
-bool DisplayManagerAdapter::GetSecondaryDisplayAvailable(int32_t uid)
-{
-    INIT_PROXY_CHECK_RETURN(false);
-
-    if (screenSessionManagerServiceProxy_) {
-        return screenSessionManagerServiceProxy_->GetSecondaryDisplayAvailable(uid);
-    }
-
-    return false;
 }
 
 FoldDisplayMode DisplayManagerAdapter::GetFoldDisplayMode()

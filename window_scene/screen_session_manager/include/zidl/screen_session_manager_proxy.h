@@ -176,7 +176,8 @@ public:
     void UpdateAdaptiveResolutionHook(int32_t uid, bool enable,
         const DMAdaptiveResolutionConfig& config) override;
     bool IsDisplayHookedByUid(int32_t uid) override;
-    bool GetSecondaryDisplayAvailable(int32_t uid) override;
+    bool GetSecondaryDisplayAvailable() override;
+    void UpdateSecondaryDisplayAvailable(int32_t pid) override;
     DMError StartSecondaryDisplay() override;
     DMError StopSecondaryDisplay() override;
 

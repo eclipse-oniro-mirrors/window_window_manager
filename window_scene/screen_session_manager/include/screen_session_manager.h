@@ -390,10 +390,22 @@ public:
     float GetSuperRotation() override;
     void SetLandscapeLockStatus(bool isLocked) override;
     TentMode GetTentModeStatus() override;
-    bool GetSecondaryDisplayAvailable(int32_t uid) override;
-    void UpdateSecondaryDisplayAvailable(bool available);
+
+    /**
+     * Secondary Display
+     */
+    bool GetSecondaryDisplayAvailable() override;
+    bool GetSecondaryDisplayAvailable(int32_t pid);
+    void UpdateSecondaryDisplayAvailable(int32_t pid) override;
+    void UpdateSecondaryDisplayAvailable();
+    void SetSecondaryDisplayScreenOn(bool isScreenOn);
+    void OnSecondaryDisplayClientDied(const sptr<IRemoteObject>& remoteObject);
+    bool HasSecondaryDisplayAgent(int32_t pid);
+    void InitSecondaryDisplayAgent(int32_t pid);
+    void NotifySecondaryDisplayAvailable(int32_t pid);
     DMError StartSecondaryDisplay() override;
     DMError StopSecondaryDisplay() override;
+
     bool GetTentMode();
     bool GetCameraMode();
     ExtendScreenConnectStatus GetExtendScreenConnectStatus() override;
@@ -1008,6 +1020,16 @@ private:
     void WakeUpPictureFrameBlock(DisplayEvent event);
     void SetTpFeatureWhenScreenConnect(sptr<ScreenSession> screenSession);
     void SetTpFeatureWhenScreenDisconnect();
+
+    /**
+     * Secondary Display
+     */
+    bool isSupportSecondaryDisplay_ = false;
+    std::mutex secondaryDisplayStateMutex_;
+    std::map<int32_t, bool> secondaryDisplayStateMap_;
+    int32_t candidatePid_ = -1;
+    std::atomic<bool> isScreenOn_ { false };
+    std::atomic<bool> isFoldAngleSupported_ { false };
 
     /**
      * multi user concurrency
@@ -1650,7 +1672,6 @@ private:
     std::atomic<FoldDisplayMode> foldDisplayModeAfterRotation_ = FoldDisplayMode::UNKNOWN;
     std::atomic<bool> needAnotherScreenKeepOffFakeFlag_{false};
     std::atomic<bool> onBootAnimation_ = false;
-    std::atomic<bool> isSecondaryDisplayAvailable_{true};
     bool isBoot_ = false;
     bool isUpdatePowerStateNeeded_ = true;
     int32_t retryCount_ = 50;

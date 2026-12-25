@@ -1712,7 +1712,7 @@ HWTEST_F(ScreenSessionManagerProxyUtTest, GetDisplayCapability, TestSize.Level1)
 HWTEST_F(ScreenSessionManagerProxyUtTest, GetSecondaryDisplayAvailable01, TestSize.Level1)
 {
     ASSERT_TRUE(screenSessionManagerProxy != nullptr);
-    bool res = screenSessionManagerProxy->GetSecondaryDisplayAvailable(100);
+    bool res = screenSessionManagerProxy->GetSecondaryDisplayAvailable();
     if (SceneBoardJudgement::IsSceneBoardEnabled()) {
         ASSERT_TRUE(res == true || res == false);
     } else {
@@ -1762,7 +1762,7 @@ HWTEST_F(ScreenSessionManagerProxyUtTest, SecondaryDisplayNullRemote01, TestSize
     sptr<IRemoteObject> nullRemote = nullptr;
     auto proxy = new ScreenSessionManagerProxy(nullRemote);
     ASSERT_NE(proxy, nullptr);
-    ASSERT_EQ(proxy->GetSecondaryDisplayAvailable(100), false);
+    ASSERT_EQ(proxy->GetSecondaryDisplayAvailable(), false);
     ASSERT_EQ(proxy->StartSecondaryDisplay(), DMError::DM_ERROR_NULLPTR);
     ASSERT_EQ(proxy->StopSecondaryDisplay(), DMError::DM_ERROR_NULLPTR);
     delete proxy;
@@ -1782,30 +1782,89 @@ HWTEST_F(ScreenSessionManagerProxyUtTest, SecondaryDisplayMockRemote01, TestSize
 
     MockMessageParcel::ClearAllErrorFlag();
     mockRemote->SetRequestResult(ERR_INVALID_DATA);
-    ASSERT_EQ(proxy->GetSecondaryDisplayAvailable(100), false);
+    ASSERT_EQ(proxy->GetSecondaryDisplayAvailable(), false);
     ASSERT_EQ(proxy->StartSecondaryDisplay(), DMError::DM_ERROR_IPC_FAILED);
     ASSERT_EQ(proxy->StopSecondaryDisplay(), DMError::DM_ERROR_IPC_FAILED);
 
     MockMessageParcel::ClearAllErrorFlag();
     mockRemote->SetRequestResult(ERR_NONE);
     MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
-    ASSERT_EQ(proxy->GetSecondaryDisplayAvailable(100), false);
+    ASSERT_EQ(proxy->GetSecondaryDisplayAvailable(), false);
     ASSERT_EQ(proxy->StartSecondaryDisplay(), DMError::DM_ERROR_NULLPTR);
     ASSERT_EQ(proxy->StopSecondaryDisplay(), DMError::DM_ERROR_NULLPTR);
 
     MockMessageParcel::ClearAllErrorFlag();
-    MockMessageParcel::SetWriteInt32ErrorFlag(true);
-    ASSERT_EQ(proxy->GetSecondaryDisplayAvailable(100), false);
-
-    MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetReadBoolErrorFlag(true);
-    ASSERT_EQ(proxy->GetSecondaryDisplayAvailable(100), false);
+    ASSERT_EQ(proxy->GetSecondaryDisplayAvailable(), false);
 
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetReadInt32ErrorFlag(true);
     ASSERT_EQ(proxy->StartSecondaryDisplay(), DMError::DM_ERROR_IPC_FAILED);
     ASSERT_EQ(proxy->StopSecondaryDisplay(), DMError::DM_ERROR_IPC_FAILED);
 
+    MockMessageParcel::ClearAllErrorFlag();
+    delete proxy;
+}
+
+/**
+ * @tc.name: UpdateSecondaryDisplayAvailableNullRemote01
+ * @tc.desc: UpdateSecondaryDisplayAvailable with null remote
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerProxyUtTest, UpdateSecondaryDisplayAvailableNullRemote01, TestSize.Level1)
+{
+    sptr<IRemoteObject> nullRemote = nullptr;
+    auto proxy = new ScreenSessionManagerProxy(nullRemote);
+    ASSERT_NE(proxy, nullptr);
+
+    g_logMsg.clear();
+    LOG_SetCallback(MyLogCallback);
+    proxy->UpdateSecondaryDisplayAvailable(100);
+    LOG_SetCallback(nullptr);
+    EXPECT_TRUE(g_logMsg.find("[UpdateSecondaryDisplayAvailable] remote is nullptr") != std::string::npos);
+    g_logMsg.clear();
+    delete proxy;
+}
+
+/**
+ * @tc.name: UpdateSecondaryDisplayAvailableMockRemote01
+ * @tc.desc: UpdateSecondaryDisplayAvailable all failure branches: SendRequest, WriteInterfaceToken, WriteInt32
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerProxyUtTest, UpdateSecondaryDisplayAvailableMockRemote01, TestSize.Level1)
+{
+    sptr<MockIRemoteObject> mockRemote = sptr<MockIRemoteObject>::MakeSptr();
+    ASSERT_NE(mockRemote, nullptr);
+    auto proxy = new ScreenSessionManagerProxy(mockRemote);
+    ASSERT_NE(proxy, nullptr);
+
+    g_logMsg.clear();
+    LOG_SetCallback(MyLogCallback);
+    MockMessageParcel::ClearAllErrorFlag();
+    mockRemote->SetRequestResult(ERR_INVALID_DATA);
+    proxy->UpdateSecondaryDisplayAvailable(100);
+    EXPECT_TRUE(g_logMsg.find("[UpdateSecondaryDisplayAvailable] SendRequest failed") != std::string::npos);
+
+    g_logMsg.clear();
+    MockMessageParcel::ClearAllErrorFlag();
+    mockRemote->SetRequestResult(ERR_NONE);
+    MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
+    proxy->UpdateSecondaryDisplayAvailable(100);
+    EXPECT_TRUE(g_logMsg.find("[UpdateSecondaryDisplayAvailable] WriteInterfaceToken failed") != std::string::npos);
+
+    g_logMsg.clear();
+    MockMessageParcel::ClearAllErrorFlag();
+    MockMessageParcel::SetWriteInt32ErrorFlag(true);
+    proxy->UpdateSecondaryDisplayAvailable(100);
+    EXPECT_TRUE(g_logMsg.find("[UpdateSecondaryDisplayAvailable] write pid failed") != std::string::npos);
+
+    g_logMsg.clear();
+    MockMessageParcel::ClearAllErrorFlag();
+    proxy->UpdateSecondaryDisplayAvailable(100);
+    EXPECT_TRUE(g_logMsg.find("[UpdateSecondaryDisplayAvailable]") == std::string::npos);
+
+    LOG_SetCallback(nullptr);
+    g_logMsg.clear();
     MockMessageParcel::ClearAllErrorFlag();
     delete proxy;
 }

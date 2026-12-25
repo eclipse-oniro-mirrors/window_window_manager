@@ -1949,8 +1949,7 @@ bool DisplayManager::SecondaryDisplayController::IsSecondaryDisplayAvailable()
     if (g_dmIsDestroyed) {
         return false;
     }
-    return SingletonContainer::Get<DisplayManagerAdapter>().GetSecondaryDisplayAvailable(
-        IPCSkeleton::GetCallingUid());
+    return SingletonContainer::Get<DisplayManagerAdapter>().GetSecondaryDisplayAvailable();
 }
 
 DMError DisplayManager::SecondaryDisplayController::RegisterSecondaryDisplayAvailableListener(

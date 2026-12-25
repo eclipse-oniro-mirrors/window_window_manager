@@ -4884,7 +4884,7 @@ bool ScreenSessionManagerProxy::IsDisplayHookedByUid(int32_t uid)
     return hooked;
 }
 
-bool ScreenSessionManagerProxy::GetSecondaryDisplayAvailable(int32_t uid)
+bool ScreenSessionManagerProxy::GetSecondaryDisplayAvailable()
 {
     sptr<IRemoteObject> remote = Remote();
     if (remote == nullptr) {
@@ -4898,10 +4898,6 @@ bool ScreenSessionManagerProxy::GetSecondaryDisplayAvailable(int32_t uid)
         TLOGE(WmsLogTag::DMS, "[GetSecondaryDisplayAvailable] WriteInterfaceToken failed");
         return false;
     }
-    if (!data.WriteInt32(uid)) {
-        TLOGE(WmsLogTag::DMS, "[GetSecondaryDisplayAvailable] Write uid failed");
-        return false;
-    }
     if (remote->SendRequest(static_cast<uint32_t>(
         DisplayManagerMessage::TRANS_ID_GET_SECONDARY_DISPLAY_AVAILABLE), data, reply, option) != ERR_NONE) {
         TLOGE(WmsLogTag::DMS, "[GetSecondaryDisplayAvailable] SendRequest failed");
@@ -4913,6 +4909,30 @@ bool ScreenSessionManagerProxy::GetSecondaryDisplayAvailable(int32_t uid)
         return false;
     }
     return available;
+}
+
+void ScreenSessionManagerProxy::UpdateSecondaryDisplayAvailable(int32_t pid)
+{
+    sptr<IRemoteObject> remote = Remote();
+    if (remote == nullptr) {
+        TLOGE(WmsLogTag::DMS, "[UpdateSecondaryDisplayAvailable] remote is nullptr");
+        return;
+    }
+    MessageOption option{ MessageOption::TF_ASYNC };
+    MessageParcel reply;
+    MessageParcel data;
+    if (!data.WriteInterfaceToken(GetDescriptor())) {
+        TLOGE(WmsLogTag::DMS, "[UpdateSecondaryDisplayAvailable] WriteInterfaceToken failed");
+        return;
+    }
+    if (!data.WriteInt32(pid)) {
+        TLOGE(WmsLogTag::DMS, "[UpdateSecondaryDisplayAvailable] write pid failed");
+        return;
+    }
+    if (remote->SendRequest(static_cast<uint32_t>(
+        DisplayManagerMessage::TRANS_ID_UPDATE_SECONDARY_DISPLAY_AVAILABLE), data, reply, option) != ERR_NONE) {
+        TLOGE(WmsLogTag::DMS, "[UpdateSecondaryDisplayAvailable] SendRequest failed");
+    }
 }
 
 DMError ScreenSessionManagerProxy::StartSecondaryDisplay()

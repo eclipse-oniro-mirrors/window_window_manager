@@ -170,6 +170,7 @@ constexpr float EXTEND_SCREEN_DPI_FOR_PHONE_GAP = 0.4f;
 constexpr float ADAPTIVE_SCALE_RATIO_MIN = 0.0f;
 constexpr float ADAPTIVE_SCALE_RATIO_MAX = 1.0f;
 constexpr float ADAPTIVE_METRIC_MIN = 0.0f;
+constexpr float SECONDARY_DISPLAY_FOLD_ANGLE_THRESHOLD = 30.0f;
 constexpr size_t MAX_WINDOW_MIRROR_WINDOW_NUM = 1000;
 
 template <typename T>
@@ -510,6 +511,7 @@ ScreenSessionManager::ScreenSessionManager()
     WatchParameter(BOOTEVENT_BOOT_COMPLETED.c_str(), BootFinishedCallback, this);
 
     isSupportCapture_ = IsSupportCapture();
+    isSupportSecondaryDisplay_ = system::GetBoolParameter("const.display.support_secondary_display", false);
     if (SUPPORT_COMPATIBLE_MODE) {
         InitExtendScreenDpiOptions();
     }
@@ -1200,13 +1202,14 @@ bool ScreenSessionManager::IsNeedAddInputServiceAbility()
 DMError ScreenSessionManager::RegisterDisplayManagerAgent(
     const sptr<IDisplayManagerAgent>& displayManagerAgent, DisplayManagerAgentType type)
 {
-    TLOGNFI(WmsLogTag::DMS, "type: %{public}u, pid: %{public}d", type, IPCSkeleton::GetCallingPid());
+    auto pid = IPCSkeleton::GetCallingPid();
+    TLOGNFI(WmsLogTag::DMS, "type: %{public}u, pid: %{public}d", type, pid);
     DmsXcollie dmsXcollie("DMS:RegisterDisplayManagerAgent", XCOLLIE_TIMEOUT_10S);
     if ((type == DisplayManagerAgentType::SCREEN_EVENT_LISTENER ||
         type == DisplayManagerAgentType::PRIVATE_WINDOW_LISTENER) &&
         !SessionPermission::IsSystemCalling() && !SessionPermission::IsStartByHdcd()) {
         TLOGNFE(WmsLogTag::DMS, "Permission Denied! calling: %{public}s, pid: %{public}d",
-            SysCapUtil::GetClientName().c_str(), IPCSkeleton::GetCallingPid());
+            SysCapUtil::GetClientName().c_str(), pid);
         return DMError::DM_ERROR_NOT_SYSTEM_APP;
     }
     if (type < DisplayManagerAgentType::DISPLAY_POWER_EVENT_LISTENER
@@ -1220,13 +1223,10 @@ DMError ScreenSessionManager::RegisterDisplayManagerAgent(
     }
     if (type == DisplayManagerAgentType::DISPLAY_EVENT_LISTENER) {
         auto uid = IPCSkeleton::GetCallingUid();
-        auto pid = IPCSkeleton::GetCallingPid();
-        {
-            std::unique_lock<std::shared_mutex> lock(uidAndPidMapMutex_);
-            auto& pidList = uidAndPidMap_[uid];
-            if (std::find(pidList.begin(), pidList.end(), pid) == pidList.end()) {
-                pidList.push_back(pid);   
-            }
+        std::unique_lock<std::shared_mutex> lock(uidAndPidMapMutex_);
+        auto& pidList = uidAndPidMap_[uid];
+        if (std::find(pidList.begin(), pidList.end(), pid) == pidList.end()) {
+            pidList.push_back(pid);
         }
     }
     if (type == DisplayManagerAgentType::BRIGHTNESS_INFO_CHANGED_LISTENER &&
@@ -1241,8 +1241,10 @@ DMError ScreenSessionManager::RegisterDisplayManagerAgent(
         for (auto displayId : displayIds) {
             ScreenSessionManagerAdapter::GetInstance().SetAgentDisplayInfo(displayManagerAgent, userId, displayId);
         }
-        TLOGNFI(WmsLogTag::DMS, "register agent type: %{public}u, uid: %{public}d, userId: %{public}d",
-            type, callingUid, userId);
+        TLOGNFI(WmsLogTag::DMS, "type: %{public}u, uid: %{public}d, userId: %{public}d", type, callingUid, userId);
+    }
+    if (type == DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER) {
+        InitSecondaryDisplayAgent(static_cast<int32_t>(IPCSkeleton::GetCallingPid()));
     }
     return ScreenSessionManagerAdapter::GetInstance().dmAgentContainer_.RegisterAgent(
         displayManagerAgent, type) ? DMError::DM_OK : DMError::DM_ERROR_NULLPTR;
@@ -1346,6 +1348,14 @@ DMError ScreenSessionManager::UnregisterDisplayManagerAgent(
         ScreenSessionManagerAdapter::GetInstance().dmAgentContainer_.GetAgentsByType(
         DisplayManagerAgentType::BRIGHTNESS_INFO_CHANGED_LISTENER).size() == 0) {
         UnRegisterBrightnessInfoChangeListener();
+    }
+    if (type == DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER) {
+        int32_t secondaryPid = static_cast<int32_t>(IPCSkeleton::GetCallingPid());
+        if (!HasSecondaryDisplayAgent(secondaryPid)) {
+            std::lock_guard<std::mutex> lock(secondaryDisplayStateMutex_);
+            secondaryDisplayStateMap_.erase(secondaryPid);
+        }
+        TLOGNFI(WmsLogTag::DMS, "secondary display agent unregistered, pid: %{public}d", secondaryPid);
     }
     return ret ? DMError::DM_OK : DMError::DM_ERROR_NULLPTR;
 }
@@ -9063,6 +9073,11 @@ int ScreenSessionManager::NotifyPowerEventForDualDisplay(DisplayPowerEvent event
 bool ScreenSessionManager::NotifyDisplayPowerEvent(DisplayPowerEvent event, EventStatus status,
     PowerStateChangeReason reason)
 {
+    if (event == DisplayPowerEvent::DISPLAY_ON || event == DisplayPowerEvent::DISPLAY_OFF ||
+        event == DisplayPowerEvent::DESKTOP_READY) {
+        SetSecondaryDisplayScreenOn(
+            event == DisplayPowerEvent::DISPLAY_ON || event == DisplayPowerEvent::DESKTOP_READY);
+    }
     bool notifyResult = ScreenSessionManagerAdapter::GetInstance().NotifyDisplayPowerEvent(event, status);
     if (!notifyResult) {
         TLOGNFI(WmsLogTag::DMS, "[UL_POWER] Agents failed to notify");
@@ -13410,14 +13425,24 @@ void ScreenSessionManager::SetLowTemp(LowTempMode lowTemp)
 
 void ScreenSessionManager::NotifyFoldAngleChanged(std::vector<float> foldAngles)
 {
-    auto agents = ScreenSessionManagerAdapter::GetInstance().dmAgentContainer_.GetAgentsByType(DisplayManagerAgentType::FOLD_ANGLE_CHANGED_LISTENER);
-    if (agents.empty()) {
-        TLOGNFI(WmsLogTag::DMS, "agents is empty");
-        return;
+    if (isSupportSecondaryDisplay_ && !foldAngles.empty()) {
+        float foldAngle = foldAngles.front();
+        bool angleSupported = foldAngle >= SECONDARY_DISPLAY_FOLD_ANGLE_THRESHOLD;
+        bool prevSupported = isFoldAngleSupported_.exchange(angleSupported);
+        if (angleSupported != prevSupported) {
+            TLOGNFI(WmsLogTag::DMS, "foldAngle: %{public}f, angleSupported: %{public}d", foldAngle, angleSupported);
+            UpdateSecondaryDisplayAvailable();
+        }
     }
     {
         std::lock_guard<std::mutex> lock(lastStatusUpdateMutex_);
         lastFoldAngles_ = foldAngles;
+    }
+    auto agents = ScreenSessionManagerAdapter::GetInstance().dmAgentContainer_.GetAgentsByType(
+        DisplayManagerAgentType::FOLD_ANGLE_CHANGED_LISTENER);
+    if (agents.empty()) {
+        TLOGNFI(WmsLogTag::DMS, "agents is empty");
+        return;
     }
 
     ScreenSessionManagerAdapter::GetInstance().NotifyFoldAngleChanged(foldAngles);
@@ -15742,7 +15767,7 @@ void ScreenSessionManager::CollectUnfreezedAgentTasks(int32_t pid, DisplayManage
             tasks.push_back(std::make_unique<TentModeTask>(agent, ctx.mgr->GetTentModeStatus()));
         } else if (agentType == DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER) {
             tasks.push_back(std::make_unique<SecondaryDisplayAvailableTask>(agent,
-                ctx.mgr->isSecondaryDisplayAvailable_.load()));
+                ctx.mgr->GetSecondaryDisplayAvailable(agentPid)));
         } else if (agentType == DisplayManagerAgentType::FOLD_ANGLE_CHANGED_LISTENER) {
             tasks.push_back(std::make_unique<FoldAngleTask>(agent, ctx.lastFoldAngles));
         } else if (agentType == DisplayManagerAgentType::SCREEN_EVENT_LISTENER) {
@@ -17027,6 +17052,123 @@ void ScreenSessionManager::SetCoordinationFlag(bool isCoordinationFlag)
 bool ScreenSessionManager::GetCoordinationFlag()
 {
     return isCoordinationFlag_;
+}
+
+void ScreenSessionManager::OnSecondaryDisplayClientDied(const sptr<IRemoteObject>& remoteObject)
+{
+    if (remoteObject == nullptr) {
+        return;
+    }
+    auto& adapter = ScreenSessionManagerAdapter::GetInstance();
+    auto agents = adapter.dmAgentContainer_.GetAgentsByType(
+        DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER);
+    for (auto& agent : agents) {
+        if (agent == nullptr || agent->AsObject() != remoteObject) {
+            continue;
+        }
+        int32_t deathPid = adapter.dmAgentContainer_.GetAgentPid(agent);
+        TLOGNFI(WmsLogTag::DMS, "secondary display client died, pid: %{public}d", deathPid);
+        std::lock_guard<std::mutex> lock(secondaryDisplayStateMutex_);
+        secondaryDisplayStateMap_.erase(deathPid);
+        if (candidatePid_ == deathPid) {
+            candidatePid_ = INVALID_PID;
+        }
+        return;
+    }
+}
+
+bool ScreenSessionManager::HasSecondaryDisplayAgent(int32_t pid)
+{
+    auto& adapter = ScreenSessionManagerAdapter::GetInstance();
+    auto agents = adapter.dmAgentContainer_.GetAgentsByType(
+        DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER);
+    for (auto& agent : agents) {
+        if (agent != nullptr && adapter.dmAgentContainer_.GetAgentPid(agent) == pid) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void ScreenSessionManager::SetSecondaryDisplayScreenOn(bool isScreenOn)
+{
+    if (!isSupportSecondaryDisplay_ || isScreenOn_.exchange(isScreenOn) == isScreenOn) {
+        return;
+    }
+    TLOGNFI(WmsLogTag::DMS, "isScreenOn_: %{public}d", isScreenOn_.load());
+    UpdateSecondaryDisplayAvailable();
+}
+
+void ScreenSessionManager::InitSecondaryDisplayAgent(int32_t pid)
+{
+    if (!isSupportSecondaryDisplay_) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(secondaryDisplayStateMutex_);
+    bool baseAvailable = isScreenOn_.load() && isFoldAngleSupported_.load();
+    secondaryDisplayStateMap_[pid] = (pid == candidatePid_) && baseAvailable;
+    TLOGNFI(WmsLogTag::DMS, "pid: %{public}d, available: %{public}d", pid, secondaryDisplayStateMap_[pid]);
+}
+
+void ScreenSessionManager::UpdateSecondaryDisplayAvailable(int32_t pid)
+{
+    if (!SessionPermission::IsSystemCalling()) {
+        TLOGNFW(WmsLogTag::DMS, "permission denied, callingPid: %{public}d", IPCSkeleton::GetCallingPid());
+        return;
+    }
+    {
+        std::lock_guard<std::mutex> lock(secondaryDisplayStateMutex_);
+        candidatePid_ = pid;
+        TLOGNFI(WmsLogTag::DMS, "UpdateSecondaryDisplayAvailable pid: %{public}d", pid);
+    }
+    UpdateSecondaryDisplayAvailable();
+}
+
+void ScreenSessionManager::UpdateSecondaryDisplayAvailable()
+{
+    std::vector<int32_t> changedPids;
+    {
+        std::lock_guard<std::mutex> lock(secondaryDisplayStateMutex_);
+        bool baseAvailable = isScreenOn_.load() && isFoldAngleSupported_.load();
+        for (auto& [pid, currentAvailable] : secondaryDisplayStateMap_) {
+            bool available = (pid == candidatePid_) && baseAvailable;
+            if (currentAvailable == available) {
+                continue;
+            }
+            currentAvailable = available;
+            changedPids.emplace_back(pid);
+        }
+    }
+    for (int32_t pid : changedPids) {
+        NotifySecondaryDisplayAvailable(pid);
+    }
+}
+
+void ScreenSessionManager::NotifySecondaryDisplayAvailable(int32_t pid)
+{
+    bool isAvailable = false;
+    {
+        std::lock_guard<std::mutex> lock(secondaryDisplayStateMutex_);
+        auto iter = secondaryDisplayStateMap_.find(pid);
+        if (iter == secondaryDisplayStateMap_.end()) {
+            TLOGNFI(WmsLogTag::DMS, "pid is not in secondaryDisplayStateMap_: %{public}d", pid);
+            return;
+        }
+        isAvailable = iter->second;
+    }
+    auto& adapter = ScreenSessionManagerAdapter::GetInstance();
+    auto agents = adapter.dmAgentContainer_.GetAgentsByType(
+        DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER);
+    for (auto& agent : agents) {
+        if (agent == nullptr || adapter.dmAgentContainer_.GetAgentPid(agent) != pid) {
+            continue;
+        }
+        if (IsFreezed(pid, DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER)) {
+            continue;
+        }
+        TLOGNFI(WmsLogTag::DMS, "notify agent pid: %{public}d, isAvailable: %{public}d", pid, isAvailable);
+        agent->NotifySecondaryDisplayAvailable(isAvailable);
+    }
 }
 
 void ScreenSessionManager::NotifyRSCoordination(bool isEnterCoordination) const
@@ -20389,18 +20531,25 @@ void ScreenSessionManager::ClearWindowMirrorConfig(const std::vector<ScreenId>& 
 }
 // LCOV_EXCL_STOP
 
-bool ScreenSessionManager::GetSecondaryDisplayAvailable(int32_t uid)
+bool ScreenSessionManager::GetSecondaryDisplayAvailable(int32_t pid)
 {
-    TLOGI(WmsLogTag::DMS, "[GetSecondaryDisplayAvailable] uid: %{public}d", uid);
-    return isSecondaryDisplayAvailable_.load();
+    if (!isSupportSecondaryDisplay_) {
+        return false;
+    }
+
+    bool ret = false;
+    {
+        std::lock_guard<std::mutex> lock(secondaryDisplayStateMutex_);
+        ret = (pid == candidatePid_) && isScreenOn_.load() && isFoldAngleSupported_.load();
+        TLOGD(WmsLogTag::DMS, "pid: %{public}d, candidatePid_: %{public}d, isScreenOn_: %{public}d"
+            ", foldAngleSupport: %{public}d", pid, candidatePid_, isScreenOn_.load(), isFoldAngleSupported_.load());
+    }
+    return ret;
 }
 
-void ScreenSessionManager::UpdateSecondaryDisplayAvailable(bool available)
+bool ScreenSessionManager::GetSecondaryDisplayAvailable()
 {
-    bool old = isSecondaryDisplayAvailable_.exchange(available);
-    if (old != available) {
-        ScreenSessionManagerAdapter::GetInstance().NotifySecondaryDisplayAvailable(available);
-    }
+    return GetSecondaryDisplayAvailable(static_cast<int32_t>(IPCSkeleton::GetCallingPid()));
 }
 
 DMError ScreenSessionManager::StartSecondaryDisplay()

@@ -53,7 +53,8 @@ public:
     virtual void UpdateAdaptiveResolutionHook(int32_t uid, bool enable,
         const DMAdaptiveResolutionConfig& config) {}
     virtual bool IsDisplayHookedByUid(int32_t uid) { return false; }
-    virtual bool GetSecondaryDisplayAvailable(int32_t uid) { return false; }
+    virtual bool GetSecondaryDisplayAvailable() { return false; }
+    virtual void UpdateSecondaryDisplayAvailable(int32_t pid) {}
     virtual DMError StartSecondaryDisplay() { return DMError::DM_ERROR_DEVICE_NOT_SUPPORT; }
     virtual DMError StopSecondaryDisplay() { return DMError::DM_ERROR_DEVICE_NOT_SUPPORT; }
 

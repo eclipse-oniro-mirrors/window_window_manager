@@ -548,6 +548,7 @@ SceneSessionManager::SceneSessionManager() : rsInterface_(RSInterfaces::GetInsta
     pipController_ = std::make_shared<PipController>(taskScheduler_);
     windowFocusController_ = sptr<WindowFocusController>::MakeSptr();
     ffrtQueueHelper_ = std::make_shared<FfrtQueueHelper>();
+    isSupportSecondaryDisplay_ = system::GetBoolParameter("const.display.support_secondary_display", false);
 }
 
 SceneSessionManager::~SceneSessionManager()
@@ -11412,7 +11413,13 @@ WSError SceneSessionManager::SyncFloatViewLimits(const std::map<uint32_t, FloatV
 void SceneSessionManager::SetScreenLocked(const bool isScreenLocked)
 {
     taskScheduler_->PostTask([this, isScreenLocked] {
-        isScreenLocked_ = isScreenLocked;
+        if (isScreenLocked_ != isScreenLocked) {
+            isScreenLocked_ = isScreenLocked;
+            if (isSupportSecondaryDisplay_) {
+                TLOGD(WmsLogTag::DMS, "isScreenLocked: %{public}d", isScreenLocked);
+                UpdateSecondaryDisplayCandidate();
+            }
+        }
         DeleteStateDetectTask();
         NotifyPiPWindowVisibleChange(isScreenLocked);
     }, __func__);
@@ -17609,6 +17616,8 @@ void SceneSessionManager::FlushUIParams(ScreenId screenId, std::unordered_map<in
         FlushWindowInfoToMMI();
         NotifyWindowPropertyChange(screenId);
         sessionMapDirty_ = 0;
+        ScreenId defaultScreenId = ScreenSessionManagerClient::GetInstance().GetDefaultScreenId();
+        int32_t candidatePid = INVALID_PID;
         {
             std::shared_lock<std::shared_mutex> lock(sceneSessionMapMutex_);
             for (const auto& [_, sceneSession] : sceneSessionMap_) {
@@ -17620,6 +17629,10 @@ void SceneSessionManager::FlushUIParams(ScreenId screenId, std::unordered_map<in
                 if (WindowHelper::IsMainWindow(sceneSession->GetWindowType())) {
                     sceneSession->SetUIStateDirty(false);
                 }
+                if (isSupportSecondaryDisplay_ && candidatePid == INVALID_PID && !IsScreenLocked() &&
+                    IsSecondaryDisplayCandidate(sceneSession, defaultScreenId)) {
+                    candidatePid = sceneSession->GetCallingPid();
+                }
             }
         }
         if (needCloseSync_) {
@@ -17628,7 +17641,49 @@ void SceneSessionManager::FlushUIParams(ScreenId screenId, std::unordered_map<in
             }
             needCloseSync_ = false;
         }
+        if (isSupportSecondaryDisplay_) {
+            ApplySecondaryDisplayCandidate(candidatePid);
+        }
     }, __func__);
+}
+
+bool SceneSessionManager::IsSecondaryDisplayCandidate(const sptr<SceneSession>& sceneSession,
+    ScreenId defaultScreenId)
+{
+    if (sceneSession == nullptr) {
+        return false;
+    }
+    return sceneSession->IsVisible() &&
+        sceneSession->IsAppSession() &&
+        sceneSession->GetWindowMode() == WindowMode::WINDOW_MODE_FULLSCREEN &&
+        sceneSession->GetScreenId() == defaultScreenId &&
+        sceneSession->GetCallingPid() != INVALID_PID;
+}
+
+void SceneSessionManager::UpdateSecondaryDisplayCandidate()
+{
+    int32_t candidatePid = INVALID_PID;
+    if (!IsScreenLocked()) {
+        ScreenId defaultScreenId = ScreenSessionManagerClient::GetInstance().GetDefaultScreenId();
+        std::shared_lock<std::shared_mutex> lock(sceneSessionMapMutex_);
+        for (const auto& [_, sceneSession] : sceneSessionMap_) {
+            if (IsSecondaryDisplayCandidate(sceneSession, defaultScreenId)) {
+                candidatePid = sceneSession->GetCallingPid();
+                break;
+            }
+        }
+    }
+    ApplySecondaryDisplayCandidate(candidatePid);
+}
+
+void SceneSessionManager::ApplySecondaryDisplayCandidate(int32_t candidatePid)
+{
+    if (candidatePid == lastSecondaryDisplayCandidatePid_) {
+        return;
+    }
+    TLOGI(WmsLogTag::DMS, "candidatePid: %{public}d", candidatePid);
+    ScreenSessionManagerClient::GetInstance().UpdateSecondaryDisplayAvailable(candidatePid);
+    lastSecondaryDisplayCandidatePid_ = candidatePid;
 }
 
 void SceneSessionManager::ProcessUpdateLastFocusedAppId(const std::vector<std::pair<uint32_t, uint32_t>>& zOrderList)

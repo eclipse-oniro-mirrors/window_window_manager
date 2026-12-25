@@ -177,6 +177,7 @@ public:
     bool GetSupportsFocus(DisplayId displayId);
     void SetHoverBlockList(const std::vector<std::string>& hoverBlockList);
 
+    void UpdateSecondaryDisplayAvailable(int32_t pid);
 protected:
     ScreenSessionManagerClient() = default;
     virtual ~ScreenSessionManagerClient() = default;

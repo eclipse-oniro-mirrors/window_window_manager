@@ -1554,12 +1554,19 @@ int32_t ScreenSessionManagerStub::OnRemoteRequestInner(uint32_t code, MessagePar
             break;
         }
         case DisplayManagerMessage::TRANS_ID_GET_SECONDARY_DISPLAY_AVAILABLE: {
-            int32_t uid = 0;
-            if (!data.ReadInt32(uid)) {
-                TLOGE(WmsLogTag::DMS, "[GetSecondaryDisplayAvailable] read uid failed");
+            if (!reply.WriteBool(GetSecondaryDisplayAvailable())) {
+                TLOGE(WmsLogTag::DMS, "[GetSecondaryDisplayAvailable] write result failed");
                 return ERR_INVALID_DATA;
             }
-            reply.WriteBool(GetSecondaryDisplayAvailable(uid));
+            break;
+        }
+        case DisplayManagerMessage::TRANS_ID_UPDATE_SECONDARY_DISPLAY_AVAILABLE: {
+            int32_t pid = 0;
+            if (!data.ReadInt32(pid)) {
+                TLOGE(WmsLogTag::DMS, "[UpdateSecondaryDisplayAvailable] read pid failed");
+                return ERR_INVALID_DATA;
+            }
+            UpdateSecondaryDisplayAvailable(pid);
             break;
         }
         case DisplayManagerMessage::TRANS_ID_START_SECONDARY_DISPLAY: {
