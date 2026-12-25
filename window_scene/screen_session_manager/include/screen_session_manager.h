@@ -761,15 +761,15 @@ protected:
     bool RecoverRestoredMultiScreenMode(sptr<ScreenSession> screenSession);
     void HandleDefaultMultiScreenMode(sptr<ScreenSession> internalSession, sptr<ScreenSession> screenSession);
     void SetMultiScreenDefaultRelativePosition();
-    bool TrySetMultiScreenRelativePositionBySavedPosition(sptr& mainSession,
-        sptr& extendSession);
+    bool TrySetMultiScreenRelativePositionBySavedPosition(sptr<ScreenSession>& mainSession,
+        sptr<ScreenSession>& extendSession);
     bool CalcSavedPositionOffset(uint32_t aX, uint32_t aY, uint32_t bX, uint32_t bY,
-    int32_t mainWidth, int32_t mainHeight, int32_t extendWidth, int32_t extendHeight,
-    int64_t& offsetX, int64_t& offsetY, int32_t direction);
-    bool SetRecoveredRelativePosition(sptr& mainSession,
-        sptr& extendSession, uint32_t aX, uint32_t aY,
-    int64_t offsetX, int64_t offsetY);
-    bool GetSavedScreenPosition(const MultiScreenModeInfo& info, const sptr& session,
+        int32_t mainWidth, int32_t mainHeight, int32_t extendWidth, int32_t extendHeight,
+        int64_t& offsetX, int64_t& offsetY, int32_t direction);
+    bool SetRecoveredRelativePosition(sptr<ScreenSession>& mainSession,
+        sptr<ScreenSession>& extendSession, uint32_t aX, uint32_t aY,
+        int64_t offsetX, int64_t offsetY);
+    bool GetSavedScreenPosition(const MultiScreenModeInfo& info, const sptr<ScreenSession>& session,
         uint32_t& startX, uint32_t& startY);
     void ReportHandleScreenEvent(ScreenEvent screenEvent, ScreenCombination screenCombination);
     void SetExtendedScreenFallbackPlan(ScreenId screenId);

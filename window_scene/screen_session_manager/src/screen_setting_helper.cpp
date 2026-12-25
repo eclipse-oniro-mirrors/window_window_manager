@@ -19,10 +19,10 @@
 #include "setting_provider.h"
 #include "system_ability_definition.h"
 #include "screen_session_manager/include/screen_session_manager.h"
+#include <algorithm>
 #include <parameters.h>
 #include "fold_screen_state_internel.h"
 #include "fold_screen_controller/super_fold_state_manager.h"
-#include <algorithm>
 
 namespace OHOS {
 namespace Rosen {
@@ -135,52 +135,53 @@ void ScreenSettingHelper::RegisterSettingOffScreenRenderObserver(SettingObserver
 }
 
 int32_t ScreenSettingHelper::GetUserSetExtendDeviceDirection(const std::string& mainSerial,
-const std::string& extendSerial)
+    const std::string& extendSerial)
 {
-// DB：1 横向排列，2 纵向排列。无内置屏存 "小serial 大serial;dir"，有内置屏存 "扩展屏serial;dir"
-std::string value = "";
-SettingProvider& provider = SettingProvider::GetInstance(DISPLAY_MANAGER_SERVICE_SA_ID);
-ErrCode ret = provider.GetStringValueMultiUser(SETTING_USER_SET_EXTEND_DEVICE_DIRECTION_KEY, value);
-if (ret != ERR_OK) {
-TLOGW(WmsLogTag::DMS, "get extend device direction failed, ret:%{public}d", ret);
-return 0;
-}
-std::vectorstd::string entries = {};
-if (!SplitString(entries, RemoveInvalidChar(value), ',')) {
-TLOGE(WmsLogTag::DMS, "split direction entries failed");
-return 0;
-}
-std::string expectSmall = std::min(mainSerial, extendSerial);
-std::string expectLarge = std::max(mainSerial, extendSerial);
-for (const auto& entry : entries) {
-std::vectorstd::string parts = {};
-if (!SplitString(parts, entry, ';') || parts.size() != 2 || !IsNumber(parts[1])) {
-continue;
-}
-int32_t direction = static_cast<int32_t>(strtol(parts[1].c_str(), nullptr, PARAM_NUM_TEN));
-if (parts[0].find(' ') == std::string::npos) {
-// 有内置屏：单 key 为外部（非内置）屏序列号，外接屏可能作为主屏或副屏
-if (parts[0] == mainSerial || parts[0] == extendSerial) {
-TLOGNFI(WmsLogTag::DMS, "matched external serial:%{public}s, direction:%{public}d",
-parts[0].c_str(), direction);
-return direction;
-}
-continue;
-}
-// 无内置屏：键为升序序列号对
-std::vectorstd::string pair = {};
-if (!SplitString(pair, parts[0], ' ') || pair.size() != 2) {
-continue;
-}
-if (pair[DATA_INDEX_ZERO] == expectSmall && pair[DATA_INDEX_ONE] == expectLarge) {
-TLOGNFI(WmsLogTag::DMS, "matched serial pair:%{public}s %{public}s, direction:%{public}d",
-pair[DATA_INDEX_ZERO].c_str(), pair[DATA_INDEX_ONE].c_str(), direction);
-return direction;
-}
-}
-TLOGW(WmsLogTag::DMS, "no matched direction, main:%{public}s, extend:%{public}s",
-mainSerial.c_str(), extendSerial.c_str());
-return 0;
+    // DB：1 横向排列，2 纵向排列。无内置屏存 "小serial 大serial;dir"，有内置屏存 "扩展屏serial;dir"
+    std::string value = "";
+    SettingProvider& provider = SettingProvider::GetInstance(DISPLAY_MANAGER_SERVICE_SA_ID);
+    ErrCode ret = provider.GetStringValueMultiUser(SETTING_USER_SET_EXTEND_DEVICE_DIRECTION_KEY, value);
+    if (ret != ERR_OK) {
+        TLOGW(WmsLogTag::DMS, "get extend device direction failed, ret:%{public}d", ret);
+        return 0;
+    }
+    std::vector<std::string> entries = {};
+    if (!SplitString(entries, RemoveInvalidChar(value), ',')) {
+        TLOGE(WmsLogTag::DMS, "split direction entries failed");
+        return 0;
+    }
+    std::string expectSmall = std::min(mainSerial, extendSerial);
+    std::string expectLarge = std::max(mainSerial, extendSerial);
+    for (const auto& entry : entries) {
+        std::vector<std::string> parts = {};
+        if (!SplitString(parts, entry, ';') || parts.size() != DATA_INDEX_TWO ||
+            !IsNumber(parts[DATA_INDEX_ONE])) {
+            continue;
+        }
+        int32_t direction = static_cast<int32_t>(strtol(parts[DATA_INDEX_ONE].c_str(), nullptr, PARAM_NUM_TEN));
+        if (parts[DATA_INDEX_ZERO].find(' ') == std::string::npos) {
+            // 有内置屏：单 key 为外部（非内置）屏序列号，外接屏可能作为主屏或副屏
+            if (parts[DATA_INDEX_ZERO] == mainSerial || parts[DATA_INDEX_ZERO] == extendSerial) {
+                TLOGNFI(WmsLogTag::DMS, "matched external serial:%{public}s, direction:%{public}d",
+                    parts[DATA_INDEX_ZERO].c_str(), direction);
+                return direction;
+            }
+            continue;
+        }
+        // 无内置屏：键为升序序列号对
+        std::vector<std::string> pair = {};
+        if (!SplitString(pair, parts[DATA_INDEX_ZERO], ' ') || pair.size() != DATA_INDEX_TWO) {
+            continue;
+        }
+        if (pair[DATA_INDEX_ZERO] == expectSmall && pair[DATA_INDEX_ONE] == expectLarge) {
+            TLOGNFI(WmsLogTag::DMS, "matched serial pair:%{public}s %{public}s, direction:%{public}d",
+                pair[DATA_INDEX_ZERO].c_str(), pair[DATA_INDEX_ONE].c_str(), direction);
+            return direction;
+        }
+    }
+    TLOGW(WmsLogTag::DMS, "no matched direction, main:%{public}s, extend:%{public}s",
+        mainSerial.c_str(), extendSerial.c_str());
+    return 0;
 }
  
 bool ScreenSettingHelper::GetSettingOffScreenRenderValue(bool& offScreenRenderValue, const std::string& key)
