@@ -187,7 +187,7 @@ std::shared_ptr<bool> GetOptionalSharedBoolProp(ani_env* env, ani_object aniObje
     return std::make_shared<bool>(static_cast<bool>(boolValue));
 }
 
-std::shared_ptr<int32_t> GetOptionalSharedInt32Prop(ani_env* env, ani_object aniObject, const char* propName)
+std::shared_ptr<int32_t> GetOptionalSharedEnumProp(ani_env* env, ani_object aniObject, const char* propName)
 {
     RETURN_IF_NULL(env, nullptr);
     RETURN_IF_NULL(aniObject, nullptr);
@@ -205,18 +205,12 @@ std::shared_ptr<int32_t> GetOptionalSharedInt32Prop(ani_env* env, ani_object ani
     }
  
     ani_int intValue = 0;
-    ani_status intStatus =
-        env->Object_CallMethodByName_Int(static_cast<ani_object>(propRef), "toInt", nullptr, &intValue);
-    if (intStatus != ANI_OK) {
-        intStatus = env->Object_GetPropertyByName_Int(aniObject, propName, &intValue);
-        if (intStatus != ANI_OK) {
-            TLOGE(WmsLogTag::DEFAULT, "[ANI] Failed to convert %{public}s to int.", propName);
-            return nullptr;
-        }
+    if (env->EnumItem_GetValue_Int(static_cast<ani_enum_item>(propRef), &intValue) != ANI_OK) {
+        TLOGE(WmsLogTag::DEFAULT, "[ANI] Failed to get %{public}s enum value.", propName);
+        return nullptr;
     }
     return std::make_shared<int32_t>(static_cast<int32_t>(intValue));
 }
-
 std::string GetAnimationCurveItemName(WindowAnimationCurve curve)
 {
     std::string name = "LINEAR";
@@ -757,7 +751,7 @@ bool ConvertWindowCreateParamsFromAniValue(ani_env* env, ani_object aniObject,
         GetOptionalSharedBoolProp(env, aniObject, "excludeFromRecent");
 
     windowCreateParams.positionZ =
-        GetOptionalSharedInt32Prop(env, aniObject, "positionZ");
+        GetOptionalSharedEnumProp(env, aniObject, "positionZ");
     if (windowCreateParams.positionZ != nullptr &&
         *windowCreateParams.positionZ != static_cast<int32_t>(WindowPosition::TOP) &&
         *windowCreateParams.positionZ != static_cast<int32_t>(WindowPosition::BOTTOM)) {
