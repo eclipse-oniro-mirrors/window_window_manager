@@ -9922,7 +9922,7 @@ DMError ScreenSessionManager::ResizeVirtualScreen(ScreenId screenId, uint32_t wi
         int32_t userId = GetUserIdByCallingUid();
         int32_t screenUserId = INVALID_USER_ID;
         GetVirtualScreenUser(screenUserId, screenId);
-        if (screenUserId != userId) {
+        if (screenUserId != userId && userId != USER_ID_DEFAULT && screenUserId != INVALID_USER_ID) {
             TLOGE(WmsLogTag::DMS, "Permission denied for user %{public}d to resize screen %{public}" PRIu64,
                 userId, screenId);
             return DMError::DM_ERROR_INVALID_PERMISSION;
@@ -9973,7 +9973,7 @@ DMError ScreenSessionManager::DestroyVirtualScreen(ScreenId screenId, bool isCal
         int32_t userId = GetUserIdByCallingUid();
         int32_t screenUserId = INVALID_USER_ID;
         GetVirtualScreenUser(screenUserId, screenId);
-        if (screenUserId != userId) {
+        if (screenUserId != userId && userId != USER_ID_DEFAULT && screenUserId != INVALID_USER_ID) {
             TLOGE(WmsLogTag::DMS, "Permission denied for user %{public}d to destroy screen %{public}" PRIu64,
                 userId, screenId);
             return DMError::DM_ERROR_INVALID_PERMISSION;
