@@ -8067,10 +8067,20 @@ void SceneSessionManager::ClearStartWindowColorFollowApp(const std::string& bund
     }
 }
 
+void SceneSessionManager::ClearStartWindowColorFromAppMap(const std::string& bundleName)
+{
+    std::unique_lock<std::shared_mutex> lock(startingWindowColorFromAppMapMutex_);
+    if (auto iter = startingWindowColorFromAppMap_.find(bundleName); iter != startingWindowColorFromAppMap_.end()) {
+        TLOGI(WmsLogTag::WMS_PATTERN, "erase %{public}s", bundleName.c_str());
+        startingWindowColorFromAppMap_.erase(iter);
+    }
+}
+
 void SceneSessionManager::OnBundleUpdated(const std::string& bundleName, int userId)
 {
     taskScheduler_->PostAsyncTask([this, bundleName]() {
         ClearStartWindowColorFollowApp(bundleName);
+        ClearStartWindowColorFromAppMap(bundleName);
         ClearStartWindowPersistencePath(bundleName);
     }, __func__);
     auto task = [this, bundleName, where = __func__] {
@@ -22054,6 +22064,13 @@ WMError SceneSessionManager::SetStartWindowBackgroundColor(
     const std::string& moduleName, const std::string& abilityName, uint32_t color, int32_t uid, std::string& errMsg)
 {
     errMsg.clear();
+    int32_t callingUid = static_cast<int32_t>(IPCSkeleton::GetCallingUid());
+    if (uid != callingUid) {
+        TLOGE(WmsLogTag::WMS_PATTERN, "calling uid mismatch, target uid %{public}d, calling uid %{public}d",
+            uid, callingUid);
+        errMsg = "invalid calling uid";
+        return WMError::WM_ERROR_INVALID_CALLING;
+    }
     if (!bundleMgr_) {
         TLOGE(WmsLogTag::WMS_PATTERN, "bundleMgr is nullptr");
         errMsg = "bundleMgr is nullptr";

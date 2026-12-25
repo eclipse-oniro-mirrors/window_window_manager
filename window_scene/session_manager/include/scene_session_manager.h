@@ -2285,6 +2285,7 @@ private:
         StartingWindowInfo& startingWindowInfo);
     bool GetStartWindowColorFollowApp(const SessionInfo& sessionInfo);
     void ClearStartWindowColorFollowApp(const std::string& bundleName);
+    void ClearStartWindowColorFromAppMap(const std::string& bundleName);
     bool GetPathInfoFromResource(const std::shared_ptr<Global::Resource::ResourceManager> resourceMgr,
         bool hapPathEmpty, uint32_t resourceId, std::string& path);
     bool CheckStartWindowColorFollowApp(const AppExecFwk::AbilityInfo& abilityInfo,
