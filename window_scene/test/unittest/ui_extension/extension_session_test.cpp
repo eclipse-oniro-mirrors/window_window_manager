@@ -85,11 +85,11 @@ namespace {
  */
 HWTEST_F(ExtensionSessionTest, Connect, TestSize.Level0)
 {
-    constexpr int32_t HOST_WINDOW_ID = 100;
+    constexpr int32_t hostWindowId = 100;
     SystemSessionConfig sessionConfig;
     extensionSession_->state_ = SessionState::STATE_DISCONNECT;
     sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
-    property->SetParentPersistentId(HOST_WINDOW_ID);
+    property->SetParentPersistentId(hostWindowId);
     sptr<IRemoteObject> renderSession;
     std::shared_ptr<RSSurfaceNode> surfaceNode;
     sptr<IRemoteObject> token;
@@ -98,7 +98,7 @@ HWTEST_F(ExtensionSessionTest, Connect, TestSize.Level0)
         renderSession, surfaceNode, property, token, "");
     ASSERT_EQ(res, WSError::WS_OK);
     ASSERT_NE(extensionSession_->GetSessionProperty(), nullptr);
-    EXPECT_EQ(extensionSession_->GetSessionProperty()->GetParentPersistentId(), HOST_WINDOW_ID);
+    EXPECT_EQ(extensionSession_->GetSessionProperty()->GetParentPersistentId(), hostWindowId);
 
     extensionSession_->state_ = SessionState::STATE_DISCONNECT;
     res = extensionSession_->Connect(mockSessionStage_, nullptr, nodeId, sessionConfig, renderSession,
@@ -154,18 +154,18 @@ HWTEST_F(ExtensionSessionTest, GetRSUIContext, TestSize.Level1)
         GTEST_SKIP() << "Skip test when RS client multi-instance is disabled.";
     }
 
-    constexpr int32_t HOST_WINDOW_ID = 100;
+    constexpr int32_t hostWindowId = 100;
     auto rsUIDirector = RSUIDirector::Create(nullptr);
     ASSERT_NE(rsUIDirector, nullptr);
     auto rsUIContext = rsUIDirector->GetRSUIContext();
     ASSERT_NE(rsUIContext, nullptr);
-    RSUIContextContainer::SetRSUIContext(HOST_WINDOW_ID, rsUIContext);
-    extensionSession_->GetSessionProperty()->SetParentPersistentId(HOST_WINDOW_ID);
+    RSUIContextContainer::SetRSUIContext(hostWindowId, rsUIContext);
+    extensionSession_->GetSessionProperty()->SetParentPersistentId(hostWindowId);
 
     sptr<Session> session = extensionSession_;
     EXPECT_EQ(session->GetRSUIContext(), rsUIContext);
 
-    RSUIContextContainer::RemoveRSUIContext(HOST_WINDOW_ID);
+    RSUIContextContainer::RemoveRSUIContext(hostWindowId);
 }
 
 /**
@@ -179,16 +179,16 @@ HWTEST_F(ExtensionSessionTest, GetRSUIContextFallback, TestSize.Level1)
         GTEST_SKIP() << "Skip test when RS client multi-instance is disabled.";
     }
 
-    constexpr int32_t HOST_WINDOW_ID = 101;
-    RSUIContextContainer::RemoveRSUIContext(HOST_WINDOW_ID);
-    ASSERT_EQ(RSUIContextContainer::GetRSUIContext(HOST_WINDOW_ID), nullptr);
+    constexpr int32_t hostWindowId = 101;
+    RSUIContextContainer::RemoveRSUIContext(hostWindowId);
+    ASSERT_EQ(RSUIContextContainer::GetRSUIContext(hostWindowId), nullptr);
 
     auto rsUIDirector = RSUIDirector::Create(nullptr);
     ASSERT_NE(rsUIDirector, nullptr);
     auto fallbackRSUIContext = rsUIDirector->GetRSUIContext();
     ASSERT_NE(fallbackRSUIContext, nullptr);
 
-    extensionSession_->GetSessionProperty()->SetParentPersistentId(HOST_WINDOW_ID);
+    extensionSession_->GetSessionProperty()->SetParentPersistentId(hostWindowId);
     extensionSession_->fallbackRSUIDirector_ = rsUIDirector;
 
     sptr<Session> session = extensionSession_;
@@ -206,7 +206,7 @@ HWTEST_F(ExtensionSessionTest, GetRSUIContextFromSurfaceNode, TestSize.Level1)
         GTEST_SKIP() << "Skip test when RS client multi-instance is disabled.";
     }
 
-    constexpr int32_t HOST_WINDOW_ID = 102;
+    constexpr int32_t hostWindowId = 102;
     auto hostRSUIDirector = RSUIDirector::Create(nullptr);
     ASSERT_NE(hostRSUIDirector, nullptr);
     auto hostRSUIContext = hostRSUIDirector->GetRSUIContext();
@@ -220,15 +220,15 @@ HWTEST_F(ExtensionSessionTest, GetRSUIContextFromSurfaceNode, TestSize.Level1)
     auto surfaceNode = RSSurfaceNode::Create(config, true, surfaceRSUIContext);
     ASSERT_NE(surfaceNode, nullptr);
 
-    RSUIContextContainer::SetRSUIContext(HOST_WINDOW_ID, hostRSUIContext);
-    extensionSession_->GetSessionProperty()->SetParentPersistentId(HOST_WINDOW_ID);
+    RSUIContextContainer::SetRSUIContext(hostWindowId, hostRSUIContext);
+    extensionSession_->GetSessionProperty()->SetParentPersistentId(hostWindowId);
     extensionSession_->surfaceNode_ = surfaceNode;
 
     sptr<Session> session = extensionSession_;
     EXPECT_EQ(session->GetRSUIContext(__func__), surfaceRSUIContext);
     EXPECT_EQ(extensionSession_->GetSurfaceNode(true), surfaceNode);
 
-    RSUIContextContainer::RemoveRSUIContext(HOST_WINDOW_ID);
+    RSUIContextContainer::RemoveRSUIContext(hostWindowId);
 }
 
 /**
