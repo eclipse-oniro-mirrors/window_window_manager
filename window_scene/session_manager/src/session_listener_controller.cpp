@@ -382,7 +382,7 @@ WMError SessionListenerController::RegisterSessionLifecycleListener(const sptr<I
     }
     if (bundleNameList.empty()) {
         listenersOfAllBundles_.emplace_back(listener);
-        TLOGNI(WmsLogTag::WMS_LIFE, "register lifecycleListener by all bundles.");
+        TLOGNI(WmsLogTag::WMS_LIFE, "register by all bundles");
         return WMError::WM_OK;
     }
     for (const std::string& bundleName : bundleNameList) {
@@ -403,7 +403,7 @@ WMError SessionListenerController::RegisterSessionLifecycleListener(const sptr<I
             listenerMapByBundle_.emplace(bundleName, newListenerList);
         }
     }
-    TLOGNI(WmsLogTag::WMS_LIFE, "register lifecycleListener by bundle.");
+    TLOGNI(WmsLogTag::WMS_LIFE, "register by bundle");
     return WMError::WM_OK;
 }
 

@@ -451,7 +451,7 @@ WMErrorResult WindowSceneSessionImpl::CreateAndConnectSpecificSession()
     AdjustPropertySessionInfo(context, property_->EditSessionInfo());
 
     const WindowType type = GetType();
-    TLOGD(WmsLogTag::WMS_LIFE, "AdjustPropertySessionInfo|%{public}d|%{public}u",
+    TLOGD(WmsLogTag::WMS_ATTRIBUTE, "AdjustPropertySessionInfo|%{public}d|%{public}u",
         property_->GetSessionInfo().appIndex_, static_cast<uint32_t>(type));
 
     bool hasToastFlag = property_->GetWindowFlags() & static_cast<uint32_t>(WindowFlag::WINDOW_FLAG_IS_TOAST);
