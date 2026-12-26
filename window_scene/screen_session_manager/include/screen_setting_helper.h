@@ -153,6 +153,14 @@ public:
         const std::string& extendSerial);
     static std::map<std::string, MultiScreenModeInfo> GetMultiScreenModeInfo(
         const std::string& key = SETTING_MULTI_SCREEN_MODE_INFO_KEY);
+    static bool GetMultiScreenModeInfoPosition(MultiScreenPositionOptions& pos,
+        const std::string& inputString);
+    static bool ParseMultiScreenModeEntry(MultiScreenModeInfo& info,
+        const std::vector<std::string>& infoVector);
+    static bool ParseMultiScreenSerial(std::string& serialA, std::string& serialB,
+        const std::string& inputString);
+    static bool GetMultiScreenModeInfoMode(uint32_t& modeA, uint32_t& modeB,
+        const std::string& inputString);
 private:
     static const constexpr char* SETTING_DPI_KEY {"user_set_dpi_value"};
     static const constexpr char* SETTING_CAST_KEY {"huaweicast.data.privacy_projection_state"};

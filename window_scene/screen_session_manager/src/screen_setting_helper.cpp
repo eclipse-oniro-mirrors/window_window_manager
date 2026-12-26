@@ -81,6 +81,13 @@ constexpr int32_t INDEX_SCREEN_RESOLUTION_EFFECT_EN = 1;
 const std::string SETTING_OFF_SCREEN_RENDERING_SWITCH_KEY = "off_screen_rendering_switch";
 const std::string USE_LOGIC_CAMERA_STRING = "useLogicCamera";
 const std::string CUSTOM_LOGIC_DIRECTION_STRING = "customLogicDirection";
+constexpr uint32_t VALID_MULTI_SCREEN_MODE_INFO_SIZE = 4;
+constexpr uint32_t INDEX_MULTI_SCREEN_SERIAL = 0;
+constexpr uint32_t INDEX_MULTI_SCREEN_MODE = 1;
+constexpr uint32_t INDEX_MULTI_SCREEN_POSITION_A = 2;
+constexpr uint32_t INDEX_MULTI_SCREEN_POSITION_B = 3;
+constexpr uint32_t EXPECT_MULTI_SERIAL_SIZE = 2;
+constexpr uint32_t EXPECT_MULTI_POSITION_SIZE = 3;
 
 void ScreenSettingHelper::RegisterSettingDpiObserver(SettingObserver::UpdateFunc func)
 {
@@ -216,6 +223,89 @@ std::map<std::string, MultiScreenModeInfo> ScreenSettingHelper::GetMultiScreenMo
         }
     }
     return multiScreenModeInfoMap;
+}
+
+bool ScreenSettingHelper::GetMultiScreenModeInfoPosition(MultiScreenPositionOptions& pos,
+    const std::string& inputString)
+{
+    std::vector<std::string> posParts = {};
+    if (!SplitString(posParts, inputString, ' ') ||
+        posParts.size() != EXPECT_MULTI_POSITION_SIZE) {
+        TLOGE(WmsLogTag::DMS, "parse position failed");
+        return false;
+    }
+    if (!IsNumber(posParts[DATA_INDEX_ZERO]) || !IsNumber(posParts[DATA_INDEX_ONE]) ||
+        !IsNumber(posParts[DATA_INDEX_TWO])) {
+        TLOGE(WmsLogTag::DMS, "position not number");
+        return false;
+    }
+    pos.screenId_ = static_cast<uint64_t>(
+        strtoull(posParts[DATA_INDEX_ZERO].c_str(), nullptr, PARAM_NUM_TEN));
+    pos.startX_ = static_cast<uint32_t>(
+        strtoll(posParts[DATA_INDEX_ONE].c_str(), nullptr, PARAM_NUM_TEN));
+    pos.startY_ = static_cast<uint32_t>(
+        strtoll(posParts[DATA_INDEX_TWO].c_str(), nullptr, PARAM_NUM_TEN));
+    return true;
+}
+
+bool ScreenSettingHelper::ParseMultiScreenModeEntry(MultiScreenModeInfo& info,
+    const std::vector<std::string>& infoVector)
+{
+    std::string serialA = "";
+    std::string serialB = "";
+    if (!ParseMultiScreenSerial(serialA, serialB, infoVector[INDEX_MULTI_SCREEN_SERIAL])) {
+        return false;
+    }
+    uint32_t modeA = 0;
+    uint32_t modeB = 0;
+    if (!GetMultiScreenModeInfoMode(modeA, modeB, infoVector[INDEX_MULTI_SCREEN_MODE])) {
+        return false;
+    }
+    ScreenModeDetail detailA = {};
+    detailA.screenMode = static_cast<MultiScreenSourceMode>(modeA);
+    ScreenModeDetail detailB = {};
+    detailB.screenMode = static_cast<MultiScreenSourceMode>(modeB);
+    if (!GetMultiScreenModeInfoPosition(detailA.position, infoVector[INDEX_MULTI_SCREEN_POSITION_A])) {
+        return false;
+    }
+    if (!GetMultiScreenModeInfoPosition(detailB.position, infoVector[INDEX_MULTI_SCREEN_POSITION_B])) {
+        return false;
+    }
+    if (detailA.screenMode == MultiScreenSourceMode::SCREEN_MAIN) {
+        info.mainScreen = serialA;
+    } else if (detailB.screenMode == MultiScreenSourceMode::SCREEN_MAIN) {
+        info.mainScreen = serialB;
+    }
+    info.isSameSerialNumber = (serialA == serialB);
+    if (info.isSameSerialNumber) {
+        std::string keyA = serialA + std::to_string(detailA.position.screenId_);
+        std::string keyB = serialB + std::to_string(detailB.position.screenId_);
+        if (detailA.screenMode == MultiScreenSourceMode::SCREEN_MAIN) {
+            info.mainScreen = keyA;
+        } else if (detailB.screenMode == MultiScreenSourceMode::SCREEN_MAIN) {
+            info.mainScreen = keyB;
+        }
+        info.screenDetails[keyA] = detailA;
+        info.screenDetails[keyB] = detailB;
+    } else {
+        info.screenDetails[serialA] = detailA;
+        info.screenDetails[serialB] = detailB;
+    }
+    return true;
+}
+
+bool ScreenSettingHelper::ParseMultiScreenSerial(std::string& serialA, std::string& serialB,
+    const std::string& inputString)
+{
+    std::vector<std::string> serialParts = {};
+    if (!SplitString(serialParts, inputString, ' ') ||
+        serialParts.size() != EXPECT_MULTI_SERIAL_SIZE) {
+        TLOGE(WmsLogTag::DMS, "parse serial number failed");
+        return false;
+    }
+    serialA = serialParts[DATA_INDEX_ZERO];
+    serialB = serialParts[DATA_INDEX_ONE];
+    return true;
 }
  
 bool ScreenSettingHelper::GetSettingOffScreenRenderValue(bool& offScreenRenderValue, const std::string& key)
