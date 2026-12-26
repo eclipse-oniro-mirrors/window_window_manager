@@ -145,7 +145,6 @@ void ScreenSettingHelper::RegisterSettingOffScreenRenderObserver(SettingObserver
 int32_t ScreenSettingHelper::GetUserSetExtendDeviceDirection(const std::string& mainSerial,
     const std::string& extendSerial)
 {
-    // DB：1 横向排列，2 纵向排列。无内置屏存 "小serial 大serial;dir"，有内置屏存 "扩展屏serial;dir"
     std::string value = "";
     SettingProvider& provider = SettingProvider::GetInstance(DISPLAY_MANAGER_SERVICE_SA_ID);
     ErrCode ret = provider.GetStringValueMultiUser(SETTING_USER_SET_EXTEND_DEVICE_DIRECTION_KEY, value);
@@ -168,7 +167,6 @@ int32_t ScreenSettingHelper::GetUserSetExtendDeviceDirection(const std::string& 
         }
         int32_t direction = static_cast<int32_t>(strtol(parts[DATA_INDEX_ONE].c_str(), nullptr, PARAM_NUM_TEN));
         if (parts[DATA_INDEX_ZERO].find(' ') == std::string::npos) {
-            // 有内置屏：单 key 为外部（非内置）屏序列号，外接屏可能作为主屏或副屏
             if (parts[DATA_INDEX_ZERO] == mainSerial || parts[DATA_INDEX_ZERO] == extendSerial) {
                 TLOGNFI(WmsLogTag::DMS, "matched external serial:%{public}s, direction:%{public}d",
                     parts[DATA_INDEX_ZERO].c_str(), direction);
@@ -176,7 +174,6 @@ int32_t ScreenSettingHelper::GetUserSetExtendDeviceDirection(const std::string& 
             }
             continue;
         }
-        // 无内置屏：键为升序序列号对
         std::vector<std::string> pair = {};
         if (!SplitString(pair, parts[DATA_INDEX_ZERO], ' ') || pair.size() != DATA_INDEX_TWO) {
             continue;

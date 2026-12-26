@@ -2309,7 +2309,6 @@ bool ScreenSessionManager::TrySetMultiScreenRelativePositionBySavedPosition(
     sptr<ScreenSession>& mainSession, sptr<ScreenSession>& extendSession)
 {
 #ifdef WM_MULTI_SCREEN_ENABLE
-    // 有内置屏/无内置屏均按保存坐标恢复；会话为空时交回默认逻辑
     if (mainSession == nullptr || extendSession == nullptr) {
         TLOGNFI(WmsLogTag::DMS, "skip saved position recovery, mainSession:%{public}d, extendSession:%{public}d",
             mainSession != nullptr, extendSession != nullptr);
@@ -2337,13 +2336,11 @@ bool ScreenSessionManager::TrySetMultiScreenRelativePositionBySavedPosition(
     int32_t mainHeight = mainProperty.GetBounds().rect_.GetHeight();
     int32_t extendWidth = extendProperty.GetBounds().rect_.GetWidth();
     int32_t extendHeight = extendProperty.GetBounds().rect_.GetHeight();
-    // 超级折叠屏横屏锁定时 bounds 仍为竖屏，实际横屏宽高需交换
     if (FoldScreenStateInternel::IsSuperFoldDisplayDevice() && GetIsPhysicalExtendScreenConnected() &&
         mainHeight > mainWidth) {
         std::swap(mainWidth, mainHeight);
     }
 
-    // 计算 B 相对 A 的偏移，允许为负，最后统一平移为非负坐标
     int32_t direction = ScreenSettingHelper::GetUserSetExtendDeviceDirection(
         mainSession->GetSerialNumber(), extendSession->GetSerialNumber());
     int64_t offsetX = 0;
@@ -2363,12 +2360,10 @@ bool ScreenSessionManager::TrySetMultiScreenRelativePositionBySavedPosition(
 bool ScreenSessionManager::SetRecoveredRelativePosition(sptr<ScreenSession>& mainSession,
     sptr<ScreenSession>& extendSession, uint32_t aX, uint32_t aY, int64_t offsetX, int64_t offsetY)
 {
-    // 主屏保持保存的左上角坐标，副屏按相对偏移放置
     int64_t mainStartX = static_cast<int64_t>(aX);
     int64_t mainStartY = static_cast<int64_t>(aY);
     int64_t extendStartX = mainStartX + offsetX;
     int64_t extendStartY = mainStartY + offsetY;
-    // 负坐标兜底：任一块屏幕坐标为负时，两块屏幕整体平移，保持相对位置
     int64_t minStartX = std::min(mainStartX, extendStartX);
     if (minStartX < 0) {
         mainStartX -= minStartX;
@@ -2402,10 +2397,9 @@ bool ScreenSessionManager::SetRecoveredRelativePosition(sptr<ScreenSession>& mai
 
 #ifdef WM_MULTI_SCREEN_ENABLE
 namespace {
-constexpr int32_t EXTEND_DIRECTION_VERTICAL = 2; // 数据库：1 横向（左右），2 纵向（上下）
-constexpr double ADJACENT_RATIO = 0.15; // 较小边的 15%
+constexpr int32_t EXTEND_DIRECTION_VERTICAL = 2;
+constexpr double ADJACENT_RATIO = 0.15;
 
-// 计算垂直于排列方向的偏移：重叠 >= 较小边的 15% 保持保存值，否则补足到 15%（向上取整）
 int64_t CalcPerpendicularAdjacentOffset(int64_t aStart, int64_t aLen, int64_t bStart, int64_t bLen)
 {
     int64_t overlap = std::max<int64_t>(0,
@@ -2417,7 +2411,6 @@ int64_t CalcPerpendicularAdjacentOffset(int64_t aStart, int64_t aLen, int64_t bS
             ", needOverlap:%{public}" PRId64, overlap, needOverlap);
         return bStart - aStart;
     }
-    // 副屏在后（bStart >= aStart）则让其前边界进入主屏内侧 need；反之让其后边界进入主屏内侧 need
     int64_t offset = (bStart >= aStart) ? (aLen - needOverlap) : (needOverlap - bLen);
     TLOGNFI(WmsLogTag::DMS, "perpendicular overlap insufficient, overlap:%{public}" PRId64
         ", needOverlap:%{public}" PRId64 ", offset:%{public}" PRId64, overlap, needOverlap, offset);
@@ -2431,7 +2424,6 @@ bool ScreenSessionManager::CalcSavedPositionOffset(uint32_t aX, uint32_t aY, uin
     int64_t& offsetX, int64_t& offsetY, int32_t direction)
 {
 #ifdef WM_MULTI_SCREEN_ENABLE
-    // DB：1 横向（左右），2 纵向（上下）；未设置/其它值按横向兜底
     const int64_t aXi = static_cast<int64_t>(aX);
     const int64_t aYi = static_cast<int64_t>(aY);
     const int64_t bXi = static_cast<int64_t>(bX);
@@ -2441,17 +2433,13 @@ bool ScreenSessionManager::CalcSavedPositionOffset(uint32_t aX, uint32_t aY, uin
     const int64_t ew = static_cast<int64_t>(extendWidth);
     const int64_t eh = static_cast<int64_t>(extendHeight);
     if (direction == EXTEND_DIRECTION_VERTICAL) {
-        // 纵向（上下）：排列轴 Y 强制接壤，主屏在上则副屏贴下方，反之贴上方
         offsetY = (bYi >= aYi) ? mh : -eh;
-        // 垂直轴 X：按保存值恢复，重叠不足较小宽 15% 时补足到 15%
         offsetX = CalcPerpendicularAdjacentOffset(aXi, mw, bXi, ew);
         TLOGNFI(WmsLogTag::DMS, "vertical(up-down) restore, dir:%{public}d, offset:(%{public}" PRId64
             ",%{public}" PRId64 "), a:(%{public}" PRId64 ",%{public}" PRId64 "), b:(%{public}" PRId64
             ",%{public}" PRId64 ")", direction, offsetX, offsetY, aXi, aYi, bXi, bYi);
     } else {
-        // 横向（左右）：排列轴 X 强制接壤，主屏在左则副屏贴右侧，反之贴左侧
         offsetX = (bXi >= aXi) ? mw : -ew;
-        // 垂直轴 Y：按保存值恢复，重叠不足较小高 15% 时补足到 15%
         offsetY = CalcPerpendicularAdjacentOffset(aYi, mh, bYi, eh);
         TLOGNFI(WmsLogTag::DMS, "horizontal(left-right) restore, dir:%{public}d, offset:(%{public}" PRId64
             ",%{public}" PRId64 "), a:(%{public}" PRId64 ",%{public}" PRId64 "), b:(%{public}" PRId64
@@ -2466,7 +2454,6 @@ bool ScreenSessionManager::CalcSavedPositionOffset(uint32_t aX, uint32_t aY, uin
 bool ScreenSessionManager::GetSavedScreenPosition(const MultiScreenModeInfo& info,
     const sptr<ScreenSession>& session, uint32_t& startX, uint32_t& startY)
 {
-    // 同序列号时 key 需带上 RS screenId 才能唯一对应到具体屏幕，否则仅用序列号
     ScreenId screenId = session->GetRSScreenId();
     std::string key = info.isSameSerialNumber ?
         session->GetSerialNumber() + std::to_string(screenId) : session->GetSerialNumber();
@@ -2508,11 +2495,9 @@ void ScreenSessionManager::SetMultiScreenDefaultRelativePosition()
         }
     }
     if (extendSession != nullptr && mainSession != nullptr) {
-        // 优先按保存的 A/B 屏坐标恢复相对位置，成功则直接返回
         if (TrySetMultiScreenRelativePositionBySavedPosition(mainSession, extendSession)) {
             return;
         }
-        // 以下为原有默认逻辑：无保存信息或恢复失败时按左右排列
         ScreenProperty mainProperty = mainSession->GetScreenProperty();
         int32_t mainWidth = mainProperty.GetBounds().rect_.GetWidth();
         int32_t mainHeight = mainProperty.GetBounds().rect_.GetHeight();
