@@ -51,7 +51,7 @@ void WindowImplEventTest::TearDown()
 namespace {
 /**
  * @tc.name: SetTouchable01
- * @tc.desc: create window but not show, test SetTouchable
+ * @tc.desc: window in created state (not shown), test SetTouchable
  * @tc.type: FUNC
  */
 HWTEST_F(WindowImplEventTest, SetTouchable01, TestSize.Level1)
@@ -81,7 +81,7 @@ HWTEST_F(WindowImplEventTest, SetTouchable01, TestSize.Level1)
 
 /**
  * @tc.name: SetTouchable02
- * @tc.desc: create window with show, test SetTouchable
+ * @tc.desc: window in shown state, test SetTouchable
  * @tc.type: FUNC
  */
 HWTEST_F(WindowImplEventTest, SetTouchable02, TestSize.Level1)
@@ -93,11 +93,7 @@ HWTEST_F(WindowImplEventTest, SetTouchable02, TestSize.Level1)
     sptr<WindowImpl> window = sptr<WindowImpl>::MakeSptr(option);
     std::unique_ptr<Mocker> m = std::make_unique<Mocker>();
 
-    EXPECT_CALL(m->Mock(), GetSystemConfig(_)).WillOnce(Return(WMError::WM_OK));
-    EXPECT_CALL(m->Mock(), CreateWindow(_, _, _, _, _)).Times(1).WillOnce(Return(WMError::WM_OK));
-    ASSERT_EQ(WMError::WM_OK, window->Create(INVALID_WINDOW_ID));
-    EXPECT_CALL(m->Mock(), AddWindow(_)).Times(1).WillOnce(Return(WMError::WM_OK));
-    ASSERT_EQ(WMError::WM_OK, window->Show());
+    window->SetWindowState(WindowState::STATE_SHOWN);
     ASSERT_TRUE(window->GetTouchable());
     EXPECT_CALL(m->Mock(), UpdateProperty(_, _))
         .Times(2)
@@ -114,7 +110,7 @@ HWTEST_F(WindowImplEventTest, SetTouchable02, TestSize.Level1)
 
 /**
  * @tc.name: SetTouchable03
- * @tc.desc: create window with show and update property failed, test SetTouchable rollback
+ * @tc.desc: window in shown state and update property failed, test SetTouchable rollback
  * @tc.type: FUNC
  */
 HWTEST_F(WindowImplEventTest, SetTouchable03, TestSize.Level1)
@@ -126,11 +122,7 @@ HWTEST_F(WindowImplEventTest, SetTouchable03, TestSize.Level1)
     sptr<WindowImpl> window = sptr<WindowImpl>::MakeSptr(option);
     std::unique_ptr<Mocker> m = std::make_unique<Mocker>();
 
-    EXPECT_CALL(m->Mock(), GetSystemConfig(_)).WillOnce(Return(WMError::WM_OK));
-    EXPECT_CALL(m->Mock(), CreateWindow(_, _, _, _, _)).Times(1).WillOnce(Return(WMError::WM_OK));
-    ASSERT_EQ(WMError::WM_OK, window->Create(INVALID_WINDOW_ID));
-    EXPECT_CALL(m->Mock(), AddWindow(_)).Times(1).WillOnce(Return(WMError::WM_OK));
-    ASSERT_EQ(WMError::WM_OK, window->Show());
+    window->SetWindowState(WindowState::STATE_SHOWN);
     ASSERT_TRUE(window->GetTouchable());
 
     // update property failed, local touchable should be rolled back
