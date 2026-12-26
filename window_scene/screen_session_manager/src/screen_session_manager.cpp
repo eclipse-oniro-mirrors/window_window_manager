@@ -2336,10 +2336,6 @@ bool ScreenSessionManager::TrySetMultiScreenRelativePositionBySavedPosition(
     int32_t mainHeight = mainProperty.GetBounds().rect_.GetHeight();
     int32_t extendWidth = extendProperty.GetBounds().rect_.GetWidth();
     int32_t extendHeight = extendProperty.GetBounds().rect_.GetHeight();
-    if (FoldScreenStateInternel::IsSuperFoldDisplayDevice() && GetIsPhysicalExtendScreenConnected() &&
-        mainHeight > mainWidth) {
-        std::swap(mainWidth, mainHeight);
-    }
 
     int32_t direction = ScreenSettingHelper::GetUserSetExtendDeviceDirection(
         mainSession->GetSerialNumber(), extendSession->GetSerialNumber());
