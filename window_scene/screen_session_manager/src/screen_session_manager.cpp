@@ -59,6 +59,7 @@
 #include "string_util.h"
 #include "surface_capture_future.h"
 #include "sys_cap_util.h"
+#include "tracepoint/tracepoint.h"
 #include "permission.h"
 #include "window_manager_hilog.h"
 #include "screen_rotation_property.h"
@@ -9359,7 +9360,10 @@ ScreenId ScreenSessionManager::CreateVirtualScreen(VirtualScreenOption option,
     rsOption.whiteList = option.missionIds_;
     rsOption.hdrMode = option.hdrMode_;
     int32_t rsErrorCode = 0;
-    ScreenId rsId = rsInterface_.CreateVirtualScreen(rsOption, &rsErrorCode);
+    ScreenId rsId = SCREEN_ID_INVALID;
+    WM_TP_START(DMS_CREATE_VIRTUAL_SCREEN_RS_CREATE, &rsId);
+    rsId = rsInterface_.CreateVirtualScreen(rsOption, &rsErrorCode);
+    WM_TP_END;
     if (rsId == SCREEN_ID_INVALID) {
         *errorCode = rsErrorCode == StatusCode::HDR_NOT_SUPPORT ? DMError::DM_ERROR_HDR_NOT_SUPPORT
                                                                 : DMError::DM_ERROR_INVALID_PARAM;
@@ -9947,9 +9951,13 @@ DMError ScreenSessionManager::ResizeVirtualScreen(ScreenId screenId, uint32_t wi
     }
     int32_t rsRet = RSERROR_SUCCESS;
     if (renderWidth > 0 && renderHeight > 0) {
+        WM_TP_START(DMS_RESIZE_VIRTUAL_SCREEN_RS_RESIZE, &rsRet);
         rsRet = rsInterface_.ResizeVirtualScreen(rsScreenId, renderWidth, renderHeight);
+        WM_TP_END;
     } else {
+        WM_TP_START(DMS_RESIZE_VIRTUAL_SCREEN_RS_RESIZE, &rsRet);
         rsRet = rsInterface_.ResizeVirtualScreen(rsScreenId, width, height);
+        WM_TP_END;
     }
     if (rsRet != RSERROR_SUCCESS) {
         TLOGNFE(WmsLogTag::DMS, "RS side failed in resizing virtual screen, rsRet: %{public}d", rsRet);

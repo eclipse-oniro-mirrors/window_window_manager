@@ -101,6 +101,7 @@ ohos_shared_library("screen_session_manager") {
     "src/screen_session_manager_adapter.cpp",
     "src/rs_event_data_manager.cpp",
     "src/label/wm_label.cpp",
+    "src/tracepoint/tracepoint.cpp",
     "infra/src/screen_power/screen_power_mgr.cpp",
     "src/window_mirror_listener.cpp",
     "../session_manager/src/zidl/session_surface_listener_stub.cpp",
