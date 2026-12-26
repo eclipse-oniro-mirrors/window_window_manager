@@ -155,6 +155,34 @@ HWTEST_F(WindowSceneSessionImplTest, CreateWindowAndDestroy02, TestSize.Level0)
 }
 
 /**
+ * @tc.name: DestroyHookWindowNotifyNativeDestroyed
+ * @tc.desc: Notify native window destroyed listener when destroying a hook window
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplTest, DestroyHookWindowNotifyNativeDestroyed, TestSize.Level0)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("DestroyHookWindowNotifyNativeDestroyed");
+    sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
+    SessionInfo sessionInfo = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
+    sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
+    ASSERT_EQ(WMError::WM_OK, window->Create(abilityContext_, session));
+    window->property_->SetPersistentId(1);
+
+    bool notified = false;
+    std::string notifiedName;
+    window->RegisterWindowDestroyedListener([&notified, &notifiedName](const std::string& windowName) {
+        notified = true;
+        notifiedName = windowName;
+    });
+
+    ASSERT_EQ(WMError::WM_OK, window->Destroy(true, true,
+        static_cast<uint32_t>(WindowStateChangeReason::ABILITY_HOOK), false));
+    EXPECT_TRUE(notified);
+    EXPECT_EQ("DestroyHookWindowNotifyNativeDestroyed", notifiedName);
+}
+
+/**
  * @tc.name: ShowWithErrMsg01
  * @tc.desc: Show with errMsg output parameter, errMsg tells the developer the session is invalid
  * @tc.type: FUNC
