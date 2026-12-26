@@ -87,6 +87,7 @@ constexpr uint32_t INDEX_MULTI_SCREEN_MODE = 1;
 constexpr uint32_t INDEX_MULTI_SCREEN_POSITION_A = 2;
 constexpr uint32_t INDEX_MULTI_SCREEN_POSITION_B = 3;
 constexpr uint32_t EXPECT_MULTI_SERIAL_SIZE = 2;
+constexpr uint32_t EXPECT_MULTI_MODE_SIZE = 2;
 constexpr uint32_t EXPECT_MULTI_POSITION_SIZE = 3;
 
 void ScreenSettingHelper::RegisterSettingDpiObserver(SettingObserver::UpdateFunc func)
