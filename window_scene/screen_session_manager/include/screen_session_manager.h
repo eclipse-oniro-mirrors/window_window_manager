@@ -756,7 +756,7 @@ protected:
     ScreenSessionManager();
     virtual ~ScreenSessionManager() = default;
     bool GetPcStatus() const;
-    std::string ConvertEdidToString(const struct BaseEdid edidData);
+    std::string ConvertEdidToString(const BaseEdid& edidData);
     std::map<ScreenId, ScreenProperty> phyScreenPropMap_;
     std::mutex displayAddMutex_;
     std::map<ScreenId, sptr<ScreenSession>> screenSessionMap_;

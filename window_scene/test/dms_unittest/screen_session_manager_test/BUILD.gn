@@ -208,6 +208,9 @@ config("dms_unittest_base_config") {
   include_dirs = [
     "${window_base_path}/interfaces/innerkits/wm",
     "${window_base_path}/interfaces/include",
+
+    # for BaseEdid shared with the edid parse plugin
+    "${window_base_path}/interfaces/innerkits/edidparse",
     "${window_base_path}/window_scene",
     "${window_base_path}/window_scene/common/include",
     "${window_base_path}/window_scene/interfaces/include",
