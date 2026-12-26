@@ -91,6 +91,7 @@ RootScene::RootScene()
 RootScene::~RootScene()
 {
     TLOGI(WmsLogTag::WMS_MAIN, "destroyed");
+    launcherService_->UnRegisterCallback();
     RemoveRootScene(DEFAULT_DISPLAY_ID);
     uiContent_ = nullptr;
 }
