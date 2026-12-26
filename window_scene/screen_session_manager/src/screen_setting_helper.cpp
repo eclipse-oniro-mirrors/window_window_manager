@@ -308,6 +308,26 @@ bool ScreenSettingHelper::ParseMultiScreenSerial(std::string& serialA, std::stri
     serialB = serialParts[DATA_INDEX_ONE];
     return true;
 }
+
+bool ScreenSettingHelper::GetMultiScreenModeInfoMode(uint32_t& modeA, uint32_t& modeB,
+    const std::string& inputString)
+{
+    std::vector<std::string> modeParts = {};
+    if (!SplitString(modeParts, inputString, ' ') ||
+        modeParts.size() != EXPECT_MULTI_MODE_SIZE) {
+        TLOGE(WmsLogTag::DMS, "parse screen mode failed");
+        return false;
+    }
+    if (!IsNumber(modeParts[DATA_INDEX_ZERO]) || !IsNumber(modeParts[DATA_INDEX_ONE])) {
+        TLOGE(WmsLogTag::DMS, "screen mode not number");
+        return false;
+    }
+    modeA = static_cast<uint32_t>(
+        strtoll(modeParts[DATA_INDEX_ZERO].c_str(), nullptr, PARAM_NUM_TEN));
+    modeB = static_cast<uint32_t>(
+        strtoll(modeParts[DATA_INDEX_ONE].c_str(), nullptr, PARAM_NUM_TEN));
+    return true;
+}
  
 bool ScreenSettingHelper::GetSettingOffScreenRenderValue(bool& offScreenRenderValue, const std::string& key)
 {
