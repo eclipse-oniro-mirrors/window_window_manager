@@ -141,7 +141,8 @@ bool ScreenSceneConfig::IsSupportCapture()
 
 void ScreenSceneConfig::SetCurvedCompressionAreaInLandscape()
 {
-    const std::vector<int>* numbers = DmsHostTest::SceneConfigStub::NumbersOf("waterfallAreaCompressionSizeWhenHorzontal");
+    const std::vector<int>* numbers =
+        DmsHostTest::SceneConfigStub::NumbersOf("waterfallAreaCompressionSizeWhenHorzontal");
     if (numbers != nullptr && !numbers->empty()) {
         Config().curvedAreaInLandscape_ = static_cast<uint32_t>((*numbers)[0]);
     }
@@ -305,11 +306,8 @@ RogResolution ScreenSceneConfig::GetRogResolution(uint32_t width, uint32_t heigh
                 SetRogResolution(RogResolution{ true, false, Config().rogMode_, Config().rogDpi_,
                     Config().rogResolution_.width, Config().rogResolution_.height });
             } else {
-                int32_t densityDpi = 0;
                 const std::vector<int>* numbers = DmsHostTest::SceneConfigStub::NumbersOf("dpi");
-                if (numbers != nullptr && !numbers->empty()) {
-                    densityDpi = (*numbers)[0];
-                }
+                int32_t densityDpi = numbers != nullptr && !numbers->empty() ? (*numbers)[0] : 0;
                 SetRogResolution(RogResolution{ false, false, Config().rogMode_, static_cast<float>(densityDpi),
                     width, height });
             }
@@ -317,11 +315,8 @@ RogResolution ScreenSceneConfig::GetRogResolution(uint32_t width, uint32_t heigh
             bool dmsSupport = (system::GetIntParameter<int32_t>("persist.window.screen.isSupportRog", 0) > 0);
             uint32_t dmsWidth = system::GetIntParameter<int32_t>("persist.window.screen.width", width);
             uint32_t dmsHeight = system::GetIntParameter<int32_t>("persist.window.screen.height", height);
-            int32_t densityDpi = 0;
             const std::vector<int>* numbers = DmsHostTest::SceneConfigStub::NumbersOf("dpi");
-            if (numbers != nullptr && !numbers->empty()) {
-                densityDpi = (*numbers)[0];
-            }
+            int32_t densityDpi = numbers != nullptr && !numbers->empty() ? (*numbers)[0] : 0;
             float dmsDpi =
                 static_cast<float>(system::GetIntParameter<int32_t>("persist.window.screen.dpi", densityDpi));
             SetRogResolution(RogResolution{ dmsSupport, false, Config().rogMode_, dmsDpi, dmsWidth, dmsHeight });

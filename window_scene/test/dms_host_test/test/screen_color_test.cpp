@@ -265,7 +265,8 @@ HWTEST_F(ColorGamutTest, KeepsTheGamutMapWhenRenderServiceCannotSetIt, TestSize.
     RsStub::Instance().SetResult("SetScreenGamutMap", RENDER_SERVICE_ERROR);
     ScreenGamutMap gamutMap = GAMUT_MAP_EXTENSION;
 
-    EXPECT_EQ(Dms().SetScreenGamutMap(BUILT_IN_SCREEN_ID, GAMUT_MAP_EXTENSION), DMError::DM_ERROR_RENDER_SERVICE_FAILED);
+    EXPECT_EQ(Dms().SetScreenGamutMap(BUILT_IN_SCREEN_ID, GAMUT_MAP_EXTENSION),
+        DMError::DM_ERROR_RENDER_SERVICE_FAILED);
 
     EXPECT_EQ(Dms().GetScreenGamutMap(BUILT_IN_SCREEN_ID, gamutMap), DMError::DM_OK);
     EXPECT_EQ(gamutMap, GAMUT_MAP_CONSTANT);
@@ -422,7 +423,8 @@ HWTEST_F(PixelFormatTest, KeepsTheFormatWhenRenderServiceCannotSetIt, TestSize.L
     RsStub::Instance().pixelFormats[BUILT_IN_SCREEN_ID] = GRAPHIC_PIXEL_FMT_RGB_565;
     RsStub::Instance().SetResult("SetPixelFormat", RENDER_SERVICE_ERROR);
 
-    EXPECT_EQ(Dms().SetPixelFormat(BUILT_IN_SCREEN_ID, GRAPHIC_PIXEL_FMT_RGBA_8888), DMError::DM_ERROR_RENDER_SERVICE_FAILED);
+    EXPECT_EQ(Dms().SetPixelFormat(BUILT_IN_SCREEN_ID, GRAPHIC_PIXEL_FMT_RGBA_8888),
+        DMError::DM_ERROR_RENDER_SERVICE_FAILED);
     EXPECT_EQ(AnsweredFormat(), GRAPHIC_PIXEL_FMT_RGB_565);
 }
 
@@ -673,7 +675,8 @@ protected:
     void ConfigureDms() override
     {
         DmsHostTestBase::ConfigureDms();
-        RsStub::Instance().supportedColorSpaces[BUILT_IN_SCREEN_ID] = { GRAPHIC_CM_BT709_FULL, GRAPHIC_CM_BT2020_PQ_FULL };
+        RsStub::Instance().supportedColorSpaces[BUILT_IN_SCREEN_ID] = {
+            GRAPHIC_CM_BT709_FULL, GRAPHIC_CM_BT2020_PQ_FULL };
     }
 
     // The colour space that DMS answers for the built-in screen.
@@ -762,7 +765,8 @@ HWTEST_F(ColorSpaceTest, KeepsTheColorSpaceWhenRenderServiceCannotSetIt, TestSiz
 {
     RsStub::Instance().SetResult("SetScreenColorSpace", RENDER_SERVICE_ERROR);
 
-    EXPECT_EQ(Dms().SetScreenColorSpace(BUILT_IN_SCREEN_ID, GRAPHIC_CM_BT2020_PQ_FULL), DMError::DM_ERROR_RENDER_SERVICE_FAILED);
+    EXPECT_EQ(Dms().SetScreenColorSpace(BUILT_IN_SCREEN_ID, GRAPHIC_CM_BT2020_PQ_FULL),
+        DMError::DM_ERROR_RENDER_SERVICE_FAILED);
 
     EXPECT_EQ(AnsweredColorSpace(), GRAPHIC_CM_COLORSPACE_NONE);
 }

@@ -1,6 +1,6 @@
 # DMS 提供给外部模块的接口清单
 
-本文列出合一架构下 DMS（`ScreenSessionManager`）与其他模块之间的接口，作为安排主机侧用例的依据：用例按清单逐项编写，“用例”一栏记录每个接口是否已经有用例。测试框架的设计见 `dms_host_test.md`。
+本文列出合一架构下 DMS（`ScreenSessionManager`）与其它模块之间的接口，作为安排主机侧用例的依据：用例按清单逐项编写，“用例”一栏记录每个接口是否已经有用例。测试框架的设计见 `dms_host_test.md`。
 
 - 基线：提交 `35efa23e57`。
 - 标有“自动生成”的表格，以及写在 `<!-- GEN -->` 与 `<!-- /GEN -->` 之间的数字，由 `window_scene/test/dms_host_test/tools/gen_external_interfaces.py` 从产品代码和测试代码中提取，不要手工修改。`./run.sh --report` 在编译和运行之后运行这个脚本。也可以在仓库根目录运行 `python3 window_scene/test/dms_host_test/tools/gen_external_interfaces.py`：加上 `--check` 时只检查、不修改文件；加上 `--report` 时列出需要处理的事项。
@@ -8,16 +8,16 @@
 
 ## 1. 范围
 
-DMS 与其他模块之间的往来有下面四类，各对应一张表。
+DMS 与其它模块之间的往来有下面四类，各对应一张表。
 
 | 类别 | 接口 | 方向 | 规模 | 所在节 |
 | --- | --- | --- | --- | --- |
-| 请求 | `IScreenSessionManager` | 其他模块 → DMS | <!-- GEN:interface:declarations -->207<!-- /GEN --> 个声明，方法名 <!-- GEN:interface:names -->197<!-- /GEN --> 个 | 第 4 节 |
+| 请求 | `IScreenSessionManager` | 其它模块 → DMS | <!-- GEN:interface:declarations -->207<!-- /GEN --> 个声明，方法名 <!-- GEN:interface:names -->197<!-- /GEN --> 个 | 第 4 节 |
 | 转发请求 | `IScreenSessionManagerLite` | 窗口服务进程 → DMS，由 `ScreenSessionManagerLite` 转给 `IScreenSessionManager` 的同名方法 | 9 个请求码 | 第 6 节 |
 | 通知 | `IDisplayManagerAgent` | DMS → 登记了 agent 的客户端 | <!-- GEN:agent:methods -->28<!-- /GEN --> 个方法 | 第 7 节 |
 | 回调 | `IScreenSessionManagerClient` | DMS → SceneBoard | <!-- GEN:client:methods -->41<!-- /GEN --> 个方法 | 第 8 节 |
 
-其他组件还有不经过以上接口、直接调用 DMS 的入口，见第 9 节。
+其它组件还有不经过以上接口、直接调用 DMS 的入口，见第 9 节。
 
 目前只为请求（`IScreenSessionManager`）逐项编写用例。转发请求、通知和回调三类暂不逐项编写用例，本文保留它们的清单作为参考。请求的用例仍然通过 `IDisplayManagerAgent` 和 `IScreenSessionManagerClient` 的替身，断言 DMS 发出的通知和回调。
 
@@ -67,9 +67,9 @@ DMS 与其他模块之间的往来有下面四类，各对应一张表。
 | DM | `DisplayManager` 和 `Screen` 的客户端 | `dm/` |
 | Lite | Lite 客户端 | `dm_lite/` |
 
-脚本沿客户端库查找调用：`ScreenSessionManagerClient`，以及 `dm/src/display_manager_adapter.cpp` 中的 `BaseAdapter`、`DisplayManagerAdapter` 和 `ScreenManagerAdapter`；Lite 客户端通过持有的 proxy 发出的调用也计入在内。脚本只识别这些客户端库在产品代码中的常见写法。用其他写法调用客户端库的代码，以及其他仓库中的调用（SceneBoard 的实现在其他仓库中），不会被找到。因此“—”只表示在本仓库中没有找到调用方。调用方按方法名统计，同名各个声明的调用方相同。
+脚本沿客户端库查找调用：`ScreenSessionManagerClient`，以及 `dm/src/display_manager_adapter.cpp` 中的 `BaseAdapter`、`DisplayManagerAdapter` 和 `ScreenManagerAdapter`；Lite 客户端通过持有的 proxy 发出的调用也计入在内。脚本只识别这些客户端库在产品代码中的常见写法。用其它写法调用客户端库的代码，以及其它仓库中的调用（SceneBoard 的实现在其它仓库中），不会被找到。因此“—”只表示在本仓库中没有找到调用方。调用方按方法名统计，同名各个声明的调用方相同。
 
-**用例。** `有` 表示 `window_scene/test/dms_host_test/test/` 下的用例直接调用了这个声明；对通知和回调，表示用例通过替身断言了这次调用。`仅测试基类` 表示只有测试基类在准备环境时调用了它，还没有用例检查它的行为。空白表示还没有用例。用例在执行中间接经过的其他接口不记录在这一栏。
+**用例。** `有` 表示 `window_scene/test/dms_host_test/test/` 下的用例直接调用了这个声明；对通知和回调，表示用例通过替身断言了这次调用。`仅测试基类` 表示只有测试基类在准备环境时调用了它，还没有用例检查它的行为。空白表示还没有用例。用例在执行中间接经过的其它接口不记录在这一栏。
 
 ## 4. 请求：`IScreenSessionManager` 的方法
 
@@ -631,7 +631,7 @@ SceneBoard 通过 `SetClient()` 把自己的 `ScreenSessionManagerClient` 登记
 | `OnUnregisterSessionSurfaceListenerChanged` | `const sptr<ISessionSurfaceListener>& listener` | `WSError` | 有 |
 <!-- /GEN -->
 
-### 8.7 其他
+### 8.7 其它
 
 自动生成。
 
@@ -665,7 +665,7 @@ SceneBoard 通过 `SetClient()` 把自己的 `ScreenSessionManagerClient` 登记
 
 ## 9. 不经过以上接口的入口
 
-其他组件也会直接调用 DMS，这些调用不经过请求码。它们同样是 DMS 对外提供的行为，用例需要通过替身触发。下表列出 DMS 登记这些回调的位置，均在 `window_scene/screen_session_manager/src/` 下。
+其它组件也会直接调用 DMS，这些调用不经过请求码。它们同样是 DMS 对外提供的行为，用例需要通过替身触发。下表列出 DMS 登记这些回调的位置，均在 `window_scene/screen_session_manager/src/` 下。
 
 | 来源 | DMS 接收调用的方式 |
 | --- | --- |
@@ -676,7 +676,7 @@ SceneBoard 通过 `SetClient()` 把自己的 `ScreenSessionManagerClient` 登记
 | 系统参数 | `screen_session_manager.cpp` 和 `fold_screen_controller/super_fold_state_manager.cpp` 用 `WatchParameter()` 登记 `BootFinishedCallback` 和 `BootFinishedUnfreezeCallback` |
 | 公共事件 | `ScreenSessionPublish` 的 `RegisterLowTempSubscriber()`、`RegisterUserSwitchedSubscriber()`、`RegisterOnehopDeviceDownSubscriber()` |
 | samgr 的系统能力管理 | `ScreenSessionManager` 作为 `SystemAbility` 重写的 `OnStart()`、`OnAddSystemAbility()` 和 `Dump()`，以及 `AddSystemAbilityListener()` 登记的通知 |
-| agent 和 SceneBoard 客户端的死亡通知 | DMS 用 `AddDeathRecipient()` 登记，收到通知后进入 `OnRemoteDied()`；客户端也可以通过第 4.15 节的 `RegisterClientDeathListener()` 登记其他对象的死亡通知 |
+| agent 和 SceneBoard 客户端的死亡通知 | DMS 用 `AddDeathRecipient()` 登记，收到通知后进入 `OnRemoteDied()`；客户端也可以通过第 4.15 节的 `RegisterClientDeathListener()` 登记其它对象的死亡通知 |
 
 现有的用例经过了其中两个入口：屏幕变化（图形替身的 `RsStub::TriggerScreenChange()`，测试基类的 `ConnectScreen()` 和 `DisconnectScreen()` 封装了它）和启动（测试基类的 `StartDms()` 调用 `OnStart()`）。其余入口还没有用例。各个入口的替身位于 `window_scene/test/dms_host_test/stubs/` 下对应的模块目录中。
 

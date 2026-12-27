@@ -78,9 +78,9 @@ const DeviceProfile* DeviceOfTest(const std::string& test)
 void RequireDevice(const DeviceProfile& device)
 {
     if (DeviceOfThisProcess() != &device) {
-        FAIL() << "This test does not run in a process that started as the device \"" << device.name
-               << "\". The name of its test suite must contain \"" << device.suiteNamePart
-               << "\": with such a name, the test program starts the process of the device for the test.";
+        FAIL() << "This test does not run in a process that started as the device \"" << device.name <<
+            "\". The name of its test suite must contain \"" << device.suiteNamePart <<
+            "\": with such a name, the test program starts the process of the device for the test.";
     }
 }
 } // namespace OHOS::DmsHostTest

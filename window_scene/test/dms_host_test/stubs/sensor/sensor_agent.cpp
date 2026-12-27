@@ -124,9 +124,11 @@ int32_t SensorStub::Unsubscribe(int32_t sensorTypeId, const SensorUser* user)
         return result;
     }
     auto& subscriptions = subscriptions_[sensorTypeId];
-    subscriptions.erase(std::remove_if(subscriptions.begin(), subscriptions.end(), [user](const Subscription& item) {
+    const auto subscribedBy = [user](const Subscription& item) {
         return item.user == user;
-    }), subscriptions.end());
+    };
+    subscriptions.erase(
+        std::remove_if(subscriptions.begin(), subscriptions.end(), subscribedBy), subscriptions.end());
     return result;
 }
 

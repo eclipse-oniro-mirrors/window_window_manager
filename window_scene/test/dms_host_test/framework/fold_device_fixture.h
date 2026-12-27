@@ -37,8 +37,8 @@
  * DMS reports the fold status, the display mode and the screen that the display shows on many
  * paths, and a test that checks something else should not have to know them all: the base lets
  * every report of these kinds pass, see AllowEveryFoldReport(). A test states what it checks with
- * an expectation of its own, which comes after the ones of the base and comes first when Google
- * Mock looks for the expectation of a report.
+ * an expectation of its own, which comes after the ones of the base and comes first when the
+ * framework of the mocks looks for the expectation of a report.
  *
  * A change of the display mode is not over when the call that asked for it returns. DMS accepts
  * the next change when the device has reported the end of the switch of the screen, and until

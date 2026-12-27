@@ -32,7 +32,7 @@ public:
         TF_IMAGE = 0x200000,
     };
 
-    MessageOption(int flags = TF_SYNC, int waitTime = TF_WAIT_TIME) : flags_(flags), waitTime_(waitTime) {}
+    explicit MessageOption(int flags = TF_SYNC, int waitTime = TF_WAIT_TIME) : flags_(flags), waitTime_(waitTime) {}
     ~MessageOption() = default;
 
     void SetFlags(int flags)

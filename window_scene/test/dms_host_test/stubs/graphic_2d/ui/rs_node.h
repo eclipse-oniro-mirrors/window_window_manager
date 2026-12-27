@@ -26,7 +26,7 @@ class RSUIContext;
 class RSAnimationTimingProtocol {
 public:
     RSAnimationTimingProtocol() = default;
-    RSAnimationTimingProtocol(int duration) : duration_(duration) {}
+    explicit RSAnimationTimingProtocol(int duration) : duration_(duration) {}
     virtual ~RSAnimationTimingProtocol() = default;
 
     void SetDuration(int duration)
@@ -49,6 +49,7 @@ public:
 
     RSAnimationTimingCurve() = default;
     RSAnimationTimingCurve(const RSAnimationTimingCurve& timingCurve) = default;
+    RSAnimationTimingCurve& operator=(const RSAnimationTimingCurve& timingCurve) = default;
 };
 
 using PropertyCallback = std::function<void()>;

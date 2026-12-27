@@ -79,7 +79,7 @@ DMS_ADAPTER = 'window_scene/screen_session_manager/src/screen_session_manager_ad
 CLIENT_ADAPTER = 'window_scene/screen_session_manager_client/src/screen_session_manager_client.cpp'
 DM_ADAPTER = 'dm/src/display_manager_adapter.cpp'
 AGENT_INTERFACE = 'dm/include/zidl/idisplay_manager_agent.h'
-CMAKE_LISTS = HOST_TEST_RELATIVE + '/CMakeLists.txt'
+CMAKE_LISTS = os.path.join(HOST_TEST_RELATIVE, 'CMakeLists.txt')
 PRODUCT_BUILD = 'window_scene/screen_session_manager/BUILD.gn'
 
 # The kind of agent that receives a notification which the adapter of DMS does not send itself.
@@ -247,7 +247,7 @@ PRODUCT_DEFINES_NOT_ON_HOST = ['WM_SUBSCRIBE_MOTION_ENABLE', 'TP_FEATURE_ENABLE'
 
 # A call that waits, starts a thread or sleeps: the host build cannot run it as it is. The fake
 # queue and the patched copy of dms_global_mutex.h stand in for the calls of the product code at
-# the places of the baseline, KNOWN_BLOCKING_CALLS; a call at another place is reported.
+# the positions of the baseline, KNOWN_BLOCKING_CALLS; a call at another position is reported.
 BLOCKING_CALL = re.compile(
     r'\.(?:wait_for|wait_until|wait)\s*\(|std::(?:j?thread|async)\b|pthread_create\s*\('
     r'|sleep_for\s*\(|(?<!\w)u?sleep\s*\(')
@@ -303,8 +303,11 @@ def collapse(text):
 
 
 def track_bracket(depth, char, previous):
-    """The depth after one character of a list of items: brackets of every kind count, and '<'
-    counts when it opens the list of the arguments of a template."""
+    """The depth after one character of a list of items.
+
+    Brackets of every kind count, and '<' counts when it opens the list of the arguments of a
+    template.
+    """
     if char in '([{':
         return depth + 1
     if char in ')]}':
@@ -344,18 +347,37 @@ def without_default(item):
 
 
 def parameter_name(item):
-    """The name of a parameter, or '' when the declaration gives none: the last word is a name
-    when other words stand before it."""
+    """The name of a parameter, or '' when the declaration gives none.
+
+    The last word is a name when other words stand before it.
+    """
     match = re.search(r'([A-Za-z_]\w*)\s*$', item)
     if match and re.search(r'[A-Za-z_]\w*', item[:match.start()]):
         return match.group(1)
     return ''
 
 
+def _matching(text, start, opening, closing):
+    """The index of the bracket that closes the one at `start`."""
+    i, depth = start, 0
+    while i < len(text):
+        if text[i] == opening:
+            depth += 1
+        elif text[i] == closing:
+            depth -= 1
+            if depth == 0:
+                break
+        i += 1
+    return i
+
+
 def declarations(text):
-    """The virtual methods of an interface, in the order of their declaration: the name, the
-    return type, the parameters as declared but without their default values, the name of each
-    parameter ('' when it has none) and the number of parameters that have no default value."""
+    """The virtual methods of an interface, in the order of their declaration.
+
+    A method has the name, the return type, the parameters as declared but without their default
+    values, the name of each parameter ('' when it has none) and the number of parameters that
+    have no default value.
+    """
     result = []
     pos = 0
     while True:
@@ -363,15 +385,7 @@ def declarations(text):
         if pos < 0:
             return result
         start = text.index('(', pos)
-        i, depth = start, 0
-        while i < len(text):
-            if text[i] == '(':
-                depth += 1
-            elif text[i] == ')':
-                depth -= 1
-                if depth == 0:
-                    break
-            i += 1
+        i = _matching(text, start, '(', ')')
         # The default value of a parameter may contain braces: the declaration ends after them.
         end = min(x for x in (text.find('{', i), text.find(';', i)) if x >= 0)
         head = collapse(text[pos + len('virtual '):start])
@@ -387,9 +401,12 @@ def declarations(text):
 
 
 def calls_in(body):
-    """Every call that a piece of code contains: the text before '.' or '->' (None when the call
-    has none), the name of the function and the texts of the arguments. Strings and comments are
-    not passed over: a call that is written in a comment is found as well."""
+    """Every call that a piece of code contains.
+
+    A call has the text before '.' or '->' (None when the call has none), the name of the function
+    and the texts of the arguments. Strings and comments are not passed over: a call that is
+    written in a comment is found as well.
+    """
     found = []
     for match in CALL.finditer(body):
         i, depth = match.end(), 1
@@ -405,7 +422,7 @@ def resolve(name, arguments, candidates):
     if len(candidates) == 1:
         return candidates[0]
     # Two declarations may take the same number of arguments. When the caller names its arguments
-    # after the parameters, the declaration with the most names in the same places is the one.
+    # after the parameters, the declaration with the most names in the same positions is the one.
     by_names = []
     for declaration in candidates:
         if len(arguments) <= len(declaration.parameters):
@@ -466,7 +483,7 @@ def requests_of_stub(path, class_name, handler_prefix, interface):
     for match in re.finditer(r'case \w+::(TRANS_ID_[A-Z0-9_]+):\s*\{', text):
         following = re.search(r'\n\s*(?:case \w+::TRANS_ID_|default:)', text[match.end():])
         body = text[match.end():match.end() + following.start()] if following else text[match.end():]
-        for handler in re.findall(r'\b(' + handler_prefix + r'\w+)\(', body):
+        for handler in re.findall(r'\b(%s\w+)\(' % handler_prefix, body):
             body += handlers.get(handler, '')
         # The stub calls the method of the interface without an object before it.
         found = {resolve(method, arguments, interface[method])
@@ -481,8 +498,11 @@ def requests_of_stub(path, class_name, handler_prefix, interface):
 
 
 def adapter_reach(path, class_name, receiver, interface):
-    """For every method of a client library: the methods of the interface that a call of it
-    reaches. A method of the library may call another one, which is followed as well."""
+    """The methods of the interface that a call of a method of a client library reaches.
+
+    The result has an entry for every method of the library. A method of the library may call
+    another one, which is followed as well.
+    """
     bodies = function_bodies(read(path), class_name)
     made = {name: calls_in(body) for name, body in bodies.items()}
     reach = {}
@@ -503,74 +523,112 @@ def adapter_reach(path, class_name, receiver, interface):
     return reach
 
 
-def find_callers(interface, entries):
-    """The client libraries through which the product code of this repository reaches each
-    method of the interface: method -> abbreviation of the library."""
-    callers = {name: set() for name in interface}
+def _library_of(path):
+    """The abbreviation of the client library that a file belongs to, or None when it is none.
+
+    The adapters of the two services and the files of the client of the SceneBoard are left out.
+    """
+    library = next((tag for tag, prefixes in CLIENT_LIBRARIES if path.startswith(prefixes)), None)
+    adapted = path in (CLIENT_ADAPTER, DM_ADAPTER) or \
+        path.startswith('window_scene/screen_session_manager_client/')
+    return None if library is None or adapted else library
+
+
+def _sources_of_client_libraries():
+    """The path of every .cpp file of a client library, with the abbreviation of the library."""
     for dirpath, dirnames, filenames in os.walk(REPO):
         dirnames[:] = [d for d in dirnames if d not in ('.git', 'out', 'test', 'tests', 'fuzztest',
                                                         'third_party', 'docs')]
         for filename in filenames:
-            if not filename.endswith('.cpp'):
-                continue
             path = os.path.relpath(os.path.join(dirpath, filename), REPO)
-            library = next((tag for tag, prefixes in CLIENT_LIBRARIES
-                            if path.startswith(prefixes)), None)
-            if library is None or path in (CLIENT_ADAPTER, DM_ADAPTER) or \
-                    path.startswith('window_scene/screen_session_manager_client/'):
-                continue
-            text = read(path)
-            made = calls_in(text)
-            pairs = {(receiver_, method) for receiver_, method, _ in made}
-            # A member that holds a proxy of the DMS, as the client libraries of dm_lite have.
-            proxied = {method for receiver_, method, _ in made
-                       if receiver_ and re.fullmatch(r'\w+', receiver_)
-                       and ('proxy' in receiver_.lower() or receiver_.startswith('screenSessionManager_'))}
-            # The ways in which the product code names an object of a client library.
-            receivers = {receiver_ for receiver_, _, _ in made if receiver_}
-            client = {name for name in receivers
-                      if name in re.findall(r'auto&?\s+(\w+)\s*=\s*ScreenSessionManagerClient::GetInstance\(\)',
-                                           text)}
-            client.add('ScreenSessionManagerClient::GetInstance()')
-            display = {name for name in receivers if re.search(
-                r'Get<(?:DisplayManagerAdapter|ScreenManagerAdapter)>\(\)'
-                r'|(?:DisplayManagerAdapter|ScreenManagerAdapter)::GetInstance\(\)', name)}
-            display |= set(re.findall(
-                r'auto&?\s+(\w+)\s*=\s*(?:SingletonContainer::Get<(?:DisplayManagerAdapter|'
-                r'ScreenManagerAdapter)>\(\)|(?:DisplayManagerAdapter|ScreenManagerAdapter)::'
-                r'GetInstance\(\))', text))
-            for method in interface:
-                by_client, by_display = entries.get(method, [set(), set()])
-                if (method in proxied
-                        or any((name, entry) in pairs for name in client for entry in by_client)
-                        or any((name, entry) in pairs for name in display for entry in by_display)):
-                    callers[method].add(library)
+            library = _library_of(path) if filename.endswith('.cpp') else None
+            if library is not None:
+                yield path, library
+
+
+def _objects_of_libraries(text, made):
+    """The calls of a file, the names of its objects of the client libraries and of its proxies."""
+    pairs = {(receiver_, method) for receiver_, method, _ in made}
+    # A member that holds a proxy of the DMS, as the client libraries of dm_lite have.
+    proxied = {method for receiver_, method, _ in made
+               if receiver_ and re.fullmatch(r'\w+', receiver_)
+               and ('proxy' in receiver_.lower() or receiver_.startswith('screenSessionManager_'))}
+    # The ways in which the product code names an object of a client library.
+    receivers = {receiver_ for receiver_, _, _ in made if receiver_}
+    client = {name for name in receivers
+              if name in re.findall(r'auto&?\s+(\w+)\s*=\s*ScreenSessionManagerClient::GetInstance\(\)',
+                                   text)}
+    client.add('ScreenSessionManagerClient::GetInstance()')
+    display = {name for name in receivers if re.search(
+        r'Get<(?:DisplayManagerAdapter|ScreenManagerAdapter)>\(\)'
+        r'|(?:DisplayManagerAdapter|ScreenManagerAdapter)::GetInstance\(\)', name)}
+    display |= set(re.findall(
+        r'auto&?\s+(\w+)\s*=\s*(?:SingletonContainer::Get<(?:DisplayManagerAdapter|'
+        r'ScreenManagerAdapter)>\(\)|(?:DisplayManagerAdapter|ScreenManagerAdapter)::'
+        r'GetInstance\(\))', text))
+    return pairs, client, display, proxied
+
+
+def _reaches(method, entries, pairs, client, display, proxied):
+    """Whether a file of a client library reaches the method of the interface."""
+    if method in proxied:
+        return True
+    by_client, by_display = entries
+    reached = [(name, entry) in pairs for name in client for entry in by_client]
+    reached += [(name, entry) in pairs for name in display for entry in by_display]
+    return any(reached)
+
+
+def find_callers(interface, entries):
+    """The client libraries through which the code of this repository reaches the interface.
+
+    The result maps each method of the interface to the abbreviations of the libraries through
+    which the product code of the repository reaches it.
+    """
+    callers = {name: set() for name in interface}
+    for path, library in _sources_of_client_libraries():
+        text = read(path)
+        pairs, client, display, proxied = _objects_of_libraries(text, calls_in(text))
+        for method in interface:
+            if _reaches(method, entries.get(method, [set(), set()]), pairs, client, display, proxied):
+                callers[method].add(library)
     return callers
 
 
+def _test_files(folder):
+    """The paths, relative to the host test directory, of the test files of a folder."""
+    for dirpath, _, filenames in os.walk(os.path.join(HOST_TEST, folder)):
+        for filename in filenames:
+            if filename.endswith('_test.cpp'):
+                path = os.path.relpath(os.path.join(dirpath, filename), HOST_TEST)
+                yield path.replace(os.sep, '/')
+
+
 def collect_tests():
-    """The tests, from their sources: the path of each test file under the host test directory ->
-    the number of its tests, the number of those that run in the process of a device other than a
-    phone, and whether it holds the tests of the framework itself."""
+    """The tests, from their sources.
+
+    The result maps the path of each test file under the host test directory to the number of its
+    tests, the number of those that run in the process of a device other than a phone, and whether
+    it holds the tests of the framework itself.
+    """
     result = {}
     for folder in ('test', 'framework'):
-        for dirpath, _, filenames in os.walk(os.path.join(HOST_TEST, folder)):
-            for filename in filenames:
-                if not filename.endswith('_test.cpp'):
-                    continue
-                path = os.path.relpath(os.path.join(dirpath, filename), HOST_TEST).replace(os.sep, '/')
-                found = TEST.findall(read(os.path.join(HOST_TEST_RELATIVE, path)))
-                result[path] = {
-                    'tests': len(found),
-                    'devices': sum(1 for suite, _ in found if 'OnFoldDevice' in suite),
-                    'framework': folder == 'framework',
-                }
+        for path in _test_files(folder):
+            found = TEST.findall(read(os.path.join(HOST_TEST_RELATIVE, path)))
+            result[path] = {
+                'tests': len(found),
+                'devices': sum(1 for suite, _ in found if 'OnFoldDevice' in suite),
+                'framework': folder == 'framework',
+            }
     return result
 
 
 def split_groups(groups, declarations_of_interface):
-    """The names that the groups list but the interface no longer declares, and the declarations
-    that are in no group. A name in two groups stops the script."""
+    """The names that the groups list but the interface no longer declares, and the ungrouped ones.
+
+    The second value holds the declarations that are in no group. A name in two groups stops the
+    script.
+    """
     grouped = [name for _, names in groups for name in names]
     twice = sorted({name for name in grouped if grouped.count(name) > 1})
     if twice:
@@ -581,15 +639,90 @@ def split_groups(groups, declarations_of_interface):
     return gone, ungrouped
 
 
-def collect():
-    data = {}
-
-    # The request codes.
+def _request_codes():
+    """The request codes of DisplayManagerMessage, and the ones that are the start of a range."""
     enum_text = read(REQUEST_CODES)
     enum_body = enum_text[enum_text.index('enum class DisplayManagerMessage'):]
-    data['codes'] = re.findall(r'^\s*(TRANS_ID_[A-Z0-9_]+)\s*(?:=|,)',
-                               enum_body[:enum_body.index('};')], re.M)
-    data['base_markers'] = {code for code in data['codes'] if code.endswith('_BASE')}
+    codes = re.findall(r'^\s*(TRANS_ID_[A-Z0-9_]+)\s*(?:=|,)', enum_body[:enum_body.index('};')], re.M)
+    return codes, {code for code in codes if code.endswith('_BASE')}
+
+
+def _entries_of_libraries(interface):
+    """For each method of the interface: the methods of the client libraries that reach it.
+
+    DisplayManagerAdapter and ScreenManagerAdapter inherit from BaseAdapter: the three classes
+    are the client library of the DisplayManager.
+    """
+    entries = {}
+    libraries = ((CLIENT_ADAPTER, 'ScreenSessionManagerClient', 'screenSessionManager_', 0),
+                 (DM_ADAPTER, 'BaseAdapter', 'screenSessionManagerServiceProxy_', 1),
+                 (DM_ADAPTER, 'DisplayManagerAdapter', 'screenSessionManagerServiceProxy_', 1),
+                 (DM_ADAPTER, 'ScreenManagerAdapter', 'screenSessionManagerServiceProxy_', 1))
+    for path, class_name, receiver, index in libraries:
+        for entry, reached in adapter_reach(path, class_name, receiver, interface).items():
+            for method in reached:
+                entries.setdefault(method, [set(), set()])[index].add(entry)
+    return entries
+
+
+def _check_lite(lite):
+    """Stop when the lite interface calls a method that ScreenSessionManagerLite does not forward."""
+    forwarded = {method for body in function_bodies(read(LITE_SERVICE), 'ScreenSessionManagerLite').values()
+                 for receiver, method, _ in calls_in(body) if receiver == 'managerSharedPtr'}
+    for code, declaration in lite.items():
+        if declaration.name not in forwarded:
+            raise SystemExit('%s calls %s, which ScreenSessionManagerLite does not forward to the interface'
+                             % (code, declaration.name))
+
+
+def _notifications():
+    """The notifications of the agent interface, the kinds of agent that receive each one, and the kinds."""
+    agents = declarations(read(AGENT_INTERFACE))
+    types = {declaration.name: set() for declaration in agents}
+    for body in function_bodies(read(DMS_ADAPTER), 'ScreenSessionManagerAdapter').values():
+        found = set(re.findall(r'DisplayManagerAgentType::([A-Z_]+)', body))
+        for receiver, method, _ in calls_in(body):
+            if receiver is not None and method in types:
+                types[method] |= found
+    for name, kind in DIRECT_NOTIFICATIONS.items():
+        types[name].add(kind)
+    # The kinds of agent: the values of the enumeration before the one that ends it.
+    agent_text = read(AGENT_INTERFACE)
+    enum_body = agent_text[agent_text.index('enum class DisplayManagerAgentType'):]
+    enum_body = enum_body[:enum_body.index('};')]
+    kinds = [name for name in re.findall(r'^\s*([A-Z][A-Z_0-9]*)\s*,', re.sub(r'//.*', '', enum_body), re.M)
+             if name != 'DISPLAY_MANAGER_MAX_AGENT_TYPE']
+    return agents, types, kinds
+
+
+def _mark_tested(data, interface):
+    """Mark the declarations of the interface, the notifications and the callbacks that a test calls."""
+    tests = ''.join(read(os.path.join(HOST_TEST_RELATIVE, 'test', filename))
+                    for filename in sorted(os.listdir(os.path.join(HOST_TEST, 'test')))
+                    if filename.endswith('.cpp'))
+    # A case calls a method of the interface through Dms().
+    for receiver, method, arguments in calls_in(tests):
+        if receiver == 'Dms()' and method in interface:
+            resolve(method, arguments, interface[method]).tested = True
+    # A case states through a mock that DMS sends a notification or calls the SceneBoard.
+    for declaration in data['agents']:
+        declaration.tested = bool(re.search(
+            r'DisplayAgent\(\)\s*,\s*%s\s*\(' % re.escape(declaration.name), tests))
+    for declaration in data['client']:
+        declaration.tested = bool(re.search(
+            r'SceneBoardClient\(\)\s*,\s*%s\s*\(' % re.escape(declaration.name), tests))
+    # The test base calls a few methods of the interface while it prepares the environment.
+    base = read(os.path.join(HOST_TEST_RELATIVE, 'framework', 'dms_host_test_base.cpp'))
+    for receiver, method, _ in calls_in(base):
+        for declaration in interface.get(method, []):
+            if receiver == 'dms_' and not declaration.tested:
+                declaration.tested = 'base'
+
+
+def collect():
+    data = {}
+    # The request codes.
+    data['codes'], data['base_markers'] = _request_codes()
 
     # The interface and the request code of each of its declarations.
     data['interface'] = declarations(read(INTERFACE))
@@ -597,69 +730,16 @@ def collect():
     data['stub'] = requests_of_stub(STUB, 'ScreenSessionManagerStub', 'Proc', interface)
 
     # The client libraries, their callers and the lite interface.
-    entries = {}
-    for entry, reached in adapter_reach(CLIENT_ADAPTER, 'ScreenSessionManagerClient',
-                                        'screenSessionManager_', interface).items():
-        for method in reached:
-            entries.setdefault(method, [set(), set()])[0].add(entry)
-    # DisplayManagerAdapter and ScreenManagerAdapter inherit from BaseAdapter: the three classes
-    # are the client library of the DisplayManager.
-    for library in ('BaseAdapter', 'DisplayManagerAdapter', 'ScreenManagerAdapter'):
-        for entry, reached in adapter_reach(DM_ADAPTER, library, 'screenSessionManagerServiceProxy_',
-                                            interface).items():
-            for method in reached:
-                entries.setdefault(method, [set(), set()])[1].add(entry)
-    data['callers'] = find_callers(interface, entries)
-
+    data['callers'] = find_callers(interface, _entries_of_libraries(interface))
     data['lite'] = requests_of_stub(LITE_STUB, 'ScreenSessionManagerLiteStub', 'Handle', interface)
-    forwarded = {method for body in function_bodies(read(LITE_SERVICE), 'ScreenSessionManagerLite').values()
-                 for receiver, method, _ in calls_in(body) if receiver == 'managerSharedPtr'}
-    for code, declaration in data['lite'].items():
-        if declaration.name not in forwarded:
-            raise SystemExit('%s calls %s, which ScreenSessionManagerLite does not forward to the interface'
-                             % (code, declaration.name))
+    _check_lite(data['lite'])
 
     # The notifications and the callbacks.
-    data['agents'] = declarations(read(AGENT_INTERFACE))
-    data['agent_types'] = {declaration.name: set() for declaration in data['agents']}
-    for body in function_bodies(read(DMS_ADAPTER), 'ScreenSessionManagerAdapter').values():
-        types = set(re.findall(r'DisplayManagerAgentType::([A-Z_]+)', body))
-        for receiver, method, _ in calls_in(body):
-            if receiver is not None and method in data['agent_types']:
-                data['agent_types'][method] |= types
-    for name, kind in DIRECT_NOTIFICATIONS.items():
-        data['agent_types'][name].add(kind)
-    # The kinds of agent: the values of the enumeration before the one that ends it.
-    agent_text = read(AGENT_INTERFACE)
-    enum_body = agent_text[agent_text.index('enum class DisplayManagerAgentType'):]
-    enum_body = enum_body[:enum_body.index('};')]
-    data['agent_kinds'] = [name for name in re.findall(r'^\s*([A-Z][A-Z_0-9]*)\s*,',
-                                                       re.sub(r'//.*', '', enum_body), re.M)
-                           if name != 'DISPLAY_MANAGER_MAX_AGENT_TYPE']
+    data['agents'], data['agent_types'], data['agent_kinds'] = _notifications()
     data['client'] = declarations(read(CLIENT_INTERFACE))
 
     # What the host tests call.
-    tests = ''
-    for filename in sorted(os.listdir(os.path.join(HOST_TEST, 'test'))):
-        if filename.endswith('.cpp'):
-            tests += read(os.path.join(HOST_TEST_RELATIVE, 'test', filename))
-    for receiver, method, arguments in calls_in(tests):
-        # A case calls a method of the interface through Dms().
-        if receiver == 'Dms()' and method in interface:
-            resolve(method, arguments, interface[method]).tested = True
-    # A case states through a mock that DMS sends a notification or calls the SceneBoard.
-    for declaration in data['agents']:
-        declaration.tested = bool(re.search(r'DisplayAgent\(\)\s*,\s*' + re.escape(declaration.name)
-                                            + r'\s*\(', tests))
-    for declaration in data['client']:
-        declaration.tested = bool(re.search(r'SceneBoardClient\(\)\s*,\s*' + re.escape(declaration.name)
-                                            + r'\s*\(', tests))
-    # The test base calls a few methods of the interface while it prepares the environment.
-    base = read(os.path.join(HOST_TEST_RELATIVE, 'framework', 'dms_host_test_base.cpp'))
-    for receiver, method, _ in calls_in(base):
-        for declaration in interface.get(method, []):
-            if receiver == 'dms_' and not declaration.tested:
-                declaration.tested = 'base'
+    _mark_tested(data, interface)
 
     # The tests, the groups and the macros.
     data['tests'] = collect_tests()
@@ -687,10 +767,12 @@ def cmake_list(name):
 
 
 def product_files():
-    """The product files that the host build compiles, as CMakeLists.txt collects them: the files
-    under DMS_PRODUCT_SOURCE_DIRS without the excluded ones, the extra sources and the directories
-    of the patched headers, without the replaced sources. A patched file is named by its path in
-    the repository."""
+    """The product files that the host build compiles, as CMakeLists.txt collects them.
+
+    They are the files under DMS_PRODUCT_SOURCE_DIRS without the excluded ones, the extra sources
+    and the directories of the patched headers, without the replaced sources. A patched file is
+    named by its path in the repository.
+    """
     directories = cmake_list('DMS_PRODUCT_SOURCE_DIRS')
     directories += sorted({os.path.dirname(path) for path in cmake_list('DMS_HOST_PATCHED_SOURCES')
                            if path.endswith('.h')})
@@ -710,10 +792,13 @@ def product_files():
 
 
 def new_blocking_calls():
-    """The waits, the threads and the sleeps of the product files that the host build compiles,
-    at places other than those of the baseline. On the host no thread notifies a wait, and no
-    sleep is shortened: a test that reaches a new one is slow or does not end. A place is known
-    by its file and the text of its line, so that a change elsewhere in the file does not count."""
+    """The waits, the threads and the sleeps of the compiled product files beyond the baseline.
+
+    The product files are the ones that the host build compiles. On the host no thread notifies a
+    wait, and no sleep is shortened: a test that reaches a new one is slow or does not end. Each
+    one is known by its file and the text of its line, so that a change elsewhere in the file does
+    not count.
+    """
     found = set()
     for path in product_files():
         for line in read(path).split('\n'):
@@ -735,8 +820,10 @@ def product_defines():
 
 
 def table(header, rows):
-    """A table of the documents, or nothing when there is no row: a subsection then states in its
-    introduction that there is nothing to list."""
+    """A table of the documents, or nothing when there is no row.
+
+    A subsection then states in its introduction that there is nothing to list.
+    """
     if not rows:
         return ''
     lines = ['| ' + ' | '.join(header) + ' |', '|' + ' --- |' * len(header)]
@@ -749,8 +836,11 @@ def tested_cell(declaration):
 
 
 def join_and(items):
-    """The items of a list as the documents write them: "A", "A 和 B", "A、B 和 C". The documents
-    put a space between 和 and a word in code format, and none between 和 and a Chinese word."""
+    """The items of a list as the documents write them: "A", "A 和 B", "A、B 和 C".
+
+    The documents put a space between 和 and a word in code format, and none between 和 and a
+    Chinese word.
+    """
     if len(items) <= 1:
         return ''.join(items)
     before = ' ' if items[-2].endswith('`') else ''
@@ -759,78 +849,87 @@ def join_and(items):
 
 
 def interface_sections():
-    """The groups of section 4 of the interface list: title -> the number of its subsection. The
-    headings are written by hand; a group that has no heading stops the script."""
+    """The groups of section 4 of the interface list: title -> the number of its subsection.
+
+    The headings are written by hand; a group that has no heading stops the script.
+    """
     found = re.findall(r'^### 4\.(\d+) (.+)$', read(DOCUMENTS[0][1]), re.M)
     return {title.strip(): number for number, title in found}
 
 
+def _counts_of_part(title, files, data, described):
+    """The test files of a part of the design document, each with its numbers of tests."""
+    counts = []
+    for filename in files:
+        path = 'test/' + filename
+        if path not in data['tests']:
+            raise SystemExit('%s is named in TEST_SECTIONS of the script but does not exist: correct the '
+                             'list of the test files of "%s".' % (filename, title))
+        described.add(path)
+        entry = data['tests'][path]
+        counts.append((filename, entry['tests'], entry['devices']))
+    return counts
+
+
 def section_counts(data):
-    """For each part of the tests in TEST_SECTIONS: the title of its group, the name of the part,
-    its title, the test files with their numbers of tests, and the numbers of its tests in the
-    processes of a phone and of another device."""
+    """The numbers of the tests of each part of section 9.2 of the design document.
+
+    A part has the title of its group, the name of the part, its title, the test files with their
+    numbers of tests, and the numbers of its tests in the processes of a phone and of another
+    device. The second value holds the paths of the test files that the parts name.
+    """
     described, result = set(), []
     for group, parts in TEST_SECTIONS:
         for name, title, files in parts:
-            counts = []
-            for filename in files:
-                path = 'test/' + filename
-                if path not in data['tests']:
-                    raise SystemExit('%s is named in TEST_SECTIONS of the script but does not exist: correct the '
-                                     'list of the test files of "%s".' % (filename, title))
-                described.add(path)
-                counts.append((filename, data['tests'][path]['tests'], data['tests'][path]['devices']))
+            counts = _counts_of_part(title, files, data, described)
             result.append({'group': group, 'name': name, 'title': title, 'files': counts,
                            'tests': sum(count for _, count, _ in counts),
                            'devices': sum(devices for _, _, devices in counts)})
     return result, described
 
 
-def generate(data):
-    """The content of every generated block, and what --report tells."""
-    blocks, report = {}, {}
-    interface = by_name(data['interface'])
-    code_of = {id(declaration): code for code, declaration in data['stub'].items()}
+def _who(data, name):
+    return '、'.join(tag for tag, _ in CLIENT_LIBRARIES if tag in data['callers'][name]) or '—'
 
-    def who(name):
-        return '、'.join(tag for tag, _ in CLIENT_LIBRARIES if tag in data['callers'][name]) or '—'
 
-    def cell(declaration):
-        return ['`%s`' % (', '.join(declaration.parameters) or '无'), '`%s`' % declaration.returned]
+def _cell(declaration):
+    return ['`%s`' % (', '.join(declaration.parameters) or '无'), '`%s`' % declaration.returned]
 
-    def rows_of(names):
-        rows = []
-        for name in names:
-            for declaration in interface[name]:
-                code = code_of.get(id(declaration))
-                rows.append(['`%s`' % name] + cell(declaration)
-                            + ['`%s`' % code if code else '无', who(name), tested_cell(declaration)])
-        return rows
 
-    # The groups of the interface list, and the declarations that are in no group: their table,
-    # and a sentence for the introduction of their subsection.
+def _rows_of(data, interface, code_of, names):
+    rows = []
+    for name in names:
+        for declaration in interface[name]:
+            code = code_of.get(id(declaration))
+            rows.append(['`%s`' % name] + _cell(declaration)
+                        + ['`%s`' % code if code else '无', _who(data, name), tested_cell(declaration)])
+    return rows
+
+
+def _interface_tables(data, interface, code_of):
+    """The tables of the interface list, and what they leave out."""
+    header = ['方法', '参数', '返回类型', '请求码', '调用方', '用例']
     gone, ungrouped = split_groups(GROUPS, data['interface'])
-    for anchor, names in GROUPS:
-        blocks['group:' + anchor] = table(
-            ['方法', '参数', '返回类型', '请求码', '调用方', '用例'], rows_of(names))
-    blocks['ungrouped'] = table(['方法', '参数', '返回类型', '请求码', '调用方', '用例'],
-                                rows_of([declaration.name for declaration in ungrouped]))
-
+    blocks = {'group:' + anchor: table(header, _rows_of(data, interface, code_of, names))
+              for anchor, names in GROUPS}
+    blocks['ungrouped'] = table(
+        header, _rows_of(data, interface, code_of, [declaration.name for declaration in ungrouped]))
     unhandled = [code for code in data['codes'] if code not in data['stub']
                  and code not in data['base_markers']]
     blocks['unhandled'] = table(['请求码'], [['`%s`' % code] for code in unhandled])
     blocks['uncoded'] = table(
         ['方法', '参数', '返回类型', '调用方'],
-        [['`%s`' % declaration.name] + cell(declaration) + [who(declaration.name)]
+        [['`%s`' % declaration.name] + _cell(declaration) + [_who(data, declaration.name)]
          for declaration in data['interface'] if id(declaration) not in code_of])
-
     blocks['lite'] = table(
         ['请求码', '转发到的接口方法', '参数'],
         [['`%s`' % code, '`%s`' % declaration.name, '`%s`' % (', '.join(declaration.parameters) or '无')]
          for code, declaration in sorted(data['lite'].items())])
+    return blocks, gone, ungrouped, unhandled
 
-    # The overview of section 2.
-    uncoded = [declaration for declaration in data['interface'] if id(declaration) not in code_of]
+
+def _stats_table(data, interface, unhandled, uncoded):
+    """The overview of section 2 of the interface list."""
     rows = [
         ['`IScreenSessionManager` 声明的方法', '%d 个声明，方法名共 %d 个' % (len(data['interface']), len(interface))],
         ['请求码 `DisplayManagerMessage`', '%d 个，其中 %d 个是编号区间的起点' % (
@@ -854,70 +953,86 @@ def generate(data):
         ['`IScreenSessionManagerClient` 的回调', '%d 个方法，其中有用例的是 %d 个' % (
             len(data['client']), sum(1 for declaration in data['client'] if declaration.tested))],
     ]
-    blocks['stats'] = table(['项目', '数量'], rows)
+    return table(['项目', '数量'], rows)
 
-    blocks['agents'] = table(
+
+def _agent_tables(data):
+    """The table of the notifications, and the tables of the callbacks by group."""
+    blocks = {'agents': table(
         ['通知', '参数', '接收的 agent 类型', '用例'],
         [['`%s`' % declaration.name, '`%s`' % (', '.join(declaration.parameters) or '无'),
           '、'.join('`%s`' % kind for kind in sorted(data['agent_types'][declaration.name])),
-          tested_cell(declaration)] for declaration in data['agents']])
-
+          tested_cell(declaration)] for declaration in data['agents']])}
     by_client_name = {declaration.name: declaration for declaration in data['client']}
-    client_gone, client_ungrouped = split_groups(CLIENT_GROUPS, data['client'])
+    gone, ungrouped = split_groups(CLIENT_GROUPS, data['client'])
+    header = ['方法', '参数', '返回类型', '用例']
     for anchor, names in CLIENT_GROUPS:
         blocks['client:' + anchor] = table(
-            ['方法', '参数', '返回类型', '用例'],
-            [['`%s`' % name] + cell(by_client_name[name]) + [tested_cell(by_client_name[name])]
+            header,
+            [['`%s`' % name] + _cell(by_client_name[name]) + [tested_cell(by_client_name[name])]
              for name in names if name in by_client_name])
     blocks['client:ungrouped'] = table(
-        ['方法', '参数', '返回类型', '用例'],
-        [['`%s`' % declaration.name] + cell(declaration) + [tested_cell(declaration)]
-         for declaration in client_ungrouped])
+        header, [['`%s`' % declaration.name] + _cell(declaration) + [tested_cell(declaration)]
+                 for declaration in ungrouped])
+    return blocks, gone, [declaration.name for declaration in ungrouped]
 
-    # The numbers of the interface list.
-    names = len(interface)
-    tested = sum(1 for declaration in data['interface'] if declaration.tested is True)
-    ungrouped_names = sorted({declaration.name for declaration in ungrouped})
 
-    def listed(names_in_order):
-        """The names of methods with "()", or 无 when there is none."""
-        return join_and(['`%s()`' % name for name in names_in_order]) or '无'
+def _listed(names_in_order):
+    """The names of methods with "()", or 无 when there is none."""
+    return join_and(['`%s()`' % name for name in names_in_order]) or '无'
 
-    def counted(names_in_order, unit):
-        """"有 3 条：A、B 和 C", or 没有 when the list is empty."""
-        if not names_in_order:
-            return '没有'
-        return '有 %d %s：%s' % (len(names_in_order), unit, listed(names_in_order))
 
-    # The names of the methods without a test, in the order of the interface.
-    untested_names = list(dict.fromkeys(declaration.name for declaration in data['interface']
-                                        if declaration.tested is False))
-    groups_with_tests = sum(1 for _, group_names in GROUPS
-                            if any(declaration.tested for name in group_names
-                                   for declaration in interface[name]))
-    groups_sentence = '%d 组都有了用例' % len(GROUPS) if groups_with_tests == len(GROUPS) else \
-        '%d 组中的 %d 组有了用例' % (len(GROUPS), groups_with_tests)
-    # The declarations without a test, and the parts of section 9.2 of the design document that
-    # describe the tests of their groups.
+def _counted(names_in_order, unit):
+    """"有 3 条：A、B 和 C", or 没有 when the list is empty."""
+    if not names_in_order:
+        return '没有'
+    return '有 %d %s：%s' % (len(names_in_order), unit, _listed(names_in_order))
+
+
+def _groups_sentence(interface):
+    """The sentence that states how many groups of the interface list have tests."""
+    with_tests = sum(1 for _, group_names in GROUPS
+                     if any(declaration.tested for name in group_names
+                            for declaration in interface[name]))
+    if with_tests == len(GROUPS):
+        return '%d 组都有了用例' % len(GROUPS)
+    return '%d 组中的 %d 组有了用例' % (len(GROUPS), with_tests)
+
+
+def _parts_of_untested(untested_names):
+    """The parts of section 9.2 of the design document that describe the groups of the names."""
+    return [title for _, sections_ in TEST_SECTIONS for anchor, title, _ in sections_
+            if any(name in group_names for name in untested_names
+                   for group_anchor, group_names in GROUPS if group_anchor == anchor)]
+
+
+def _untested_clause(data, untested_names, tested):
+    """The sentence of the interface list about the declarations that have no test."""
     if not untested_names:
-        untested_clause = '每条声明都有用例'
-    else:
-        untested_clause = '%d 条声明还没有用例：%s' % (len(data['interface']) - tested, listed(untested_names))
-        if all(any(name in group_names for _, group_names in GROUPS) for name in untested_names):
-            parts = [title for _, sections_ in TEST_SECTIONS for anchor, title, _ in sections_
-                     if any(name in group_names for name in untested_names
-                            for group_anchor, group_names in GROUPS if group_anchor == anchor)]
-            untested_clause += '，见第 9.2 节的' + join_and(['“%s”' % title for title in parts])
-    blocks.update({
+        return '每条声明都有用例'
+    clause = '%d 条声明还没有用例：%s' % (len(data['interface']) - tested, _listed(untested_names))
+    if all(any(name in group_names for _, group_names in GROUPS) for name in untested_names):
+        titles = ['“%s”' % title for title in _parts_of_untested(untested_names)]
+        clause += '，见第 9.2 节的' + join_and(titles)
+    return clause
+
+
+def _interface_numbers(data, interface, ungrouped, unhandled, client_ungrouped):
+    """The numbers of the interface list, with the names of the declarations that have no test."""
+    tested = sum(1 for declaration in data['interface'] if declaration.tested is True)
+    untested = list(dict.fromkeys(declaration.name for declaration in data['interface']
+                                  if declaration.tested is False))
+    numbers = {
         'interface:declarations': str(len(data['interface'])),
-        'interface:names': str(names),
+        'interface:names': str(len(interface)),
         'interface:groups': str(len(GROUPS)),
-        'interface:groups-sentence': groups_sentence,
+        'interface:groups-sentence': _groups_sentence(interface),
         'interface:tested': str(tested),
         'interface:untested': str(len(data['interface']) - tested),
-        'interface:untested-names': listed(untested_names),
-        'interface:untested-clause': untested_clause,
-        'interface:ungrouped-sentence': counted(ungrouped_names, '条'),
+        'interface:untested-names': _listed(untested),
+        'interface:untested-clause': _untested_clause(data, untested, tested),
+        'interface:ungrouped-sentence': _counted(
+            sorted({declaration.name for declaration in ungrouped}), '条'),
         'requests:all': str(len(data['codes'])),
         'requests:markers': str(len(data['base_markers'])),
         'requests:handled': str(len(data['stub'])),
@@ -925,35 +1040,38 @@ def generate(data):
         'agent:methods': str(len(data['agents'])),
         'agent:tested': str(sum(1 for declaration in data['agents'] if declaration.tested)),
         'agent:untested': str(sum(1 for declaration in data['agents'] if not declaration.tested)),
-        'agent:untested-names': listed([declaration.name for declaration in data['agents']
-                                        if not declaration.tested]),
+        'agent:untested-names': _listed([declaration.name for declaration in data['agents']
+                                         if not declaration.tested]),
         'agent:kinds': str(len(data['agent_kinds'])),
         'client:methods': str(len(data['client'])),
         'client:tested': str(sum(1 for declaration in data['client'] if declaration.tested)),
         'client:untested': str(sum(1 for declaration in data['client'] if not declaration.tested)),
-        'client:ungrouped-sentence': counted([declaration.name for declaration in client_ungrouped], '个'),
+        'client:ungrouped-sentence': _counted(client_ungrouped, '个'),
         'stubs:directories': str(len(data['stub_directories'])),
-    })
+    }
+    return numbers, tested, untested
 
-    # The numbers of the tests.
-    tests = data['tests'].values()
-    sections, described = section_counts(data)
-    blocks.update({
+
+def _test_counts(tests):
+    """The numbers of the tests, in all and by the process that runs them."""
+    return {
         'tests:total': str(sum(entry['tests'] for entry in tests)),
         'tests:dms': str(sum(entry['tests'] for entry in tests if not entry['framework'])),
         'tests:self': str(sum(entry['tests'] for entry in tests if entry['framework'])),
         'tests:devices': str(sum(entry['devices'] for entry in tests)),
         'tests:phone': str(sum(entry['tests'] - entry['devices'] for entry in tests)),
-    })
-    for section in sections:
-        files = ['`test/%s`' % filename if len(section['files']) == 1
-                 else '`test/%s`（%d 个）' % (filename, count)
-                 for filename, count, _ in section['files']]
-        blocks['tests:of:' + section['name']] = '共 %d 个，位于 %s' % (section['tests'], join_and(files))
-        if section['devices']:
-            blocks['tests:processes:' + section['name']] = (
-                '其中 %d 个用例在手机的进程中运行，%d 个在折叠屏设备的进程中运行'
-                % (section['tests'] - section['devices'], section['devices']))
+    }
+
+
+def _files_of(section):
+    """The test files of a part of the design document, as its sentence writes them."""
+    return ['`test/%s`' % filename if len(section['files']) == 1
+            else '`test/%s`（%d 个）' % (filename, count)
+            for filename, count, _ in section['files']]
+
+
+def _sections_table(sections):
+    """The table that relates the groups of the interface list to the parts of the design document."""
     numbers = interface_sections()
     rows = []
     for group, _ in TEST_SECTIONS:
@@ -962,22 +1080,39 @@ def generate(data):
                              'generated table, or correct TEST_SECTIONS of the script.' % group)
         parts = [section for section in sections if section['group'] == group]
         counts = [section['tests'] for section in parts]
-        titles = [section['title'] for section in parts]
-        rows.append(['第 4.%s 节 %s' % (numbers[group], group), '、'.join(titles),
+        rows.append(['第 4.%s 节 %s' % (numbers[group], group), '、'.join(section['title'] for section in parts),
                      ' + '.join(str(count) for count in counts) +
                      (' = %d' % sum(counts) if len(counts) > 1 else '')])
-    blocks['tests:sections'] = table(['接口清单的分组', '本节中的说明', '用例数'], rows)
+    return table(['接口清单的分组', '本节中的说明', '用例数'], rows)
 
-    # The list of what needs attention.
-    report = {
+
+def _test_blocks(data):
+    """The numbers of the tests, the sentences of each part, and the table of the parts."""
+    sections, described = section_counts(data)
+    blocks = _test_counts(data['tests'].values())
+    for section in sections:
+        blocks['tests:of:' + section['name']] = '共 %d 个，位于 %s' % (
+            section['tests'], join_and(_files_of(section)))
+        if section['devices']:
+            blocks['tests:processes:' + section['name']] = (
+                '其中 %d 个用例在手机的进程中运行，%d 个在折叠屏设备的进程中运行'
+                % (section['tests'] - section['devices'], section['devices']))
+    blocks['tests:sections'] = _sections_table(sections)
+    return blocks, described
+
+
+def _report(data, blocks, described, interface, tested, untested, ungrouped, gone, client_gone,
+            client_ungrouped):
+    """What --report tells: the numbers, and the lists of what needs attention."""
+    return {
         'declarations': len(data['interface']),
-        'names': names,
+        'names': len(interface),
         'groups': len(GROUPS),
         'tested': tested,
-        'untested': untested_names,
-        'ungrouped': ungrouped_names,
+        'untested': untested,
+        'ungrouped': ungrouped,
         'gone': gone,
-        'client_ungrouped': [declaration.name for declaration in client_ungrouped],
+        'client_ungrouped': client_ungrouped,
         'client_gone': client_gone,
         'agent_methods': len(data['agents']),
         'agent_tested': sum(1 for declaration in data['agents'] if declaration.tested),
@@ -995,12 +1130,34 @@ def generate(data):
                             if name not in data['host_defines'] and name not in PRODUCT_DEFINES_NOT_ON_HOST],
         'blocking_calls': data['blocking_calls'],
     }
+
+
+def generate(data):
+    """The content of every generated block, and what --report tells."""
+    interface = by_name(data['interface'])
+    code_of = {id(declaration): code for code, declaration in data['stub'].items()}
+    blocks, gone, ungrouped, unhandled = _interface_tables(data, interface, code_of)
+    uncoded = [declaration for declaration in data['interface'] if id(declaration) not in code_of]
+    blocks['stats'] = _stats_table(data, interface, unhandled, uncoded)
+    agent_tables, client_gone, client_ungrouped = _agent_tables(data)
+    blocks.update(agent_tables)
+    numbers, tested, untested = _interface_numbers(data, interface, ungrouped, unhandled,
+                                                    client_ungrouped)
+    blocks.update(numbers)
+    test_blocks, described = _test_blocks(data)
+    blocks.update(test_blocks)
+    report = _report(data, blocks, described, interface, tested, untested,
+                     sorted({declaration.name for declaration in ungrouped}), gone, client_gone,
+                     client_ungrouped)
     return blocks, report
 
 
 def replace_block(text, name, content):
-    """The text with the content of one generated block. The block fills its own lines when a line
-    break follows its first mark, and a part of a line otherwise."""
+    """The text with the content of one generated block.
+
+    The block fills its own lines when a line break follows its first mark, and a part of a line
+    otherwise.
+    """
     pattern = re.compile(r'(<!-- GEN:' + re.escape(name) + r' -->)(\n?).*?<!-- /GEN -->', re.S)
 
     def put(match):

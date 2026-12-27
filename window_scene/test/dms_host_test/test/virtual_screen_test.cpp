@@ -667,7 +667,8 @@ HWTEST_F(VirtualScreenTest, AnswersErrorWhenRenderServiceCannotResizeTheScreen, 
     const ScreenId screenId = CreateVirtualScreen();
     RsStub::Instance().SetResult("ResizeVirtualScreen", RENDER_SERVICE_ERROR);
 
-    EXPECT_EQ(Dms().ResizeVirtualScreen(screenId, NEW_WIDTH, NEW_HEIGHT, 0, 0), DMError::DM_ERROR_RENDER_SERVICE_FAILED);
+    EXPECT_EQ(Dms().ResizeVirtualScreen(screenId, NEW_WIDTH, NEW_HEIGHT, 0, 0),
+        DMError::DM_ERROR_RENDER_SERVICE_FAILED);
     EXPECT_EQ(SizeOfDisplay(Dms(), screenId), (DisplaySize{ VIRTUAL_SCREEN_WIDTH, VIRTUAL_SCREEN_HEIGHT }));
 }
 
@@ -811,7 +812,8 @@ HWTEST_F(MirroredVirtualScreenGroupTest, LeavesTheBuiltInScreenInTheScreenGroup,
  *           of the screen group. DMS leaves the group as it was and reports no change
  * @tc.type: FUNC
  */
-HWTEST_F(MirroredVirtualScreenGroupTest, DoesNotChangeTheScreenGroupForACallerThatIsNotASystemApplication, TestSize.Level1)
+HWTEST_F(MirroredVirtualScreenGroupTest, DoesNotChangeTheScreenGroupForACallerThatIsNotASystemApplication,
+    TestSize.Level1)
 {
     const ScreenId virtualScreenId = CreateMirroredVirtualScreen();
     EXPECT_CALL(DisplayAgent(), OnScreenGroupChange(_, _, ScreenGroupChangeEvent::REMOVE_FROM_GROUP)).Times(0);

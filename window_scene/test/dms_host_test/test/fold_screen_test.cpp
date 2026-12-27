@@ -1,4 +1,19 @@
 /*
+ * Copyright (c) 2026 Huawei Device Co., Ltd.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/*
  * What a client can ask about a device that folds, and what it can do with the display of such a
  * device. The tests of a phone check what DMS answers when the device does not fold. The tests of
  * the fold device run in a process that started as the device, see fold_device_fixture.h. They
@@ -199,7 +214,8 @@ HWTEST_F(FoldStatusOnPhoneTest, UpdateSuperFoldAvailableAreaAcceptsHdcd, TestSiz
 }
 
 // The area of a screen that is shown while a device is expanded in a particular way.
-HWTEST_F(FoldStatusOnPhoneTest, UpdateSuperFoldExpandAvailableAreaSetsTheAreaThatGetExpandAvailableAreaAnswers, TestSize.Level1)
+HWTEST_F(FoldStatusOnPhoneTest, UpdateSuperFoldExpandAvailableAreaSetsTheAreaThatGetExpandAvailableAreaAnswers,
+    TestSize.Level1)
 {
     Dms().UpdateSuperFoldExpandAvailableArea(PHONE_SCREEN_ID, DMRect{ 10, 20, 30, 40 });
     DMRect area;
@@ -211,7 +227,8 @@ HWTEST_F(FoldStatusOnPhoneTest, UpdateSuperFoldExpandAvailableAreaSetsTheAreaTha
     EXPECT_THAT(area, IsRect(1, 2, 3, 4));
 }
 
-HWTEST_F(FoldStatusOnPhoneTest, UpdateSuperFoldExpandAvailableAreaIgnoresACallerThatIsNotASystemApplication, TestSize.Level1)
+HWTEST_F(FoldStatusOnPhoneTest, UpdateSuperFoldExpandAvailableAreaIgnoresACallerThatIsNotASystemApplication,
+    TestSize.Level1)
 {
     Dms().UpdateSuperFoldExpandAvailableArea(PHONE_SCREEN_ID, DMRect{ 10, 20, 30, 40 });
     const CallerScope caller(CallerKind::NON_SYSTEM_APP);
@@ -237,7 +254,8 @@ HWTEST_F(FoldStatusOnPhoneTest, MakeUniqueScreenAnswersInvalidParamWhenNoScreenI
     EXPECT_EQ(Dms().MakeUniqueScreen({}, displayIds, NoRotationOption()), DMError::DM_ERROR_INVALID_PARAM);
 }
 
-HWTEST_F(FoldStatusOnPhoneTest, MakeUniqueScreenAnswersNotSystemAppToACallerThatIsNotASystemApplication, TestSize.Level1)
+HWTEST_F(FoldStatusOnPhoneTest, MakeUniqueScreenAnswersNotSystemAppToACallerThatIsNotASystemApplication,
+    TestSize.Level1)
 {
     const CallerScope caller(CallerKind::NON_SYSTEM_APP);
     std::vector<DisplayId> displayIds;
@@ -396,7 +414,8 @@ HWTEST_F(FoldDisplayModeOnFoldDeviceTest, SetFoldDisplayModeFromJsChangesTheDisp
 // The reason tells DMS why the display mode changes. With the reason "backSelfie", the display
 // shows what the camera on the back of the device sees, so that the user can take a photo of
 // themself with it: DMS tells the SceneBoard.
-HWTEST_F(FoldDisplayModeOnFoldDeviceTest, SetFoldDisplayModeFromJsWithTheReasonBackSelfieTellsTheSceneBoard, TestSize.Level1)
+HWTEST_F(FoldDisplayModeOnFoldDeviceTest, SetFoldDisplayModeFromJsWithTheReasonBackSelfieTellsTheSceneBoard,
+    TestSize.Level1)
 {
     EXPECT_CALL(SceneBoardClient(), OnCameraBackSelfieChanged(OPEN_SCREEN_ID, true)).Times(AtLeast(1));
     EXPECT_EQ(Dms().SetFoldDisplayModeFromJs(FoldDisplayMode::FULL, "backSelfie"), DMError::DM_OK);
@@ -416,7 +435,8 @@ HWTEST_F(FoldDisplayModeOnFoldDeviceTest, SetFoldDisplayModeFromJsAcceptsHdcd, T
     EXPECT_EQ(Dms().GetFoldDisplayMode(), FoldDisplayMode::MAIN);
 }
 
-HWTEST_F(FoldDisplayModeOnFoldDeviceTest, RequestsAnswerNotSystemAppToACallerThatIsNotASystemApplication, TestSize.Level1)
+HWTEST_F(FoldDisplayModeOnFoldDeviceTest, RequestsAnswerNotSystemAppToACallerThatIsNotASystemApplication,
+    TestSize.Level1)
 {
     const CallerScope caller(CallerKind::NON_SYSTEM_APP);
     EXPECT_EQ(Dms().SetFoldDisplayModeFromJs(FoldDisplayMode::MAIN, "test"), DMError::DM_ERROR_NOT_SYSTEM_APP);
@@ -537,7 +557,8 @@ HWTEST_F(FoldStatusLockOnFoldDeviceTest, SetFoldStatusLockedAcceptsHdcd, TestSiz
 
 // The display mode does not catch up with the position that the device has when the lock opens: it
 // follows the next change of the fold status.
-HWTEST_F(FoldStatusLockOnFoldDeviceTest, TheDisplayModeWaitsForTheNextChangeOfTheFoldStatusAfterTheUnlock, TestSize.Level1)
+HWTEST_F(FoldStatusLockOnFoldDeviceTest, TheDisplayModeWaitsForTheNextChangeOfTheFoldStatusAfterTheUnlock,
+    TestSize.Level1)
 {
     Dms().SetFoldStatusLocked(true);
     Fold();

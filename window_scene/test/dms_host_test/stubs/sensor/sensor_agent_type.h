@@ -22,7 +22,7 @@
 #ifndef DMS_HOST_TEST_STUBS_SENSOR_AGENT_TYPE_H
 #define DMS_HOST_TEST_STUBS_SENSOR_AGENT_TYPE_H
 
-#include <stdint.h>
+#include <cstdint>
 #include <string>
 #ifdef __cplusplus
 #if __cplusplus

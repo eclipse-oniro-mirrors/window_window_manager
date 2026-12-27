@@ -13,7 +13,7 @@
 # limitations under the License.
 """Generate the patched copies of the product files that a host compiler rejects as they are.
 
-The product code is written for the compiler of the product build. A few places use a construct
+The product code is written for the compiler of the product build. A few spots use a construct
 that this compiler accepts and another one rejects, for example an enumerator that is negative
 in an enum with an unsigned underlying type. The product sources stay unchanged: the build
 compiles a generated copy instead, in which the spelling of that place differs, and the value
@@ -181,8 +181,10 @@ QUOTED_INCLUDE = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.MULTILINE)
 
 
 def headers_that_reach(repo_root, directory, target):
-    """The headers of a directory that include a header of the directory with quotes, directly or
-    through other headers of the directory."""
+    """The headers of a directory that reach a header of the directory through quoted includes.
+
+    The reach is direct, or through other headers of the directory.
+    """
     directory_path = os.path.join(repo_root, directory)
     names = set(os.listdir(directory_path))
     includers = {}
@@ -202,6 +204,23 @@ def headers_that_reach(repo_root, directory, target):
     return sorted(reached)
 
 
+def _changes_to_brackets(repo_root, path, names):
+    """The changes that make the quoted includes of a header use brackets."""
+    changes = []
+    with open(os.path.join(repo_root, path), encoding="utf-8") as file:
+        for line in file:
+            included = QUOTED_INCLUDE.match(line)
+            if included and included.group(1) in names:
+                changes.append(Change(
+                    line, line.replace('"', "<", 1).replace('"', ">", 1),
+                    "The include of a header of the same directory uses brackets. Reason: the "
+                    "header sits next to the product file of dms_global_mutex.h, whose wait "
+                    "takes the whole time limit of the device. With brackets the compiler "
+                    "follows the include path, which names the generated copy of that header "
+                    "first."))
+    return changes
+
+
 def copies_with_brackets(repo_root):
     """The copies of the headers that reach dms_global_mutex.h, see DIRECTORY_OF_GLOBAL_MUTEX."""
     directory_path = os.path.join(repo_root, DIRECTORY_OF_GLOBAL_MUTEX)
@@ -209,19 +228,7 @@ def copies_with_brackets(repo_root):
     copies = []
     for name in headers_that_reach(repo_root, DIRECTORY_OF_GLOBAL_MUTEX, "dms_global_mutex.h"):
         path = DIRECTORY_OF_GLOBAL_MUTEX + "/" + name
-        changes = []
-        with open(os.path.join(repo_root, path), encoding="utf-8") as file:
-            for line in file:
-                included = QUOTED_INCLUDE.match(line)
-                if included and included.group(1) in names:
-                    changes.append(Change(
-                        line, line.replace('"', "<", 1).replace('"', ">", 1),
-                        "The include of a header of the same directory uses brackets. Reason: the "
-                        "header sits next to the product file of dms_global_mutex.h, whose wait "
-                        "takes the whole time limit of the device. With brackets the compiler "
-                        "follows the include path, which names the generated copy of that header "
-                        "first."))
-        copies.append(PatchedFile(path, *changes))
+        copies.append(PatchedFile(path, *_changes_to_brackets(repo_root, path, names)))
     return copies
 
 

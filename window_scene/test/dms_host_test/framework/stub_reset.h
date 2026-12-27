@@ -47,7 +47,7 @@ constexpr uint32_t DEFAULT_CALLER_TOKEN_ID = 1;
 // Restores the initial state of every replacement:
 // - the results that the calls of the product code get, and the calls that they recorded;
 // - the system parameters, the access tokens, the bundles, the settings and the system abilities;
-// - the product configuration (DmsHostTest::SceneConfigStub);
+// - the product configuration, which DmsHostTest::SceneConfigStub holds;
 // - the fake clock, which goes back to 0, and the waiting tasks and timers;
 // - the caller identity, which becomes the default caller above.
 void ResetStubs();

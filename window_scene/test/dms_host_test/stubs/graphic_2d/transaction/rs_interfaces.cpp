@@ -29,25 +29,29 @@ T FindOrDefault(const std::map<ScreenId, T>& table, ScreenId id, const T& value)
 }
 } // namespace
 
+namespace {
 // Records the call and returns the value.
-#define DMS_HOST_TEST_RS_RETURN(method, screenId, value)                              \
-    do {                                                                              \
-        DmsHostTest::RsStub::Instance().Record(method, screenId);                     \
-        return value;                                                                 \
-    } while (false)
+template <typename T>
+T RecordAndReturn(const char* method, ScreenId screenId, const T& value)
+{
+    DmsHostTest::RsStub::Instance().Record(method, screenId);
+    return value;
+}
 
 // The same for a call that RenderService fails when the test says so, see RsStub::SetResult().
 // The call takes a screen id and up to two arguments that are integers, enumerations or boolean
 // values; pass 0 for an argument that the call does not have.
-#define DMS_HOST_TEST_RS_ANSWER(method, screenId, success, arg0, arg1)                 \
-    do {                                                                              \
-        DmsHostTest::RsStub::Instance().Record(method, screenId, (arg0), (arg1));     \
-        return DmsHostTest::RsStub::Instance().Result(method, (success));              \
-    } while (false)
+template <typename Success, typename T0, typename T1>
+auto RecordAndAnswer(const char* method, ScreenId screenId, Success success, T0 arg0, T1 arg1)
+{
+    DmsHostTest::RsStub::Instance().Record(method, screenId, arg0, arg1);
+    return DmsHostTest::RsStub::Instance().Result(method, success);
+}
+} // namespace
 
 ScreenId RSInterfaces::GetDefaultScreenId()
 {
-    DMS_HOST_TEST_RS_RETURN("GetDefaultScreenId", INVALID_SCREEN_ID, DmsHostTest::RsStub::Instance().defaultScreenId);
+    return RecordAndReturn("GetDefaultScreenId", INVALID_SCREEN_ID, DmsHostTest::RsStub::Instance().defaultScreenId);
 }
 
 ScreenId RSInterfaces::CreateVirtualScreen(const std::string& name, uint32_t width, uint32_t height,
@@ -59,7 +63,7 @@ ScreenId RSInterfaces::CreateVirtualScreen(const std::string& name, uint32_t wid
     (void)surface;
     (void)flags;
     (void)whiteList;
-    DMS_HOST_TEST_RS_RETURN("CreateVirtualScreen", associatedScreenId,
+    return RecordAndReturn("CreateVirtualScreen", associatedScreenId,
         DmsHostTest::RsStub::Instance().CreateVirtualScreenId());
 }
 
@@ -99,26 +103,26 @@ int32_t RSInterfaces::SetVirtualScreenSecurityExemptionList(ScreenId id,
 int32_t RSInterfaces::SetScreenSecurityMask(ScreenId id, std::shared_ptr<Media::PixelMap> securityMask)
 {
     // arg0 says whether a mask was passed: 1 for a mask, 0 to remove the mask.
-    DMS_HOST_TEST_RS_ANSWER("SetScreenSecurityMask", id, 0, securityMask != nullptr, 0);
+    return RecordAndAnswer("SetScreenSecurityMask", id, 0, securityMask != nullptr, 0);
 }
 
 int32_t RSInterfaces::SetMirrorScreenVisibleRect(ScreenId id, const Rect& mainScreenRect, bool supportRotation)
 {
     (void)supportRotation;
     // arg0 and arg1 are the width and the height of the part of the main screen that is shown.
-    DMS_HOST_TEST_RS_ANSWER("SetMirrorScreenVisibleRect", id, 0, mainScreenRect.w, mainScreenRect.h);
+    return RecordAndAnswer("SetMirrorScreenVisibleRect", id, 0, mainScreenRect.w, mainScreenRect.h);
 }
 
 int32_t RSInterfaces::SetCastScreenEnableSkipWindow(ScreenId id, bool enable)
 {
     // arg0 is 1 when the windows that protect their content are skipped, and 0 otherwise.
-    DMS_HOST_TEST_RS_ANSWER("SetCastScreenEnableSkipWindow", id, 0, enable, 0);
+    return RecordAndAnswer("SetCastScreenEnableSkipWindow", id, 0, enable, 0);
 }
 
 int32_t RSInterfaces::SetVirtualScreenSurface(ScreenId id, sptr<Surface> surface)
 {
     (void)surface;
-    DMS_HOST_TEST_RS_ANSWER("SetVirtualScreenSurface", id, 0, 0, 0);
+    return RecordAndAnswer("SetVirtualScreenSurface", id, 0, 0, 0);
 }
 
 int32_t RSInterfaces::AddVirtualScreenSurface(ScreenId id, const std::vector<SurfaceRegionConfig> surfaceRegionConfigs)
@@ -138,7 +142,7 @@ int32_t RSInterfaces::AddVirtualScreenSurface(ScreenId id, const std::vector<Sur
 
 int32_t RSInterfaces::RemoveVirtualScreenSurface(ScreenId id, const std::vector<sptr<Surface>> surfaces)
 {
-    DMS_HOST_TEST_RS_ANSWER("RemoveVirtualScreenSurface", id, 0, static_cast<int64_t>(surfaces.size()), 0);
+    return RecordAndAnswer("RemoveVirtualScreenSurface", id, 0, static_cast<int64_t>(surfaces.size()), 0);
 }
 
 void RSInterfaces::RemoveVirtualScreen(ScreenId id)
@@ -171,7 +175,7 @@ int32_t RSInterfaces::SetBrightnessInfoChangeCallback(const BrightnessInfoChange
 int32_t RSInterfaces::GetBrightnessInfo(ScreenId screenId, BrightnessInfo& brightnessInfo)
 {
     brightnessInfo = BrightnessInfo();
-    DMS_HOST_TEST_RS_RETURN("GetBrightnessInfo", screenId, 0);
+    return RecordAndReturn("GetBrightnessInfo", screenId, 0);
 }
 
 bool RSInterfaces::TakeSurfaceCapture(std::shared_ptr<RSDisplayNode> node,
@@ -180,7 +184,7 @@ bool RSInterfaces::TakeSurfaceCapture(std::shared_ptr<RSDisplayNode> node,
     (void)node;
     (void)callback;
     (void)captureConfig;
-    DMS_HOST_TEST_RS_RETURN("TakeSurfaceCapture", INVALID_SCREEN_ID, true);
+    return RecordAndReturn("TakeSurfaceCapture", INVALID_SCREEN_ID, true);
 }
 
 bool RSInterfaces::FreezeScreen(std::shared_ptr<RSDisplayNode> node, bool isFreeze, bool needSync)
@@ -188,7 +192,7 @@ bool RSInterfaces::FreezeScreen(std::shared_ptr<RSDisplayNode> node, bool isFree
     (void)node;
     (void)isFreeze;
     (void)needSync;
-    DMS_HOST_TEST_RS_RETURN("FreezeScreen", INVALID_SCREEN_ID, true);
+    return RecordAndReturn("FreezeScreen", INVALID_SCREEN_ID, true);
 }
 
 uint32_t RSInterfaces::SetScreenActiveMode(ScreenId id, uint32_t modeId)
@@ -213,34 +217,34 @@ int32_t RSInterfaces::SetRogScreenResolution(ScreenId id, uint32_t width, uint32
     (void)width;
     (void)height;
     (void)samplingMode;
-    DMS_HOST_TEST_RS_ANSWER("SetRogScreenResolution", id, 0, width, height);
+    return RecordAndAnswer("SetRogScreenResolution", id, 0, width, height);
 }
 
 int32_t RSInterfaces::SetPhysicalScreenResolution(ScreenId id, uint32_t width, uint32_t height)
 {
     (void)width;
     (void)height;
-    DMS_HOST_TEST_RS_RETURN("SetPhysicalScreenResolution", id, 0);
+    return RecordAndReturn("SetPhysicalScreenResolution", id, 0);
 }
 
 bool RSInterfaces::SetVirtualMirrorScreenCanvasRotation(ScreenId id, bool canvasRotation)
 {
-    DMS_HOST_TEST_RS_ANSWER("SetVirtualMirrorScreenCanvasRotation", id, true, canvasRotation, 0);
+    return RecordAndAnswer("SetVirtualMirrorScreenCanvasRotation", id, true, canvasRotation, 0);
 }
 
 int32_t RSInterfaces::SetVirtualScreenAutoRotation(ScreenId id, bool isAutoRotation)
 {
-    DMS_HOST_TEST_RS_ANSWER("SetVirtualScreenAutoRotation", id, 0, isAutoRotation, 0);
+    return RecordAndAnswer("SetVirtualScreenAutoRotation", id, 0, isAutoRotation, 0);
 }
 
 int32_t RSInterfaces::SetVirtualScreenCursorMode(ScreenId id, RSVirtualScreenCursorMode mode)
 {
-    DMS_HOST_TEST_RS_ANSWER("SetVirtualScreenCursorMode", id, 0, static_cast<int64_t>(mode), 0);
+    return RecordAndAnswer("SetVirtualScreenCursorMode", id, 0, static_cast<int64_t>(mode), 0);
 }
 
 bool RSInterfaces::SetVirtualMirrorScreenScaleMode(ScreenId id, ScreenScaleMode scaleMode)
 {
-    DMS_HOST_TEST_RS_ANSWER("SetVirtualMirrorScreenScaleMode", id, true, static_cast<int64_t>(scaleMode), 0);
+    return RecordAndAnswer("SetVirtualMirrorScreenScaleMode", id, true, static_cast<int64_t>(scaleMode), 0);
 }
 
 void RSInterfaces::MarkPowerOffNeedProcessOneFrame()
@@ -264,7 +268,7 @@ void RSInterfaces::SetScreenPowerStatus(ScreenId id, ScreenPowerStatus status)
 int32_t RSInterfaces::SetDualScreenState(ScreenId id, DualScreenStatus status)
 {
     (void)status;
-    DMS_HOST_TEST_RS_RETURN("SetDualScreenState", id, 0);
+    return RecordAndReturn("SetDualScreenState", id, 0);
 }
 
 RSScreenModeInfo RSInterfaces::GetScreenActiveMode(ScreenId id)
@@ -293,12 +297,12 @@ ScreenPowerStatus RSInterfaces::GetScreenPowerStatus(ScreenId id)
 
 PanelPowerStatus RSInterfaces::GetPanelPowerStatus(ScreenId id)
 {
-    DMS_HOST_TEST_RS_RETURN("GetPanelPowerStatus", id, PanelPowerStatus::PANEL_POWER_STATUS_ON);
+    return RecordAndReturn("GetPanelPowerStatus", id, PanelPowerStatus::PANEL_POWER_STATUS_ON);
 }
 
 int32_t RSInterfaces::GetScreenBacklight(ScreenId id)
 {
-    DMS_HOST_TEST_RS_RETURN("GetScreenBacklight", id, FindOrDefault(DmsHostTest::RsStub::Instance().backlights, id, 0));
+    return RecordAndReturn("GetScreenBacklight", id, FindOrDefault(DmsHostTest::RsStub::Instance().backlights, id, 0));
 }
 
 void RSInterfaces::SetScreenBacklight(const RsScreenBrightnessData& brightnessData)
@@ -312,13 +316,13 @@ void RSInterfaces::SetScreenBacklight(const RsScreenBrightnessData& brightnessDa
 int32_t RSInterfaces::GetScreenSupportedColorGamuts(ScreenId id, std::vector<ScreenColorGamut>& mode)
 {
     mode = FindOrDefault(DmsHostTest::RsStub::Instance().supportedColorGamuts, id, std::vector<ScreenColorGamut>());
-    DMS_HOST_TEST_RS_ANSWER("GetScreenSupportedColorGamuts", id, 0, 0, 0);
+    return RecordAndAnswer("GetScreenSupportedColorGamuts", id, 0, 0, 0);
 }
 
 int32_t RSInterfaces::GetScreenColorGamut(ScreenId id, ScreenColorGamut& mode)
 {
     mode = FindOrDefault(DmsHostTest::RsStub::Instance().colorGamuts, id, COLOR_GAMUT_NATIVE);
-    DMS_HOST_TEST_RS_ANSWER("GetScreenColorGamut", id, 0, 0, 0);
+    return RecordAndAnswer("GetScreenColorGamut", id, 0, 0, 0);
 }
 
 int32_t RSInterfaces::SetScreenColorGamut(ScreenId id, int32_t modeIdx)
@@ -349,25 +353,25 @@ int32_t RSInterfaces::SetScreenGamutMap(ScreenId id, ScreenGamutMap mode)
 int32_t RSInterfaces::SetPostProcessingShader(ScreenId id, const std::vector<uint8_t>& params)
 {
     (void)params;
-    DMS_HOST_TEST_RS_ANSWER("SetPostProcessingShader", id, 0, 0, 0);
+    return RecordAndAnswer("SetPostProcessingShader", id, 0, 0, 0);
 }
 
 int32_t RSInterfaces::SetScreenCorrection(ScreenId id, ScreenRotation screenRotation)
 {
     (void)screenRotation;
-    DMS_HOST_TEST_RS_RETURN("SetScreenCorrection", id, 0);
+    return RecordAndReturn("SetScreenCorrection", id, 0);
 }
 
 int32_t RSInterfaces::GetScreenGamutMap(ScreenId id, ScreenGamutMap& mode)
 {
     mode = FindOrDefault(DmsHostTest::RsStub::Instance().gamutMaps, id, GAMUT_MAP_CONSTANT);
-    DMS_HOST_TEST_RS_ANSWER("GetScreenGamutMap", id, 0, 0, 0);
+    return RecordAndAnswer("GetScreenGamutMap", id, 0, 0, 0);
 }
 
 int32_t RSInterfaces::GetPixelFormat(ScreenId id, GraphicPixelFormat& pixelFormat)
 {
     pixelFormat = FindOrDefault(DmsHostTest::RsStub::Instance().pixelFormats, id, GraphicPixelFormat{});
-    DMS_HOST_TEST_RS_ANSWER("GetPixelFormat", id, 0, 0, 0);
+    return RecordAndAnswer("GetPixelFormat", id, 0, 0, 0);
 }
 
 int32_t RSInterfaces::SetPixelFormat(ScreenId id, GraphicPixelFormat pixelFormat)
@@ -387,19 +391,19 @@ int32_t RSInterfaces::GetScreenSupportedHDRFormats(ScreenId id, std::vector<Scre
     (void)callback;
     hdrFormats = FindOrDefault(DmsHostTest::RsStub::Instance().supportedHdrFormats, id,
         std::vector<ScreenHDRFormat>());
-    DMS_HOST_TEST_RS_ANSWER("GetScreenSupportedHDRFormats", id, 0, 0, 0);
+    return RecordAndAnswer("GetScreenSupportedHDRFormats", id, 0, 0, 0);
 }
 
 int32_t RSInterfaces::GetScreenHDRFormat(ScreenId id, ScreenHDRFormat& hdrFormat)
 {
     hdrFormat = FindOrDefault(DmsHostTest::RsStub::Instance().hdrFormats, id, NOT_SUPPORT_HDR);
-    DMS_HOST_TEST_RS_ANSWER("GetScreenHDRFormat", id, 0, 0, 0);
+    return RecordAndAnswer("GetScreenHDRFormat", id, 0, 0, 0);
 }
 
 int32_t RSInterfaces::GetScreenHDRStatus(ScreenId id, HdrStatus& hdrStatus)
 {
     hdrStatus = HdrStatus{};
-    DMS_HOST_TEST_RS_RETURN("GetScreenHDRStatus", id, 0);
+    return RecordAndReturn("GetScreenHDRStatus", id, 0);
 }
 
 int32_t RSInterfaces::SetScreenHDRFormat(ScreenId id, int32_t modeIdx)
@@ -420,13 +424,13 @@ int32_t RSInterfaces::GetScreenSupportedColorSpaces(ScreenId id, std::vector<Gra
 {
     colorSpaces = FindOrDefault(DmsHostTest::RsStub::Instance().supportedColorSpaces, id,
         std::vector<GraphicCM_ColorSpaceType>());
-    DMS_HOST_TEST_RS_ANSWER("GetScreenSupportedColorSpaces", id, 0, 0, 0);
+    return RecordAndAnswer("GetScreenSupportedColorSpaces", id, 0, 0, 0);
 }
 
 int32_t RSInterfaces::GetScreenColorSpace(ScreenId id, GraphicCM_ColorSpaceType& colorSpace)
 {
     colorSpace = FindOrDefault(DmsHostTest::RsStub::Instance().colorSpaces, id, GraphicCM_ColorSpaceType{});
-    DMS_HOST_TEST_RS_ANSWER("GetScreenColorSpace", id, 0, 0, 0);
+    return RecordAndAnswer("GetScreenColorSpace", id, 0, 0, 0);
 }
 
 int32_t RSInterfaces::SetScreenColorSpace(ScreenId id, GraphicCM_ColorSpaceType colorSpace)
@@ -451,12 +455,12 @@ int32_t RSInterfaces::GetDisplayIdentificationData(ScreenId id, uint8_t& outPort
 {
     outPort = 0;
     edidData.clear();
-    DMS_HOST_TEST_RS_RETURN("GetDisplayIdentificationData", id, 0);
+    return RecordAndReturn("GetDisplayIdentificationData", id, 0);
 }
 
 int32_t RSInterfaces::SetScreenSkipFrameInterval(ScreenId id, uint32_t skipFrameInterval)
 {
-    DMS_HOST_TEST_RS_ANSWER("SetScreenSkipFrameInterval", id, 0, skipFrameInterval, 0);
+    return RecordAndAnswer("SetScreenSkipFrameInterval", id, 0, skipFrameInterval, 0);
 }
 
 int32_t RSInterfaces::SetVirtualScreenRefreshRate(ScreenId id, uint32_t maxRefreshRate, uint32_t& actualRefreshRate)
@@ -473,7 +477,7 @@ int32_t RSInterfaces::SetVirtualScreenRefreshRate(ScreenId id, uint32_t maxRefre
 uint32_t RSInterfaces::SetScreenActiveRect(ScreenId id, const Rect& activeRect)
 {
     (void)activeRect;
-    DMS_HOST_TEST_RS_RETURN("SetScreenActiveRect", id, 0);
+    return RecordAndReturn("SetScreenActiveRect", id, 0);
 }
 
 void RSInterfaces::SetScreenOffset(ScreenId id, int32_t offsetX, int32_t offsetY)
@@ -503,7 +507,7 @@ int32_t RSInterfaces::RegisterFirstFrameCommitCallback(const FirstFrameCommitCal
 
 int32_t RSInterfaces::ResizeVirtualScreen(ScreenId id, uint32_t width, uint32_t height)
 {
-    DMS_HOST_TEST_RS_ANSWER("ResizeVirtualScreen", id, 0, width, height);
+    return RecordAndAnswer("ResizeVirtualScreen", id, 0, width, height);
 }
 
 void RSInterfaces::NotifyRefreshRateEvent(const EventInfo& eventInfo)
@@ -532,7 +536,7 @@ void RSInterfaces::SetTpFeatureConfig(int32_t feature, const char* config, TpFea
 
 bool RSInterfaces::SetVirtualScreenStatus(ScreenId id, VirtualScreenStatus screenStatus)
 {
-    DMS_HOST_TEST_RS_ANSWER("SetVirtualScreenStatus", id, true, static_cast<int64_t>(screenStatus), 0);
+    return RecordAndAnswer("SetVirtualScreenStatus", id, true, static_cast<int64_t>(screenStatus), 0);
 }
 
 void RSInterfaces::ForceRefreshOneFrameWithNextVSync()
@@ -553,7 +557,7 @@ bool RSInterfaces::TakeSurfaceCaptureWithAllWindows(std::shared_ptr<RSDisplayNod
     (void)callback;
     (void)captureConfig;
     (void)checkDrmAndSurfaceLock;
-    DMS_HOST_TEST_RS_RETURN("TakeSurfaceCaptureWithAllWindows", INVALID_SCREEN_ID, true);
+    return RecordAndReturn("TakeSurfaceCaptureWithAllWindows", INVALID_SCREEN_ID, true);
 }
 
 int32_t RSInterfaces::AddVirtualScreenWhiteList(ScreenId id, const std::vector<NodeId>& whiteList)
@@ -573,12 +577,12 @@ int32_t RSInterfaces::RemoveVirtualScreenWhiteList(ScreenId id, const std::vecto
 int32_t RSInterfaces::SetLogicalCameraRotationCorrection(ScreenId id, ScreenRotation screenRotation)
 {
     (void)screenRotation;
-    DMS_HOST_TEST_RS_RETURN("SetLogicalCameraRotationCorrection", id, 0);
+    return RecordAndReturn("SetLogicalCameraRotationCorrection", id, 0);
 }
 
 ScreenId RSInterfaces::GetActiveScreenId()
 {
-    DMS_HOST_TEST_RS_RETURN("GetActiveScreenId", INVALID_SCREEN_ID, DmsHostTest::RsStub::Instance().defaultScreenId);
+    return RecordAndReturn("GetActiveScreenId", INVALID_SCREEN_ID, DmsHostTest::RsStub::Instance().defaultScreenId);
 }
 
 int32_t RSInterfaces::RegisterExposedEventCallback(const RSExposedEventType type,
@@ -592,25 +596,25 @@ int32_t RSInterfaces::RegisterExposedEventCallback(const RSExposedEventType type
 
 ScreenId RSInterfaces::GetMainScreenId()
 {
-    DMS_HOST_TEST_RS_RETURN("GetMainScreenId", INVALID_SCREEN_ID, DmsHostTest::RsStub::Instance().mainScreenId);
+    return RecordAndReturn("GetMainScreenId", INVALID_SCREEN_ID, DmsHostTest::RsStub::Instance().mainScreenId);
 }
 
 int32_t RSInterfaces::SetAsMainScreen(ScreenId id, bool isMainScreen)
 {
     (void)isMainScreen;
-    DMS_HOST_TEST_RS_RETURN("SetAsMainScreen", id, 0);
+    return RecordAndReturn("SetAsMainScreen", id, 0);
 }
 
 int32_t RSInterfaces::UnRegisterExposedEventCallback(const RSExposedEventType type)
 {
     (void)type;
-    DMS_HOST_TEST_RS_RETURN("UnRegisterExposedEventCallback", INVALID_SCREEN_ID, 0);
+    return RecordAndReturn("UnRegisterExposedEventCallback", INVALID_SCREEN_ID, 0);
 }
 
 int32_t RSInterfaces::SetVirtualScreenHDRMode(ScreenId id, HDRMode mode)
 {
     (void)mode;
-    DMS_HOST_TEST_RS_RETURN("SetVirtualScreenHDRMode", id, 0);
+    return RecordAndReturn("SetVirtualScreenHDRMode", id, 0);
 }
 
 void RSInterfaces::SetSkipColorSpaceConversion(ScreenId id, bool isSkipColorSpaceConversion)

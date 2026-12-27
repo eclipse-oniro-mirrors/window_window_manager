@@ -46,7 +46,8 @@ void RSDisplayNode::SetVirtualScreenMuteStatus(bool virtualScreenMuteStatus)
 void RSDisplayNode::SetHDRBrightnessFactor(float factor)
 {
     // arg0 is the brightness factor as a percentage: 0 turns HDR off.
+    constexpr float PERCENT = 100.0F;
     DmsHostTest::RsStub::Instance().Record("SetHDRBrightnessFactor", displayNodeConfig_.screenId,
-        static_cast<int64_t>(factor * 100));
+        static_cast<int64_t>(factor * PERCENT));
 }
 } // namespace OHOS::Rosen

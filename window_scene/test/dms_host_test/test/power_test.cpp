@@ -119,8 +119,8 @@ struct PowerFacts {
 
 void PrintTo(const PowerFacts& facts, std::ostream* os)
 {
-    *os << "display state " << static_cast<int>(facts.displayState) << ", screen power "
-        << static_cast<int>(facts.screenPower) << ", brightness " << facts.brightness;
+    *os << "display state " << static_cast<int>(facts.displayState) << ", screen power " <<
+        static_cast<int>(facts.screenPower) << ", brightness " << facts.brightness;
 }
 } // namespace
 
@@ -615,9 +615,9 @@ HWTEST_F(ScreenPowerForAllTest, TurnsEveryScreenOnAndReportsIt, TestSize.Level1)
 
 /**
  * @tc.name: PutsEveryScreenIntoDozeAndReportsIt
- * @tc.desc: The service of the always-on display asks for the doze state. DMS tells RenderService
+ * @tc.desc: The service of the always-on display asks for the low-power state. DMS tells RenderService
  *           and reports to the display manager client and to the SceneBoard that the screen is in
- *           doze, with the reason.
+ *           that state, with the reason.
  * @tc.type: FUNC
  */
 HWTEST_F(ScreenPowerForAllTest, PutsEveryScreenIntoDozeAndReportsIt, TestSize.Level1)
@@ -842,7 +842,7 @@ HWTEST_F(DisplayStateTest, AnswersTheStateOfADisplayThatWasNamed, TestSize.Level
 
 /**
  * @tc.name: AnswersNoToARequestForAStateThatIsNoStateOfADisplay
- * @tc.desc: The request without a display knows the states on, off, doze and doze suspend. DMS
+ * @tc.desc: The request without a display knows the four states that a display can be in. DMS
  *           answers false to a request for another state, and reports nothing.
  * @tc.type: FUNC
  */

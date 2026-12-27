@@ -144,7 +144,8 @@ HWTEST_F(ScreenMirrorTest, ReportsTheMirrorToTheSceneBoard, TestSize.Level1)
 HWTEST_F(ScreenMirrorTest, ReportsTheMirrorToTheDisplayManagerClients, TestSize.Level1)
 {
     ConnectSecondScreen();
-    EXPECT_CALL(DisplayAgent(), OnScreenChange(IsInfoOf(SECOND_SCREEN_ID), ScreenChangeEvent::SCREEN_SOURCE_MODE_CHANGE))
+    EXPECT_CALL(DisplayAgent(),
+        OnScreenChange(IsInfoOf(SECOND_SCREEN_ID), ScreenChangeEvent::SCREEN_SOURCE_MODE_CHANGE))
         .Times(1);
     EXPECT_CALL(DisplayAgent(), OnScreenChange(IsInfoOf(SECOND_SCREEN_ID), ScreenChangeEvent::SCREEN_SWITCH_CHANGE))
         .Times(1);
@@ -208,7 +209,8 @@ HWTEST_F(ScreenMirrorTest, AnswersErrorWhenAMirrorIsNotAllowed, TestSize.Level1)
     SetHostTestParameter("persist.edm.disallow_mirror", "true");
     ScreenId groupId = SCREEN_ID_INVALID;
 
-    EXPECT_EQ(Dms().MakeMirror(BUILT_IN_SCREEN_ID, { SECOND_SCREEN_ID }, groupId), DMError::DM_ERROR_INVALID_PERMISSION);
+    EXPECT_EQ(Dms().MakeMirror(BUILT_IN_SCREEN_ID, { SECOND_SCREEN_ID }, groupId),
+        DMError::DM_ERROR_INVALID_PERMISSION);
     EXPECT_EQ(Dms().MakeMirror(BUILT_IN_SCREEN_ID, { SECOND_SCREEN_ID }, DMRect{}, groupId),
         DMError::DM_ERROR_INVALID_PERMISSION);
 }
@@ -476,7 +478,7 @@ HWTEST_F(ScreenMirrorTest, PutsTheBuiltInScreenInTheGroupWhenAClientNamesTheSeco
 /**
  * @tc.name: AnswersErrorForALayoutWithoutAScreenOrWithoutAPlaceForAScreen
  * @tc.desc: A client lays screens out but names no screen, or a different number of screens and
- *           places. DMS answers an error and makes no screen group
+ *           positions. DMS answers an error and makes no screen group
  * @tc.type: FUNC
  */
 HWTEST_F(ScreenMirrorTest, AnswersErrorForALayoutWithoutAScreenOrWithoutAPlaceForAScreen, TestSize.Level1)

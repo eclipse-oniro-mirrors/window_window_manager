@@ -32,6 +32,7 @@
 #ifndef DMS_HOST_TEST_FRAMEWORK_DMS_LISTENER_MOCKS_H
 #define DMS_HOST_TEST_FRAMEWORK_DMS_LISTENER_MOCKS_H
 
+#include <cstddef>
 #include <initializer_list>
 #include <ostream>
 #include <utility>
@@ -49,44 +50,56 @@ inline void PrintTo(ScreenEvent event, std::ostream* os)
 }
 
 // Shows a value of an enumeration of the fold device by the name of its enumerator, for example
-// "FoldDisplayMode::MAIN". A value that has no name in the list shows its number.
+// "FoldDisplayMode::MAIN". A value that has no name among the first "count" names shows its
+// number.
 template <typename T>
-void PrintEnumValue(const char* type, const std::initializer_list<std::pair<T, const char*>>& names, T value,
+void PrintEnumValue(const char* type, const std::pair<T, const char*>* names, size_t count, T value,
     std::ostream* os)
 {
     *os << type;
-    for (const auto& name : names) {
-        if (name.first == value) {
-            *os << "::" << name.second;
+    for (size_t i = 0; i < count; i++) {
+        if (names[i].first == value) {
+            *os << "::" << names[i].second;
             return;
         }
     }
     *os << '(' << static_cast<uint64_t>(value) << ')';
 }
 
+// The same with the names in a list that is written at the call.
+template <typename T>
+void PrintEnumValue(const char* type, const std::initializer_list<std::pair<T, const char*>>& names, T value,
+    std::ostream* os)
+{
+    PrintEnumValue(type, names.begin(), names.size(), value, os);
+}
+
+// The names of the enumerators of FoldStatus.
+const std::pair<FoldStatus, const char*> FOLD_STATUS_NAMES[] = {
+    { FoldStatus::UNKNOWN, "UNKNOWN" }, { FoldStatus::EXPAND, "EXPAND" }, { FoldStatus::FOLDED, "FOLDED" },
+    { FoldStatus::HALF_FOLD, "HALF_FOLD" },
+    { FoldStatus::FOLD_STATE_EXPAND_WITH_SECOND_EXPAND, "FOLD_STATE_EXPAND_WITH_SECOND_EXPAND" },
+    { FoldStatus::FOLD_STATE_EXPAND_WITH_SECOND_HALF_FOLDED, "FOLD_STATE_EXPAND_WITH_SECOND_HALF_FOLDED" },
+    { FoldStatus::FOLD_STATE_FOLDED_WITH_SECOND_EXPAND, "FOLD_STATE_FOLDED_WITH_SECOND_EXPAND" },
+    { FoldStatus::FOLD_STATE_FOLDED_WITH_SECOND_HALF_FOLDED, "FOLD_STATE_FOLDED_WITH_SECOND_HALF_FOLDED" },
+    { FoldStatus::FOLD_STATE_HALF_FOLDED_WITH_SECOND_EXPAND, "FOLD_STATE_HALF_FOLDED_WITH_SECOND_EXPAND" },
+    { FoldStatus::FOLD_STATE_HALF_FOLDED_WITH_SECOND_HALF_FOLDED,
+        "FOLD_STATE_HALF_FOLDED_WITH_SECOND_HALF_FOLDED" } };
+
 inline void PrintTo(FoldStatus status, std::ostream* os)
 {
-    PrintEnumValue("FoldStatus",
-        { { FoldStatus::UNKNOWN, "UNKNOWN" }, { FoldStatus::EXPAND, "EXPAND" }, { FoldStatus::FOLDED, "FOLDED" },
-            { FoldStatus::HALF_FOLD, "HALF_FOLD" },
-            { FoldStatus::FOLD_STATE_EXPAND_WITH_SECOND_EXPAND, "FOLD_STATE_EXPAND_WITH_SECOND_EXPAND" },
-            { FoldStatus::FOLD_STATE_EXPAND_WITH_SECOND_HALF_FOLDED, "FOLD_STATE_EXPAND_WITH_SECOND_HALF_FOLDED" },
-            { FoldStatus::FOLD_STATE_FOLDED_WITH_SECOND_EXPAND, "FOLD_STATE_FOLDED_WITH_SECOND_EXPAND" },
-            { FoldStatus::FOLD_STATE_FOLDED_WITH_SECOND_HALF_FOLDED, "FOLD_STATE_FOLDED_WITH_SECOND_HALF_FOLDED" },
-            { FoldStatus::FOLD_STATE_HALF_FOLDED_WITH_SECOND_EXPAND, "FOLD_STATE_HALF_FOLDED_WITH_SECOND_EXPAND" },
-            { FoldStatus::FOLD_STATE_HALF_FOLDED_WITH_SECOND_HALF_FOLDED,
-                "FOLD_STATE_HALF_FOLDED_WITH_SECOND_HALF_FOLDED" } },
-        status, os);
+    PrintEnumValue("FoldStatus", FOLD_STATUS_NAMES,
+        std::size(FOLD_STATUS_NAMES), status, os);
 }
 
 inline void PrintTo(FoldDisplayMode mode, std::ostream* os)
 {
     PrintEnumValue("FoldDisplayMode",
         { { FoldDisplayMode::UNKNOWN, "UNKNOWN" }, { FoldDisplayMode::FULL, "FULL" },
-            { FoldDisplayMode::MAIN, "MAIN" }, { FoldDisplayMode::SUB, "SUB" },
-            { FoldDisplayMode::COORDINATION, "COORDINATION" }, { FoldDisplayMode::GLOBAL_FULL, "GLOBAL_FULL" },
-            { FoldDisplayMode::V_MAIN, "V_MAIN" }, { FoldDisplayMode::N_MAIN, "N_MAIN" },
-            { FoldDisplayMode::L_FULL, "L_FULL" } },
+    { FoldDisplayMode::MAIN, "MAIN" }, { FoldDisplayMode::SUB, "SUB" },
+    { FoldDisplayMode::COORDINATION, "COORDINATION" }, { FoldDisplayMode::GLOBAL_FULL, "GLOBAL_FULL" },
+    { FoldDisplayMode::V_MAIN, "V_MAIN" }, { FoldDisplayMode::N_MAIN, "N_MAIN" },
+    { FoldDisplayMode::L_FULL, "L_FULL" } },
         mode, os);
 }
 
@@ -94,8 +107,8 @@ inline void PrintTo(SuperFoldStatus status, std::ostream* os)
 {
     PrintEnumValue("SuperFoldStatus",
         { { SuperFoldStatus::UNKNOWN, "UNKNOWN" }, { SuperFoldStatus::FOLDED, "FOLDED" },
-            { SuperFoldStatus::HALF_FOLDED, "HALF_FOLDED" }, { SuperFoldStatus::EXPANDED, "EXPANDED" },
-            { SuperFoldStatus::KEYBOARD, "KEYBOARD" } },
+    { SuperFoldStatus::HALF_FOLDED, "HALF_FOLDED" }, { SuperFoldStatus::EXPANDED, "EXPANDED" },
+    { SuperFoldStatus::KEYBOARD, "KEYBOARD" } },
         status, os);
 }
 
@@ -103,33 +116,36 @@ inline void PrintTo(TentMode mode, std::ostream* os)
 {
     PrintEnumValue("TentMode",
         { { TentMode::UNKNOWN, "UNKNOWN" }, { TentMode::TENT_MODE, "TENT_MODE" }, { TentMode::HOVER, "HOVER" },
-            { TentMode::TENT_MODE_MAX, "TENT_MODE_MAX" } },
+    { TentMode::TENT_MODE_MAX, "TENT_MODE_MAX" } },
         mode, os);
 }
 
+// The names of the enumerators of ScreenPropertyChangeReason.
+const std::pair<ScreenPropertyChangeReason, const char*> SCREEN_PROPERTY_CHANGE_REASON_NAMES[] = {
+    { ScreenPropertyChangeReason::UNDEFINED, "UNDEFINED" },
+    { ScreenPropertyChangeReason::ROTATION, "ROTATION" },
+    { ScreenPropertyChangeReason::CHANGE_MODE, "CHANGE_MODE" },
+    { ScreenPropertyChangeReason::FOLD_SCREEN_EXPAND, "FOLD_SCREEN_EXPAND" },
+    { ScreenPropertyChangeReason::SCREEN_CONNECT, "SCREEN_CONNECT" },
+    { ScreenPropertyChangeReason::SCREEN_DISCONNECT, "SCREEN_DISCONNECT" },
+    { ScreenPropertyChangeReason::FOLD_SCREEN_FOLDING, "FOLD_SCREEN_FOLDING" },
+    { ScreenPropertyChangeReason::VIRTUAL_SCREEN_RESIZE, "VIRTUAL_SCREEN_RESIZE" },
+    { ScreenPropertyChangeReason::RELATIVE_POSITION_CHANGE, "RELATIVE_POSITION_CHANGE" },
+    { ScreenPropertyChangeReason::SUPER_FOLD_STATUS_CHANGE, "SUPER_FOLD_STATUS_CHANGE" },
+    { ScreenPropertyChangeReason::VIRTUAL_PIXEL_RATIO_CHANGE, "VIRTUAL_PIXEL_RATIO_CHANGE" },
+    { ScreenPropertyChangeReason::ACCESS_INFO_CHANGE, "ACCESS_INFO_CHANGE" },
+    { ScreenPropertyChangeReason::FOLD_SCREEN_EXPAND_SWITCH_USER, "FOLD_SCREEN_EXPAND_SWITCH_USER" },
+    { ScreenPropertyChangeReason::FOLD_SCREEN_FOLDING_SWITCH_USER, "FOLD_SCREEN_FOLDING_SWITCH_USER" },
+    { ScreenPropertyChangeReason::SCREEN_MODE_CHANGE, "SCREEN_MODE_CHANGE" },
+    { ScreenPropertyChangeReason::ACTIVE_MODE_CHANGE, "ACTIVE_MODE_CHANGE" },
+    { ScreenPropertyChangeReason::RESOLUTION_EFFECT_CHANGE, "RESOLUTION_EFFECT_CHANGE" },
+    { ScreenPropertyChangeReason::SYNC_ClIENT_SCREEN_PROPERTY_ONLY, "SYNC_ClIENT_SCREEN_PROPERTY_ONLY" },
+    { ScreenPropertyChangeReason::SUPER_OUTER_ONLY, "SUPER_OUTER_ONLY" } };
+
 inline void PrintTo(ScreenPropertyChangeReason reason, std::ostream* os)
 {
-    PrintEnumValue("ScreenPropertyChangeReason",
-        { { ScreenPropertyChangeReason::UNDEFINED, "UNDEFINED" },
-            { ScreenPropertyChangeReason::ROTATION, "ROTATION" },
-            { ScreenPropertyChangeReason::CHANGE_MODE, "CHANGE_MODE" },
-            { ScreenPropertyChangeReason::FOLD_SCREEN_EXPAND, "FOLD_SCREEN_EXPAND" },
-            { ScreenPropertyChangeReason::SCREEN_CONNECT, "SCREEN_CONNECT" },
-            { ScreenPropertyChangeReason::SCREEN_DISCONNECT, "SCREEN_DISCONNECT" },
-            { ScreenPropertyChangeReason::FOLD_SCREEN_FOLDING, "FOLD_SCREEN_FOLDING" },
-            { ScreenPropertyChangeReason::VIRTUAL_SCREEN_RESIZE, "VIRTUAL_SCREEN_RESIZE" },
-            { ScreenPropertyChangeReason::RELATIVE_POSITION_CHANGE, "RELATIVE_POSITION_CHANGE" },
-            { ScreenPropertyChangeReason::SUPER_FOLD_STATUS_CHANGE, "SUPER_FOLD_STATUS_CHANGE" },
-            { ScreenPropertyChangeReason::VIRTUAL_PIXEL_RATIO_CHANGE, "VIRTUAL_PIXEL_RATIO_CHANGE" },
-            { ScreenPropertyChangeReason::ACCESS_INFO_CHANGE, "ACCESS_INFO_CHANGE" },
-            { ScreenPropertyChangeReason::FOLD_SCREEN_EXPAND_SWITCH_USER, "FOLD_SCREEN_EXPAND_SWITCH_USER" },
-            { ScreenPropertyChangeReason::FOLD_SCREEN_FOLDING_SWITCH_USER, "FOLD_SCREEN_FOLDING_SWITCH_USER" },
-            { ScreenPropertyChangeReason::SCREEN_MODE_CHANGE, "SCREEN_MODE_CHANGE" },
-            { ScreenPropertyChangeReason::ACTIVE_MODE_CHANGE, "ACTIVE_MODE_CHANGE" },
-            { ScreenPropertyChangeReason::RESOLUTION_EFFECT_CHANGE, "RESOLUTION_EFFECT_CHANGE" },
-            { ScreenPropertyChangeReason::SYNC_ClIENT_SCREEN_PROPERTY_ONLY, "SYNC_ClIENT_SCREEN_PROPERTY_ONLY" },
-            { ScreenPropertyChangeReason::SUPER_OUTER_ONLY, "SUPER_OUTER_ONLY" } },
-        reason, os);
+    PrintEnumValue("ScreenPropertyChangeReason", SCREEN_PROPERTY_CHANGE_REASON_NAMES,
+        std::size(SCREEN_PROPERTY_CHANGE_REASON_NAMES), reason, os);
 }
 
 } // namespace Rosen

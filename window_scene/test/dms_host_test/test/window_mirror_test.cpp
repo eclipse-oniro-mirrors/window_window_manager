@@ -78,6 +78,10 @@ WindowMirrorOption MirrorOf(const std::vector<uint64_t>& windowIds)
     return option;
 }
 
+// The ids of a record come in two parts of the same number: the surfaces of the main windows,
+// then the windows.
+constexpr size_t PARTS_OF_A_RECORD = 2;
+
 // The last record that DMS passed to RenderService for the display of the given screen, which is
 // an id of RenderService. The test fails when DMS passed none.
 const RsStub::Call* LastRecordOf(ScreenId rsScreenId)
@@ -86,7 +90,8 @@ const RsStub::Call* LastRecordOf(ScreenId rsScreenId)
     EXPECT_NE(call, nullptr) << "DMS passed no record to the display " << rsScreenId;
     if (call != nullptr) {
         // A record names the surfaces of the main windows first and the windows after them.
-        EXPECT_EQ(call->ids.size() % 2, 0u) << "the record is " << testing::PrintToString(call->ids);
+        EXPECT_EQ(call->ids.size() % PARTS_OF_A_RECORD, 0u) << "the record is "
+            << testing::PrintToString(call->ids);
     }
     return call;
 }
@@ -94,14 +99,17 @@ const RsStub::Call* LastRecordOf(ScreenId rsScreenId)
 // The ids of the main windows of a record, which stand after their surfaces.
 std::vector<uint64_t> MainWindowIdsOf(const RsStub::Call& record)
 {
-    return std::vector<uint64_t>(record.ids.begin() + static_cast<std::ptrdiff_t>(record.ids.size() / 2),
-        record.ids.end());
+    const auto firstWindow =
+        record.ids.begin() + static_cast<std::ptrdiff_t>(record.ids.size() / PARTS_OF_A_RECORD);
+    return std::vector<uint64_t>(firstWindow, record.ids.end());
 }
 
 // The ids of the surfaces of the main windows of a record.
 std::vector<uint64_t> MainSurfaceIdsOf(const RsStub::Call& record)
 {
-    return std::vector<uint64_t>(record.ids.begin(), record.ids.begin() + static_cast<std::ptrdiff_t>(record.ids.size() / 2));
+    const auto firstWindow =
+        record.ids.begin() + static_cast<std::ptrdiff_t>(record.ids.size() / PARTS_OF_A_RECORD);
+    return std::vector<uint64_t>(record.ids.begin(), firstWindow);
 }
 } // namespace
 
@@ -126,7 +134,8 @@ HWTEST_F(WindowMirrorTest, AnswersSuccessForAMirrorOfTwoWindows, TestSize.Level1
 {
     const ScreenId virtualScreenId = CreateVirtualScreen();
 
-    EXPECT_EQ(Dms().MakeWindowMirror(0, { virtualScreenId }, MirrorOf({ FIRST_WINDOW_ID, WINDOW_WITH_INNER_WINDOWS_ID })),
+    EXPECT_EQ(Dms().MakeWindowMirror(0, { virtualScreenId },
+                 MirrorOf({ FIRST_WINDOW_ID, WINDOW_WITH_INNER_WINDOWS_ID })),
         DMError::DM_OK);
 }
 
@@ -178,7 +187,8 @@ HWTEST_F(WindowMirrorTest, PassesTheSurfacesAndTheIdsOfTheWindowsToRenderService
 HWTEST_F(WindowMirrorTest, PassesTheSurfacesOfTheInnerWindowsToRenderServiceApart, TestSize.Level1)
 {
     const ScreenId virtualScreenId = CreateVirtualScreen();
-    ASSERT_EQ(Dms().MakeWindowMirror(0, { virtualScreenId }, MirrorOf({ WINDOW_WITH_INNER_WINDOWS_ID })), DMError::DM_OK);
+    ASSERT_EQ(Dms().MakeWindowMirror(0, { virtualScreenId }, MirrorOf({ WINDOW_WITH_INNER_WINDOWS_ID })),
+        DMError::DM_OK);
 
     const RsStub::Call* record = LastRecordOf(FIRST_RS_VIRTUAL_SCREEN_ID);
     ASSERT_NE(record, nullptr);
@@ -229,7 +239,8 @@ HWTEST_F(WindowMirrorTest, AnswersErrorForAMirrorWithoutAWindowOrWithoutAScreen,
  */
 HWTEST_F(WindowMirrorTest, AnswersErrorForAMirrorOnAScreenThatDoesNotExist, TestSize.Level1)
 {
-    EXPECT_EQ(Dms().MakeWindowMirror(0, { UNKNOWN_SCREEN_ID }, MirrorOf({ FIRST_WINDOW_ID })), DMError::DM_ERROR_NULLPTR);
+    EXPECT_EQ(Dms().MakeWindowMirror(0, { UNKNOWN_SCREEN_ID }, MirrorOf({ FIRST_WINDOW_ID })),
+        DMError::DM_ERROR_NULLPTR);
 }
 
 /**
@@ -274,7 +285,8 @@ HWTEST_F(WindowMirrorTest, AnswersErrorForAWindowIdLargerThanAnIdOfTheWindowMana
 {
     const ScreenId virtualScreenId = CreateVirtualScreen();
 
-    EXPECT_EQ(Dms().MakeWindowMirror(0, { virtualScreenId }, MirrorOf({ 1ULL << 40 })), DMError::DM_ERROR_INVALID_PARAM);
+    EXPECT_EQ(Dms().MakeWindowMirror(0, { virtualScreenId }, MirrorOf({ 1ULL << 40 })),
+        DMError::DM_ERROR_INVALID_PARAM);
 }
 
 /**
@@ -468,6 +480,7 @@ HWTEST_F(WindowMirrorTest, AnswersErrorForAnUpdateWithoutAWindowOrWithoutAScreen
 
     EXPECT_EQ(Dms().UpdateWindowMirror(0, { virtualScreenId }, MirrorOf({})), DMError::DM_ERROR_INVALID_PARAM);
     EXPECT_EQ(Dms().UpdateWindowMirror(0, {}, MirrorOf({ FIRST_WINDOW_ID })), DMError::DM_ERROR_INVALID_PARAM);
-    EXPECT_EQ(Dms().UpdateWindowMirror(0, { UNKNOWN_SCREEN_ID }, MirrorOf({ FIRST_WINDOW_ID })), DMError::DM_ERROR_NULLPTR);
+    EXPECT_EQ(Dms().UpdateWindowMirror(0, { UNKNOWN_SCREEN_ID }, MirrorOf({ FIRST_WINDOW_ID })),
+        DMError::DM_ERROR_NULLPTR);
 }
 } // namespace OHOS::Rosen

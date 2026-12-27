@@ -402,7 +402,7 @@ HWTEST_F(ScreenDensityTest, AnswersErrorForDefaultDensityToNonSystemCaller, Test
  */
 HWTEST_F(ScreenDensityTest, ChangesDensityOfPrimaryDisplay, TestSize.Level1)
 {
-    constexpr float PRIMARY_DENSITY = 2.5f;
+    constexpr float PRIMARY_DENSITY = 2.5F;
     EXPECT_CALL(SceneBoardClient(), OnDisplayStateChanged(0, _, _, DisplayStateChangeType::VIRTUAL_PIXEL_RATIO_CHANGE))
         .Times(1);
 

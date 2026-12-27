@@ -37,6 +37,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "device.h"
@@ -51,6 +52,15 @@ constexpr const char* BOOT_PARAMETERS_VARIABLE = "DMS_HOST_TEST_PARAMETERS";
 constexpr const char* FILTER_OPTION = "--gtest_filter=";
 // The answer of a process of the test program that selected no test, see NothingSelected().
 constexpr int NOTHING_SELECTED = 2;
+// The answer of a child process that could not start the test program again: the value that the
+// shell uses for a command that it cannot find.
+constexpr int EXIT_CANNOT_START = 127;
+// The end of the line that states the total time of a suite, such as "(6 ms total)".
+constexpr std::string_view TOTAL_SUFFIX = " ms total)";
+// The answer of the test program when it cannot run the tests for another reason: an unknown
+// option, or a process of a device that cannot start. It has the value of NOTHING_SELECTED, so
+// that a caller sees one value for "no test ran".
+constexpr int EXIT_NO_TEST_RAN = NOTHING_SELECTED;
 
 // The name of the program and the options of the command line. InitGoogleMock() removes the
 // options that it knows from argv, and the processes that this process starts need them.
@@ -108,7 +118,7 @@ int RunProcess(const std::vector<char*>& args, const char* bootParameters,
     int fds[2];
     if (pipe(fds) != 0) {
         std::cerr << "dms_host_test: cannot create a pipe." << std::endl;
-        return 2;
+        return EXIT_NO_TEST_RAN;
     }
     std::cout.flush();
     const pid_t pid = fork();
@@ -118,7 +128,7 @@ int RunProcess(const std::vector<char*>& args, const char* bootParameters,
         close(fds[1]);
         setenv(BOOT_PARAMETERS_VARIABLE, bootParameters != nullptr ? bootParameters : "", 1);
         execv("/proc/self/exe", args.data());
-        _exit(127);
+        _exit(EXIT_CANNOT_START);
     }
     close(fds[1]);
     std::string rest;
@@ -172,8 +182,10 @@ bool IsAroundTests(const std::string& line)
     }
     const size_t rest = line.find_first_not_of(' ', std::string("[----------]").size());
     return rest != std::string::npos &&
-           (line.rfind("Global test environment", rest) == rest || std::isdigit(static_cast<unsigned char>(line[rest])) ||
-            (line.size() >= 10 && line.compare(line.size() - 10, 10, " ms total)") == 0));
+           (line.rfind("Global test environment", rest) == rest ||
+            std::isdigit(static_cast<unsigned char>(line[rest])) ||
+            (line.size() >= TOTAL_SUFFIX.size() &&
+             line.compare(line.size() - TOTAL_SUFFIX.size(), TOTAL_SUFFIX.size(), TOTAL_SUFFIX) == 0));
 }
 
 // The tests that GoogleTest selects with the filter of the command line, as
@@ -338,7 +350,7 @@ int main(int argc, char** argv)
             std::cerr << "dms_host_test: unknown option \"" << argument
                       << "\". The options are the ones of GoogleTest, for example --gtest_filter=<pattern>."
                       << std::endl;
-            return 2;
+            return EXIT_NO_TEST_RAN;
         }
     }
 
@@ -370,7 +382,7 @@ int main(int argc, char** argv)
         // The process that listed the tests said why on the error output: no test is selected, or
         // it could not list them. Nothing runs then: without the list, the tests of a device would
         // run in this process.
-        return 2;
+        return NOTHING_SELECTED;
     }
     const Partition partition = PartitionOf(*selected);
     if (partition.onDevice.empty()) {

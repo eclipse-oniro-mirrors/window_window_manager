@@ -149,9 +149,9 @@ private:
 // State behind "screen_scene_config.cpp". On the device the unit reads the product configuration
 // "display_manager_config.xml". Here the configuration is what the test puts into this class. The
 // entry points take the name of the XML element, so a test reads like the configuration file:
-//
-//     SceneConfigStub::Instance().SetEnable("isWaterfallDisplay", true);
-//     SceneConfigStub::Instance().SetNumbers("dpi", { 480 });
+// it calls `SetEnable("isWaterfallDisplay", true)` and `SetNumbers("dpi", { 480 })` on the
+// instance of this class, as the configuration lists the element "isWaterfallDisplay" and the
+// numbers of the element "dpi".
 //
 // An element that the test does not set is absent, which is what an element that the product
 // configuration does not list means on the device.

@@ -206,11 +206,12 @@ std::map<uint64_t, FakeTaskScheduler::TimerState>::iterator FakeTaskScheduler::P
 
 void FakeTaskScheduler::RunPendingTasks()
 {
-    for (;;) {
+    while (true) {
         FakeTaskQueue* queue = nullptr;
         Task task;
         std::string name;
         std::function<void()> timerCallback;
+        bool hasWork = false;
         {
             std::lock_guard<std::recursive_mutex> lock(mutex_);
             auto nextTask = PickNextTask();
@@ -227,14 +228,18 @@ void FakeTaskScheduler::RunPendingTasks()
                 } else {
                     timers_.erase(nextTimer);
                 }
+                hasWork = true;
             } else if (hasTask) {
                 queue = nextTask.first;
                 name = queue->tasks_[nextTask.second].name;
                 task = std::move(queue->tasks_[nextTask.second].func);
                 queue->tasks_.erase(queue->tasks_.begin() + static_cast<std::ptrdiff_t>(nextTask.second));
-            } else {
-                return;
+                hasWork = true;
             }
+        }
+        // Nothing is due any more: the loop ends here.
+        if (!hasWork) {
+            break;
         }
         if (timerCallback) {
             RunTimer(timerCallback);

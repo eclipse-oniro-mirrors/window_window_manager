@@ -33,23 +33,24 @@ get_filename_component(OHOS_SOURCE_ROOT_DEFAULT "${DMS_REPO_ROOT}/../../.." ABSO
 set(OHOS_SOURCE_ROOT "${OHOS_SOURCE_ROOT_DEFAULT}" CACHE PATH
     "The root of the OpenHarmony source tree, which has the compiler, googletest and securec.")
 
-# The compilers: the clang of the OpenHarmony source tree when it exists, else the compiler of the
-# host. DMS_HOST_TEST_CXX and DMS_HOST_TEST_CC name other ones, for example -DDMS_HOST_TEST_CXX=g++.
+# The compilers: the ones of the OpenHarmony source tree when they exist, else the compilers of the
+# host. DMS_HOST_TEST_CXX and DMS_HOST_TEST_CC name other ones, for example -D DMS_HOST_TEST_CXX=g++.
 # C compiles securec only.
 # The docstring of a cache entry is one argument: written as two strings, the command would set a
 # normal variable to all of its arguments, and the build would fail in every new build directory.
 set(DMS_HOST_TEST_CXX "" CACHE STRING
-    "The compiler of C++. Empty: the clang of the source tree when it exists, else the one of the host.")
+    "The compiler of C++. Empty: the C++ compiler of the source tree when it exists, else the one of the host.")
 set(DMS_HOST_TEST_CC "" CACHE STRING
     "The compiler of C, for securec. Empty: the one next to the compiler of C++, else the one of the host.")
 if(NOT DMS_HOST_TEST_CXX)
-    set(ohos_clang "${OHOS_SOURCE_ROOT}/prebuilts/clang/ohos/linux-x86_64/llvm/bin/clang++")
-    if(EXISTS "${ohos_clang}")
-        set(DMS_HOST_TEST_CXX "${ohos_clang}")
+    set(ohos_cxx "${OHOS_SOURCE_ROOT}/prebuilts/clang/ohos/linux-x86_64/llvm/bin/clang++")
+    if(EXISTS "${ohos_cxx}")
+        set(DMS_HOST_TEST_CXX "${ohos_cxx}")
     endif()
 endif()
-# The compiler of C follows the compiler of C++: clang stands next to clang++, gcc next to g++, and
-# cc next to c++, also for names with a version, such as g++-13 and gcc-13. A toolchain that is not
+# The compiler of C follows the compiler of C++: the C compiler stands next to the C++ compiler, as
+# gcc next to g++ and cc next to c++, also for names with a version, such as g++-13 and gcc-13. A
+# toolchain that is not
 # in the PATH of the host, or a host without cc, compiles securec as well. The file next to the
 # compiler of C++ is used first, then the one next to the file it leads to when it is a link. When
 # neither exists, CMake looks for the name alone, as it does when the compiler of C++ has none of
@@ -123,7 +124,7 @@ set(DMS_HOST_TEST_GOOGLETEST_DIR "${OHOS_SOURCE_ROOT}/third_party/googletest" CA
 set(DMS_HOST_TEST_JSON_INCLUDE_DIR "${OHOS_SOURCE_ROOT}/third_party/json/single_include" CACHE PATH
     "The directory that has nlohmann/json.hpp.")
 # A sanitizer finds the errors that a run without it misses, such as a use of an object after its
-# deletion. Example: -DDMS_HOST_TEST_SANITIZE=address
+# deletion. Example: -D DMS_HOST_TEST_SANITIZE=address
 set(DMS_HOST_TEST_SANITIZE "" CACHE STRING
     "The sanitizer of the host test: address, undefined, or empty for none.")
 if(DMS_HOST_TEST_SANITIZE)
@@ -305,7 +306,7 @@ target_compile_definitions(dms_host_test_build INTERFACE ${DMS_PRODUCT_DEFINES})
 target_compile_options(dms_host_test_build INTERFACE
     -include "${DMS_HOST_TEST_DIR}/stubs/host_compatibility.h" -w -Wno-narrowing)
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    # The clang of the source tree reports a narrowing as an error even with -w.
+    # The C++ compiler of the source tree reports a narrowing as an error even with -w.
     target_compile_options(dms_host_test_build INTERFACE -Wno-c++11-narrowing)
 endif()
 target_compile_features(dms_host_test_build INTERFACE cxx_std_17)

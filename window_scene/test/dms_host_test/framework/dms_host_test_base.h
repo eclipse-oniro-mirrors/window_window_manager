@@ -154,8 +154,8 @@ protected:
         Rosen::ScreenChangeReason reason = Rosen::ScreenChangeReason::DEFAULT);
 
     // The listener of the SceneBoard that is registered with DMS. A test states what DMS must
-    // report to it as an expectation:
-    //     EXPECT_CALL(SceneBoardClient(), OnScreenConnectionChanged(_, ScreenEvent::CONNECTED));
+    // report to it as an expectation on the result, for example that `OnScreenConnectionChanged`
+    // is called with `_` and `ScreenEvent::CONNECTED`.
     Rosen::ScreenSessionManagerClientMock& SceneBoardClient();
 
     // The listener of the display manager clients that is registered with DMS, for every kind of

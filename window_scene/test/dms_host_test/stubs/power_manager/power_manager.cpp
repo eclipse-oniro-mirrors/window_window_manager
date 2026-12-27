@@ -51,7 +51,7 @@ size_t PowerStub::CountCalls(const std::string& name) const
 {
     return static_cast<size_t>(std::count_if(calls.begin(), calls.end(), [&name](const std::string& call) {
         if (name == "WakeupDevice") {
-            return call.compare(0, 12, "WakeupDevice") == 0;
+            return call.rfind("WakeupDevice", 0) == 0;
         }
         // A name that ends with a colon is a prefix, such as "WakeupDevice:".
         if (!name.empty() && name.back() == ':') {

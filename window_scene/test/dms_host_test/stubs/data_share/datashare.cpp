@@ -98,13 +98,15 @@ void DataShareStub::NotifyChange(const std::string& uri)
             observers.push_back(entry.second.GetRefPtr());
         }
     }
-    NotifyQueue().Post([observers]() {
-        for (auto* observer : observers) {
-            if (observer != nullptr) {
-                observer->OnChange();
+    NotifyQueue().Post(
+        [observers]() {
+            for (auto* observer : observers) {
+                if (observer != nullptr) {
+                    observer->OnChange();
+                }
             }
-        }
-    }, "NotifyChange", 0);
+        },
+        "NotifyChange", 0);
 }
 
 std::vector<const AAFwk::IDataAbilityObserver*> DataShareStub::ObserversOf(const std::string& uri) const

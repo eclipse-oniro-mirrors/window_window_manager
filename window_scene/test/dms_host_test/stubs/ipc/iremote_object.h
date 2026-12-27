@@ -69,7 +69,7 @@ public:
             TEST_SERVICE_DEATH_RECIPIENT,
         };
 
-        virtual ~DeathRecipient() override = default;
+        ~DeathRecipient() override = default;
         virtual void OnRemoteDied(const wptr<IRemoteObject>& object) = 0;
     };
 

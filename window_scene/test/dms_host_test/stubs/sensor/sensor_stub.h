@@ -25,6 +25,7 @@
 #ifndef DMS_HOST_TEST_STUBS_SENSOR_STUB_H
 #define DMS_HOST_TEST_STUBS_SENSOR_STUB_H
 
+#include <algorithm>
 #include <cstring>
 #include <map>
 #include <string>
@@ -81,7 +82,7 @@ public:
     {
         static_assert(std::is_trivially_copyable<T>::value, "sensor data must be copyable as bytes");
         uint8_t buffer[sizeof(T)];
-        std::memcpy(buffer, &data, sizeof(T));
+        std::copy_n(reinterpret_cast<const uint8_t*>(&data), sizeof(T), buffer);
         SensorEvent event;
         event.sensorTypeId = sensorTypeId;
         event.timestamp = timestamp;

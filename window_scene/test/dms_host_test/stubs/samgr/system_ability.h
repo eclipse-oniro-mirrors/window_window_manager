@@ -84,8 +84,8 @@ protected:
     bool OnStartFail(int32_t errCode);
     bool CancelIdle();
     static void StopAbility(int32_t systemAbilityId);
-    SystemAbility(bool runOnCreate = false);
-    SystemAbility(int32_t systemAbilityId, bool runOnCreate = false);
+    explicit SystemAbility(bool runOnCreate = false);
+    explicit SystemAbility(int32_t systemAbilityId, bool runOnCreate = false);
     virtual ~SystemAbility();
     SystemAbilityState GetAbilityState();
     virtual void OnDeviceLevelChanged(int32_t type, int32_t level, std::string& action);

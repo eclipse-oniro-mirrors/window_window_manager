@@ -33,7 +33,7 @@
 | DMS 依赖几十个系统库和系统服务，主机上都没有 | 按来源的库分目录编写替身（`stubs/`）。替身的头文件与产品头文件的路径相同，在 include 路径中排在最前面，DMS 源码包含到的就是替身。DMS 的源码直接引用仓库中的文件，不复制 |
 | 少数产品文件在主机上无法原样编译或运行 | 6 个文件由主机实现代替，10 个文件编译打了补丁的副本。产品文件本身不修改，清单见 `dms_host_test.md` 第 5.3 节 |
 | DMS 大量使用异步任务和定时器 | 假队列加假时钟，没有线程。投递的任务由用例调用 `RunPendingTasks()` 执行；`AdvanceTime(ms)` 推进时间，延迟任务随之到期 |
-| 产品代码会等待其他线程完成工作 | 带时限的等待在主机上立即结束。用例用 `WhileWaitingForAConditionVariable(action)` 安排等待期间做的事，用 `LetTheNextWaitReachItsTimeLimit()` 让等待按超时结束 |
+| 产品代码会等待其它线程完成工作 | 带时限的等待在主机上立即结束。用例用 `WhileWaitingForAConditionVariable(action)` 安排等待期间做的事，用 `LetTheNextWaitReachItsTimeLimit()` 让等待按超时结束 |
 | 用例之间互相影响 | 每个用例新建一个 DMS 实例，用例结束后销毁。DMS 的构造函数是 protected 的，框架用派生类创建实例并替换单例指针，产品代码不用改。需要时用 `--isolate` 让每个用例独占一个进程 |
 | 设备形态在一个进程中不能改变 | 产品代码在进程启动时读取一次启动参数，所以一个进程是一种设备。手机用例共用一个进程；折叠屏等设备的每个用例，由测试程序启动一个带启动参数的进程 |
 | 重构之后用例要还能用 | 用例只通过接口 `IScreenSessionManager` 调用 DMS，只断言从外部能看到的结果，不断言内部的类、私有成员和函数的调用顺序 |
@@ -52,14 +52,14 @@
 ### 3.1 准备
 
 - 一份 OpenHarmony 源码树。框架直接引用其中的产品源码、googletest、securec 和 json，不需要编译整个系统，也不需要下载预置工具。
-- 新主机上先执行下面的命令，安装编译工具并取出这三个仓库。第二条在源码根目录执行，完整同步过的源码树可以跳过；其他系统安装同名的工具：
+- 新主机上先执行下面的命令，安装编译工具并取出这三个仓库。第二条在源码根目录执行，完整同步过的源码树可以跳过；其它系统安装同名的工具：
 
   ```bash
   sudo apt install -y build-essential cmake python3        # CMake、make、python3、gcc、g++，Ubuntu 和 Debian
   repo sync third_party/googletest third_party/bounds_checking_function third_party/json
   ```
 
-- 编译器优先用源码树中预置的 clang，没有时自动改用主机的 gcc 和 g++，两者的用例结果相同。
+- 编译器优先用源码树中预置的 LLVM 编译器，没有时自动改用主机的 gcc 和 g++，两者的用例结果相同。
 - 下面的命令都在 `window_scene/test/dms_host_test/` 目录下执行。
 
 ### 3.2 编译和运行
@@ -76,16 +76,16 @@
 - **耗时。** 第一次构建约 50 秒（`-j 8`）。之后只编译有改动的文件：没有改动时约 0.3 秒，只改一个用例文件时约 4 秒。运行 <!-- GEN:tests:total -->695<!-- /GEN --> 个用例不到 1 秒。
 - **过滤条件的写法**与 gtest 的 `--gtest_filter` 相同：`测试类.*` 选中一组，`测试类.用例名` 选中一个，`A.*:B.*` 选中多组。
 - **输出。** 每个用例有 `[ RUN ]` 和 `[ OK ]` 两行；失败的用例以 `[  FAILED  ]` 开头，原因打印在它的 `[ RUN ]` 行之后。过滤条件没有选中任何用例时，程序以退出码 2 结束，不会显示通过。
-- **`--isolate` 的用途。** 一个用例单独运行时通过、与其他用例一起运行时失败，用它确认是否与上一个用例留下的状态有关。
+- **`--isolate` 的用途。** 一个用例单独运行时通过、与其它用例一起运行时失败，用它确认是否与上一个用例留下的状态有关。
 - **一致性报告。** `./run.sh --report` 在用例之后列出需要处理的事项，每项都写明下一步做什么：还没有用例的声明、通知和回调；没有归组的声明；设计文档还没有说明的测试文件；主机侧没有定义的编译宏；产品代码新增的等待、线程和休眠。它同时更新文档中的数字，`git status` 中文档有改动时，把它们与代码一起提交。平时的 `./run.sh` 只编译和运行用例；拉取或合并上游之后先运行 `./run.sh --report`。
 - **换编译器或打开 sanitizer**，需要自己配置一次构建目录，之后的 `./run.sh` 沿用这些设置：
 
   ```bash
-  cmake -S . -B ~/.cache/dms_host_test -DDMS_HOST_TEST_CXX=g++ -DDMS_HOST_TEST_SANITIZE=address
+  cmake -S . -B ~/.cache/dms_host_test -D DMS_HOST_TEST_CXX=g++ -D DMS_HOST_TEST_SANITIZE=address
   ./run.sh
   ```
 
-  默认的 clang 不带主机侧的 sanitizer 运行库，打开 sanitizer 要换用 g++。
+  默认的编译器不带主机侧的 sanitizer 运行库，打开 sanitizer 要换用 g++。
 
 ### 3.3 调试
 
@@ -234,7 +234,7 @@ HWTEST_F(ScreenActiveModeExampleTest, KeepsActiveModeWhenRenderServiceFails, Tes
 **写用例时要遵守的约定：**
 
 - 调用 DMS 只用 `Dms()`，它返回接口 `IScreenSessionManager` 的引用。用例中不包含产品的头文件，不使用具体的类，也不调用只在具体类上才有的方法。
-- 断言只写从外部能看到的结果：接口的返回值、发给两个监听者的报告、DMS 发给其他服务的调用、之后调用接口得到的回答。不断言 DMS 内部由哪个类或函数处理、私有成员的值和内部函数的调用顺序，因为重构会改变这些内容。
+- 断言只写从外部能看到的结果：接口的返回值、发给两个监听者的报告、DMS 发给其它服务的调用、之后调用接口得到的回答。不断言 DMS 内部由哪个类或函数处理、私有成员的值和内部函数的调用顺序，因为重构会改变这些内容。
 - 触发事件后调用 `RunPendingTasks()` 执行 DMS 投递的任务；不用 sleep。
 - 实际行为与预期不一致时，不要直接把当前行为写进断言。先记录为疑似问题，确认后再决定是修改产品代码还是调整用例。已经发现的疑似问题见 `dms_host_test.md` 第 12 节。
 

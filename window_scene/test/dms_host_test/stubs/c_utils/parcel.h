@@ -27,6 +27,7 @@
 #ifndef DMS_HOST_TEST_STUBS_PARCEL_H
 #define DMS_HOST_TEST_STUBS_PARCEL_H
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -199,325 +200,145 @@ public:
         return error_;
     }
 
-#define DMS_HOST_TEST_PARCEL_POD(typeName, funcName)                          \
-    bool Write##funcName(typeName value)                                      \
-    {                                                                         \
-        Append(&value, sizeof(value));                                        \
-        return true;                                                          \
-    }                                                                         \
-    typeName Read##funcName()                                                 \
-    {                                                                         \
-        typeName value {};                                                    \
-        ReadPod(value);                                                       \
-        return value;                                                         \
-    }                                                                         \
-    bool Read##funcName(typeName& value)                                      \
-    {                                                                         \
-        return ReadPod(value);                                                \
-    }
+    // The values of the fixed-width types, of strings, and of vectors of them. A Write function
+    // appends the value, a Read function reads one: "parcel_values.h" defines them.
+    bool WriteBool(bool value);
+    bool ReadBool();
+    bool ReadBool(bool& value);
+    bool WriteInt8(int8_t value);
+    int8_t ReadInt8();
+    bool ReadInt8(int8_t& value);
+    bool WriteUint8(uint8_t value);
+    uint8_t ReadUint8();
+    bool ReadUint8(uint8_t& value);
+    bool WriteInt16(int16_t value);
+    int16_t ReadInt16();
+    bool ReadInt16(int16_t& value);
+    bool WriteUint16(uint16_t value);
+    uint16_t ReadUint16();
+    bool ReadUint16(uint16_t& value);
+    bool WriteInt32(int32_t value);
+    int32_t ReadInt32();
+    bool ReadInt32(int32_t& value);
+    bool WriteUint32(uint32_t value);
+    uint32_t ReadUint32();
+    bool ReadUint32(uint32_t& value);
+    bool WriteInt64(int64_t value);
+    int64_t ReadInt64();
+    bool ReadInt64(int64_t& value);
+    bool WriteUint64(uint64_t value);
+    uint64_t ReadUint64();
+    bool ReadUint64(uint64_t& value);
+    bool WriteFloat(float value);
+    float ReadFloat();
+    bool ReadFloat(float& value);
+    bool WriteDouble(double value);
+    double ReadDouble();
+    bool ReadDouble(double& value);
 
-    DMS_HOST_TEST_PARCEL_POD(bool, Bool)
-    DMS_HOST_TEST_PARCEL_POD(int8_t, Int8)
-    DMS_HOST_TEST_PARCEL_POD(uint8_t, Uint8)
-    DMS_HOST_TEST_PARCEL_POD(int16_t, Int16)
-    DMS_HOST_TEST_PARCEL_POD(uint16_t, Uint16)
-    DMS_HOST_TEST_PARCEL_POD(int32_t, Int32)
-    DMS_HOST_TEST_PARCEL_POD(uint32_t, Uint32)
-    DMS_HOST_TEST_PARCEL_POD(int64_t, Int64)
-    DMS_HOST_TEST_PARCEL_POD(uint64_t, Uint64)
-    DMS_HOST_TEST_PARCEL_POD(float, Float)
-    DMS_HOST_TEST_PARCEL_POD(double, Double)
-#undef DMS_HOST_TEST_PARCEL_POD
+    bool WriteBoolVector(const std::vector<bool>& values);
+    bool ReadBoolVector(std::vector<bool>& values);
+    bool ReadBoolVector(std::vector<bool>* values);
+    bool WriteInt8Vector(const std::vector<int8_t>& values);
+    bool ReadInt8Vector(std::vector<int8_t>& values);
+    bool ReadInt8Vector(std::vector<int8_t>* values);
+    bool WriteInt16Vector(const std::vector<int16_t>& values);
+    bool ReadInt16Vector(std::vector<int16_t>& values);
+    bool ReadInt16Vector(std::vector<int16_t>* values);
+    bool WriteInt32Vector(const std::vector<int32_t>& values);
+    bool ReadInt32Vector(std::vector<int32_t>& values);
+    bool ReadInt32Vector(std::vector<int32_t>* values);
+    bool WriteInt64Vector(const std::vector<int64_t>& values);
+    bool ReadInt64Vector(std::vector<int64_t>& values);
+    bool ReadInt64Vector(std::vector<int64_t>* values);
+    bool WriteUInt8Vector(const std::vector<uint8_t>& values);
+    bool ReadUInt8Vector(std::vector<uint8_t>& values);
+    bool ReadUInt8Vector(std::vector<uint8_t>* values);
+    bool WriteUInt16Vector(const std::vector<uint16_t>& values);
+    bool ReadUInt16Vector(std::vector<uint16_t>& values);
+    bool ReadUInt16Vector(std::vector<uint16_t>* values);
+    bool WriteUInt32Vector(const std::vector<uint32_t>& values);
+    bool ReadUInt32Vector(std::vector<uint32_t>& values);
+    bool ReadUInt32Vector(std::vector<uint32_t>* values);
+    bool WriteUInt64Vector(const std::vector<uint64_t>& values);
+    bool ReadUInt64Vector(std::vector<uint64_t>& values);
+    bool ReadUInt64Vector(std::vector<uint64_t>* values);
+    bool WriteFloatVector(const std::vector<float>& values);
+    bool ReadFloatVector(std::vector<float>& values);
+    bool ReadFloatVector(std::vector<float>* values);
+    bool WriteDoubleVector(const std::vector<double>& values);
+    bool ReadDoubleVector(std::vector<double>& values);
+    bool ReadDoubleVector(std::vector<double>* values);
+    bool WriteStringVector(const std::vector<std::string>& values);
+    bool ReadStringVector(std::vector<std::string>& values);
+    bool ReadStringVector(std::vector<std::string>* values);
+    bool WriteString16Vector(const std::vector<std::u16string>& values);
+    bool ReadString16Vector(std::vector<std::u16string>& values);
+    bool ReadString16Vector(std::vector<std::u16string>* values);
 
-    bool WritePointer(uintptr_t value)
-    {
-        return WriteUint64(static_cast<uint64_t>(value));
-    }
+    // What the functions of the vectors of values call for every item, see "parcel_values.h".
+    template <typename T, typename Write>
+    bool WriteEach(const std::vector<T>& values, Write write);
+    template <typename T, typename Read>
+    bool ReadEach(std::vector<T>& values, Read read);
+    template <typename T, typename Read>
+    bool ReadEach(std::vector<T>* values, Read read);
 
-    uintptr_t ReadPointer()
-    {
-        return static_cast<uintptr_t>(ReadUint64());
-    }
+    bool WriteBuffer(const void* data, size_t size);
 
-#define DMS_HOST_TEST_PARCEL_VECTOR(typeName, funcName, writeItem, readItem)  \
-    bool Write##funcName(const std::vector<typeName>& values)                  \
-    {                                                                         \
-        WriteInt32(static_cast<int32_t>(values.size()));                       \
-        for (const auto& value : values) {                                     \
-            if (!writeItem(value)) {                                           \
-                return false;                                                  \
-            }                                                                  \
-        }                                                                      \
-        return true;                                                           \
-    }                                                                          \
-    bool Read##funcName(std::vector<typeName>& values)                         \
-    {                                                                         \
-        int32_t size = ReadInt32();                                            \
-        if (error_ || size < 0 || static_cast<size_t>(size) > GetReadableBytes()) { \
-            error_ = true;                                                     \
-            return false;                                                      \
-        }                                                                      \
-        values.clear();                                                        \
-        typeName value {};                                                     \
-        for (int32_t i = 0; i < size; i++) {                                   \
-            if (!readItem(value)) {                                            \
-                return false;                                                  \
-            }                                                                  \
-            values.push_back(value);                                            \
-        }                                                                      \
-        return true;                                                           \
-    }                                                                          \
-    bool Read##funcName(std::vector<typeName>* values)                         \
-    {                                                                         \
-        if (values == nullptr) {                                               \
-            return false;                                                      \
-        }                                                                      \
-        return Read##funcName(*values);                                        \
-    }
+    bool WriteBufferAddTerminator(const void* data, size_t size, size_t typeSize);
 
-    DMS_HOST_TEST_PARCEL_VECTOR(bool, BoolVector, WriteBool, ReadBool)
-    DMS_HOST_TEST_PARCEL_VECTOR(int8_t, Int8Vector, WriteInt8, ReadInt8)
-    DMS_HOST_TEST_PARCEL_VECTOR(int16_t, Int16Vector, WriteInt16, ReadInt16)
-    DMS_HOST_TEST_PARCEL_VECTOR(int32_t, Int32Vector, WriteInt32, ReadInt32)
-    DMS_HOST_TEST_PARCEL_VECTOR(int64_t, Int64Vector, WriteInt64, ReadInt64)
-    DMS_HOST_TEST_PARCEL_VECTOR(uint8_t, UInt8Vector, WriteUint8, ReadUint8)
-    DMS_HOST_TEST_PARCEL_VECTOR(uint16_t, UInt16Vector, WriteUint16, ReadUint16)
-    DMS_HOST_TEST_PARCEL_VECTOR(uint32_t, UInt32Vector, WriteUint32, ReadUint32)
-    DMS_HOST_TEST_PARCEL_VECTOR(uint64_t, UInt64Vector, WriteUint64, ReadUint64)
-    DMS_HOST_TEST_PARCEL_VECTOR(float, FloatVector, WriteFloat, ReadFloat)
-    DMS_HOST_TEST_PARCEL_VECTOR(double, DoubleVector, WriteDouble, ReadDouble)
-    DMS_HOST_TEST_PARCEL_VECTOR(std::string, StringVector, WriteString, ReadString)
-    DMS_HOST_TEST_PARCEL_VECTOR(std::u16string, String16Vector, WriteString16, ReadString16)
-#undef DMS_HOST_TEST_PARCEL_VECTOR
+    const uint8_t* ReadBuffer(size_t size);
 
-    bool WriteBuffer(const void* data, size_t size)
-    {
-        if (data == nullptr && size != 0) {
-            error_ = true;
-            return false;
-        }
-        WriteInt32(static_cast<int32_t>(size));
-        Append(data, size);
-        return true;
-    }
+    const uint8_t* ReadBuffer(size_t size, bool isValidate);
 
-    bool WriteBufferAddTerminator(const void* data, size_t size, size_t typeSize)
-    {
-        if (!WriteBuffer(data, size)) {
-            return false;
-        }
-        std::vector<uint8_t> terminator(typeSize, 0);
-        Append(terminator.data(), typeSize);
-        return true;
-    }
+    bool WriteUnpadBuffer(const void* data, size_t size);
 
-    const uint8_t* ReadBuffer(size_t size)
-    {
-        return ReadBuffer(size, true);
-    }
+    const uint8_t* ReadUnpadBuffer(size_t size);
 
-    const uint8_t* ReadBuffer(size_t size, bool isValidate)
-    {
-        int32_t length = ReadInt32();
-        if (error_ || length < 0 || static_cast<size_t>(length) < size ||
-            static_cast<size_t>(length) > GetReadableBytes()) {
-            error_ = true;
-            return nullptr;
-        }
-        const uint8_t* current = data_.data() + readPos_;
-        readPos_ += static_cast<size_t>(length);
-        if (isValidate && length == 0) {
-            return nullptr;
-        }
-        return current;
-    }
+    bool WriteCString(const char* value);
 
-    bool WriteUnpadBuffer(const void* data, size_t size)
-    {
-        if (data == nullptr && size != 0) {
-            error_ = true;
-            return false;
-        }
-        Append(data, size);
-        return true;
-    }
+    const char* ReadCString();
 
-    const uint8_t* ReadUnpadBuffer(size_t size)
-    {
-        if (size > GetReadableBytes()) {
-            error_ = true;
-            return nullptr;
-        }
-        const uint8_t* current = data_.data() + readPos_;
-        readPos_ += size;
-        return current;
-    }
+    bool WriteString(const std::string& value);
 
-    bool WriteCString(const char* value)
-    {
-        if (value == nullptr) {
-            return WriteInt32(-1);
-        }
-        size_t length = strlen(value) + 1;
-        WriteInt32(static_cast<int32_t>(length));
-        Append(value, length);
-        return true;
-    }
+    bool WriteString8WithLength(const char* value, size_t len);
 
-    const char* ReadCString()
-    {
-        int32_t length = ReadInt32();
-        if (error_ || length <= 0 || static_cast<size_t>(length) > GetReadableBytes()) {
-            error_ = true;
-            return nullptr;
-        }
-        const char* current = reinterpret_cast<const char*>(data_.data() + readPos_);
-        readPos_ += static_cast<size_t>(length);
-        return current;
-    }
+    const std::string ReadString();
 
-    bool WriteString(const std::string& value)
-    {
-        return WriteString8WithLength(value.c_str(), value.size());
-    }
+    bool ReadString(std::string& value);
 
-    bool WriteString8WithLength(const char* value, size_t len)
-    {
-        WriteInt32(static_cast<int32_t>(len));
-        Append(value, len);
-        return true;
-    }
+    bool WriteString16(const std::u16string& value);
 
-    const std::string ReadString()
-    {
-        std::string value;
-        ReadString(value);
-        return value;
-    }
+    bool WriteString16WithLength(const char16_t* value, size_t len);
 
-    bool ReadString(std::string& value)
-    {
-        int32_t length = ReadInt32();
-        if (error_ || length < 0 || static_cast<size_t>(length) > GetReadableBytes()) {
-            error_ = true;
-            return false;
-        }
-        value.assign(reinterpret_cast<const char*>(data_.data() + readPos_), static_cast<size_t>(length));
-        readPos_ += static_cast<size_t>(length);
-        return true;
-    }
+    const std::u16string ReadString16();
 
-    bool WriteString16(const std::u16string& value)
-    {
-        return WriteString16WithLength(value.c_str(), value.size());
-    }
+    bool ReadString16(std::u16string& value);
 
-    bool WriteString16WithLength(const char16_t* value, size_t len)
-    {
-        WriteInt32(static_cast<int32_t>(len));
-        Append(value, len * sizeof(char16_t));
-        return true;
-    }
+    bool WriteParcelable(const Parcelable* object);
 
-    const std::u16string ReadString16()
-    {
-        std::u16string value;
-        ReadString16(value);
-        return value;
-    }
-
-    bool ReadString16(std::u16string& value)
-    {
-        int32_t length = ReadInt32();
-        if (error_ || length < 0 || static_cast<size_t>(length) * sizeof(char16_t) > GetReadableBytes()) {
-            error_ = true;
-            return false;
-        }
-        value.assign(reinterpret_cast<const char16_t*>(data_.data() + readPos_), static_cast<size_t>(length));
-        readPos_ += static_cast<size_t>(length) * sizeof(char16_t);
-        return true;
-    }
-
-    bool WriteParcelable(const Parcelable* object)
-    {
-        if (object == nullptr) {
-            return WriteInt32(0);
-        }
-        WriteInt32(1);
-        return object->Marshalling(*this);
-    }
-
-    bool WriteStrongParcelable(const sptr<Parcelable>& object)
-    {
-        return WriteParcelable(object.GetRefPtr());
-    }
+    bool WriteStrongParcelable(const sptr<Parcelable>& object);
 
     template <typename T>
-    bool WriteParcelable(const std::vector<sptr<T>>& objects)
-    {
-        WriteInt32(static_cast<int32_t>(objects.size()));
-        for (const auto& object : objects) {
-            if (!WriteParcelable(object.GetRefPtr())) {
-                return false;
-            }
-        }
-        return true;
-    }
+    bool WriteParcelable(const std::vector<sptr<T>>& objects);
 
     template <typename T>
-    T* ReadParcelable()
-    {
-        int32_t size = ReadInt32();
-        if (error_ || size == 0) {
-            return nullptr;
-        }
-        return T::Unmarshalling(*this);
-    }
+    T* ReadParcelable();
 
     template <typename T>
-    sptr<T> ReadStrongParcelable()
-    {
-        return sptr<T>(ReadParcelable<T>());
-    }
+    sptr<T> ReadStrongParcelable();
 
     template <typename T>
-    bool ReadParcelable(std::vector<sptr<T>>* objects)
-    {
-        if (objects == nullptr) {
-            return false;
-        }
-        int32_t size = ReadInt32();
-        if (error_ || size < 0 || static_cast<size_t>(size) > GetReadableBytes()) {
-            error_ = true;
-            return false;
-        }
-        objects->clear();
-        for (int32_t i = 0; i < size; i++) {
-            sptr<T> object = ReadStrongParcelable<T>();
-            if (object == nullptr) {
-                return false;
-            }
-            objects->push_back(object);
-        }
-        return true;
-    }
+    bool ReadParcelable(std::vector<sptr<T>>* objects);
 
     // Same split as on the device: a null object is encoded by T::Marshalling, a present object is
     // written as a remote object.
     template <typename T>
-    bool WriteObject(const sptr<T>& object)
-    {
-        if (object == nullptr) {
-            return T::Marshalling(*this, object);
-        }
-        return WriteRemoteObject(object.GetRefPtr());
-    }
+    bool WriteObject(const sptr<T>& object);
 
     template <typename T>
-    sptr<T> ReadObject()
-    {
-        return sptr<T>(T::Unmarshalling(*this));
-    }
+    sptr<T> ReadObject();
 
     virtual bool WriteRemoteObject(const sptr<IRemoteObject>& object)
     {
@@ -575,7 +396,7 @@ protected:
             error_ = true;
             return false;
         }
-        memcpy(&value, data_.data() + readPos_, sizeof(T));
+        std::copy_n(data_.data() + readPos_, sizeof(T), reinterpret_cast<uint8_t*>(&value));
         readPos_ += sizeof(T);
         return true;
     }
@@ -639,4 +460,8 @@ private:
 };
 
 } // namespace OHOS
+// The definitions of the members that parcel.h declares after this class.
+#include "parcel_values.h"
+#include "parcel_content.h"
+
 #endif // DMS_HOST_TEST_STUBS_PARCEL_H

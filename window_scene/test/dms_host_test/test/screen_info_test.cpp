@@ -506,7 +506,8 @@ HWTEST_F(ScreenActiveModeTest, AnswersErrorToNonSystemCaller, TestSize.Level1)
  */
 HWTEST_F(ScreenActiveModeTest, KeepsActiveModeWhenRenderServiceFails, TestSize.Level1)
 {
-    DmsHostTest::RsStub::Instance().SetResult("SetScreenActiveMode", static_cast<int32_t>(StatusCode::SCREEN_NOT_FOUND));
+    DmsHostTest::RsStub::Instance().SetResult("SetScreenActiveMode",
+        static_cast<int32_t>(StatusCode::SCREEN_NOT_FOUND));
 
     EXPECT_EQ(Dms().SetScreenActiveMode(BUILT_IN_SCREEN_ID, MODE_OF_90_HZ), DMError::DM_ERROR_RENDER_SERVICE_FAILED);
     RunPendingTasks();

@@ -118,8 +118,10 @@ HWTEST_F(MultiScreenModeOnPhoneTest, AnswersErrorForTheModeOfTwoScreensOnAPhone,
 {
     ConnectSecondScreen();
 
-    EXPECT_EQ(Dms().SetMultiScreenMode(BUILT_IN_SCREEN_ID, SECOND_SCREEN_ID, MIRROR), DMError::DM_ERROR_INVALID_MODE_ID);
-    EXPECT_EQ(Dms().SetMultiScreenMode(BUILT_IN_SCREEN_ID, SECOND_SCREEN_ID, EXTEND), DMError::DM_ERROR_INVALID_MODE_ID);
+    EXPECT_EQ(Dms().SetMultiScreenMode(BUILT_IN_SCREEN_ID, SECOND_SCREEN_ID, MIRROR),
+        DMError::DM_ERROR_INVALID_MODE_ID);
+    EXPECT_EQ(Dms().SetMultiScreenMode(BUILT_IN_SCREEN_ID, SECOND_SCREEN_ID, EXTEND),
+        DMError::DM_ERROR_INVALID_MODE_ID);
 }
 
 /**
@@ -148,13 +150,14 @@ HWTEST_F(MultiScreenModeOnPhoneTest, LetsTheDaemonOfTheDebuggingConnectionSetThe
     ConnectSecondScreen();
     const CallerScope caller(CallerKind::HDCD);
 
-    EXPECT_EQ(Dms().SetMultiScreenMode(BUILT_IN_SCREEN_ID, SECOND_SCREEN_ID, MIRROR), DMError::DM_ERROR_INVALID_MODE_ID);
+    EXPECT_EQ(Dms().SetMultiScreenMode(BUILT_IN_SCREEN_ID, SECOND_SCREEN_ID, MIRROR),
+        DMError::DM_ERROR_INVALID_MODE_ID);
 }
 
 /**
  * @tc.name: LaysTheSecondScreenOutWhereItTouchesTheBuiltInScreen
  * @tc.desc: A client says where the second screen is, at the right end of the built-in screen. DMS
- *           answers success and passes the places of the two screens to RenderService
+ *           answers success and passes the positions of the two screens to RenderService
  * @tc.type: FUNC
  */
 HWTEST_F(MultiScreenModeOnPhoneTest, LaysTheSecondScreenOutWhereItTouchesTheBuiltInScreen, TestSize.Level1)

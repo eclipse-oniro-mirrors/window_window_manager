@@ -38,7 +38,7 @@ enum {
 class AbilityConnection : public AAFwk::AbilityConnectionStub {
 public:
     AbilityConnection() = default;
-    ~AbilityConnection() = default;
+    ~AbilityConnection() override = default;
 
     void OnAbilityConnectDone(const AppExecFwk::ElementName& element, const sptr<IRemoteObject>& remoteObject,
         int resultCode) override;

@@ -110,7 +110,8 @@ HWTEST_F(VirtualScreenSettingTest, PassesTheReleaseOfTheBlockedWindowsToTheWindo
  *           manager service nothing
  * @tc.type: FUNC
  */
-HWTEST_F(VirtualScreenSettingTest, AnswersErrorToACallerThatIsNotASystemApplicationForTheBlockedWindows, TestSize.Level1)
+HWTEST_F(VirtualScreenSettingTest, AnswersErrorToACallerThatIsNotASystemApplicationForTheBlockedWindows,
+    TestSize.Level1)
 {
     const CallerScope caller(CallerKind::NON_SYSTEM_APP);
 
@@ -144,7 +145,8 @@ HWTEST_F(VirtualScreenSettingTest, ReportsTheSurfacesThatAVirtualScreenMustNotSh
  *           client named
  * @tc.type: FUNC
  */
-HWTEST_F(VirtualScreenSettingTest, AsksTheSceneBoardForTheSurfacesOfTheWindowsThatAVirtualScreenMustNotShow, TestSize.Level1)
+HWTEST_F(VirtualScreenSettingTest, AsksTheSceneBoardForTheSurfacesOfTheWindowsThatAVirtualScreenMustNotShow,
+    TestSize.Level1)
 {
     const ScreenId screenId = CreateVirtualScreen();
     RunPendingTasks();
@@ -185,7 +187,9 @@ HWTEST_F(VirtualScreenSettingTest, PassesTheKindsOfWindowsThatAVirtualScreenMust
  *           show. DMS reports nothing to the client of the SceneBoard
  * @tc.type: FUNC
  */
-HWTEST_F(VirtualScreenSettingTest, ReportsNothingAboutBlockedWindowsToTheSceneBoardForACallerThatIsNotASystemApplication,
+HWTEST_F(
+    VirtualScreenSettingTest,
+    ReportsNothingAboutBlockedWindowsToTheSceneBoardForACallerThatIsNotASystemApplication,
     TestSize.Level1)
 {
     const ScreenId screenId = CreateVirtualScreen();
@@ -327,7 +331,8 @@ HWTEST_F(VirtualScreenSettingTest, AnswersErrorForTheRotationOfTheCanvasOfAScree
  *           virtual screen. DMS answers an error and passes nothing to RenderService
  * @tc.type: FUNC
  */
-HWTEST_F(VirtualScreenSettingTest, AnswersErrorToACallerThatIsNotASystemApplicationForTheRotationOfTheCanvas, TestSize.Level1)
+HWTEST_F(VirtualScreenSettingTest, AnswersErrorToACallerThatIsNotASystemApplicationForTheRotationOfTheCanvas,
+    TestSize.Level1)
 {
     const ScreenId screenId = CreateVirtualScreen();
     const CallerScope caller(CallerKind::NON_SYSTEM_APP);
@@ -450,7 +455,8 @@ HWTEST_F(VirtualScreenSettingTest, AnswersErrorWhenRenderServiceRejectsTheRefres
  *           of a virtual screen. DMS answers an error and passes nothing to RenderService
  * @tc.type: FUNC
  */
-HWTEST_F(VirtualScreenSettingTest, AnswersErrorToACallerThatIsNotASystemApplicationForTheRefreshInterval, TestSize.Level1)
+HWTEST_F(VirtualScreenSettingTest, AnswersErrorToACallerThatIsNotASystemApplicationForTheRefreshInterval,
+    TestSize.Level1)
 {
     const ScreenId screenId = CreateVirtualScreen();
     const CallerScope caller(CallerKind::NON_SYSTEM_APP);
@@ -522,7 +528,8 @@ HWTEST_F(VirtualScreenSettingTest, AnswersErrorWhenRenderServiceRejectsTheHighes
  *           virtual screen. DMS answers an error and passes nothing to RenderService
  * @tc.type: FUNC
  */
-HWTEST_F(VirtualScreenSettingTest, AnswersErrorToACallerThatIsNotASystemApplicationForTheHighestRefreshRate, TestSize.Level1)
+HWTEST_F(VirtualScreenSettingTest, AnswersErrorToACallerThatIsNotASystemApplicationForTheHighestRefreshRate,
+    TestSize.Level1)
 {
     const ScreenId screenId = CreateVirtualScreen();
     const CallerScope caller(CallerKind::NON_SYSTEM_APP);
@@ -701,7 +708,8 @@ HWTEST_F(VirtualScreenSettingTest, AnswersErrorWhenRenderServiceRejectsTheCursor
     const ScreenId screenId = CreateVirtualScreen();
     RsStub::Instance().SetResult("SetVirtualScreenCursorMode", RENDER_SERVICE_ERROR);
 
-    EXPECT_EQ(Dms().SetVirtualScreenCursorMode(screenId, RSVirtualScreenCursorMode::HIDE), DMError::DM_ERROR_INVALID_PARAM);
+    EXPECT_EQ(Dms().SetVirtualScreenCursorMode(screenId, RSVirtualScreenCursorMode::HIDE),
+        DMError::DM_ERROR_INVALID_PARAM);
 }
 
 // A phone whose built-in screen is shown on a virtual screen.
@@ -795,7 +803,8 @@ HWTEST_F(MirroredVirtualScreenSettingTest, AnswersErrorWhenRenderServiceRejectsT
  *           virtual screen may show. DMS answers an error and passes nothing to RenderService
  * @tc.type: FUNC
  */
-HWTEST_F(MirroredVirtualScreenSettingTest, AnswersErrorToACallerThatIsNotASystemApplicationForTheWhiteList, TestSize.Level1)
+HWTEST_F(MirroredVirtualScreenSettingTest, AnswersErrorToACallerThatIsNotASystemApplicationForTheWhiteList,
+    TestSize.Level1)
 {
     const ScreenId virtualScreenId = CreateMirroredVirtualScreen();
     const CallerScope caller(CallerKind::NON_SYSTEM_APP);

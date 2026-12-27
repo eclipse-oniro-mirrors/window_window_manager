@@ -57,14 +57,16 @@ void CommonEventStub::PostEvent(const EventFwk::Want& want, int32_t code, const 
     const std::string action = want.GetAction();
     // A subscriber may unsubscribe while it handles the event. Iterate over a copy of the list.
     std::vector<std::shared_ptr<EventFwk::CommonEventSubscriber>> subscribers = subscribers_;
-    DeliverQueue().Post([subscribers, action, want, code, data]() {
-        for (const auto& subscriber : subscribers) {
-            const auto& events = subscriber->GetSubscribeInfo().GetMatchingSkills().GetEvents();
-            if (std::find(events.begin(), events.end(), action) != events.end()) {
-                subscriber->OnReceiveEvent(EventFwk::CommonEventData(want, code, data));
+    DeliverQueue().Post(
+        [subscribers, action, want, code, data]() {
+            for (const auto& subscriber : subscribers) {
+                const auto& events = subscriber->GetSubscribeInfo().GetMatchingSkills().GetEvents();
+                if (std::find(events.begin(), events.end(), action) != events.end()) {
+                    subscriber->OnReceiveEvent(EventFwk::CommonEventData(want, code, data));
+                }
             }
-        }
-    }, "PostEvent:" + action, 0);
+        },
+        "PostEvent:" + action, 0);
 }
 
 bool CommonEventStub::AddSubscriber(const std::shared_ptr<EventFwk::CommonEventSubscriber>& subscriber)

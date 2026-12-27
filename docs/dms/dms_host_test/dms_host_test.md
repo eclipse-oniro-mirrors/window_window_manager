@@ -32,14 +32,14 @@
 | --- | --- | --- |
 | 与现有 `dms_test_framework` 的关系 | 保留，另起新目录 | 现有内容继续用于设备上的单元测试 |
 | 运行方式 | 仅主机侧 | 用 CMake 编译，不经过 GN |
-| 编译器 | 默认用 OpenHarmony 源码树自带的 clang，可以改用主机的 g++ | 与产品使用同一个编译器，但标准库是主机的 libstdc++，不是产品的 libc++。用 `-DDMS_HOST_TEST_CXX=g++` 切换，两种编译器都已验证 |
+| 编译器 | 默认用 OpenHarmony 源码树自带的编译器，可以改用主机的 g++ | 与产品使用同一个编译器，但标准库是主机的 libstdc++，不是产品使用的 LLVM 标准库。用 `-D DMS_HOST_TEST_CXX=g++` 切换，两种编译器都已验证 |
 | 覆盖范围 | 合一架构服务端、SceneBoard 侧客户端、分离架构 `dmserver` | 第一版只支持合一架构服务端（`ScreenSessionManager`） |
 | 产品代码 | 不修改 | 6 个无法在主机上运行的产品文件由主机实现代替，10 个文件编译打了补丁的副本，见第 5.3 节 |
 | 测试库 | gtest 和 gmock | 源码树中的 `third_party/googletest`（1.17.0），沿用 `HWTEST_F` 的写法 |
 | 异步任务 | 第一版使用假队列 | 真实线程模式以后按需增加 |
 | 时间 | 队列的延迟任务和定时器由测试推进 | DMS 直接读取时钟的定时器不能加速，见第 6.3 节 |
 | 用例隔离 | 每个用例新建 DMS 实例；`--isolate` 让每个用例独占一个进程 | 见第 7 节 |
-| 默认设备 | 手机：有一块内置屏幕，不是 PC，不是折叠屏 | 用例通过 `ConfigureDms()` 换成其他形态，见第 8.2 节 |
+| 默认设备 | 手机：有一块内置屏幕，不是 PC，不是折叠屏 | 用例通过 `ConfigureDms()` 换成其它形态，见第 8.2 节 |
 | 设备形态 | 每个进程是一种设备。折叠屏设备的用例每个用例独占一个进程 | 设备形态由启动参数决定，产品代码在一个进程中只读取一次，见第 7.5 节 |
 | 交付顺序 | 先合一架构服务端，再接入另外两部分 | 首批用例覆盖屏幕接入和断开，之后按接口清单的分组补充 |
 | 用例的入口 | 接口 `IScreenSessionManager` | 用例通过基类的 `Dms()` 调用接口上的方法，不使用具体类，也不经过 proxy 和 stub 的参数读写。断言只写从外部能看到的结果，见第 13.4 节 |
@@ -97,17 +97,17 @@ CMake 中的目标：
 | 项目 | 方案 |
 | --- | --- |
 | 构建系统 | CMake 3.16 及以上 |
-| 编译器 | 默认 `<源码根>/prebuilts/clang/ohos/linux-x86_64/llvm/bin/clang++`（本机为 15.0.4）；源码树中没有这个文件时使用主机的默认编译器。`-DDMS_HOST_TEST_CXX=<编译器>` 指定其他编译器。C 代码只有 securec，它的编译器跟随 C++ 编译器，取同一套工具链里的 C 编译器：`clang++` 旁边的 `clang`，`g++` 旁边的 `gcc`，`c++` 旁边的 `cc`；都没有时使用主机的默认 C 编译器。也可以用 `-DDMS_HOST_TEST_CC=<编译器>` 指定 |
+| 编译器 | 默认 `<源码根>/prebuilts/clang/ohos/linux-x86_64/llvm/bin/clang++`（本机为 15.0.4）；源码树中没有这个文件时使用主机的默认编译器。`-D DMS_HOST_TEST_CXX=<编译器>` 指定其它编译器。C 代码只有 securec，它的编译器跟随 C++ 编译器，取同一套工具链里的 C 编译器：`clang++` 旁边的 C 编译器，`g++` 旁边的 `gcc`，`c++` 旁边的 `cc`；都没有时使用主机的默认 C 编译器。也可以用 `-D DMS_HOST_TEST_CC=<编译器>` 指定 |
 | C++ 标准 | C++17，与 `window_scene/screen_session_manager/BUILD.gn` 一致 |
 | 测试库 | gtest 和 gmock，从 `<源码根>/third_party/googletest` 编译 |
 | 产品代码用到的库 | securec 从 `<源码根>/third_party/bounds_checking_function` 编译，使用它的 `BUILD.gn` 中的编译选项，行为与设备上相同。产品代码开始使用它的新函数时，框架不需要改动 |
-| 其他依赖 | python3（配置阶段生成补丁副本和监听者 mock 的方法；运行后填写文档中的生成内容）、`third_party/json` 中的 `nlohmann/json.hpp` |
+| 其它依赖 | python3（配置阶段生成补丁副本和监听者 mock 的方法；运行后填写文档中的生成内容）、`third_party/json` 中的 `nlohmann/json.hpp` |
 | 入口 | `window_scene/test/dms_host_test/run.sh` |
 
 **新环境上先执行的命令。** `./run.sh` 只用到源码树中的三个仓库和主机上的几个工具，不需要编译整个系统，也不需要执行 `build/prebuilts_download.sh` 下载预置工具。在新主机上，或者在新检出的源码树上，先执行：
 
 ```bash
-# 1. 主机上的工具：CMake、make、python3、gcc 和 g++。以 Ubuntu、Debian 为例，其他系统安装同名的工具
+# 1. 主机上的工具：CMake、make、python3、gcc 和 g++。以 Ubuntu、Debian 为例，其它系统安装同名的工具
 sudo apt install -y build-essential cmake python3
 
 # 2. 框架用到的三个仓库。在源码根目录执行；完整执行过 repo sync 的源码树已经有它们，可以跳过
@@ -120,7 +120,7 @@ cd foundation/window/window_manager/window_scene/test/dms_host_test
 
 三个仓库提供 gtest 和 gmock、securec 和 `nlohmann/json.hpp`。源码树不是用 repo 管理时，把这三个仓库放到源码根目录的 `third_party/` 下也可以，它们在 `https://gitcode.com/openharmony/` 下的名字是 `third_party_googletest`、`third_party_bounds_checking_function` 和 `third_party_json`。
 
-预置的 clang 也由 `build/prebuilts_download.sh` 下载。源码树中有它时用它编译，没有时自动改用主机的 `g++` 和 `gcc`，两种编译器下用例的结果相同。`./run.sh` 开始构建时打印所用的两个编译器。
+预置的编译器也由 `build/prebuilts_download.sh` 下载。源码树中有它时用它编译，没有时自动改用主机的 `g++` 和 `gcc`，两种编译器下用例的结果相同。`./run.sh` 开始构建时打印所用的两个编译器。
 
 配置失败时，按报错找到缺少的部分：
 
@@ -159,13 +159,13 @@ cd foundation/window/window_manager/window_scene/test/dms_host_test
 两个需要知道的行为：
 
 1. 源码树中的 googletest 有一个问题：命令行里有它不认识的参数时（例如 `--gmock_verbose=info`），它不选择任何用例，并报告通过。因此入口程序 `framework/test_main.cpp` 遇到不以 `--gtest_` 或 `--gtest-` 开头的参数时输出错误并以退出码 2 结束。过滤条件没有匹配到任何用例时，同样以退出码 2 结束，避免把拼写错误当成通过。
-   测试程序按照测试套的名字区分手机的用例和其他设备的用例：其他设备的用例各在一个带设备启动参数的进程中运行，见第 7.5 节。
-2. CMake 选项 `-DDMS_HOST_TEST_SANITIZE=address` 或 `undefined` 打开 sanitizer。源码树自带的 clang 不带主机侧的 sanitizer 运行库，打开后链接失败。sanitizer 需要与 `-DDMS_HOST_TEST_CXX=g++` 一起使用：g++ 13.3 加 AddressSanitizer 下 <!-- GEN:tests:total -->695<!-- /GEN --> 个用例通过（同一进程 <!-- GEN:tests:phone -->662<!-- /GEN --> 个，用时约 2.5 秒），没有报告内存错误。`undefined` 没有验证。
+   测试程序按照测试套的名字区分手机的用例和其它设备的用例：其它设备的用例各在一个带设备启动参数的进程中运行，见第 7.5 节。
+2. CMake 选项 `-D DMS_HOST_TEST_SANITIZE=address` 或 `undefined` 打开 sanitizer。源码树自带的编译器不带主机侧的 sanitizer 运行库，打开后链接失败。sanitizer 需要与 `-D DMS_HOST_TEST_CXX=g++` 一起使用：g++ 13.3 加 AddressSanitizer 下 <!-- GEN:tests:total -->695<!-- /GEN --> 个用例通过（同一进程 <!-- GEN:tests:phone -->662<!-- /GEN --> 个，用时约 2.5 秒），没有报告内存错误。`undefined` 没有验证。
 
 **产品源文件的收集。** 产品源文件由构建自动收集，`CMakeLists.txt` 不逐个列出 DMS 的源文件：
 
 - `DMS_PRODUCT_SOURCE_DIRS` 列出 DMS 的目录，目前只有 `window_scene/screen_session_manager`。目录下的每个 `.cpp` 都参与编译，包括子目录中的文件。重构时在这个目录下新增、改名或移动源文件，构建文件不用改。
-- 目录以外的源文件由 `DMS_PRODUCT_EXTRA_SOURCES` 列出，共 26 个，它们属于产品的其他目标，例如 `utils/` 和 `window_scene/common/`。
+- 目录以外的源文件由 `DMS_PRODUCT_EXTRA_SOURCES` 列出，共 26 个，它们属于产品的其它目标，例如 `utils/` 和 `window_scene/common/`。
 - 三个短列表给出不按原样编译的文件。列表中的路径相对于仓库根目录，配置时会检查这些路径和文件名是否仍然对应产品文件，不再对应时配置失败并指出是哪一项：
   1. `DMS_HOST_EXCLUDED_PRODUCT_SOURCES`：DMS 目录下不属于 DMS 的 4 个文件，即接口的 proxy，以及 lite 转发对象、它的 proxy 和 stub。用例在 DMS 所在的进程内直接调用接口，发出转发请求的窗口管理服务也不在主机侧的编译范围内，因此主机侧不需要这些文件。这一栏按文件名匹配，文件在目录内移动后仍然有效。
   2. `DMS_HOST_REPLACED_PRODUCT_SOURCES`：由主机实现代替的 5 个文件，见第 5.3 节第 (1) 类。
@@ -191,7 +191,7 @@ cd foundation/window/window_manager/window_scene/test/dms_host_test
 
 | 目录 | 替代的接口 | 在测试中的行为 |
 | --- | --- | --- |
-| `graphic_2d/` | RenderService 的客户端接口：`RSInterfaces`、`RSScreenCapability`、`RSScreenModeInfo`、`RSUIContext`、`RSNode`、`RSDisplayNode` 等 | `RSInterfaces` 的方法记录到 `RsStub`，返回值来自 `RsStub`。屏幕的物理尺寸、支持的刷新率模式和当前模式，以及支持的色域、HDR 格式和色彩空间由测试写入。DMS 注册给 RenderService 的回调（屏幕变化、亮度信息、刷新率变化、屏幕切换的开始和结束等）保存在 `RsStub` 中，由测试触发。任何方法的结果都可以用 `RsStub::SetResult("<方法名>", 结果)` 设为失败，用来验证 DMS 处理 RenderService 失败的分支；DMS 上次调用时传的参数用 `LastCall("<方法名>", 屏幕号)` 读取。display node 上设置的录制配置（`SetWindowRecordConfig()`）被记录下来，供窗口镜像的用例断言。其他几组用例用到的调用也记录参数，例如电源状态（`SetScreenPowerStatus()`，记录状态）、亮度（`SetScreenBacklight()`，记录亮度值）、截图（`TakeSurfaceCapture()`，记录要留出的 Surface）、隐私遮罩（`SetScreenSecurityMask()`）、跳过受保护的窗口（`SetCastScreenEnableSkipWindow()`）、虚拟屏静音（`SetVirtualScreenMuteStatus()`）和关闭 HDR 时的亮度系数（`SetHDRBrightnessFactor`）。`RsStub::Calls("<方法名>")` 返回每一次调用的记录，`CountCalls()`、`HasCall()` 和 `LastCall()` 是按次数和屏幕号查询的简便方法。RenderService 对 `GetScreenPowerStatus()`、`GetScreenBacklight()`、`GetBrightnessInfo()` 和 `GetScreenHDRStatus()` 的回答由测试写入替身。替身的 `RSUIDirector` 像设备上一样创建 `RSUIContext`，每个屏幕会话都拿得到它 |
+| `graphic_2d/` | RenderService 的客户端接口：`RSInterfaces`、`RSScreenCapability`、`RSScreenModeInfo`、`RSUIContext`、`RSNode`、`RSDisplayNode` 等 | `RSInterfaces` 的方法记录到 `RsStub`，返回值来自 `RsStub`。屏幕的物理尺寸、支持的刷新率模式和当前模式，以及支持的色域、HDR 格式和色彩空间由测试写入。DMS 注册给 RenderService 的回调（屏幕变化、亮度信息、刷新率变化、屏幕切换的开始和结束等）保存在 `RsStub` 中，由测试触发。任何方法的结果都可以用 `RsStub::SetResult("<方法名>", 结果)` 设为失败，用来验证 DMS 处理 RenderService 失败的分支；DMS 上次调用时传的参数用 `LastCall("<方法名>", 屏幕号)` 读取。display node 上设置的录制配置（`SetWindowRecordConfig()`）被记录下来，供窗口镜像的用例断言。其它几组用例用到的调用也记录参数，例如电源状态（`SetScreenPowerStatus()`，记录状态）、亮度（`SetScreenBacklight()`，记录亮度值）、截图（`TakeSurfaceCapture()`，记录要留出的 Surface）、隐私遮罩（`SetScreenSecurityMask()`）、跳过受保护的窗口（`SetCastScreenEnableSkipWindow()`）、虚拟屏静音（`SetVirtualScreenMuteStatus()`）和关闭 HDR 时的亮度系数（`SetHDRBrightnessFactor`）。`RsStub::Calls("<方法名>")` 返回每一次调用的记录，`CountCalls()`、`HasCall()` 和 `LastCall()` 是按次数和屏幕号查询的简便方法。RenderService 对 `GetScreenPowerStatus()`、`GetScreenBacklight()`、`GetBrightnessInfo()` 和 `GetScreenHDRStatus()` 的回答由测试写入替身。替身的 `RSUIDirector` 像设备上一样创建 `RSUIContext`，每个屏幕会话都拿得到它 |
 | `ipc/`、`c_utils/` | IPC 和 c_utils 的基础类型：`refbase.h` 中的 `sptr`、`wptr`，`IRemoteObject`、`IRemoteStub`、`IRemoteProxy`、`IPCObjectStub`、`MessageParcel`、`Parcel` | 实现引用计数和 Binder 对象的基本行为，不包含跨进程通信。`sptr`、`wptr` 的规则有自检用例 |
 | `samgr/` | 系统能力框架：`SystemAbility`、`IServiceRegistry`、`IPCSkeleton` | `SamgrStub` 登记系统能力，`Publish` 和注册都返回成功。`SamgrStub::StartAbilities()` 和 `StopAbilities()` 调用系统能力的 `OnStart()` 和 `OnStop()`。调用方的 pid、uid、token 和用户由测试设置 |
 | `fake_queue/`、`eventhandler/`、`ffrt/` | `EventHandler`、`EventRunner`、`ffrt::queue`、`ffrt::timer` | 假队列和假时钟，见第 6 节 |
@@ -205,7 +205,7 @@ cd foundation/window/window_manager/window_scene/test/dms_host_test
 
 所有 `*Stub` 类都在 `namespace OHOS::DmsHostTest` 中，由 `ResetStubs()`（`framework/stub_reset.h`）在每个用例开始前恢复初始状态。新增一个有状态的替身时，要同时在这里登记它的复位。
 
-`stubs/host_compatibility.h` 由编译选项强制包含在每个编译单元之前。产品代码是按照 clang 加 libc++ 写的，有的文件间接依赖 libc++ 顺带声明的名字（例如 `<math.h>` 带出的 `float_t`）。这个文件统一包含所需的标准头文件，使产品源码不必修改。
+`stubs/host_compatibility.h` 由编译选项强制包含在每个编译单元之前。产品代码是按照产品使用的编译器加 LLVM 标准库写的，有的文件间接依赖 LLVM 标准库顺带声明的名字（例如 `<math.h>` 带出的 `float_t`）。这个文件统一包含所需的标准头文件，使产品源码不必修改。
 
 ### 5.3 未按原样编译的产品代码
 
@@ -233,7 +233,7 @@ cd foundation/window/window_manager/window_scene/test/dms_host_test
 | `interfaces/innerkits/wm/wm_common.h` | `WindowInfoTypeOption::ALL = ~0` 写成 `0xFF`，`CompatibleStyleMode::INVALID_VALUE = -1` 写成 `0xFFFFFFFF` | 同上，数值不变 |
 | `window_scene/screen_session_manager/src/zidl/screen_session_manager_stub.cpp` | `VirtualScreenOption` 初始化列表的字段改为按声明的顺序排列 | g++ 拒绝不按声明顺序的指定初始化 |
 | `window_scene/screen_session_manager/src/setting_provider.cpp` | 两处用分离线程通知观察者的代码，改为向假队列投递任务 | 真实线程相对测试的执行时机不确定 |
-| `utils/include/dms_global_mutex.h` | `DmUtils::safe_wait_for` 的两个重载（不带和带判断条件的）改为调用 `DmsHostTest::WaitForConditionVariable()`，它立即返回，结果与收到通知时相同（`no_timeout`）；带判断条件的重载按真实等待的规则由这个结果和判断条件得出回答。用例可以用两个入口安排一次等待，见第 6.2 节 | 主机上没有其他线程在等待期间发出通知，真实的等待要等满时限。时限最长的是 `FfrtQueueHelper::SubmitTaskAndWait()` 的 10 秒，例如 `SetScreenPowerForSpecifiedId()` 等待工作线程把电源状态交给 RenderService；PC 上切换两个屏幕的模式时等待 SceneBoard 客户端的回答，最长 500 毫秒 |
+| `utils/include/dms_global_mutex.h` | `DmUtils::safe_wait_for` 的两个重载（不带和带判断条件的）改为调用 `DmsHostTest::WaitForConditionVariable()`，它立即返回，结果与收到通知时相同（`no_timeout`）；带判断条件的重载按真实等待的规则由这个结果和判断条件得出回答。用例可以用两个入口安排一次等待，见第 6.2 节 | 主机上没有其它线程在等待期间发出通知，真实的等待要等满时限。时限最长的是 `FfrtQueueHelper::SubmitTaskAndWait()` 的 10 秒，例如 `SetScreenPowerForSpecifiedId()` 等待工作线程把电源状态交给 RenderService；PC 上切换两个屏幕的模式时等待 SceneBoard 客户端的回答，最长 500 毫秒 |
 | `utils/include/` 下的 `future.h`、`timeout_future.h`、`surface_capture_future.h`、`ffrt_queue_helper.h`、`ffrt_serial_queue_helper.h` | 包含同目录的头文件时，`#include` 的引号改为尖括号 | 这 5 个头文件直接或间接包含 `dms_global_mutex.h`，并且与它在同一个目录中。`#include` 带引号时，编译器先在头文件所在的目录中查找，它们包含到的是产品的 `dms_global_mutex.h`，上一项的修改对它们不起作用，`SubmitTaskAndWait()` 中的等待仍然要等满 10 秒。改为尖括号后，编译器按头文件目录的顺序查找，首先找到生成目录中的副本。脚本自己找出 `utils/include` 中这样的头文件，产品代码新增一个这样的头文件时不需要修改脚本 |
 
 `dms_global_mutex.h` 是头文件，列在 `DMS_HOST_PATCHED_SOURCES` 中只起一个作用：这个文件变化后重新运行脚本。生成的副本所在的目录在 include 路径中排在原来的目录之前，产品代码包含到的就是副本。脚本在配置阶段运行。`run.sh` 每次运行都执行配置，脚本因此每次都运行；不经 `run.sh`、直接用 `cmake --build` 或 `make` 构建时，列表中的 5 个文件、表中最后 5 个头文件和脚本本身有变化才会重新配置并重新运行脚本。
@@ -274,7 +274,7 @@ DMS 的 `TaskScheduler` 内部使用系统库的 `AppExecFwk::EventHandler`，`F
 1. 投递：产品代码投递的任务一律进入队列，不创建线程。这相当于设备上由 RS 回调线程或 IPC 线程投递任务。
 2. 同步任务：`PostSyncTask` 在调用线程立即执行并返回。
 3. 执行：`RunPendingTasks()` 按登记顺序执行各个队列中已经到期的任务，执行过程中新投递的任务也会被执行，直到没有任何任务为止。
-4. 嵌套投递：执行某个队列的任务期间，向同一个队列投递的不带延迟的任务立即执行，与设备上的行为一致；向其他队列投递的任务等待。
+4. 嵌套投递：执行某个队列的任务期间，向同一个队列投递的不带延迟的任务立即执行，与设备上的行为一致；向其它队列投递的任务等待。
 5. 延迟任务：带延迟的任务记录到期时间。`AdvanceTime(ms)` 推进假时钟使其到期，再由 `RunPendingTasks()` 执行。
 6. 定时器：FFRT 的定时器登记在假时钟上，一次性定时器和重复定时器都在时钟到达时触发。
 7. 移除：`RemoveTask(name)` 按名称移除尚未执行的任务。
@@ -312,7 +312,7 @@ if (!singleton_) {          // 只有实例不存在时才进入，此时删除�
 }
 ```
 
-结果是这个函数永远不会销毁已经存在的实例，不能用它来重置单例。
+结果是这个函数不会销毁已经存在的实例，不能用它来重置单例。
 
 - 影响范围：仓库中有 51 个源文件使用了这个宏，包括 `ScreenSessionManager` 和 `DisplayManagerService`。
 - 现有调用位置：`dm_lite/src/screen_manager_lite.cpp` 和 `dm_lite/src/display_manager_lite.cpp` 各有一处，位于库卸载时执行的清理函数中，本意是在卸载时销毁单例。
@@ -428,16 +428,16 @@ HWTEST_F(ScreenSessionTest, ReportsConnectToSceneBoard, TestSize.Level1)
 
 - 测试类继承 `OHOS::DmsHostTest::DmsHostTestBase`，测试代码放在 `namespace OHOS::Rosen` 中，与产品的类型在同一个命名空间。
 - 调用 DMS 只用 `Dms()`，它返回接口 `IScreenSessionManager` 的引用，接口上的方法按原名调用。不要在用例中包含产品的头文件，不要使用 `ScreenSessionManager` 这个具体类，也不要调用只在具体类上才有的进程内访问方法，例如 `GetScreenSession()` 和 `GetAllScreenIds()`。检查一块屏幕有没有 display，用 `GetDisplayInfoByScreen(screenId)` 或 `GetAllDisplayIds()`。
-- 断言只写从外部能看到的结果：接口方法的返回值，发给 `SceneBoardClient()` 和 `DisplayAgent()` 的报告，DMS 发给其他服务的调用（通过替身查询），以及之后调用接口方法得到的回答。不要断言 DMS 内部由哪个类或函数处理、私有成员的值和内部函数的调用顺序。重构会改变这些内容，而用例的用途是在重构之后继续使用。
+- 断言只写从外部能看到的结果：接口方法的返回值，发给 `SceneBoardClient()` 和 `DisplayAgent()` 的报告，DMS 发给其它服务的调用（通过替身查询），以及之后调用接口方法得到的回答。不要断言 DMS 内部由哪个类或函数处理、私有成员的值和内部函数的调用顺序。重构会改变这些内容，而用例的用途是在重构之后继续使用。
 - 对 DMS 的报告设期望时，使用 `EXPECT_CALL(SceneBoardClient(), ...)` 或 `EXPECT_CALL(DisplayAgent(), ...)`。两个监听者上的全部方法都是 gmock 方法，见 `framework/dms_listener_mocks.h`；方法由 `tools/gen_listener_mocks.py` 在配置时从产品接口生成，产品给接口新增方法后可以直接设期望。
-- 用 `ConnectScreen()`、`DisconnectScreen()` 触发屏幕的接入和断开，方法返回时 DMS 投递的任务已经执行完。用其他方式触发事件后，调用 `RunPendingTasks()` 执行 DMS 投递的任务。用 `AdvanceTime(ms)` 推进时间。不在用例中使用 sleep。
+- 用 `ConnectScreen()`、`DisconnectScreen()` 触发屏幕的接入和断开，方法返回时 DMS 投递的任务已经执行完。用其它方式触发事件后，调用 `RunPendingTasks()` 执行 DMS 投递的任务。用 `AdvanceTime(ms)` 推进时间。不在用例中使用 sleep。
 - 需要以另一个调用方的身份调用 DMS 时，在用例体内定义一个 `CallerScope` 对象（`framework/caller_identity.h`）。它存在期间，调用方是一个非系统应用（`CallerKind::NON_SYSTEM_APP`）、一个系统服务（`CallerKind::NATIVE_PROCESS`）调试连接的守护进程 hdcd（`CallerKind::HDCD`，即 `hdc shell` 中运行的进程）或者另一个用户的系统应用（`CallerKind::SYSTEM_APP_OF_ANOTHER_USER`），它析构时恢复默认调用方。第二个参数是调用方持有的权限，例如 `CallerScope(CallerKind::NON_SYSTEM_APP, { "ohos.permission.CAPTURE_SCREEN" })`；用 `TokenId()` 得到这个调用方的令牌。不要把它放进测试类的成员：基类在 `TearDown()` 中以默认调用方的身份停止 DMS，而测试类的成员在 `TearDown()` 之后才析构，那时 DMS 注销监听者会因为调用方的身份不符而失败。
 - 让 RenderService 的某个调用失败：`RsStub::Instance().SetResult("<RSInterfaces 的方法名>", 结果)`，例如 `SetResult("SetScreenColorGamut", StatusCode::SCREEN_NOT_FOUND)`。此后 RenderService 对这个方法的每次调用都返回这个结果，下一个用例开始前由 `ResetStubs()` 恢复。
 - 读取 DMS 发给 RenderService 的调用：`RsStub::Instance().HasCall("<方法名>", 屏幕号)` 判断是否调用过，`CountCalls("<方法名>")` 返回次数，`Calls("<方法名>")` 返回每一次调用的记录（`RsStub::Call`，含 `screenId`、`arg0`、`arg1`、`ids`、`text`），`LastCall("<方法名>", 屏幕号)` 返回最近一次。DMS 发给窗口管理服务的调用用 `WmsStub::Instance().Calls("<方法名>")` 读取，每项是一段文本。
 - 产品代码在一个请求中等待另一个线程时（见第 6.3 节），用例在调用接口之前安排等待期间的事：`WhileWaitingForAConditionVariable(action)` 让产品代码在下一次等待期间执行 `action`，`LetTheNextWaitReachItsTimeLimit()` 让下一次等待按超时结束。两者声明在 `stubs/fake_queue/fake_task_queue.h` 中，都只对一次等待有效。让假队列中的任务在等待期间执行，写 `WhileWaitingForAConditionVariable([] { FakeTaskScheduler::Instance().RunPendingTasks(); })`。
 - 一个请求从外部看不到结果时（例如 SceneBoard 报告的一个状态在手机上没有被使用），用例比较请求前后从外部能看到的状态：display 信息、DMS 发给 RenderService 的调用次数、两个监听者收到的报告次数，断言前后相同。
 - 用例让一个客户端向 DMS 登记死亡通知（`RegisterClientDeathListener()`）后，要在用例结束前调用该客户端对象的 `NotifyRemoteDied()`，表示客户端结束。DMS 在得知客户端结束之前一直保存它的对象；不报告结束时，这个对象在用例结束后仍然存在，AddressSanitizer 在进程退出时把它报告为泄漏。
-- 对一个报告既要有严格的期望，又要允许 DMS 发出这个方法的其他报告时，先声明匹配任何参数的期望，再声明严格的期望，例如先写 `EXPECT_CALL(DisplayAgent(), OnScreenChange(_, _)).Times(AnyNumber())`，再写 `EXPECT_CALL(DisplayAgent(), OnScreenChange(IsInfoOf(1), ScreenChangeEvent::CHANGE_MODE)).Times(1)`。gmock 先尝试后声明的期望；一个方法没有任何期望匹配时，这个调用算作意外调用，用例失败。
+- 对一个报告既要有严格的期望，又要允许 DMS 发出这个方法的其它报告时，先声明匹配任何参数的期望，再声明严格的期望，例如先写 `EXPECT_CALL(DisplayAgent(), OnScreenChange(_, _)).Times(AnyNumber())`，再写 `EXPECT_CALL(DisplayAgent(), OnScreenChange(IsInfoOf(1), ScreenChangeEvent::CHANGE_MODE)).Times(1)`。gmock 先尝试后声明的期望；一个方法没有任何期望匹配时，这个调用算作意外调用，用例失败。
 - 需要虚拟屏时，继承 `VirtualScreenTestBase`（`framework/virtual_screen_fixture.h`）：调用方持有截屏权限 `ohos.permission.CAPTURE_SCREEN`，`CreateVirtualScreen()` 创建一块虚拟屏并回答 DMS 给它的编号。`MirroredVirtualScreenTestBase` 在此之上让内置屏幕显示在一块虚拟屏上。
 - 折叠屏设备的用例继承 `FoldDeviceTestBase` 或 `OpenFoldDeviceTestBase`（`framework/fold_device_fixture.h`），测试套的名字必须含有 `OnFoldDevice`，原因见第 7.5 节；放错了进程时，基类调用的 `RequireDevice()` 使用例失败。用 `ReportHall()` 和 `ReportAngle()` 报告传感器的数据，用 `HoldOpen()`、`HalfFold()`、`Fold()` 把设备放到一个姿态，用 `FinishDisplayModeChange()` 告诉 DMS 屏幕的切换已经结束。`OpenFoldDeviceTestBase` 另外提供 `HoldOpenAndSettle()` 和 `FoldAndSettle()`。
 - 用例中不要保存指向 DMS 或其对象的 `sptr` 到用例结束之后，否则 `StopDms()` 中的检查会失败。
@@ -488,7 +488,7 @@ HWTEST_F(ScreenSessionTest, ReportsConnectToSceneBoard, TestSize.Level1)
 
   框架自检用例（`FakeSptrTest`、`FakeTaskQueueTest`、`BootParametersOnFoldDeviceTest`）不产生产品日志；DMS 的用例中，大部分日志来自每个用例开始时的 DMS 启动过程。
 - 看 DMS 向监听者上报了什么：`DMS_GV=info ./run.sh --no-build -f <pattern>`。
-- 一个用例单独运行时通过、与其他用例一起运行时失败：使用 `--isolate` 确认是否与不会重置的状态有关，见第 7.4 节。
+- 一个用例单独运行时通过、与其它用例一起运行时失败：使用 `--isolate` 确认是否与不会重置的状态有关，见第 7.4 节。
 - 打开日志后会出现一些 ERROR，其中下面这些是预期内的，不代表用例的环境有问题：
   - `RSNode is null`：产品代码在构造 `ScreenSession` 时，先设置 display node 的上下文，之后才创建 display node。
   - `GetUserDisplayNodeMap: … not found`：屏幕接入之前，还没有属于当前用户的 display node。
@@ -508,10 +508,10 @@ HWTEST_F(ScreenSessionTest, ReportsConnectToSceneBoard, TestSize.Level1)
 | | `MoveLeavesTheSourceEmpty` | 移动后原来的 `sptr` 为空 |
 | | `WeakReferenceDoesNotKeepTheObjectAlive` | 弱引用不延长对象的生命周期 |
 | `FakeTaskQueueTest` | `DelayedTaskRunsWhenTheClockReachesItsTime` | 延迟任务在时钟到期后执行 |
-| | `SyncTaskRunsAtOnceOnTheCallingThread` | 同步任务在调用线程立即执行，执行期间向本队列投递的任务立即执行，向其他队列投递的任务等待 |
+| | `SyncTaskRunsAtOnceOnTheCallingThread` | 同步任务在调用线程立即执行，执行期间向本队列投递的任务立即执行，向其它队列投递的任务等待 |
 | | `DueTasksRunInRegistrationOrderAcrossQueues` | 多个队列中到期的任务按登记顺序执行 |
 | | `TaskOfTheRunningQueuePostedWithoutDelayRunsAtOnce` | 向正在执行的队列投递的不带延迟的任务立即执行 |
-| | `TaskOfAnotherQueuePostedWhileATaskRunsWaits` | 向其他队列投递的任务等待 |
+| | `TaskOfAnotherQueuePostedWhileATaskRunsWaits` | 向其它队列投递的任务等待 |
 | | `RepeatingTimerFiresAfterEveryPeriod` | 重复定时器每个周期触发一次 |
 | | `CancelledTimerDoesNotFire` | 取消的定时器不再触发 |
 | | `RemoveTaskRemovesTheWaitingTasksOfTheName` | 按名称移除等待中的任务 |
@@ -573,7 +573,7 @@ DMS 的用例共 <!-- GEN:tests:dms -->678<!-- /GEN --> 个，都只通过接口
 | `DisplayInfoTest.AnswersNothingForUnknownScreen` | 查询没有 display 的屏幕号时返回空 | `GetDisplayInfoByScreen()` |
 | `DisplayInfoTest.AnswersDisplayHookOfCaller` | 调用方为 display 0 设置显示 hook 后，它按 display 号查询和查询默认 display 时得到 hook 中的宽、高和密度；用 `isGetActualInfo` 查询或按屏幕号查询时得到的仍是实际值 | `UpdateDisplayHookInfo()`、`HookDisplayInfoByUid()` |
 | `DisplayInfoTest.AnswersDisplayHookOfEveryDisplay` | 没有指定 display 号的显示 hook 对所有 display 生效 | `FindHookInfoByDisplay()` |
-| `DisplayInfoTest.DoesNotAnswerDisplayHookOfAnotherClient` | 显示 hook 只对设置它的调用方生效，其他调用方得到实际值 | `HookDisplayInfoByUid()` |
+| `DisplayInfoTest.DoesNotAnswerDisplayHookOfAnotherClient` | 显示 hook 只对设置它的调用方生效，其它调用方得到实际值 | `HookDisplayInfoByUid()` |
 | `DisplayInfoTest.StopsAnsweringDisplayHookWhenClientEndsIt` | 调用方取消显示 hook 后，它得到的又是实际值 | `UpdateDisplayHookInfo()` |
 | `DisplayInfoOfDescribedScreenTest.AnswersParametersOfTheScreenThatRenderServiceReports` | 换一块屏幕参数后，display 信息随之变化；多个模式具有相同的刷新率时，这个刷新率只回答一次 | `ScreenSession::ConvertToDisplayInfo()`、`SetSupportedRefreshRate()` |
 | `DisplayInfoWithoutScreenTest.AnswersNoDisplayWithoutScreen` | 没有屏幕时各个查询都返回空；屏幕接入后，它的 display 成为默认 display | `GetDefaultDisplayIdByUserId()`、`GetAllDisplayIdsInner()` |
@@ -692,7 +692,7 @@ DMS 的用例共 <!-- GEN:tests:dms -->678<!-- /GEN --> 个，都只通过接口
 | 接口 | 用例 | 验证内容 | 代码依据 |
 | --- | --- | --- | --- |
 | `CreateVirtualScreen()` | `VirtualScreenTest`：`AnswersTheIdOfANewVirtualScreen`、`AnswersIdsInSequenceForNewVirtualScreens`、`AnswersTheNewScreenAsAVirtualScreen`、`AnswersTheSizeThatTheClientAskedFor`、`ReportsTheNewScreenToTheDisplayManagerClients`、`PassesTheSizeAndTheNameToRenderService`、`PassesTheRenderSizeToRenderServiceWhenTheClientNamesOne`、`CreatesAVirtualScreenForAnApplicationWithThePermissionForIt`、`UsesTheIdThatTheClientChose`、`AnswersErrorWhenTheIdThatTheClientChoseIsInUse`、`AnswersNoScreenWhenRenderServiceDoesNotSupportTheHdrMode`、`AnswersNoScreenWhenRenderServiceCannotCreateTheScreen`、`AnswersNoScreenToTheDaemonOfTheDebuggingConnection`；`VirtualScreenCallerTest`：`AnswersNoScreenToASystemApplicationWithoutThePermissionToCapture`、`AnswersNoScreenToAnApplicationThatIsNotASystemApplication` | 创建后返回 `DM_OK`，编号是 DMS 给虚拟屏的编号，第一个是 1000，之后依次加一；RenderService 用自己的编号（100）认识这块屏幕。新屏幕的类型是虚拟屏，`GetPhysicalScreenIds()` 和 `GetIsRealScreen()` 都不把它算作真实屏幕。它的 display 的大小是客户端请求的大小。DMS 把名称、大小和 Surface 传给 RenderService，客户端指定了渲染大小时传渲染大小。DMS 向 display manager 的客户端报告新屏幕，并告诉它们有东西在截取屏幕。客户端可以指定编号，编号已被占用时返回 `DM_ERROR_INVALID_PARAM`。RenderService 不支持请求的 HDR 模式时返回 `DM_ERROR_HDR_NOT_SUPPORT`，不能创建屏幕时返回错误：这三种情况下都没有新屏幕。调用方需要是系统应用并持有 `ohos.permission.CAPTURE_SCREEN`：系统应用没有这个权限时返回 `DM_ERROR_INVALID_PERMISSION`，非系统应用没有这个权限时返回 `DM_ERROR_NOT_SYSTEM_APP`，hdcd 与没有权限的系统应用相同。持有这个权限的非系统应用可以创建 | `CreateVirtualScreen()` |
-| `DestroyVirtualScreen()` | `VirtualScreenTest`：`RemovesTheVirtualScreen`、`ReportsTheRemovalOfTheVirtualScreen`、`GoesOnTellingThatSomethingCapturesTheScreenWhileAVirtualScreenRemains`、`AnswersErrorWhenAClientRemovesAScreenThatIsNotAVirtualScreen`、`AnswersErrorToACallerThatIsNotASystemApplication`、`LetsAnApplicationWithThePermissionRemoveAVirtualScreen`、`AnswersErrorToAnApplicationWithoutThePermissionWhenItRemovesAVirtualScreen` | 销毁后返回 `DM_OK`，这块屏幕和它的 display 不再存在。DMS 向 display manager 的客户端报告屏幕和 display 消失、不再有东西截取屏幕，向 SceneBoard 客户端报告 RenderService 的哪块虚拟屏离开了。还有其他虚拟屏时，DMS 仍然报告有东西在截取屏幕。销毁内置屏幕或者不存在的屏幕时返回 `DM_ERROR_INVALID_PARAM`。第二个参数为 false 时，调用方必须是系统应用或者 hdcd，否则返回 `DM_ERROR_NOT_SYSTEM_APP`，内置屏幕保持不变；为 true 时，调用方必须持有 `ohos.permission.ACCESS_VIRTUAL_SCREEN`，持有这个权限的非系统应用可以销毁，没有这个权限时返回 `DM_ERROR_INVALID_PERMISSION` | `DestroyVirtualScreen()`、`CheckDestroyVirtualScreenPermission()` |
+| `DestroyVirtualScreen()` | `VirtualScreenTest`：`RemovesTheVirtualScreen`、`ReportsTheRemovalOfTheVirtualScreen`、`GoesOnTellingThatSomethingCapturesTheScreenWhileAVirtualScreenRemains`、`AnswersErrorWhenAClientRemovesAScreenThatIsNotAVirtualScreen`、`AnswersErrorToACallerThatIsNotASystemApplication`、`LetsAnApplicationWithThePermissionRemoveAVirtualScreen`、`AnswersErrorToAnApplicationWithoutThePermissionWhenItRemovesAVirtualScreen` | 销毁后返回 `DM_OK`，这块屏幕和它的 display 不再存在。DMS 向 display manager 的客户端报告屏幕和 display 消失、不再有东西截取屏幕，向 SceneBoard 客户端报告 RenderService 的哪块虚拟屏离开了。还有其它虚拟屏时，DMS 仍然报告有东西在截取屏幕。销毁内置屏幕或者不存在的屏幕时返回 `DM_ERROR_INVALID_PARAM`。第二个参数为 false 时，调用方必须是系统应用或者 hdcd，否则返回 `DM_ERROR_NOT_SYSTEM_APP`，内置屏幕保持不变；为 true 时，调用方必须持有 `ohos.permission.ACCESS_VIRTUAL_SCREEN`，持有这个权限的非系统应用可以销毁，没有这个权限时返回 `DM_ERROR_INVALID_PERMISSION` | `DestroyVirtualScreen()`、`CheckDestroyVirtualScreenPermission()` |
 | `SetVirtualScreenSurface()`、`AddVirtualScreenSurface()`、`RemoveVirtualScreenSurface()` | `VirtualScreenTest`：`PassesTheSurfaceOfAVirtualScreenToRenderService`、`PassesAnAddedSurfaceAndWhereItIsShownToRenderService`、`PassesARemovedSurfaceToRenderService`、`AnswersErrorForNoSurface`、`AnswersErrorForASurfaceOfAScreenThatDoesNotExist`、`AnswersErrorWhenRenderServiceRejectsTheSurface` | 三个接口都返回 `DM_OK`，DMS 把屏幕在 RenderService 中的编号和 Surface 传给 RenderService；`AddVirtualScreenSurface()` 还传 Surface 显示的区域。Surface 为空或者屏幕不存在时返回 `DM_ERROR_INVALID_PARAM`，不向 RenderService 发出调用。RenderService 拒绝时返回 `DM_ERROR_RENDER_SERVICE_FAILED` | `SetVirtualScreenSurface()`、`AddVirtualScreenSurface()`、`RemoveVirtualScreenSurface()` |
 | `ResizeVirtualScreen()` | `VirtualScreenTest`：`AnswersTheNewSizeAfterTheClientResizedTheScreen`、`PassesTheRenderSizeToRenderServiceWhenTheClientResizesTheScreen`、`AnswersErrorForTheSizeThatTheScreenHas`、`AnswersErrorWhenAClientResizesAScreenThatIsNotAVirtualScreen`、`AnswersErrorWhenRenderServiceCannotResizeTheScreen` | 修改后返回 `DM_OK`，DMS 把新的大小传给 RenderService，客户端指定了渲染大小时传渲染大小；display 的大小是新值。请求的大小与屏幕现有的大小相同时返回 `DM_ERROR_NULLPTR`。修改内置屏幕或者不存在的屏幕时返回 `DM_ERROR_NULLPTR`。RenderService 不能修改时返回 `DM_ERROR_RENDER_SERVICE_FAILED`，display 的大小不变 | `ResizeVirtualScreen()` |
 | `GetVirtualScreenFlag()`、`SetVirtualScreenFlag()` | `VirtualScreenTest`：`AnswersTheDefaultFlagOfANewVirtualScreen`、`AnswersTheFlagThatTheClientNamedWhenItCreatedTheScreen`、`AnswersTheFlagThatAClientSet`、`AnswersErrorForAFlagThatDoesNotExist`、`AnswersTheDefaultFlagForAScreenThatDoesNotExist`、`AnswersErrorToACallerThatIsNotASystemApplicationForTheFlag` | 新建的虚拟屏的标志是默认值，创建时可以指定投屏的标志。设置后返回 `DM_OK`，之后查询到的是新值。标志不存在时返回 `DM_ERROR_INVALID_PARAM`，标志不变。屏幕不存在时查询回答默认值，设置返回 `DM_ERROR_INVALID_PARAM`。设置接口对非系统应用返回 `DM_ERROR_NOT_SYSTEM_APP`，标志不变；查询接口不检查调用方 | `GetVirtualScreenFlag()`、`SetVirtualScreenFlag()` |
@@ -725,7 +725,7 @@ display 的静音标志和 Surface node，位于 `test/virtual_screen_display_te
 | 接口 | 用例 | 验证内容 | 代码依据 |
 | --- | --- | --- | --- |
 | `MakeMirror()` | `ScreenMirrorTest`：`AnswersTheIdOfTheScreenGroupOfTheMainScreenForAMirror`、`ReportsTheMirrorToTheSceneBoard`、`ReportsTheMirrorToTheDisplayManagerClients`、`PassesTheWholeBuiltInScreenToRenderServiceForAMirror`、`PassesTheAreaOfTheBuiltInScreenThatAMirrorShowsToRenderService`、`AnswersErrorWhenAMirrorIsNotAllowed`、`AnswersErrorWhenAMirrorHasNoMainScreenOrNoScreenThatShowsIt`、`AnswersErrorToACallerThatIsNotASystemApplicationForAMirror`、`LetsTheDaemonOfTheDebuggingConnectionMakeAMirror` | 让第二块屏幕显示内置屏幕时返回 `DM_OK`，输出参数是屏幕组的编号 1，DMS 中没有这个编号的屏幕组，见第 12 节第 9 项。DMS 向 SceneBoard 客户端报告第二块屏幕的会话断开（结束 SceneBoard 原来显示的内容），并向 display manager 的客户端报告第二块屏幕改为显示另一块屏幕。客户端没有指定区域时，DMS 把内置屏幕的整个区域传给 RenderService；指定区域时传区域的大小。系统参数 `persist.edm.disallow_mirror` 为 true 时返回 `DM_ERROR_INVALID_PERMISSION`，不报告。主屏幕不存在、显示它的屏幕不存在或者列表为空时返回 `DM_ERROR_NULLPTR`，不报告。非系统应用返回 `DM_ERROR_NOT_SYSTEM_APP`；hdcd 返回 `DM_OK` | `MakeMirror()`、`DoMakeMirror()`、`MultiScreenManager::MirrorSwitch()` |
-| `MakeMirrorForRecord()` | `ScreenMirrorTest`：`AnswersErrorForAMirrorForRecordingOnAPhone`、`AnswersErrorToACallerThatIsNotASystemApplicationForAMirrorForRecording`；`MultiScreenModeOnPhoneTest`：`AnswersErrorForAMirrorForRecordingOfSeveralScreensOnAPhone` | 用于录制的镜像以超级折叠屏的屏幕为前提。手机上返回 `DM_ERROR_INVALID_PARAM`，不报告。非系统应用返回 `DM_ERROR_NOT_SYSTEM_APP` | `MakeMirrorForRecord()` |
+| `MakeMirrorForRecord()` | `ScreenMirrorTest`：`AnswersErrorForAMirrorForRecordingOnAPhone`、`AnswersErrorToACallerThatIsNotASystemApplicationForAMirrorForRecording`；`MultiScreenModeOnPhoneTest`：`AnswersErrorForAMirrorForRecordingOfSeveralScreensOnAPhone` | 用于录制的镜像以SuperFold 折叠屏的屏幕为前提。手机上返回 `DM_ERROR_INVALID_PARAM`，不报告。非系统应用返回 `DM_ERROR_NOT_SYSTEM_APP` | `MakeMirrorForRecord()` |
 | `StopMirror()` | `ScreenMirrorTest`：`AnswersSuccessWhenNoScreenShowsAnotherScreen`、`AnswersErrorToACallerThatIsNotASystemApplicationForTheEndOfAMirror`；`MirrorOfVirtualScreenTest`：`EndsTheMirrorOfAVirtualScreen` | 结束一个不存在的屏幕的镜像，或者结束时没有屏幕显示另一块屏幕，返回 `DM_OK`，不报告。内置屏幕显示在虚拟屏上时，结束后虚拟屏离开屏幕组，DMS 向 display manager 的客户端报告变化。非系统应用返回 `DM_ERROR_NOT_SYSTEM_APP` | `StopMirror()` |
 | `DisableMirror()` | `MirrorOfVirtualScreenTest`：`EndsEveryMirrorOfAVirtualScreen`、`ChangesNothingWhenAMirrorIsAllowedAgain`、`AnswersErrorToACallerThatIsNotASystemApplicationForTurningMirrorsOff` | 返回 `DM_OK`。内置屏幕显示在虚拟屏上时，关闭全部镜像使虚拟屏离开屏幕组，DMS 向 display manager 的客户端报告变化。再次允许镜像不改变现状。非系统应用调用时返回 `DM_ERROR_NOT_SYSTEM_APP`，镜像保持不变 | `DisableMirror()` |
 | `MakeExpand()` | `ScreenMirrorTest`：`LaysTheSecondScreenOutBesideTheBuiltInScreen`、`AnswersTheScreensOfAGroupToTheScreensInIt`、`PutsTheBuiltInScreenInTheGroupWhenAClientNamesTheSecondScreenOnly`、`AnswersErrorForALayoutWithoutAScreenOrWithoutAPlaceForAScreen`、`AnswersErrorForALayoutOfTheBuiltInScreenOnly`、`AnswersErrorToACallerThatIsNotASystemApplicationForALayout`、`LetsTheDaemonOfTheDebuggingConnectionLayScreensOut` | 把两块屏幕并排布局时返回 `DM_OK`，DMS 用两块屏幕组成屏幕组，输出参数是组的编号，`GetScreenGroupInfoById()` 用组内任意一块屏幕的编号都能查到这个组，DMS 把第二块屏幕的位置传给 RenderService，并向 display manager 的客户端报告这个组。只给出第二块屏幕的位置时，DMS 仍然把内置屏幕放进组里。屏幕数与位置数不一致、没有屏幕、只布局内置屏幕时返回 `DM_ERROR_INVALID_PARAM` 或者 `DM_ERROR_NULLPTR`，不组成屏幕组。非系统应用返回 `DM_ERROR_NOT_SYSTEM_APP`；hdcd 返回 `DM_OK` | `MakeExpand()` |
@@ -738,7 +738,7 @@ display 的静音标志和 Surface node，位于 `test/virtual_screen_display_te
 | `SetMultiScreenMode()` | `MultiScreenModeOnPhoneTest`：`AnswersErrorForTheModeOfTwoScreensOnAPhone`、`AnswersErrorToACallerThatIsNotASystemApplicationForTheModeOfTwoScreens`、`LetsTheDaemonOfTheDebuggingConnectionSetTheModeOfTwoScreens`；`MultiScreenModeTest`：`AnswersTheSecondScreenAsAScreenThatShowsSomethingOfItsOwn`、`ShowsTheSecondScreenAsAMirrorOfTheMainScreen`、`ReportsThatTheSecondScreenShowsAnotherScreenNow`、`AnswersErrorForTheModeOfAScreenThatDoesNotExist`、`LetsTheDaemonOfTheDebuggingConnectionSetTheModeOfTwoScreensOnAPC`、`AnswersSuccessWhenTheMainScreenIsUsedOnItsOwn`、`AnswersSuccessWhenAClientNamesTwoScreensAgain`、`AnswersSuccessWhenTheSecondScreenShowsItsOwnContentAgain`、`AnswersSuccessWithoutANewReportForAMirrorOfAScreenThatShowsTheMainScreen`、`ReportsNoScreenThatShowsAnotherScreenWhenACreatedScreenIsFinished` | 手机不在“显示自己的内容”和“显示主屏幕”之间切换，返回 `DM_ERROR_INVALID_MODE_ID`。PC 上第二块屏幕从接入时起就显示自己的内容（`GetScreenCombination()` 回答 `SCREEN_EXTEND`）。让它显示主屏幕时返回 `DM_OK`：DMS 报告第二块屏幕的会话断开，告诉 SceneBoard 客户端两块屏幕是镜像关系，向 display manager 的客户端报告第二块屏幕改为显示另一块屏幕，`GetScreenCombination()` 从此回答 `SCREEN_MIRROR`。让它重新显示自己的内容时返回 `DM_OK`，DMS 要求 SceneBoard 客户端重新创建主屏幕的会话，并报告变化。只使用主屏幕时返回 `DM_OK`。屏幕不存在时返回 `DM_ERROR_INVALID_MODE_ID`。非系统应用返回 `DM_ERROR_NOT_SYSTEM_APP`；hdcd 可以设置。第二块屏幕已经显示主屏幕时再请求一次镜像，DMS 返回 `DM_OK`，不再报告第二块屏幕改为显示另一块屏幕 | `SetMultiScreenMode()`、`CheckMultiScreen()`、`SetMultiScreenModeInner()`、`HasSameScreenCastInfo()` |
 | `SetMultiScreenRelativePosition()` | `MultiScreenModeOnPhoneTest`：`LaysTheSecondScreenOutWhereItTouchesTheBuiltInScreen`、`LaysTheSecondScreenOutBelowTheBuiltInScreen`、`AnswersErrorForPlacesWhereTheScreensDoNotTouch`、`AnswersErrorForThePlaceOfAScreenThatDoesNotExist`、`AnswersErrorToACallerThatIsNotASystemApplicationForThePlaceOfAScreen` | 说明第二块屏幕在内置屏幕的右侧或者下方时返回 `DM_OK`，DMS 把两块屏幕的位置传给 RenderService。两块屏幕不相接或者只在一个角相接时返回 `DM_ERROR_INVALID_PARAM`，屏幕不存在时返回 `DM_ERROR_NULLPTR`，这几种情况都不向 RenderService 传位置。非系统应用返回 `DM_ERROR_NOT_SYSTEM_APP` | `SetMultiScreenRelativePosition()` |
 | `QueryMultiScreenCapture()` | `MultiScreenModeOnPhoneTest`：`AnswersThatAPhoneDoesNotCaptureSeveralScreensAtOnce`、`AnswersErrorForCapturingAScreenThatDoesNotExist`、`AnswersErrorToACallerThatIsNotASystemApplicationForCapturingSeveralScreens`；`MultiScreenModeTest`：`AnswersThatAPCDoesNotCaptureSeveralScreensAtOnce` | 手机和 PC 都不同时截取多块屏幕，返回 `DM_ERROR_DEVICE_NOT_SUPPORT`，不改动调用方传入的内容。屏幕不存在时返回 `DM_ERROR_INVALID_PARAM`。非系统应用返回 `DM_ERROR_NOT_SYSTEM_APP` | `QueryMultiScreenCapture()` |
-| `SetDefaultMultiScreenModeWhenSwitchUser()`、`NotifyExtendScreenCreateFinish()`、`NotifyExtendScreenDestroyFinish()` | `MultiScreenModeOnPhoneTest`：`ChangesNothingWhenTheDefaultModeIsSetOnAPhone`、`ReportsNothingToTheDisplayManagerClientsWhenACreatedScreenIsFinishedOnAPhone`；`MultiScreenModeTest`：`ShowsTheSecondScreenAsAMirrorAfterAUserSwitch`、`ReportsTheScreensThatAreInUseWhenACreatedScreenIsFinished`、`ReportsNothingAboutAScreenOfAPCToACallerThatIsNotASystemApplication` | 手机上设置用户切换后的默认模式没有作用，说设备的屏幕已经创建也不报告。PC 上，用户切换后的默认模式使第二块屏幕成为主屏幕的镜像。说设备的屏幕已经创建时，DMS 把使用中的、不显示其他屏幕内容的屏幕报告给 display manager 的客户端，报告的内容包括屏幕发生了变化和 display 的大小发生了变化；第二块屏幕正显示主屏幕时，只报告主屏幕。这三个接口只检查调用方是否为系统应用或者 hdcd，非系统应用调用时不报告 | `SetDefaultMultiScreenModeWhenSwitchUser()`、`NotifyExtendScreenCreateFinish()`、`NotifyExtendScreenDestroyFinish()` |
+| `SetDefaultMultiScreenModeWhenSwitchUser()`、`NotifyExtendScreenCreateFinish()`、`NotifyExtendScreenDestroyFinish()` | `MultiScreenModeOnPhoneTest`：`ChangesNothingWhenTheDefaultModeIsSetOnAPhone`、`ReportsNothingToTheDisplayManagerClientsWhenACreatedScreenIsFinishedOnAPhone`；`MultiScreenModeTest`：`ShowsTheSecondScreenAsAMirrorAfterAUserSwitch`、`ReportsTheScreensThatAreInUseWhenACreatedScreenIsFinished`、`ReportsNothingAboutAScreenOfAPCToACallerThatIsNotASystemApplication` | 手机上设置用户切换后的默认模式没有作用，说设备的屏幕已经创建也不报告。PC 上，用户切换后的默认模式使第二块屏幕成为主屏幕的镜像。说设备的屏幕已经创建时，DMS 把使用中的、不显示其它屏幕内容的屏幕报告给 display manager 的客户端，报告的内容包括屏幕发生了变化和 display 的大小发生了变化；第二块屏幕正显示主屏幕时，只报告主屏幕。这三个接口只检查调用方是否为系统应用或者 hdcd，非系统应用调用时不报告 | `SetDefaultMultiScreenModeWhenSwitchUser()`、`NotifyExtendScreenCreateFinish()`、`NotifyExtendScreenDestroyFinish()` |
 
 窗口的镜像，位于 `test/window_mirror_test.cpp`。SceneBoard 客户端的 mock 回答每个窗口的 Surface，用例据此检查 DMS 传给 RenderService 的录制配置：
 
@@ -746,13 +746,13 @@ display 的静音标志和 Surface node，位于 `test/virtual_screen_display_te
 | --- | --- | --- | --- |
 | `MakeWindowMirror()` | `WindowMirrorTest`：`AnswersSuccessForAMirrorOfTwoWindows`、`AsksTheSceneBoardForTheSurfacesOfEachWindow`、`PassesTheSurfacesAndTheIdsOfTheWindowsToRenderService`、`PassesTheSurfacesOfTheInnerWindowsToRenderServiceApart`、`RegistersAListenerForTheWindowsWithTheSceneBoard`、`AnswersErrorForAMirrorWithoutAWindowOrWithoutAScreen`、`AnswersErrorForAMirrorOnAScreenThatDoesNotExist`、`AnswersErrorForAWindowTheSceneBoardKnowsNoSurfaceOf`、`MirrorsTheWindowsTheSceneBoardKnowsSurfacesOf`、`AnswersErrorForAWindowIdLargerThanAnIdOfTheWindowManager`、`AnswersErrorForMoreWindowsThanAMirrorMayHave`、`AnswersErrorForTwoWindowsWhoseMainScreenDoesNotExist`、`AnswersErrorToACallerThatIsNotASystemApplication`、`LetsTheDaemonOfTheDebuggingConnectionMakeAMirror` | 让虚拟屏显示几个窗口时返回 `DM_OK`。DMS 向 SceneBoard 客户端询问每个窗口的 Surface，每个窗口询问一次，并向 RenderService 传一份录制配置：主窗口的 Surface、它们的窗口编号，以及不属于主窗口的 Surface（子窗口的 Surface 单独列出）。DMS 请 SceneBoard 客户端在这些窗口的 Surface 变化时通知它。窗口号为空、屏幕号为空、屏幕不存在、窗口号超出窗口管理器使用的范围、窗口多于一个镜像可包含的数量时返回 `DM_ERROR_INVALID_PARAM` 或者 `DM_ERROR_NULLPTR`。SceneBoard 客户端不知道某个窗口的 Surface 时，DMS 只镜像知道 Surface 的窗口，一个都不知道时返回错误，也不登记监听者。非系统应用返回 `DM_ERROR_NOT_SYSTEM_APP`；hdcd 返回 `DM_OK` | `MakeWindowMirror()`、`CheckWindowMirrorParams()`、`ConvertWindowIdsToSurfaceNodeIds()` |
 | `UpdateWindowMirror()` | `WindowMirrorTest`：`PassesTheNewWindowsOfAMirrorToRenderService`、`ListensForTheNewWindowsOfAMirror`、`AnswersErrorForAnUpdateWithoutAWindowOrWithoutAScreen` | 改变虚拟屏显示的窗口后返回 `DM_OK`，DMS 向 RenderService 传新的录制配置，并请 SceneBoard 客户端通知新窗口的 Surface 的变化。没有窗口或者没有屏幕时返回 `DM_ERROR_INVALID_PARAM`，屏幕不存在时返回 `DM_ERROR_NULLPTR` | `UpdateWindowMirror()` |
-| `StopWindowMirror()` | `WindowMirrorTest`：`TakesTheRecordOffTheScreenWhenAMirrorEnds`、`StopsListeningForTheWindowsWhenTheLastMirrorEnds`、`KeepsListeningForTheWindowsOfTheMirrorsThatRemain`、`AnswersErrorForTheEndOfAMirrorThatNamesNoScreen`、`AnswersSuccessForTheEndOfAMirrorOfAScreenThatShowsNoWindows`、`AnswersErrorToACallerThatIsNotASystemApplication` | 结束镜像后返回 `DM_OK`，DMS 向 RenderService 传一份没有窗口的录制配置。最后一个镜像结束时，DMS 请 SceneBoard 客户端停止通知；还有其他镜像时，只通知剩余镜像的窗口。屏幕号为空时返回 `DM_ERROR_INVALID_PARAM`。结束一个不显示窗口的屏幕或者不存在的屏幕的镜像时返回 `DM_OK`，不与 SceneBoard 客户端联系。非系统应用返回 `DM_ERROR_NOT_SYSTEM_APP` | `StopWindowMirror()` |
+| `StopWindowMirror()` | `WindowMirrorTest`：`TakesTheRecordOffTheScreenWhenAMirrorEnds`、`StopsListeningForTheWindowsWhenTheLastMirrorEnds`、`KeepsListeningForTheWindowsOfTheMirrorsThatRemain`、`AnswersErrorForTheEndOfAMirrorThatNamesNoScreen`、`AnswersSuccessForTheEndOfAMirrorOfAScreenThatShowsNoWindows`、`AnswersErrorToACallerThatIsNotASystemApplication` | 结束镜像后返回 `DM_OK`，DMS 向 RenderService 传一份没有窗口的录制配置。最后一个镜像结束时，DMS 请 SceneBoard 客户端停止通知；还有其它镜像时，只通知剩余镜像的窗口。屏幕号为空时返回 `DM_ERROR_INVALID_PARAM`。结束一个不显示窗口的屏幕或者不存在的屏幕的镜像时返回 `DM_OK`，不与 SceneBoard 客户端联系。非系统应用返回 `DM_ERROR_NOT_SYSTEM_APP` | `StopWindowMirror()` |
 
 折叠（接口清单第 4.8 节），<!-- GEN:tests:of:fold -->共 53 个，位于 `test/fold_screen_test.cpp`<!-- /GEN -->。这一组的 19 条声明都已经有用例。<!-- GEN:tests:processes:fold -->其中 21 个用例在手机的进程中运行，32 个在折叠屏设备的进程中运行<!-- /GEN -->，见第 7.5 节。折叠屏设备是只有一个 display 的折叠屏；DMS 在这台设备上不使用 `FoldScreenController`，而使用 `FoldScreenBaseController` 和进程级的策略 `FoldScreenBasePolicy`。
 
 | 接口 | 用例 | 验证内容 | 代码依据 |
 | --- | --- | --- | --- |
-| `IsFoldable()`、`GetSuperFoldStatus()`、`GetTentModeStatus()` | `FoldStatusOnPhoneTest`：`AnswersThatTheDeviceDoesNotFold`；`FoldStatusOnFoldDeviceTest`：`AnswersThatTheDeviceFolds` | 手机上 `IsFoldable()` 返回 false。折叠屏设备上返回 true；开机后超级折叠状态和帐篷模式的状态都是 `UNKNOWN` | `IsFoldable()`、`GetSuperFoldStatus()`、`GetTentModeStatus()` |
+| `IsFoldable()`、`GetSuperFoldStatus()`、`GetTentModeStatus()` | `FoldStatusOnPhoneTest`：`AnswersThatTheDeviceDoesNotFold`；`FoldStatusOnFoldDeviceTest`：`AnswersThatTheDeviceFolds` | 手机上 `IsFoldable()` 返回 false。折叠屏设备上返回 true；开机后SuperFold 状态和帐篷模式的状态都是 `UNKNOWN` | `IsFoldable()`、`GetSuperFoldStatus()`、`GetTentModeStatus()` |
 | `GetFoldStatus()`、`GetFoldDisplayMode()` | `FoldStatusOnFoldDeviceTest`：`ReportsTheFoldStatusWhenTheDeviceMoves`、`ReportsTheAngleWhenTheDeviceMovesWithinAFoldStatus`；`FoldDisplayModeOnFoldDeviceTest`：`TheDisplayModeFollowsTheFoldStatus` | 折叠屏设备上，DMS 由霍尔传感器和角度传感器的数据得出折叠状态：角度不超过 70 度是 `FOLDED`，71 到 130 度是 `HALF_FOLD`，从 140 度起是 `EXPAND`。开机时折叠状态和显示模式都是 `UNKNOWN`。设备展开时显示模式是 `FULL`，折叠时是 `MAIN`。折叠状态变化时，DMS 向 SceneBoard 客户端报告 `OnFoldStatusChangedReportUE`、`OnFoldPropertyChange` 和 `OnUpdateFoldDisplayMode`，向 agent 报告 `NotifyFoldStatusChanged`、`NotifyFoldAngleChanged` 和 `NotifyDisplayModeChanged`。折叠状态不变、只有角度变化时，只报告 `NotifyFoldAngleChanged` | `SensorFoldStateMgr`、`FoldScreenBasePolicy::SetFoldStatus()`、`GetFoldStatus()`、`GetFoldDisplayMode()` |
 | `SetFoldDisplayMode()` | `FoldStatusOnPhoneTest`：`IgnoresSetFoldDisplayMode`；`FoldDisplayModeOnFoldDeviceTest`：`SetFoldDisplayModeChangesTheDisplayMode`、`SetFoldDisplayModeIsRefusedWhileTheScreenSwitches`、`TheDisplayModeAskedForDuringASwitchIsSetWhenTheSwitchEnds`、`SetFoldDisplayModeToTheRunningModeDoesNotSwitchTheScreen`、`SetFoldDisplayModeAnswersAModeThatTheDeviceHasNoDisplayFor`、`NotifyFoldToExpandCompletionEndsTheSwitchOfTheScreen` | 手机上没有作用。这个接口没有返回值。折叠屏设备上，`MAIN` 和 `FULL` 使 DMS 切换屏幕：调用返回时 `GetFoldDisplayMode()` 已经是新值，DMS 告诉 SceneBoard 客户端显示哪一块屏幕，并报告一次 `OnFoldPropertyChange`。切换进行期间再设置时不切换屏幕，`GetFoldDisplayMode()` 仍然是正在切换到的模式，DMS 记住新要求的模式，切换结束时执行；设置成正在切换到的模式不切换屏幕，也不阻塞下一次设置。设备报告切换结束后，这次切换结束。`SUB`、`COORDINATION` 和 `GLOBAL_FULL` 也被接受：`GetFoldDisplayMode()` 回答这个模式，DMS 报告给两个监听者，没有属性变化，见第 12 节第 8 项 | `SetFoldDisplayMode()`、`SetFoldDisplayModeInner()`、`FoldScreenBasePolicy::CheckDisplayModeChange()`、`ClaimModeChangeRunning()`、`ChangeScreenDisplayModeInner()`、`DispatchDisplayMode()` |
 | `SetFoldDisplayModeFromJs()` | `FoldStatusOnPhoneTest`：`SetFoldDisplayModeFromJsAnswersInvalidModeId`、`RequestsAnswerNotSystemAppToACallerThatIsNotASystemApplication`；`FoldDisplayModeOnFoldDeviceTest`：`SetFoldDisplayModeFromJsChangesTheDisplayMode`、`SetFoldDisplayModeFromJsWithTheReasonBackSelfieTellsTheSceneBoard`、`SetFoldDisplayModeFromJsAcceptsAnUnknownMode`、`SetFoldDisplayModeFromJsAcceptsHdcd`、`RequestsAnswerNotSystemAppToACallerThatIsNotASystemApplication` | 手机上返回 `DM_ERROR_INVALID_MODE_ID`。折叠屏设备上，`MAIN` 和 `FULL` 的结果与 `SetFoldDisplayMode()` 相同；模式为 `UNKNOWN` 时也返回 `DM_OK`，显示模式成为 `UNKNOWN`。原因是后置自拍（`backSelfie`）时返回 `DM_OK`，并向 SceneBoard 客户端报告 `OnCameraBackSelfieChanged(0, true)`。hdcd 调用返回 `DM_OK`；非系统应用返回 `DM_ERROR_NOT_SYSTEM_APP` | `SetFoldDisplayModeFromJs()`、`UpdateCameraBackSelfie()` |
@@ -773,7 +773,7 @@ display 的静音标志和 Surface node，位于 `test/virtual_screen_display_te
 
 - `SetFoldDisplayModeFromJs()` 的原因 `exitBackSelfie` 和 `exitCoordinationMode`。
 - 帐篷模式（`DM_ERROR_NOT_SUPPORT_COOR_WHEN_TENTMODE`）。
-- 双 display 的折叠屏、外屏折叠的折叠屏和超级折叠屏这三种设备。测试程序的设备表目前只有单 display 的折叠屏。
+- 双 display 的折叠屏、外屏折叠的折叠屏和SuperFold 折叠屏这三种设备。测试程序的设备表目前只有单 display 的折叠屏。
 
 显示信息的其余查询（接口清单第 4.1 节），<!-- GEN:tests:of:display-info-query -->共 30 个，位于 `test/display_query_test.cpp`<!-- /GEN -->。这一组的 18 条声明都已经有用例：`GetDefaultDisplayInfo()`、`GetDisplayInfoById()` 的两个声明、`GetDisplayInfoByScreen()` 和 `GetAllDisplayIds()` 的用例见前面的“显示的信息”，`GetExpandAvailableArea()` 的用例见“折叠”，其余的如下。
 
@@ -813,8 +813,8 @@ display 的静音标志和 Surface node，位于 `test/virtual_screen_display_te
 
 | 接口 | 用例 | 验证内容 | 代码依据 |
 | --- | --- | --- | --- |
-| `UpdateDisplayHookInfo()`、`GetDisplayHookInfo()`、`IsDisplayHookedByUid()` | `DisplayHookQueryTest`：`AnswersNoHookForAClientThatHasNone`、`AnswersTheHookOfAClient`、`AnswersNoHookForAnotherDisplay`、`AnswersNoHookAfterTheClientEndsIt`、`AnswersNoHookToAClientThatIsNotASystemApplication`、`AnswersNoHookForAnotherClient` | 被询问的应用没有设置显示 hook 时，`IsDisplayHookedByUid(uid)` 返回 false，`GetDisplayHookInfo()` 不改动调用方传入的信息。窗口管理服务为它设置了 display 0 的 hook 之后，返回 true，查询到的信息是 hook 的值；查询其他 display 的 hook 时不改动传入的信息。取消 hook 之后又返回 false。非系统应用调用时总是得到“没有 hook”，即使被询问的应用有 hook。查询的是指定的那个应用：被询问的应用没有 hook、另一个应用有时，返回 false | `UpdateDisplayHookInfo()`、`GetDisplayHookInfo()`、`IsDisplayHookedByUid()` |
-| `UpdateAdaptiveResolutionHook()` | `AdaptiveResolutionTest`：`AnswersASmallerDisplayToTheHookedClient`、`AnswersTheActualDisplayAgainAfterTheHookEnds`、`KeepsTheActualDisplayForARatioThatIsNotValid`、`AnswersTheDensityOfTheHookWhenTheMetricsDoNotFollowTheRatio`、`ReportsTheChangedDisplayToTheDisplayManagerClients`、`ReportsNothingWhenTheHookSaysNotToTellTheClients`、`IgnoresAClientThatIsNotASystemApplication`、`AnswersTheActualDisplayToAClientWithoutTheHook` | SceneBoard 为一个应用设置自适应分辨率的 hook（比例为 0.8）之后，这个应用查询 display 时，宽、高和密度按比例缩小；其他应用得到的 display 不变。比例必须在 0 到 1 之间：为 1 或者为负数时，DMS 保持实际的 display。hook 指定密度不随比例变化时，密度取 hook 中的值。hook 要求通知客户端时，DMS 向 display manager 的客户端报告一次 display 的大小变化；要求不通知时不报告。非系统应用调用时不起作用。取消 hook 之后，这个应用又得到实际的 display | `UpdateAdaptiveResolutionHook()`、`IsAdaptiveScaleRatioValid()`、`NotifyDisplayChangedByUid()` |
+| `UpdateDisplayHookInfo()`、`GetDisplayHookInfo()`、`IsDisplayHookedByUid()` | `DisplayHookQueryTest`：`AnswersNoHookForAClientThatHasNone`、`AnswersTheHookOfAClient`、`AnswersNoHookForAnotherDisplay`、`AnswersNoHookAfterTheClientEndsIt`、`AnswersNoHookToAClientThatIsNotASystemApplication`、`AnswersNoHookForAnotherClient` | 被询问的应用没有设置显示 hook 时，`IsDisplayHookedByUid(uid)` 返回 false，`GetDisplayHookInfo()` 不改动调用方传入的信息。窗口管理服务为它设置了 display 0 的 hook 之后，返回 true，查询到的信息是 hook 的值；查询其它 display 的 hook 时不改动传入的信息。取消 hook 之后又返回 false。非系统应用调用时总是得到“没有 hook”，即使被询问的应用有 hook。查询的是指定的那个应用：被询问的应用没有 hook、另一个应用有时，返回 false | `UpdateDisplayHookInfo()`、`GetDisplayHookInfo()`、`IsDisplayHookedByUid()` |
+| `UpdateAdaptiveResolutionHook()` | `AdaptiveResolutionTest`：`AnswersASmallerDisplayToTheHookedClient`、`AnswersTheActualDisplayAgainAfterTheHookEnds`、`KeepsTheActualDisplayForARatioThatIsNotValid`、`AnswersTheDensityOfTheHookWhenTheMetricsDoNotFollowTheRatio`、`ReportsTheChangedDisplayToTheDisplayManagerClients`、`ReportsNothingWhenTheHookSaysNotToTellTheClients`、`IgnoresAClientThatIsNotASystemApplication`、`AnswersTheActualDisplayToAClientWithoutTheHook` | SceneBoard 为一个应用设置自适应分辨率的 hook（比例为 0.8）之后，这个应用查询 display 时，宽、高和密度按比例缩小；其它应用得到的 display 不变。比例必须在 0 到 1 之间：为 1 或者为负数时，DMS 保持实际的 display。hook 指定密度不随比例变化时，密度取 hook 中的值。hook 要求通知客户端时，DMS 向 display manager 的客户端报告一次 display 的大小变化；要求不通知时不报告。非系统应用调用时不起作用。取消 hook 之后，这个应用又得到实际的 display | `UpdateAdaptiveResolutionHook()`、`IsAdaptiveScaleRatioValid()`、`NotifyDisplayChangedByUid()` |
 
 显示 hook 对各个 display 查询接口的作用见前面的“显示的信息”；用例没有逐一覆盖 hook 中的每个字段，也没有覆盖一个客户端为几块屏幕分别设置 hook 的情况。
 
@@ -833,8 +833,8 @@ display 的静音标志和 Surface node，位于 `test/virtual_screen_display_te
 | `SetScreenPowerForAll()` | `ScreenPowerForAllTest`：`TurnsEveryScreenOffAndReportsIt`、`TurnsEveryScreenOnAndReportsIt`、`PutsEveryScreenIntoDozeAndReportsIt`、`AnswersNoForAStateThatIsNoPowerState` | 熄灭时返回 true：DMS 告诉 RenderService 屏幕熄灭（`SetScreenPowerStatus`），并请它在熄灭前再渲染一帧（`MarkPowerOffNeedProcessOneFrame`），向两个监听者报告 `DISPLAY_OFF` 的结束。点亮时不请求再渲染一帧，报告 `DISPLAY_ON` 的结束。`POWER_DOZE` 时报告 `DISPLAY_DOZE` 的结束。之后 `GetScreenPower()` 回答设置的值。值为 `INVALID_STATE` 时返回 false，不告诉 RenderService，不报告 | `SetScreenPowerForAll()`、`DoSetScreenPowerForAll()` |
 | `SetScreenPowerForSpecifiedId()` | `ScreenPowerOfADisplayTest`：`TurnsTheScreenOfTheDisplayOffAndReportsIt`、`ReportsTheScreenAsOffAlsoWhenNoWorkerThreadPassedTheStateToRenderServiceInTime`、`AnswersNoForADisplayThatDoesNotExistButReportsItsScreenAsOff`、`AnswersNoForAStateThatIsNeitherOnNorOff` | 设置内置屏幕的 display 的电源状态时返回 true，DMS 把设置交给一个工作线程，由它告诉 RenderService，并向两个监听者报告这个 display 的电源事件。工作线程没有在时限内完成时，DMS 仍然报告，而 RenderService 还没有收到状态，之后 `GetScreenPower()` 回答的仍是原来的值，见第 12 节第 30 项。display 不存在时返回 false，不告诉 RenderService，但向 display manager 的客户端报告它的屏幕熄灭，见第 12 节第 29 项。状态既不是亮也不是灭时返回 false | `SetScreenPowerForSpecifiedId()`、`CallRsSetScreenPowerStatusForConcurrent()`、`FfrtQueueHelper::SubmitTaskAndWait()` |
 | `GetScreenPower()`，两个声明 | `ScreenPowerQueryTest`：`AnswersWhatRenderServiceSaysAboutTheScreen` | DMS 向 RenderService 询问屏幕的电源状态（`GetScreenPowerStatus`），把结果作为 `ScreenPowerState` 回答。不带屏幕号的声明询问默认屏幕，即内置屏幕。用例只对亮和灭两种状态断言，见第 12 节第 28 项 | `GetScreenPower()` |
-| `SetDisplayState()`，两个声明；`GetDisplayState()` | `DisplayStateTest`：`IsUnknownAtTheStart`、`TurnsOnAndReportsIt`、`TurnsOffAndReportsIt`、`AnswersNoToTheNextRequestWhateverStateItNames`、`AnswersTheStateOfADisplayThatWasNamed`、`AnswersNoToARequestForAStateThatIsNoStateOfADisplay` | 用例开始时 `GetDisplayState()` 回答 `UNKNOWN`。电源管理服务报告 display 亮起（`ON`）时返回 true，DMS 向 display manager 的客户端报告 `NotifyDisplayPowerEvent(DISPLAY_ON, BEGIN)` 和 `NotifyDisplayStateChanged(DISPLAY_ID_INVALID, ON)`，向 SceneBoard 客户端报告 `OnPowerStatusChanged`，之后 `GetDisplayState()` 回答 `ON`；报告 `OFF` 时与此相对。状态设置过一次之后，再设置时总是返回 false，无论设置的是哪个状态，DMS 不报告，状态不变。带 display 号的声明报告 `NotifyDisplayStateChangedById(display, state)`，display 不存在时返回 false。不带 display 号的声明只接受 `ON`、`OFF`、`DOZE` 和 `DOZE_SUSPEND`，其他值返回 false | `SetDisplayState()`、`DoSetDisplayState()`、`ScreenStateMachine` |
-| `NotifyDisplayEvent()` | `DisplayEventTest`：`ReportsThatTheDesktopIsReadyWhenTheUserUnlocked`、`ReportsNothingForTheOtherEventsOfTheLockScreen` | SceneBoard 客户端报告用户解锁（`UNLOCK`）时，DMS 向 SceneBoard 客户端报告 `OnDisplayStateChanged(…, BEFORE_UNLOCK)`，向 display manager 的客户端报告 `NotifyDisplayPowerEvent(DESKTOP_READY, BEGIN)`，向 SceneBoard 客户端报告桌面已经就绪。锁屏的其他七个事件在静止的手机上不产生变化：DMS 不报告，不告诉 RenderService，电源状态的回答不变 | `NotifyDisplayEvent()`、`SessionDisplayPowerController` |
+| `SetDisplayState()`，两个声明；`GetDisplayState()` | `DisplayStateTest`：`IsUnknownAtTheStart`、`TurnsOnAndReportsIt`、`TurnsOffAndReportsIt`、`AnswersNoToTheNextRequestWhateverStateItNames`、`AnswersTheStateOfADisplayThatWasNamed`、`AnswersNoToARequestForAStateThatIsNoStateOfADisplay` | 用例开始时 `GetDisplayState()` 回答 `UNKNOWN`。电源管理服务报告 display 亮起（`ON`）时返回 true，DMS 向 display manager 的客户端报告 `NotifyDisplayPowerEvent(DISPLAY_ON, BEGIN)` 和 `NotifyDisplayStateChanged(DISPLAY_ID_INVALID, ON)`，向 SceneBoard 客户端报告 `OnPowerStatusChanged`，之后 `GetDisplayState()` 回答 `ON`；报告 `OFF` 时与此相对。状态设置过一次之后，再设置时总是返回 false，无论设置的是哪个状态，DMS 不报告，状态不变。带 display 号的声明报告 `NotifyDisplayStateChangedById(display, state)`，display 不存在时返回 false。不带 display 号的声明只接受 `ON`、`OFF`、`DOZE` 和 `DOZE_SUSPEND`，其它值返回 false | `SetDisplayState()`、`DoSetDisplayState()`、`ScreenStateMachine` |
+| `NotifyDisplayEvent()` | `DisplayEventTest`：`ReportsThatTheDesktopIsReadyWhenTheUserUnlocked`、`ReportsNothingForTheOtherEventsOfTheLockScreen` | SceneBoard 客户端报告用户解锁（`UNLOCK`）时，DMS 向 SceneBoard 客户端报告 `OnDisplayStateChanged(…, BEFORE_UNLOCK)`，向 display manager 的客户端报告 `NotifyDisplayPowerEvent(DESKTOP_READY, BEGIN)`，向 SceneBoard 客户端报告桌面已经就绪。锁屏的其它七个事件在静止的手机上不产生变化：DMS 不报告，不告诉 RenderService，电源状态的回答不变 | `NotifyDisplayEvent()`、`SessionDisplayPowerController` |
 | `SetScreenBrightness()`、`GetScreenBrightness()` | `BrightnessTest`：`SetsTheBrightnessOfAScreen`、`AnswersZeroForAScreenWhoseBrightnessWasNotSet` | 设置内置屏幕的亮度（120）后返回 true，DMS 把亮度传给 RenderService（`SetScreenBacklight`），之后 `GetScreenBrightness()` 回答 120。屏幕没有设置过亮度时回答 0。`GetScreenBrightness()` 不检查调用方，见第 12 节第 31 项 | `SetScreenBrightness()`、`GetScreenBrightness()` |
 | `SetScreenOffDelayTime()`、`SetScreenOnDelayTime()` | `ScreenDelayTest`：`TakesAShortDelayForTurningTheScreenOff`、`RaisesADelayForTurningTheScreenOffThatIsLongerThanAShortOne`、`LimitsTheDelayForTurningTheScreenOff`、`TakesTheDelayForTurningTheScreenOn`、`LimitsTheDelayForTurningTheScreenOn` | 返回 DMS 采用的延时。熄屏的延时不超过 300 毫秒时照原值返回，301 到 1499 毫秒之间时提高到 1500 毫秒，超过 3500 毫秒时限制为 3500 毫秒，见第 12 节第 32 项。点亮的延时不超过 300 毫秒时照原值返回，超过时限制为 300 毫秒 | `SetScreenOffDelayTime()`、`SetScreenOnDelayTime()` |
 | `SynchronizePowerStatus()` | `SynchronizePowerTest`：`AnswersNoOnAPhone` | 只在折叠屏设备上有作用，它由 DMS 控制两块屏幕的电源。手机上返回 false，不告诉 RenderService | `SynchronizePowerStatus()` |
@@ -871,7 +871,7 @@ display 的静音标志和 Surface node，位于 `test/virtual_screen_display_te
 
 | 接口 | 用例 | 验证内容 | 代码依据 |
 | --- | --- | --- | --- |
-| `ProxyForFreeze()` | `FreezeTest`：`HoldsBackTheReportsToAFrozenProcess`、`ReportsTheDisplayAgainToAnUnfrozenProcess`、`ReportsToTheProcessAgainAfterItIsUnfrozen`、`ReportsNothingToAnUnfrozenProcessThatMissedNoReport`、`ReportsToTheOtherProcessesWhileOneIsFrozen`、`ForgetsTheHeldBackReportsWhenAllFreezeStatusIsReset`、`RefusesToFreezeAProcessForAClientThatIsNotASystemApplication`、`FreezesAProcessForTheShellTool` | 冻结进程后返回 `DM_OK`。此后 display 变化时，DMS 不向这个进程的 agent 报告（`OnDisplayChange`），其他进程的 agent 照常收到报告。解冻后返回 `DM_OK`，DMS 向这个进程的 agent 报告一次 display 解冻（`OnDisplayChange(…, DISPLAY_UNFREEZED)`）；冻结期间扣下的报告不再补发。解冻前 DMS 没有扣下任何报告时，解冻后也不报告。非系统应用调用时返回 `DM_ERROR_NOT_SYSTEM_APP`，不冻结；hdcd 可以冻结 | `ProxyForFreeze()`、`NotifyUnfreezed()` |
+| `ProxyForFreeze()` | `FreezeTest`：`HoldsBackTheReportsToAFrozenProcess`、`ReportsTheDisplayAgainToAnUnfrozenProcess`、`ReportsToTheProcessAgainAfterItIsUnfrozen`、`ReportsNothingToAnUnfrozenProcessThatMissedNoReport`、`ReportsToTheOtherProcessesWhileOneIsFrozen`、`ForgetsTheHeldBackReportsWhenAllFreezeStatusIsReset`、`RefusesToFreezeAProcessForAClientThatIsNotASystemApplication`、`FreezesAProcessForTheShellTool` | 冻结进程后返回 `DM_OK`。此后 display 变化时，DMS 不向这个进程的 agent 报告（`OnDisplayChange`），其它进程的 agent 照常收到报告。解冻后返回 `DM_OK`，DMS 向这个进程的 agent 报告一次 display 解冻（`OnDisplayChange(…, DISPLAY_UNFREEZED)`）；冻结期间扣下的报告不再补发。解冻前 DMS 没有扣下任何报告时，解冻后也不报告。非系统应用调用时返回 `DM_ERROR_NOT_SYSTEM_APP`，不冻结；hdcd 可以冻结 | `ProxyForFreeze()`、`NotifyUnfreezed()` |
 | `ResetAllFreezeStatus()` | `FreezeTest`：`ForgetsTheHeldBackReportsWhenAllFreezeStatusIsReset`、`RefusesToResetTheFrozenProcessesForAClientThatIsNotASystemApplication` | 返回 `DM_OK`，之后 DMS 向每个 agent 报告 display 的变化。扣下的报告被丢弃，DMS 不报告解冻。非系统应用调用时返回 `DM_ERROR_NOT_SYSTEM_APP`，冻结状态不变 | `ResetAllFreezeStatus()` |
 | `SetFreeze()` | `FreezeTest`：`AnswersFalseForAFreezeOfDisplays` | `ScreenSessionManager` 没有实现按 display 冻结，接口返回 false，不产生变化。用例固定这个结果 | 接口的默认实现 |
 
@@ -882,16 +882,16 @@ SceneBoard 向 DMS 上报状态（接口清单第 4.13 节），<!-- GEN:tests:o
 | 接口 | 用例 | 验证内容 | 代码依据 |
 | --- | --- | --- | --- |
 | `UpdateScreenDirectionInfo()` | `ScreenDirectionTest`：`TurnsTheDisplayWithTheScreen`、`TurnsTheDisplayBackWithTheScreen`、`IgnoresTheDirectionAtTheEndOfTheRotation`、`TakesNoDirectionFromAClientThatIsNotASystemApplication`、`TakesNoDirectionForAScreenThatDoesNotExist` | SceneBoard 报告它把屏幕旋转了 90 度之后，`GetDisplayInfoById()` 回答的 display 是旋转之后的。再报告转回来之后，display 与原来相同。报告旋转结束时不改变 display。非系统应用报告时不改变；屏幕不存在时不改变 | `UpdateScreenDirectionInfo()`、`ScreenSession::SetPhysicalRotation()` |
-| `UpdateScreenRotationProperty()` | `ScreenRotationPropertyTest`：`TakesTheBoundsOfTheScreenAfterTheRotation`、`ReportsTheRotationWhenOnlyThePropertyChanges`、`ReportsNothingWhenTheSceneBoardAsksForNoReport`、`TellsRenderServiceWhenTheRotationBegins`、`TellsRenderServiceWhenTheRotationEnds`、`TakesNoBoundsFromAClientThatIsNotASystemApplication`、`TakesNoBoundsForAScreenThatDoesNotExist` | SceneBoard 报告屏幕旋转之后的边界之后，DMS 采用这个边界，display 的边界随之变化，DMS 向 display manager 的客户端报告旋转（`OnDisplayChange`、`OnScreenChange`）。报告可以要求 DMS 采用边界和旋转角度而暂不报告，也可以要求不报告。SceneBoard 报告旋转开始时，DMS 请 RenderService 在旋转期间保持屏幕的画面不变（`EnableCacheForRotation`），并且像对待其他报告一样采用随之送来的边界；报告结束时请 RenderService 恢复（`DisableCacheForRotation`），不采用边界。非系统应用报告时不改变，也不告诉 RenderService；屏幕不存在时相同 | `UpdateScreenRotationProperty()`、`HandleResolutionOrRotationChange()` |
+| `UpdateScreenRotationProperty()` | `ScreenRotationPropertyTest`：`TakesTheBoundsOfTheScreenAfterTheRotation`、`ReportsTheRotationWhenOnlyThePropertyChanges`、`ReportsNothingWhenTheSceneBoardAsksForNoReport`、`TellsRenderServiceWhenTheRotationBegins`、`TellsRenderServiceWhenTheRotationEnds`、`TakesNoBoundsFromAClientThatIsNotASystemApplication`、`TakesNoBoundsForAScreenThatDoesNotExist` | SceneBoard 报告屏幕旋转之后的边界之后，DMS 采用这个边界，display 的边界随之变化，DMS 向 display manager 的客户端报告旋转（`OnDisplayChange`、`OnScreenChange`）。报告可以要求 DMS 采用边界和旋转角度而暂不报告，也可以要求不报告。SceneBoard 报告旋转开始时，DMS 请 RenderService 在旋转期间保持屏幕的画面不变（`EnableCacheForRotation`），并且像对待其它报告一样采用随之送来的边界；报告结束时请 RenderService 恢复（`DisableCacheForRotation`），不采用边界。非系统应用报告时不改变，也不告诉 RenderService；屏幕不存在时相同 | `UpdateScreenRotationProperty()`、`HandleResolutionOrRotationChange()` |
 | `UpdateAvailableArea()` | `AvailableAreaTest`：`TakesTheAreaForTheDisplay`、`ReportsTheAreaToTheListeners`、`ReportsNothingForTheAreaThatTheDisplayAlreadyHas`、`TakesNoAreaFromAClientThatIsNotASystemApplication`、`TakesNoAreaFromTheSceneBoardOfAnotherUser`、`TakesNoAreaForAScreenThatDoesNotExist` | SceneBoard 报告 display 上留给窗口的区域之后，`GetAvailableArea()` 回答这个区域，DMS 向登记了这类事件的监听者报告（`NotifyAvailableAreaChanged`）。区域与之前相同时不报告。另一个用户的 SceneBoard、非系统应用、不存在的屏幕：DMS 不改变 | `UpdateAvailableArea()`、`ScreenSession::UpdateAvailableArea()`、`NotifyAvailableAreaChanged()` |
 | `NotifyDisplayChangeInfoChanged()` | `DisplayChangeInfoTest`：`ReportsTheInformationToTheListeners` | DMS 把 SceneBoard 报告的信息原样转给登记了这类事件的监听者（`NotifyDisplayChangeInfoChanged`） | `ScreenSessionManagerAdapter::NotifyDisplayChangeInfoChanged()` |
 | `SyncScreenPropertyChangedToServer()` | `ScreenPropertySyncTest`：`TakesTheBoundsOfTheProperty`、`AnswersNotSystemAppForAClientThatIsNotASystemApplication`、`AnswersAnErrorForAScreenThatDoesNotExist` | 返回 `DM_OK`，DMS 采用 SceneBoard 送来的屏幕属性中的边界，display 的边界随之变化。非系统应用调用时返回 `DM_ERROR_NOT_SYSTEM_APP`，display 不变。屏幕不存在时返回 `DM_ERROR_NULLPTR` | `SyncScreenPropertyChangedToServer()`、`ScreenSession::UpdateScbScreenPropertyToServer()` |
 | `NotifySwitchUserAnimationFinish()` | `SwitchUserAnimationTest`：`TellsTheSceneBoardThatTheAnimationEnded`、`TellsTheSceneBoardAtBootWhenTheAnimationEnded`、`TellsTheSceneBoardWhenTheSceneBoardDidNotReportTheEnd`、`TellsTheSceneBoardTheEndOnlyOnce` | 用户的 SceneBoard 登记之后，DMS 等待它报告切换用户的动画结束。收到报告时，DMS 把结束转告 SceneBoard（`OnAnimationFinish`）。开机的第一次登记也这样处理：SceneBoard 有 18 秒的时间报告，`AdvanceTime(18000)` 之后没有报告时，DMS 自己把结束转告 SceneBoard。DMS 只等待一次，第二次报告不产生变化 | `NotifySwitchUserAnimationFinish()`、`DownwardDisplayNodeAfterSwitchUser()` |
 | `SetClient()` | `SetClientTest`：`TakesTheReportsOfANewClientOfTheUser`、`TellsTheWindowManagerAgainThatTheScreenIsConnected`、`IgnoresNoClient`、`IgnoresAClientThatIsNotASystemApplication` | SceneBoard 把接收 DMS 报告的对象交给 DMS。当前用户的 SceneBoard 再次调用时，DMS 从此向新的对象报告，原来的对象不再收到报告；DMS 并告诉窗口管理服务这个用户的屏幕已经连接（`NotifyWMSConnected`，内容与启动时相同，窗口管理服务按冷启动处理）。没有对象时 DMS 保持原来的对象。非系统应用调用时 DMS 保持原来的对象，也不告诉窗口管理服务 | `SetClient()`、`SetClientProxy()`、`NotifyWMSScreenConnected()` |
-| `NotifyIsFullScreenInForceSplitMode()` | `FullScreenInForceSplitTest`：`StoresTheStateInTheHookOfTheClient`、`TakesNoStateFromAClientThatIsNotASystemApplication`、`TakesNoStateForAClientThatHasNoHook`、`ReportsTheChangeToTheClientWithTheHook`、`ReportsNoChangeToTheListenersOfOtherClients` | SceneBoard 报告一个应用在分屏模式下是否全屏之后，DMS 把这个状态存进这个应用的显示 hook，`GetDisplayHookInfo()` 读到的信息中有它，DMS 并向这个应用的监听者报告一次 display 的大小变化。应用没有显示 hook 时 DMS 不保存。非系统应用报告时不改变。其他应用的监听者收不到报告 | `NotifyIsFullScreenInForceSplitMode()`、`NotifyDisplayChangedByUid()` |
+| `NotifyIsFullScreenInForceSplitMode()` | `FullScreenInForceSplitTest`：`StoresTheStateInTheHookOfTheClient`、`TakesNoStateFromAClientThatIsNotASystemApplication`、`TakesNoStateForAClientThatHasNoHook`、`ReportsTheChangeToTheClientWithTheHook`、`ReportsNoChangeToTheListenersOfOtherClients` | SceneBoard 报告一个应用在分屏模式下是否全屏之后，DMS 把这个状态存进这个应用的显示 hook，`GetDisplayHookInfo()` 读到的信息中有它，DMS 并向这个应用的监听者报告一次 display 的大小变化。应用没有显示 hook 时 DMS 不保存。非系统应用报告时不改变。其它应用的监听者收不到报告 | `NotifyIsFullScreenInForceSplitMode()`、`NotifyDisplayChangedByUid()` |
 | `SetSystemKeyboardStatus()` | `KeyboardStatusTest`：`AnswersDeviceNotSupportToASystemAbility`、`AnswersNotSystemAppToAClientThatIsNotASystemAbility` | 只在为键盘设计的设备上有作用。手机上系统服务调用时返回 `DM_ERROR_DEVICE_NOT_SUPPORT`。这个接口要求调用方是系统服务，系统应用调用时返回 `DM_ERROR_NOT_SYSTEM_APP` | `SetSystemKeyboardStatus()` |
 | `SetScreenSwitchState()` | `ScreenSwitchStateTest`：`AnswersDeviceNotSupportOnAPhone`、`AnswersInvalidPermissionToAClientThatIsNotAllowed` | 只在有多个 display 的折叠屏设备上有作用。手机上返回 `DM_ERROR_DEVICE_NOT_SUPPORT`。非系统应用调用时返回 `DM_ERROR_INVALID_PERMISSION` | `SetScreenSwitchState()` |
-| `NotifyScreenConnectCompletion()`、`NotifyBootAnimationFinished()`、`RecordEventFromScb()`、`SetCameraStatus()`、`SetHoverBlockList()`、`NotifyScreenMaskAppear()` | `ReportWithoutEffectOnAPhoneTest`：`ChangesNothingWhenAScreenFinishedConnecting`、`ChangesNothingWhenTheBootAnimationEnded`、`ChangesNothingWhenTheSceneBoardRecordsAnEvent`、`ChangesNothingWhenTheCameraStatusChanged`、`ChangesNothingWhenTheHoverBlockListChanges`、`ChangesNothingWhenTheMaskOfAScreenAppeared` | 这几个报告只在其他形态的设备上有作用，或者只写进 DMS 内部的记录：`NotifyScreenConnectCompletion()` 和 `NotifyScreenMaskAppear()` 用在 PC 上切换屏幕的模式时，`SetHoverBlockList()` 用在折叠屏设备上，`RecordEventFromScb()` 把事件写进 dump 输出的事件列表。在手机上，它们不产生从外部能看到的变化：display 信息、DMS 发给 RenderService 的调用、两个监听者收到的报告在报告前后相同 | `NotifyScreenConnectCompletion()`、`NotifyBootAnimationFinished()`、`RecordEventFromScb()`、`SetCameraStatus()`、`SetHoverBlockList()`、`NotifyScreenMaskAppear()` |
+| `NotifyScreenConnectCompletion()`、`NotifyBootAnimationFinished()`、`RecordEventFromScb()`、`SetCameraStatus()`、`SetHoverBlockList()`、`NotifyScreenMaskAppear()` | `ReportWithoutEffectOnAPhoneTest`：`ChangesNothingWhenAScreenFinishedConnecting`、`ChangesNothingWhenTheBootAnimationEnded`、`ChangesNothingWhenTheSceneBoardRecordsAnEvent`、`ChangesNothingWhenTheCameraStatusChanged`、`ChangesNothingWhenTheHoverBlockListChanges`、`ChangesNothingWhenTheMaskOfAScreenAppeared` | 这几个报告只在其它形态的设备上有作用，或者只写进 DMS 内部的记录：`NotifyScreenConnectCompletion()` 和 `NotifyScreenMaskAppear()` 用在 PC 上切换屏幕的模式时，`SetHoverBlockList()` 用在折叠屏设备上，`RecordEventFromScb()` 把事件写进 dump 输出的事件列表。在手机上，它们不产生从外部能看到的变化：display 信息、DMS 发给 RenderService 的调用、两个监听者收到的报告在报告前后相同 | `NotifyScreenConnectCompletion()`、`NotifyBootAnimationFinished()`、`RecordEventFromScb()`、`SetCameraStatus()`、`SetHoverBlockList()`、`NotifyScreenMaskAppear()` |
 
 这一组中还没有用例的分支：
 
@@ -903,7 +903,7 @@ SceneBoard 向 DMS 上报状态（接口清单第 4.13 节），<!-- GEN:tests:o
 
 | 接口 | 用例 | 验证内容 | 代码依据 |
 | --- | --- | --- | --- |
-| `RegisterDisplayManagerAgent()`、`UnregisterDisplayManagerAgent()` | `AgentRegistrationTest`：`ReportsTheDisplayToADisplayEventListener`、`ReportsTheScreensToAScreenEventListener`、`ReportsNothingToADisplayEventListenerAfterItIsUnregistered`、`ReportsTheDisplayToTheOtherListenersAfterOneIsUnregistered`、`RefusesAScreenEventListenerOfAClientThatIsNotASystemApplication`、`AcceptsADisplayEventListenerOfAClientThatIsNotASystemApplication`、`AnswersAnErrorForAListenerWithoutObject`、`AnswersAnErrorForAKindOfReportThatDoesNotExist`、`AnswersOkWhenAListenerIsUnregisteredThatWasNotRegistered` | 登记后返回 `DM_OK`。为 display 的变化（`DISPLAY_EVENTS`）登记的监听者在此后 display 变化时收到一次 `OnDisplayChange`；为屏幕的变化（`SCREEN_EVENTS`）登记的监听者在新屏幕接入时收到 `OnScreenChange`。注销后不再收到报告。一个客户端注销不影响其他客户端的监听者。display 的变化是给所有应用的：非系统应用可以为它登记，并且收到报告。屏幕的变化和隐私窗口只给系统应用和 hdcd：非系统应用为它们登记或者注销时返回 `DM_ERROR_NOT_SYSTEM_APP`。没有登记对象时返回 `DM_ERROR_NULLPTR`。登记类型的值不是 `DisplayManagerAgentType` 中的一个时返回 `DM_ERROR_INVALID_PARAM`。注销一个没有登记过的监听者时返回 `DM_OK`，见第 12 节第 41 项 | `RegisterDisplayManagerAgent()`、`UnregisterDisplayManagerAgent()`、`ScreenSessionManagerAdapter` |
+| `RegisterDisplayManagerAgent()`、`UnregisterDisplayManagerAgent()` | `AgentRegistrationTest`：`ReportsTheDisplayToADisplayEventListener`、`ReportsTheScreensToAScreenEventListener`、`ReportsNothingToADisplayEventListenerAfterItIsUnregistered`、`ReportsTheDisplayToTheOtherListenersAfterOneIsUnregistered`、`RefusesAScreenEventListenerOfAClientThatIsNotASystemApplication`、`AcceptsADisplayEventListenerOfAClientThatIsNotASystemApplication`、`AnswersAnErrorForAListenerWithoutObject`、`AnswersAnErrorForAKindOfReportThatDoesNotExist`、`AnswersOkWhenAListenerIsUnregisteredThatWasNotRegistered` | 登记后返回 `DM_OK`。为 display 的变化（`DISPLAY_EVENTS`）登记的监听者在此后 display 变化时收到一次 `OnDisplayChange`；为屏幕的变化（`SCREEN_EVENTS`）登记的监听者在新屏幕接入时收到 `OnScreenChange`。注销后不再收到报告。一个客户端注销不影响其它客户端的监听者。display 的变化是给所有应用的：非系统应用可以为它登记，并且收到报告。屏幕的变化和隐私窗口只给系统应用和 hdcd：非系统应用为它们登记或者注销时返回 `DM_ERROR_NOT_SYSTEM_APP`。没有登记对象时返回 `DM_ERROR_NULLPTR`。登记类型的值不是 `DisplayManagerAgentType` 中的一个时返回 `DM_ERROR_INVALID_PARAM`。注销一个没有登记过的监听者时返回 `DM_OK`，见第 12 节第 41 项 | `RegisterDisplayManagerAgent()`、`UnregisterDisplayManagerAgent()`、`ScreenSessionManagerAdapter` |
 | `RegisterDisplayAttributeAgent()`、`UnRegisterDisplayAttribute()` | `AttributeListenerTest`：`ReportsOnlyTheAttributesThatChangedToAListener`、`NamesEveryAttributeInTheFirstReportOfADisplay`、`ReportsNothingToAListenerForAChangeThatItDidNotAskFor`、`ReportsNothingToAListenerAfterItsAttributesAreUnregistered`、`AnswersAnErrorWhenNoAttributeIsNamed`、`KeepsTheAttributesThatWereNotUnregistered`、`EndsTheRegistrationOfAttributesThroughTheOtherMethod`、`ReportsNoAttributeToAListenerRegisteredWithTheOtherMethod` | 客户端登记它关心的 display 属性（例如 `densityPixels`）。其中一个属性变化时，监听者收到一次 `OnDisplayAttributeChange`，带的是 display 和所有发生了变化的属性，不限于它登记的属性。DMS 把 display 与上一次报告时的值比较来找出变化的属性，所以一个 display 的第一次报告列出全部属性，包括没有变化的，例如 display 的编号。登记的属性没有变化时不报告。用 `UnRegisterDisplayAttribute()` 结束其中一部分属性之后，其余的属性仍然报告；用 `UnregisterDisplayManagerAgent()` 以类型 `DISPLAY_ATTRIBUTE_CHANGED_LISTENER` 也可以结束全部登记。属性列表为空时返回 `DM_ERROR_INVALID_PARAM`，没有登记对象时返回 `DM_ERROR_NULLPTR`。用 `RegisterDisplayManagerAgent()` 以这个类型登记的监听者得不到属性报告，见第 12 节第 3 项 | `RegisterDisplayAttributeAgent()`、`UnRegisterDisplayAttribute()` |
 | `RegisterClientDeathListener()` | `ClientDeathListenerTest`：`AnswersFalseWhenTheClientGivesNoObject`、`RegistersTheObjectOfAClient`、`AnswersTrueForASystemAbility` | 客户端把一个对象交给 DMS，DMS 登记它的死亡通知，并记下调用方进程与这个对象的对应关系，进程结束时清除。没有对象时返回 false。系统应用登记一个对象时返回 true。系统服务调用时返回 true，不登记 | `RegisterClientDeathListener()`、`AgentDeathRecipient`、`SysCapUtil::UpdateBundleInfo()` |
 | `SwitchUser()` | `SwitchUserTest`：`TellsTheWindowManagerThatTheScreensAreConnectedForTheNewUser`、`DoesNothingWhenTheCurrentUserTellsItThatTheUserChanged`、`IgnoresAClientThatIsNotASystemApplication` | 调用方的用户号与 DMS 记下的当前用户不同时（新用户的系统应用调用），DMS 记下新的用户，并告诉窗口管理服务这个用户的屏幕已经连接（`NotifyWMSConnected`，带新的用户号和默认屏幕，说明窗口管理服务已经在运行）。当前用户的调用不产生变化。非系统应用调用时不产生变化。这个接口在多用户同时使用设备的分支上的做法还没有用例 | `SwitchUser()`、`NotifyWMSScreenConnected()` |
@@ -973,12 +973,12 @@ SceneBoard 向 DMS 上报状态（接口清单第 4.13 节），<!-- GEN:tests:o
 | DMS 保留第一个客户端，不换成 SceneBoard 后来交付的 | `SetClient()` | 1 |
 | `DumpAllScreensInfo()` 不再单独允许 hdcd | `DumpAllScreensInfo()` | 0 |
 
-15 处中 14 处被发现，失败的用例都在这个接口所属的一组中，其他组的用例通过。最后一处没有被发现，因为它不改变行为：hdcd 的令牌是 native 令牌，本来就能通过 `IsSACalling()`，`IsStartByHdcd()` 这一项是多余的，见第 12 节的观察。
+15 处中 14 处被发现，失败的用例都在这个接口所属的一组中，其它组的用例通过。最后一处没有被发现，因为它不改变行为：hdcd 的令牌是 native 令牌，本来就能通过 `IsSACalling()`，`IsStartByHdcd()` 这一项是多余的，见第 12 节的观察。
 
 这次验证中得到三条经验：
 
 - **一个用例连续发出几个请求时，每个请求之后都要检查结果。** `KeepsTheActualDisplayForARatioThatIsNotValid` 原来在一个循环里依次设置几个无效的比例，循环结束后检查一次。DMS 拒绝一个比例时会结束这个应用的 hook，因此最后一个请求总是使 display 恢复原样，中间的请求是否被错误地接受看不出来。“接受大于 1 的比例”这一处起初因此没有被发现；把检查移到循环里之后被发现。
-- **植入的错误应当只改变一个行为。** 第一次植入时去掉了 `SetClient()` 中的 `SetClientProxy()`。测试基类正是通过 `SetClient()` 把监听者交给 DMS 的，结果近 80 个等待 SceneBoard 报告的用例失败，其他错误的结果被掩盖。改成“DMS 保留第一个客户端”之后，只有对应的 1 个用例失败。
+- **植入的错误应当只改变一个行为。** 第一次植入时去掉了 `SetClient()` 中的 `SetClientProxy()`。测试基类正是通过 `SetClient()` 把监听者交给 DMS 的，结果近 80 个等待 SceneBoard 报告的用例失败，其它错误的结果被掩盖。改成“DMS 保留第一个客户端”之后，只有对应的 1 个用例失败。
 - **恢复产品代码之后要确认构建重新编译了它。** 恢复时两个产品源文件保留着原来的修改时间，构建认为它们的目标文件是最新的，没有重新编译，下一次运行仍然带着植入的错误。恢复之后让构建重新编译这两个文件，并用一次完整的运行确认全部用例通过；最后用 `git diff` 确认产品代码没有改动。
 
 最后的状态：产品代码已恢复原样；<!-- GEN:tests:total -->695<!-- /GEN --> 个用例在同一个手机的进程中运行（<!-- GEN:tests:devices -->33<!-- /GEN --> 个折叠屏用例各在一个进程中）全部通过，用 `--isolate` 让每个用例独占一个进程运行也全部通过。
@@ -990,11 +990,11 @@ SceneBoard 向 DMS 上报状态（接口清单第 4.13 节），<!-- GEN:tests:o
 1. 补全各组中还覆盖不到的分支。接口清单第 4 节的 <!-- GEN:interface:declarations -->207<!-- /GEN --> 条声明中 <!-- GEN:interface:tested -->204<!-- /GEN --> 条已经有用例，<!-- GEN:interface:untested-clause -->3 条声明还没有用例：`GetSecondaryDisplayAvailable()`、`StartSecondaryDisplay()` 和 `StopSecondaryDisplay()`，见第 9.2 节的“镜像与扩展”<!-- /GEN -->；各组末尾列出了还没有用例的分支，见第 9.2 节。下面是建议的顺序：
    1. **只有 1 个用例的声明。** 见第 9.2 节末尾的列表。它们多数只验证了请求在手机上没有作用，重构涉及这些接口之前要先补充用例。
    2. **各组末尾列出的分支。** 例如截图失败时的错误码、亮屏和灭屏过程中的帧阻塞、显示 hook 中的各个字段、多用户同时使用设备时的做法。
-   3. **折叠的其余部分。** 原因 `exitBackSelfie` 和 `exitCoordinationMode`，帐篷模式，以及其他形态的折叠屏设备：双 display 的折叠屏、外屏折叠的折叠屏和超级折叠屏。每种设备都要在设备表中登记，并确认替身提供的数据够用，见第 7.5 节。
-   4. **其他形态的设备上的做法。** PC 上的电源和多屏模式，例如 `SetScreenPowerByIdForPC()`、`NotifyScreenConnectCompletion()` 和 `NotifyScreenMaskAppear()`；折叠屏设备上的 `SetHoverBlockList()`、`NotifyBootAnimationFinished()` 和 `SetScreenSwitchState()`。每种设备都要在设备表中登记，并确认替身提供的数据够用，见第 7.5 节。
+   3. **折叠的其余部分。** 原因 `exitBackSelfie` 和 `exitCoordinationMode`，帐篷模式，以及其它形态的折叠屏设备：双 display 的折叠屏、外屏折叠的折叠屏和SuperFold 折叠屏。每种设备都要在设备表中登记，并确认替身提供的数据够用，见第 7.5 节。
+   4. **其它形态的设备上的做法。** PC 上的电源和多屏模式，例如 `SetScreenPowerByIdForPC()`、`NotifyScreenConnectCompletion()` 和 `NotifyScreenMaskAppear()`；折叠屏设备上的 `SetHoverBlockList()`、`NotifyBootAnimationFinished()` 和 `SetScreenSwitchState()`。每种设备都要在设备表中登记，并确认替身提供的数据够用，见第 7.5 节。
    5. **DMS 发出、用例还没有检查内容的报告。** 接口清单第 7、8 节“用例”一栏为空的那些，例如 `OnDisplayCreate`、`NotifyScreenMagneticStateChanged`、`NotifyBrightnessInfoChanged` 和 `OnSensorRotationChanged`。
 2. 完善 RenderService 的替身：让节点上设置的属性可以查询，并提供事务处理器，见第 11 节。
-3. 让基类支持第二个登记的监听者。有些行为与监听者是谁有关。例如从代码看，`UpdateDisplayHookInfo()` 之后发出的 display 变化通知会跳过设置 hook 的那个调用方的 agent（`ScreenSessionManagerAdapter::OnDisplayChange()` 中带 uid 的重载）。`CallerScope` 只改变调用方的身份；基类仍然只以一个调用方的身份登记 agent 和 SceneBoard 客户端，用例无法验证其他客户端是否收到了通知。
+3. 让基类支持第二个登记的监听者。有些行为与监听者是谁有关。例如从代码看，`UpdateDisplayHookInfo()` 之后发出的 display 变化通知会跳过设置 hook 的那个调用方的 agent（`ScreenSessionManagerAdapter::OnDisplayChange()` 中带 uid 的重载）。`CallerScope` 只改变调用方的身份；基类仍然只以一个调用方的身份登记 agent 和 SceneBoard 客户端，用例无法验证其它客户端是否收到了通知。
 4. 接入 SceneBoard 侧的客户端。
 5. 接入分离架构的 `dmserver`。
 6. 按需增加真实线程模式。
@@ -1003,13 +1003,13 @@ SceneBoard 向 DMS 上报状态（接口清单第 4.13 节），<!-- GEN:tests:o
 
 - **线程。** 假队列模式下所有任务都在测试线程中执行，不能发现数据竞争和死锁问题。
 - **时间。** DMS 直接读取时钟的定时器不能加速，涉及的用例会真实等待。产品代码带时限地等待条件变量的地方由补丁副本接管，等待立即结束，用例可以安排等待期间做的事，或者让一次等待按超时结束，见第 6.2 节。主机上因此验证不了等待实际持续的时长。折叠屏的开机电源任务中有一处 50 毫秒的 `sleep_for`，在主机上真实等待。
-- **RenderService 的节点。** 替身创建 display node，但节点上设置属性的方法大部分是空实现，只有节点的 `SetFrame()` 和 display node 的 `SetWindowRecordConfig()`、`SetVirtualScreenMuteStatus()`、`SetHDRBrightnessFactor()` 记录了内容。产品代码对节点做的其他设置（位置、大小、旋转、缩放等）在主机上不产生效果，用例也不能通过节点来断言这些设置。DMS 直接发给 RenderService 接口的调用大多记录在 `RsStub` 中，见第 5.2 节。替身不提供事务处理器，隐式事务不会提交给 RenderService，日志中出现 `The rsTransHandler is null`。
+- **RenderService 的节点。** 替身创建 display node，但节点上设置属性的方法大部分是空实现，只有节点的 `SetFrame()` 和 display node 的 `SetWindowRecordConfig()`、`SetVirtualScreenMuteStatus()`、`SetHDRBrightnessFactor()` 记录了内容。产品代码对节点做的其它设置（位置、大小、旋转、缩放等）在主机上不产生效果，用例也不能通过节点来断言这些设置。DMS 直接发给 RenderService 接口的调用大多记录在 `RsStub` 中，见第 5.2 节。替身不提供事务处理器，隐式事务不会提交给 RenderService，日志中出现 `The rsTransHandler is null`。
 - **屏幕的冻结。** 屏幕会话在主机上拿得到 RenderService 的 UI 上下文，`ScreenSession::FreezeScreen()` 会到达替身，但替身的 `RSRenderInterface::FreezeScreen()` 是空实现，冻结和解冻没有可观察的结果。`SetResolution()` 等接口中的冻结和解冻在主机上不能断言，开机完成后解冻的定时任务也没有可观察的结果。冻结进程（`ProxyForFreeze()`）与此无关，它有用例。
 - **产品配置。** XML 配置没有被解析。`SceneConfigStub` 默认只有仓库公共配置（`resources/config/other/display_manager_config.xml`）的内容，产品特有的配置需要用例自己设置。启动日志中的 `ConfigureCastParams: not find cast bundleName in config xml` 是这个原因。
 - **进程级的状态。** 静态变量和进程级的单例在用例之间不重置，见第 7.4 节。
-- **设备的形态。** 测试程序的设备表目前只有手机和只有一个 display 的折叠屏两种设备，见第 7.5 节。其他形态的设备（其他类型的折叠屏、平板、PC 以外的形态）需要在设备表中登记，并确认替身对传感器、启动参数和产品配置提供的数据够用。设备的形态在一个进程中不能改变。
+- **设备的形态。** 测试程序的设备表目前只有手机和只有一个 display 的折叠屏两种设备，见第 7.5 节。其它形态的设备（其它类型的折叠屏、平板、PC 以外的形态）需要在设备表中登记，并确认替身对传感器、启动参数和产品配置提供的数据够用。设备的形态在一个进程中不能改变。
 - **传感器的数据。** 折叠屏的用例直接报告霍尔传感器和角度传感器的数值，没有模拟传感器数据随时间变化的过程，也验证不了 DMS 对传感器数据频率的处理。
-- **标准库。** 默认的编译器是产品的 clang，但标准库是主机的 libstdc++，与产品的 libc++ 在个别行为上可能有差异。
+- **标准库。** 默认的编译器是产品使用的 LLVM 编译器，但标准库是主机的 libstdc++，与产品使用的 LLVM 标准库在个别行为上可能有差异。
 - **替身的范围。** 替身只实现了 DMS 用到的行为，与真实的系统服务存在差异。替身返回的值需要用例设置，没有设置的返回默认值，这与真实服务的行为可能不同。
 - **编译宏。** 主机侧只编译一种配置。产品的构建配置变化时，需要同步 `CMakeLists.txt` 中的编译宏。产品源文件由构建自动收集，主机侧编译 DMS 目录下的全部源文件，不随产品构建的条件增减，见第 4 节。
 
@@ -1021,13 +1021,13 @@ SceneBoard 向 DMS 上报状态（接口清单第 4.13 节），<!-- GEN:tests:o
 2. **`ClientAgentContainer::UnregisterAgent()` 没有清理 `agentPidMap_` 和 `agentSystemMap_`。** 位于 `utils/include/client_agent_container.h`。`RegisterAgent()` 把 agent 记入这两个表，通用的注销函数只把 agent 从类型的集合中移除，两个表中的强引用一直保留。容器属于进程级的单例，因此注销或者去世的客户端的 agent 对象在进程存活期间不会被释放。属性监听使用的 `UnRegisterAllAttributeAgent()` 会清理这两个表，两个注销函数不一致。
 3. **`RegisterDisplayManagerAgent()` 与 `UnregisterDisplayManagerAgent()` 对 `DISPLAY_ATTRIBUTE_CHANGED_LISTENER` 的处理不对称。** 位于 `screen_session_manager.cpp`。注册时把它当作普通的 agent 类型处理，注销时只到属性监听的容器中查找。通过通用接口注册的这个类型无法注销。产品中的客户端注册这个类型时使用的是另一个接口 `RegisterDisplayAttributeAgent()`，所以现有客户端不受影响。
 4. **同一块屏幕重复报告接入时，DMS 再次通知 SceneBoard。** `OnScreenChange()` 对同一个屏幕号的第二次 `CONNECTED` 报告保留原来的会话，但会再调用一次 `OnScreenConnectionChanged()` 和 `NotifyScreenModeChange()`，并且 `connectScreenNumber_` 再加一。目前没有确认设备上是否存在这样的调用路径：硬件 Composer 重启后的报告走的是 `OnScreenChange()` 中提前返回的分支，不会到这里。用例 `KeepsScreenSessionOnRepeatedConnect` 只断言会话和 display 的数量，没有断言通知的次数。
-5. **`GetExtendScreenConnectStatus()` 没有权限校验。** 这一组的其他查询接口对非系统应用返回错误（如 `GetAllScreenInfos()`）或者默认值（如 `GetDeviceScreenConfig()`）。这个接口不检查调用方，直接返回状态。状态只在超级折叠屏设备上更新，其他设备上始终是 `UNKNOWN`。目前没有确认不加校验是有意的还是遗漏。
-6. **`SetFoldDisplayModeFromJs()` 结束后置自拍时没有清除后置自拍的状态。** 位于 `screen_session_manager.cpp` 的 `SetFoldDisplayModeFromJs()`。原因是 `backSelfie` 时，DMS 调用 `UpdateCameraBackSelfie(true)`，向 SceneBoard 客户端报告 `OnCameraBackSelfieChanged(0, true)`。原因是 `exitBackSelfie` 时，DMS 只调用 `SetBackSelf(false)` 和 `ExitCoordinationAndRecoverDisplayMode()`，不调用 `UpdateCameraBackSelfie(false)`，SceneBoard 客户端收不到 `OnCameraBackSelfieChanged(0, false)`，`isCameraBackSelfie_` 保持为 true。产品代码中只有 `single_display_pocket_fold_policy.cpp` 的一处向 `UpdateCameraBackSelfie()` 传入 false。这个结果是在只有一个 display 的折叠屏设备上观察到的，没有确认其他形态的设备上是否相同。
+5. **`GetExtendScreenConnectStatus()` 没有权限校验。** 这一组的其它查询接口对非系统应用返回错误（如 `GetAllScreenInfos()`）或者默认值（如 `GetDeviceScreenConfig()`）。这个接口不检查调用方，直接返回状态。状态只在SuperFold 折叠屏设备上更新，其它设备上始终是 `UNKNOWN`。目前没有确认不加校验是有意的还是遗漏。
+6. **`SetFoldDisplayModeFromJs()` 结束后置自拍时没有清除后置自拍的状态。** 位于 `screen_session_manager.cpp` 的 `SetFoldDisplayModeFromJs()`。原因是 `backSelfie` 时，DMS 调用 `UpdateCameraBackSelfie(true)`，向 SceneBoard 客户端报告 `OnCameraBackSelfieChanged(0, true)`。原因是 `exitBackSelfie` 时，DMS 只调用 `SetBackSelf(false)` 和 `ExitCoordinationAndRecoverDisplayMode()`，不调用 `UpdateCameraBackSelfie(false)`，SceneBoard 客户端收不到 `OnCameraBackSelfieChanged(0, false)`，`isCameraBackSelfie_` 保持为 true。产品代码中只有 `single_display_pocket_fold_policy.cpp` 的一处向 `UpdateCameraBackSelfie()` 传入 false。这个结果是在只有一个 display 的折叠屏设备上观察到的，没有确认其它形态的设备上是否相同。
 7. **解锁折叠状态后，显示模式不随设备当前的姿态改变。** `FoldScreenBasePolicy::LockDisplayStatus()` 只保存锁的标志。在只有一个 display 的折叠屏设备上，锁定期间把设备折叠，显示模式保持不变；解锁后设备仍然是折叠的，显示模式也保持不变，直到折叠状态下一次变化。用例 `TheDisplayModeWaitsForTheNextChangeOfTheFoldStatusAfterTheUnlock` 按这个行为断言。没有确认这是有意的还是遗漏。
 8. **DMS 不检查显示模式是否适用于设备。** 在只有一个 display 的折叠屏设备上，`SetFoldDisplayMode()` 和 `SetFoldDisplayModeFromJs()` 对 `SUB`、`COORDINATION` 和 `GLOBAL_FULL` 照常设置显示模式并报告给两个监听者，而只有 `MAIN` 和 `FULL` 使 DMS 改变屏幕的属性。用例按当前的行为断言。
-9. **物理屏幕做镜像后，用返回的屏幕组编号查不到屏幕组。** `MakeMirror()` 返回 `DM_OK`，输出的屏幕组编号是 1，与之后 `MakeExpand()` 返回的编号相同。此后 `GetScreenGroupInfoById()` 用这个编号查询返回空；`MakeExpand()` 之后可以查到。镜像的关系本身有记录：`GetScreenCombination()` 对显示其他屏幕内容的那块屏幕回答 `SCREEN_MIRROR`。位于 `DoMakeMirror()`。
-10. **管理员禁止镜像时，只有 `MakeMirror()` 拒绝。** 系统参数 `persist.edm.disallow_mirror` 为 true 时，`DoMakeMirror()` 返回 `DM_ERROR_INVALID_PERMISSION`。`MakeExpand()` 不检查这个参数，照常返回 `DM_OK`。没有确认这个参数是否也应当限制其他让一块屏幕显示另一块屏幕的方式，例如 PC 上的 `SetMultiScreenMode()`。
-11. **`MakeMirror()` 对无效的参数返回 `DM_ERROR_NULLPTR`。** 主屏幕不存在、显示它的屏幕不存在、列表为空、让一块屏幕显示它自己时，`DoMakeMirror()` 都返回 `DM_ERROR_NULLPTR`。参数无效时，其他接口大多返回 `DM_ERROR_INVALID_PARAM`。
+9. **物理屏幕做镜像后，用返回的屏幕组编号查不到屏幕组。** `MakeMirror()` 返回 `DM_OK`，输出的屏幕组编号是 1，与之后 `MakeExpand()` 返回的编号相同。此后 `GetScreenGroupInfoById()` 用这个编号查询返回空；`MakeExpand()` 之后可以查到。镜像的关系本身有记录：`GetScreenCombination()` 对显示其它屏幕内容的那块屏幕回答 `SCREEN_MIRROR`。位于 `DoMakeMirror()`。
+10. **管理员禁止镜像时，只有 `MakeMirror()` 拒绝。** 系统参数 `persist.edm.disallow_mirror` 为 true 时，`DoMakeMirror()` 返回 `DM_ERROR_INVALID_PERMISSION`。`MakeExpand()` 不检查这个参数，照常返回 `DM_OK`。没有确认这个参数是否也应当限制其它让一块屏幕显示另一块屏幕的方式，例如 PC 上的 `SetMultiScreenMode()`。
+11. **`MakeMirror()` 对无效的参数返回 `DM_ERROR_NULLPTR`。** 主屏幕不存在、显示它的屏幕不存在、列表为空、让一块屏幕显示它自己时，`DoMakeMirror()` 都返回 `DM_ERROR_NULLPTR`。参数无效时，其它接口大多返回 `DM_ERROR_INVALID_PARAM`。
 12. **窗口镜像登记监听者失败时，`MakeWindowMirror()` 仍然返回 `DM_OK`。** `RegisterWindowMirrorListenerLocked()` 的结果只写进日志。此后窗口的 Surface 变化时，DMS 不会更新录制配置，调用方得到的回答却是成功。这个结果是在主机上让 SceneBoard 客户端拒绝登记时观察到的，没有确认设备上是否会出现登记失败。
 13. **`SetVirtualScreenAutoRotation()` 对非系统应用返回的错误码与相邻的接口不同。** 它返回 `DM_ERROR_INVALID_PERMISSION`（201），同一个文件中相邻的虚拟屏设置接口（例如 `SetVirtualMirrorScreenCanvasRotation()`、`SetVirtualScreenRefreshRate()`）返回 `DM_ERROR_NOT_SYSTEM_APP`（202）。用例按当前的行为断言。
 14. **`SetVirtualScreenCursorMode()` 没有调用方检查。** 非系统应用调用时返回 `DM_OK`，DMS 把光标模式传给 RenderService。相邻的虚拟屏设置接口都要求调用方是系统应用。与第 5 项一样，没有确认不加校验是有意的还是遗漏。
@@ -1039,7 +1039,7 @@ SceneBoard 向 DMS 上报状态（接口清单第 4.13 节），<!-- GEN:tests:o
 
 - `SetVirtualScreenStatus()` 和 `SetVirtualScreenBlackList()` 的调用方检查中带有 `IsStartByHdcd()` 一项。hdcd 的令牌本来就能通过 `IsSystemCalling()`，这一项不改变行为。
 - 色域、像素格式、HDR 格式和色彩空间的查询接口不检查调用方，设置接口要求调用方是系统应用。`GetExpandAvailableArea()` 也不检查调用方。
-- `MakeMirrorForRecord()` 和 `QueryMultiScreenCapture()` 只在超级折叠屏设备上有作用，手机和 PC 上返回错误。
+- `MakeMirrorForRecord()` 和 `QueryMultiScreenCapture()` 只在SuperFold 折叠屏设备上有作用，手机和 PC 上返回错误。
 - PC 上 `NotifyExtendScreenDestroyFinish()` 只唤醒等待中的模式切换（`switchUserCV_`），没有报告。
 - `SetForceCloseHdr()` 只在状态变化时告诉 display。重新打开 HDR 时，DMS 先向 RenderService 询问屏幕是否正在显示 HDR 内容。
 - `SetScreenPrivacyWindowTagSwitch()` 和 `SetScreenPrivacyMaskImage()` 只检查 `Permission::IsSystemCalling()`；相邻的隐私接口检查的是 `SessionPermission::IsSystemCalling()` 和 `IsStartByHdcd()`。
@@ -1053,7 +1053,7 @@ SceneBoard 向 DMS 上报状态（接口清单第 4.13 节），<!-- GEN:tests:o
 
 需要评审确认的决定：
 
-18. 默认使用源码树自带的 clang，还是主机的 g++，见第 4 节。
+18. 默认使用源码树自带的编译器，还是主机的 g++，见第 4 节。
 19. 第 5.3 节中代替和打补丁的产品文件的范围是否合适。
 20. 用例的先后顺序是否需要调整。接口清单的 16 组都已经有用例。第 9.2 节先说明最初写的几组，再按接口清单的顺序说明后来补的各组。是否改成全部按接口清单的顺序排列，需要确认。
 21. 用例从哪一层进入 DMS。已确认：用例通过接口 `IScreenSessionManager` 调用 DMS，不使用具体类，也不经过 proxy 和 stub 的参数读写，因此第 1 节的范围不变。原因和名称变化时的修改位置见第 13.4 节。
@@ -1061,28 +1061,28 @@ SceneBoard 向 DMS 上报状态（接口清单第 4.13 节），<!-- GEN:tests:o
 23. 接口清单“用例”一栏的统计规则。目前用例的文本中出现 `Dms().方法名(` 就记为“有”，包括只是为了读取状态而调用的接口（例如 `GetDisplayInfoById()`）和为了准备环境而调用的接口（例如 `MakeExpand()`）。是否改成只统计以被测接口的身份调用的声明，见第 13.3 节。
 24. RenderService 替身可以设为失败的调用范围。已解决：`RsStub::SetResult()` 对 `RSInterfaces` 的任何方法都有效，用到时在用例中直接设置，见第 5.2 节。
 25. 产品代码带时限的等待在主机上立即结束，见第 6.2 节规则 9。用例可以用 `LetTheNextWaitReachItsTimeLimit()` 让一次等待按超时结束，或者用 `WhileWaitingForAConditionVariable()` 安排等待期间执行的代码，所以等待超时之后的分支大多可以验证；不能验证的是等待实际持续的时长和真实的线程竞争。是否接受这个做法，需要确认。
-26. 其他设备的用例是否每个用例独占一个进程。目前每种设备的每个用例各启动一个进程，原因见第 7.5 节；另一种做法是同一种设备的用例共用一个进程，由测试基类清理进程级的状态。
+26. 其它设备的用例是否每个用例独占一个进程。目前每种设备的每个用例各启动一个进程，原因见第 7.5 节；另一种做法是同一种设备的用例共用一个进程，由测试基类清理进程级的状态。
 27. 第 5 项（`GetExtendScreenConnectStatus()` 没有权限校验）：用例是断言当前的行为，还是只在本文档中记录。目前的用例不断言非系统应用得到的结果。
-28. **`GetScreenPower()` 把 RenderService 的电源状态直接当作 `ScreenPowerState` 返回。** 位于 `screen_session_manager.cpp` 的两个 `GetScreenPower()`。RenderService 的 `ScreenPowerStatus` 与 `ScreenPowerState` 只有亮、待机、挂起和熄灭四个值的数值相同。RenderService 的 `POWER_STATUS_DOZE`（7）会被回答为 `POWER_DOZE_SUSPEND`，`POWER_STATUS_DOZE_SUSPEND`（8）会被回答为一个不属于 `ScreenPowerState` 的值。用例只对亮和灭两种状态断言；没有确认设备上 RenderService 是否会报告其他状态。
+28. **`GetScreenPower()` 把 RenderService 的电源状态直接当作 `ScreenPowerState` 返回。** 位于 `screen_session_manager.cpp` 的两个 `GetScreenPower()`。RenderService 的 `ScreenPowerStatus` 与 `ScreenPowerState` 只有亮、待机、挂起和熄灭四个值的数值相同。RenderService 的 `POWER_STATUS_DOZE`（7）会被回答为 `POWER_DOZE_SUSPEND`，`POWER_STATUS_DOZE_SUSPEND`（8）会被回答为一个不属于 `ScreenPowerState` 的值。用例只对亮和灭两种状态断言；没有确认设备上 RenderService 是否会报告其它状态。
 29. **`SetScreenPowerForSpecifiedId()` 对不存在的 display 也报告屏幕熄灭。** display 不存在时接口返回 false，不告诉 RenderService，但仍然向 display manager 的客户端报告这个 display 的屏幕熄灭。用例 `AnswersNoForADisplayThatDoesNotExistButReportsItsScreenAsOff` 固定了这个结果。
 30. **`SetScreenPowerForSpecifiedId()` 在工作线程完成之前就报告。** 这个接口把“告诉 RenderService”交给一个工作线程，最多等待 10 秒。工作线程没有在时限内完成时，DMS 照常向两个监听者报告，而 RenderService 还没有收到状态。用例 `ReportsTheScreenAsOffAlsoWhenNoWorkerThreadPassedTheStateToRenderServiceInTime` 固定了主机上的这个结果，见第 14.10 节。
 31. **三个接口没有权限校验。** `GetScreenBrightness()`、`GetBrightnessInfo()` 和 `NotifyAodOpCompletion()` 不检查调用方：前两个直接询问 RenderService，第三个经过的 `IsDisplayAccessAllowed()` 只检查是否多个用户同时使用设备。相邻的接口都要求调用方是系统应用或者 hdcd。与第 5 项一样，没有确认不加校验是有意的还是遗漏。用例不断言非系统应用得到的结果。
 32. **延时接口调整调用方给出的值。** `SetScreenOffDelayTime()` 把 301 到 1499 毫秒之间的延时提高到 1500 毫秒，把大于 3500 毫秒的延时限制为 3500 毫秒；`SetScreenOnDelayTime()` 把大于 300 毫秒的延时限制为 300 毫秒。接口返回 DMS 采用的值。用例按当前的行为断言。
 33. **`SetPrivacyStateByDisplayId()` 改动调用方传入的表。** DMS 在表中遇到不存在的 display 时，把它从调用方传入的表中删去。用例不断言表的内容。
-34. **`SetScreenSkipProtectedWindow()` 只对虚拟屏起作用，对其他屏幕也返回 `DM_OK`。** 屏幕是内置屏幕或者不存在时，DMS 不告诉 RenderService，也不告诉窗口管理服务，但返回 `DM_OK`。用例固定了这个结果。
-35. **虚拟屏的包名取决于创建它的调用方。** 只有屏幕管理服务（`NATIVE_SCREEN_MANAGER`）创建虚拟屏时，DMS 才从选项中读取包名；其他调用方创建虚拟屏时，DMS 把包名换成调用方自己的包名。另外，`GetBundleName()` 对不存在的 display 返回 `DM_ERROR_ILLEGAL_PARAM`。
+34. **`SetScreenSkipProtectedWindow()` 只对虚拟屏起作用，对其它屏幕也返回 `DM_OK`。** 屏幕是内置屏幕或者不存在时，DMS 不告诉 RenderService，也不告诉窗口管理服务，但返回 `DM_OK`。用例固定了这个结果。
+35. **虚拟屏的包名取决于创建它的调用方。** 只有屏幕管理服务（`NATIVE_SCREEN_MANAGER`）创建虚拟屏时，DMS 才从选项中读取包名；其它调用方创建虚拟屏时，DMS 把包名换成调用方自己的包名。另外，`GetBundleName()` 对不存在的 display 返回 `DM_ERROR_ILLEGAL_PARAM`。
 36. **`CreateVirtualScreen()` 成功时不设置 `*errorCode`。** 失败的分支都写入错误码，成功的分支不写，调用方得到的仍是它传入的值。
 37. **几个接口在失败时不设置错误码。** `GetDisplaySnapshot()`、`GetDisplaySnapshotWithOption()` 和两个 HDR 截图接口在 display 不存在或者 RenderService 拍摄失败时返回空图片，但不写 `*errorCode`。`GetScreenCapture()` 在入口处要求 `*errorCode` 已经是 `DM_OK`，见 `checkCaptureParam()`。`HasImmersiveWindow()` 在没有登记 SceneBoard 客户端时返回 `DM_ERROR_NULLPTR`。用例对这些情况只断言返回的结果。
 38. **两处与截图有关的行为。** `NotifyCaptureStatusChanged()` 不带参数的重载在报告之前把 `isScreenShot_` 置为 false，所以一次截图之后 `IsCaptured()` 立即恢复为 false，只有在存在虚拟屏等持续投屏的情况时才为 true。`GetSnapshotByPicker()` 在截图扩展不能连接时返回空图片和 `DM_ERROR_DEVICE_NOT_SUPPORT`。用例固定了这两个结果。
-39. **`UpdateScreenRotationProperty()` 在旋转开始的报告中也采用边界。** 旋转开始的报告带着屏幕转动之前的边界，DMS 像对待其他报告一样采用它。用例 `TellsRenderServiceWhenTheRotationBegins` 固定了这个结果。没有确认这是有意的还是遗漏。
-40. **两个接口的回答值得留意。** `SetSystemKeyboardStatus()` 要求调用方是系统服务：系统应用调用时返回 `DM_ERROR_NOT_SYSTEM_APP`；系统服务调用时，它只在超级折叠屏设备上有作用，在手机上返回 `DM_ERROR_DEVICE_NOT_SUPPORT`。`SetScreenSwitchState()` 对非系统应用返回 `DM_ERROR_INVALID_PERMISSION`，而 `SetSystemKeyboardStatus()` 在同一情况下返回 `DM_ERROR_NOT_SYSTEM_APP`；它在手机上也返回 `DM_ERROR_DEVICE_NOT_SUPPORT`。接口清单记录这两个接口的调用方是 Lite 客户端。用例按当前的行为断言。
-41. **`UnregisterDisplayManagerAgent()` 对没有登记过的监听者返回 `DM_OK`。** 返回值不能说明是否有一个登记结束了；已经登记的其他监听者不受影响。用例 `AnswersOkWhenAListenerIsUnregisteredThatWasNotRegistered` 固定了这个结果。
+39. **`UpdateScreenRotationProperty()` 在旋转开始的报告中也采用边界。** 旋转开始的报告带着屏幕转动之前的边界，DMS 像对待其它报告一样采用它。用例 `TellsRenderServiceWhenTheRotationBegins` 固定了这个结果。没有确认这是有意的还是遗漏。
+40. **两个接口的回答值得留意。** `SetSystemKeyboardStatus()` 要求调用方是系统服务：系统应用调用时返回 `DM_ERROR_NOT_SYSTEM_APP`；系统服务调用时，它只在SuperFold 折叠屏设备上有作用，在手机上返回 `DM_ERROR_DEVICE_NOT_SUPPORT`。`SetScreenSwitchState()` 对非系统应用返回 `DM_ERROR_INVALID_PERMISSION`，而 `SetSystemKeyboardStatus()` 在同一情况下返回 `DM_ERROR_NOT_SYSTEM_APP`；它在手机上也返回 `DM_ERROR_DEVICE_NOT_SUPPORT`。接口清单记录这两个接口的调用方是 Lite 客户端。用例按当前的行为断言。
+41. **`UnregisterDisplayManagerAgent()` 对没有登记过的监听者返回 `DM_OK`。** 返回值不能说明是否有一个登记结束了；已经登记的其它监听者不受影响。用例 `AnswersOkWhenAListenerIsUnregisteredThatWasNotRegistered` 固定了这个结果。
 
 ## 13. 外部接口清单
 
-本节回答“JS 和其他 SA 进入 DMS 的调用是否都经过 `screen_session_manager_stub.cpp` 和 `screen_session_manager_lite_stub.cpp`”，作为选取用例入口的依据。统计基于当前代码（合并上游 master `b064a15cfe` 之后），只检查了本仓库的产品代码。接口方法一级的完整清单见 `dms_external_interfaces.md`，那里的表格由 `window_scene/test/dms_host_test/tools/gen_external_interfaces.py` 生成。
+本节回答“JS 和其它 SA 进入 DMS 的调用是否都经过 `screen_session_manager_stub.cpp` 和 `screen_session_manager_lite_stub.cpp`”，作为选取用例入口的依据。统计基于当前代码（合并上游 master `b064a15cfe` 之后），只检查了本仓库的产品代码。接口方法一级的完整清单见 `dms_external_interfaces.md`，那里的表格由 `window_scene/test/dms_host_test/tools/gen_external_interfaces.py` 生成。
 
-结论：JS 和其他 SA 主动发起的请求都经过这两个文件。系统对 DMS 的生命周期调用、其他组件发给 DMS 的回调、DMS 发给客户端的通知不经过它们。
+结论：JS 和其它 SA 主动发起的请求都经过这两个文件。系统对 DMS 的生命周期调用、其它组件发给 DMS 的回调、DMS 发给客户端的通知不经过它们。
 
 ### 13.1 请求
 
@@ -1108,11 +1108,11 @@ stub 对每个请求码的处理方式相同：从 `MessageParcel` 中读出参�
 | 类别 | 内容 | 用例中的处理方式 |
 | --- | --- | --- |
 | 系统能力的生命周期 | `OnStart()`、`Dump()`。`ScreenSessionManager` 没有重写 `OnStop()` | 测试基类通过 samgr 的替身启动 DMS，即调用 `OnStart()`；两个 dump 接口有用例，见第 9.2 节“信息导出”，但没有用例经过 samgr 的 `Dump()` 入口 |
-| 其他组件发给 DMS 的回调 | RenderService 的屏幕变化回调；旋转传感器和帐篷态传感器的数据；系统参数的变化（`WatchParameter`）；samgr 的系统能力状态通知；公共事件；agent 和 SceneBoard 客户端的死亡通知 | 用例通过替身或直接调用 DMS 登记的回调来触发 |
+| 其它组件发给 DMS 的回调 | RenderService 的屏幕变化回调；旋转传感器和帐篷态传感器的数据；系统参数的变化（`WatchParameter`）；samgr 的系统能力状态通知；公共事件；agent 和 SceneBoard 客户端的死亡通知 | 用例通过替身或直接调用 DMS 登记的回调来触发 |
 | DMS 内部的直接调用 | DMS 目录内的代码通过 `ScreenSessionManager::GetInstance()` 直接调用，例如折叠策略、屏幕状态机和 dump | 属于内部实现，不作为用例的入口 |
 | DMS 发给客户端的通知 | 通过 `IScreenSessionManagerClient` 和 `DisplayManagerAgent` 发出的通知 | 用例用它们断言结果 |
 
-`ScreenSessionManager::GetInstance()` 在本仓库 DMS 目录之外的产品代码中没有调用者。SceneBoard 等其他仓库不在本仓库中，没有检查。
+`ScreenSessionManager::GetInstance()` 在本仓库 DMS 目录之外的产品代码中没有调用者。SceneBoard 等其它仓库不在本仓库中，没有检查。
 
 ### 13.3 现有用例经过的接口
 
@@ -1160,7 +1160,7 @@ stub 对每个请求码的处理方式相同：从 `MessageParcel` 中读出参�
 
 另一个后果更直接：单例如果用 `sptr` 持有入口对象，上一个用例的入口对象就无法销毁。测试基类在销毁前检查引用计数，遇到这种情况时每个用例都会失败，见第 7.4 节。
 
-这样做的代价是，进程内其他代码要使用新类时需要通过入口对象获取，不能直接调用新类的 `GetInstance()`。
+这样做的代价是，进程内其它代码要使用新类时需要通过入口对象获取，不能直接调用新类的 `GetInstance()`。
 
 这是对重构的建议，不是测试框架的要求。某个新类必须做成单例时，测试框架可以适应：在测试基类中为它补充清理代码，用例本身不用修改。
 
@@ -1174,7 +1174,7 @@ stub 对每个请求码的处理方式相同：从 `MessageParcel` 中读出参�
 
 | 问题 | 解决办法 | 位置 |
 | --- | --- | --- |
-| DMS 一启动就要找其他服务，例如 samgr、RenderService、电源管理和传感器，主机上都没有 | 替身：与真实服务同名的假实现 | `stubs/` |
+| DMS 一启动就要找其它服务，例如 samgr、RenderService、电源管理和传感器，主机上都没有 | 替身：与真实服务同名的假实现 | `stubs/` |
 | DMS 靠线程、队列和定时器工作，测试中等不起，运行的结果也不确定 | 假队列和假时钟 | `stubs/fake_queue/` |
 | 需要有人启动 DMS，造出“一块屏幕接入”这样的事件，并检查结果 | 测试基类和用例 | `framework/`、`test/` |
 
@@ -1200,7 +1200,7 @@ DMS 的产品代码（基本原样编译）
 
 在框架目录下执行 `./run.sh`，它依次做三件事：
 
-1. 配置。确定编译器（默认使用 OpenHarmony 源码树自带的 clang，源码树中没有时使用主机的 g++），找到源码树中的 googletest 和 securec，运行 `tools/gen_replaced.py` 生成补丁副本、`tools/gen_listener_mocks.py` 生成监听者 mock 的方法。
+1. 配置。确定编译器（默认使用 OpenHarmony 源码树自带的编译器，源码树中没有时使用主机的 g++），找到源码树中的 googletest 和 securec，运行 `tools/gen_replaced.py` 生成补丁副本、`tools/gen_listener_mocks.py` 生成监听者 mock 的方法。
 2. 编译并链接，生成可执行文件 `~/.cache/dms_host_test/dms_host_test`。
 3. 运行这个可执行文件。
 
@@ -1233,11 +1233,11 @@ DMS 目录下另有 4 个文件不参与编译，它们不计在这 83 个之中
 
 **检查题：** 为什么 `screen_session_manager_proxy.cpp` 可以不编译，而 `screen_session_manager_stub.cpp` 必须编译？
 
-**答：** `ScreenSessionManagerStub` 是产品类 `ScreenSessionManager` 的基类，不编译它，产品类就无法编译。`ScreenSessionManagerProxy` 是其他进程中的客户端向 DMS 发消息时使用的类，而用例在 DMS 所在的进程内直接调用接口，用不到它。
+**答：** `ScreenSessionManagerStub` 是产品类 `ScreenSessionManager` 的基类，不编译它，产品类就无法编译。`ScreenSessionManagerProxy` 是其它进程中的客户端向 DMS 发消息时使用的类，而用例在 DMS 所在的进程内直接调用接口，用不到它。
 
 ### 14.3 假队列：异步任务怎样执行
 
-在设备上，DMS 的大部分工作不是当场做完的：它用 `PostTask` 把工作投递到队列，由其他线程稍后执行；定时器让工作在一段时间之后执行。主机上的测试不能这样运行：线程的执行时刻不确定，等待也太慢。框架用假队列代替它们，见第 6 节：
+在设备上，DMS 的大部分工作不是当场做完的：它用 `PostTask` 把工作投递到队列，由其它线程稍后执行；定时器让工作在一段时间之后执行。主机上的测试不能这样运行：线程的执行时刻不确定，等待也太慢。框架用假队列代替它们，见第 6 节：
 
 - 投递只是登记。产品代码照常调用 `PostTask`，任务进入等待列表，并记下到期时刻。全程不创建线程。
 - 由用例决定何时执行。用例调用 `RunPendingTasks()`，已到期的任务依次执行。
@@ -1333,7 +1333,7 @@ NotifyScreenModeChange                         到期时刻 0
 | 替身冒充的对象 | 用例怎样使用 |
 | --- | --- |
 | RenderService | DMS 启动之前用 `DescribeScreen()` 写入屏幕的分辨率和刷新率；用例中用 `ConnectScreen()` 报告屏幕接入；之后查询 DMS 对 RenderService 的调用记录，或者用 `RsStub::SetResult()` 让一次调用失败 |
-| 其他系统服务，例如 samgr、电源管理 | 测试基类用 samgr 的替身启动 DMS；电源、传感器等服务的状态在 `ConfigureDms()` 中设置 |
+| 其它系统服务，例如 samgr、电源管理 | 测试基类用 samgr 的替身启动 DMS；电源、传感器等服务的状态在 `ConfigureDms()` 中设置 |
 | 系统参数和产品配置 | 在 `ConfigureDms()` 中设置 |
 | 调用方的身份和权限 | 默认是系统应用；需要换身份时在用例中定义 `CallerScope` |
 | 线程、队列和定时器 | 假队列：`RunPendingTasks()` 和 `AdvanceTime()` |
@@ -1344,7 +1344,7 @@ NotifyScreenModeChange                         到期时刻 0
 
 **答：** DMS 启动时把“屏幕有变化时调用”的回调登记在 RenderService 的替身中。`ConnectScreen(1)` 让替身用“屏幕 1 接入”为参数调用这个回调。对 DMS 来说，这与设备上 RenderService 报告屏幕接入是同一个入口。DMS 随后为这块屏幕创建会话和 display，并投递报告任务；`ConnectScreen()` 最后调用 `RunPendingTasks()`，这些任务在它返回之前执行完。
 
-### 14.5 启动：测试基类怎样启动一个全新的 DMS
+### 14.5 启动：测试基类怎样启动一个新建的 DMS
 
 设备上 DMS 的启动过程如下：
 
@@ -1422,7 +1422,7 @@ HWTEST_F(ScreenActiveModeTest, ReportsChangedActiveModeToListeners, TestSize.Lev
 | `screen_scene_config.cpp` | libxml2 | 读取产品的 XML 配置文件 |
 | `product_ext_wrapper.cpp` | `libdm_extension.z.so` | 创建产品定制的扩展对象 |
 
-这些库在主机上不存在，这 5 个文件无法原样编译和运行。构建时不编译产品的这 5 个文件，改用 `stubs/replaced/` 中同名的 5 个文件。替代文件使用产品原来的头文件，函数名和参数与产品一致，DMS 的其他代码察觉不到区别，只是这些函数不再去找真实的库。
+这些库在主机上不存在，这 5 个文件无法原样编译和运行。构建时不编译产品的这 5 个文件，改用 `stubs/replaced/` 中同名的 5 个文件。替代文件使用产品原来的头文件，函数名和参数与产品一致，DMS 的其它代码察觉不到区别，只是这些函数不再去找真实的库。
 
 以 `screen_sensor_plugin.cpp` 为例。产品的 `LoadMotionSensor()` 用 `dlopen` 加载 `libmotion_agent.z.so`，`SubscribeCallback()` 把回调转交给这个库。主机的 `LoadMotionSensor()` 只记下“已加载”的状态，`SubscribeCallback()` 把回调保存在替身 `MotionPluginStub` 中。用例需要模拟一次传感器事件时，通过这个替身触发回调。
 
@@ -1530,7 +1530,7 @@ void ConfigureDms() override
 | 调用方不是系统应用 | `AnswersErrorToNonSystemCaller` | 返回的错误码；DMS 没有请求 RenderService；屏幕的模式没有变 | `CallerScope` |
 | RenderService 失败 | `KeepsActiveModeWhenRenderServiceFails` | 返回的错误码；屏幕的模式没有变 | `RsStub::SetResult()` |
 
-其他类型的接口按同样的思路列出分支。查询接口的分支通常是正常查询、参数错误和调用方的权限；有延迟或者超时的接口还要考虑时间推进之后的行为。
+其它类型的接口按同样的思路列出分支。查询接口的分支通常是正常查询、参数错误和调用方的权限；有延迟或者超时的接口还要考虑时间推进之后的行为。
 
 下面是使用 `CallerScope` 和 `RsStub::SetResult()` 的两个用例：
 
@@ -1620,7 +1620,7 @@ addr2line -e ~/.cache/dms_host_test/dms_host_test -f -C 0xfabd0
 | `./run.sh` | 配置、编译并运行全部用例 | 改动之后确认全部用例通过 |
 | `./run.sh -f '<pattern>'` | 配置、编译，只运行名字匹配的用例 | 编写和调试一组用例 |
 | `./run.sh --no-build -f '<pattern>'` | 不编译，只运行名字匹配的用例 | 代码没有改动，要反复运行同一组用例 |
-| `./run.sh --isolate` | 每个用例在一个独立的进程中运行 | 一个用例单独运行时通过，与其他用例一起运行时失败 |
+| `./run.sh --isolate` | 每个用例在一个独立的进程中运行 | 一个用例单独运行时通过，与其它用例一起运行时失败 |
 
 过滤条件的写法与 gtest 的 `--gtest_filter` 相同：`ScreenActiveModeTest.*` 选择一个测试类的全部用例，`ScreenActiveModeTest.AnswersErrorForUnknownScreen` 选择一个用例，`A.*:B.*` 选择两组。
 
@@ -1669,7 +1669,7 @@ Note: Google Test filter = ...:-*OnFoldDevice*.*
 [  PASSED  ] 1 test.
 ```
 
-**折叠屏的用例怎样写。** 用例的写法与其他用例只有一处不同：测试类的名字中含有 `OnFoldDevice`。用例继承 `FoldDeviceTestBase` 或者 `OpenFoldDeviceTestBase`，例如 `test/fold_screen_test.cpp` 中的这个用例，省略了其余的断言：
+**折叠屏的用例怎样写。** 用例的写法与其它用例只有一处不同：测试类的名字中含有 `OnFoldDevice`。用例继承 `FoldDeviceTestBase` 或者 `OpenFoldDeviceTestBase`，例如 `test/fold_screen_test.cpp` 中的这个用例，省略了其余的断言：
 
 ```cpp
 class FoldStatusOnFoldDeviceTest : public FoldDeviceTestBase {};
@@ -1736,7 +1736,7 @@ PID     父PID   命令行
 
 **用例为什么不能在运行时把设备改成折叠屏。** 产品代码在进程启动期间读取启动参数，并把结果保存在静态变量中。例如 `screen_session_manager.cpp` 中的 `static bool g_foldScreenFlag = system::GetParameter("const.window.foldscreen.type", "") != "";`，它在 `main()` 之前被执行，之后一直保留读到的值。静态变量在一个进程中只创建一次，用例调用任何接口都改不了它。要得到启动时就是折叠屏设备的状态，只能启动一个新的进程。
 
-**为什么用环境变量传递启动参数。** 启动参数必须在产品代码读取它之前就准备好，而读取发生在 `main()` 之前，见上一段。环境变量由 `execv()` 原样传给新进程，进程启动的第一刻就可以读取。命令行选项不适用：测试程序只接受以 `--gtest_` 开头的选项，其他选项使程序以退出码 2 结束。
+**为什么用环境变量传递启动参数。** 启动参数必须在产品代码读取它之前就准备好，而读取发生在 `main()` 之前，见上一段。环境变量由 `execv()` 原样传给新进程，进程启动的第一刻就可以读取。命令行选项不适用：测试程序只接受以 `--gtest_` 开头的选项，其它选项使程序以退出码 2 结束。
 
 **与 `--isolate` 的区别。** `--isolate` 由 `run.sh` 实现：它先列出被选中的用例，再为每个用例启动一个测试程序进程，用来判断一次失败是否与上一个用例保留下来的状态有关。折叠屏用例的进程由测试程序自己启动，与 `run.sh` 无关，所以不加 `--isolate` 时，折叠屏用例也是每个用例一个进程。
 
@@ -1779,7 +1779,7 @@ must contain "OnFoldDevice": with such a name, the test program starts the proce
 
 没有逐项确认是哪一处进程级的状态导致第二项中的失败。手机的用例只在手机的进程中运行，折叠屏的状态在这样的进程中不变；新建 DMS 实例并重置替身对它们已经足够，所以它们共用一个进程。启动一个进程不到 10 毫秒，33 个折叠屏用例合计约 0.1 秒。
 
-**`--isolate`。** 不加这个选项时，手机的全部用例在同一个进程中先后运行。每个用例得到的是一个新的 DMS 实例，但产品代码中的静态变量和进程级的单例在用例之间保留，见第 7.4 节。加上 `--isolate` 后，`run.sh` 先列出被选中的用例，再为每个用例启动一个测试程序进程，用例之间不再有保留的状态。它用来判断一次失败是否与保留下来的状态有关：一个用例单独运行时通过、与其他用例一起运行时失败，在 `--isolate` 下会通过。代价是时间：416 个用例合计约 2 秒，不加这个选项时约 0.35 秒。运行结束时输出 `416 tests ran in isolation, 0 failed.`，失败的用例逐个列在后面。
+**`--isolate`。** 不加这个选项时，手机的全部用例在同一个进程中先后运行。每个用例得到的是一个新的 DMS 实例，但产品代码中的静态变量和进程级的单例在用例之间保留，见第 7.4 节。加上 `--isolate` 后，`run.sh` 先列出被选中的用例，再为每个用例启动一个测试程序进程，用例之间不再有保留的状态。它用来判断一次失败是否与保留下来的状态有关：一个用例单独运行时通过、与其它用例一起运行时失败，在 `--isolate` 下会通过。代价是时间：416 个用例合计约 2 秒，不加这个选项时约 0.35 秒。运行结束时输出 `416 tests ran in isolation, 0 failed.`，失败的用例逐个列在后面。
 
 **不运行任何用例的两种情况。** 过滤条件没有选中任何用例时，例如模式拼写有误，测试程序输出 `dms_host_test: no test is selected.`，以退出码 2 结束。命令行中有 gtest 不认识的选项时，测试程序输出错误信息，同样以退出码 2 结束。这两种情况都不运行用例，也不打印通过的信息，原因见第 4 节。
 
@@ -1788,7 +1788,7 @@ must contain "OnFoldDevice": with such a name, the test program starts the proce
 1. `ScreenActiveModeTest.SetsActiveModeOfBuiltInScreen`
 2. `BootParametersOnFoldDeviceTest.AnswersTheBootParametersOfTheDevice`
 
-**答：** 第一个用例与其他手机的用例在同一个进程中运行。第二个用例的测试类名字中含有 `OnFoldDevice`，它独占一个子进程，这个进程带有折叠屏设备的启动参数。
+**答：** 第一个用例与其它手机的用例在同一个进程中运行。第二个用例的测试类名字中含有 `OnFoldDevice`，它独占一个子进程，这个进程带有折叠屏设备的启动参数。
 
 ### 14.10 产品代码等待另一个线程时，用例怎样安排
 
@@ -1847,7 +1847,7 @@ EXPECT_TRUE(Dms().WakeUpBegin(END_DREAM));
 
 ### 15.1 约定：拉取或合并上游之后先运行 `./run.sh --report`
 
-`./run.sh` 只编译和运行用例，末尾没有其他输出，也不改动文档。在合并后的代码上先运行 `./run.sh --report`，再开始其他工作。它依次给出三个结果：
+`./run.sh` 只编译和运行用例，末尾没有其它输出，也不改动文档。在合并后的代码上先运行 `./run.sh --report`，再开始其它工作。它依次给出三个结果：
 
 | 结果 | 回答的问题 |
 | --- | --- |
@@ -1904,9 +1904,9 @@ EXPECT_TRUE(Dms().WakeUpBegin(END_DREAM));
 用例失败正是这张安全网起作用的时候：它说明用例记录下来的行为发生了变化，需要人来确认这个变化是否合理。
 ### 15.5 改动后的验证
 
-验证要使用全新的构建目录。已有的构建目录保留了上一次配置的结果，发现不了配置阶段的错误：有一次 `CMakeLists.txt` 的改动在已有的构建目录里通过了，在全新的构建目录里却找不到编译器，直到换到新环境才暴露。
+验证要使用空的构建目录。已有的构建目录保留了上一次配置的结果，发现不了配置阶段的错误：有一次 `CMakeLists.txt` 的改动在已有的构建目录里通过了，在新建的构建目录里却找不到编译器，直到换到新环境才暴露。
 
-- 默认构建（源码树自带的 clang）：<!-- GEN:tests:total -->695<!-- /GEN --> 个用例通过；`--isolate` 下每个用例独占一个进程，全部通过。
+- 默认构建（源码树自带的编译器）：<!-- GEN:tests:total -->695<!-- /GEN --> 个用例通过；`--isolate` 下每个用例独占一个进程，全部通过。
 - g++ 13.3 加 AddressSanitizer：<!-- GEN:tests:total -->695<!-- /GEN --> 个用例通过，没有 sanitizer 的报告。
-- g++ 13.3 不带 sanitizer，以及源码树中没有预置的 clang 时自动改用主机的 `c++` 和 `cc`：各 <!-- GEN:tests:total -->695<!-- /GEN --> 个用例通过。这两种构建和默认构建都是在全新的构建目录里从零构建的。
+- g++ 13.3 不带 sanitizer，以及源码树中没有预置的编译器时自动改用主机的 `c++` 和 `cc`：各 <!-- GEN:tests:total -->695<!-- /GEN --> 个用例通过。这两种构建和默认构建都是在空的构建目录里从零构建的。
 - 模拟一次上游更新：在工作区临时给 `IScreenSessionManager` 加一条声明和它的实现（实现中有一处休眠），给 `IDisplayManagerAgent` 加一个通知方法和它在 proxy 中的声明与实现，在 `test/` 下加一个测试文件，然后运行 `./run.sh --report`。框架没有做任何改动：编译通过，生成的 mock 自动带上了新的通知方法，696 个用例通过。报告列出了新的声明（没有用例，也没有归组）、没有用例的通知、设计文档没有说明的测试文件和新增的休眠，三份文档中的数字由脚本更新。之后恢复产品代码并再次运行，三份文档与模拟之前逐字节相同。

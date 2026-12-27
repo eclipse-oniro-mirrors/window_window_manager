@@ -62,8 +62,11 @@ private:
     {
         // Never destroyed: the product code may call GetInstance() while its static objects are
         // destroyed, after main() has returned.
-        static std::shared_ptr<T>* instance = new std::shared_ptr<T>();
-        return *instance;
+        struct Holder {
+            std::shared_ptr<T> instance;
+        };
+        static Holder* holder = new Holder();
+        return holder->instance;
     }
 };
 
