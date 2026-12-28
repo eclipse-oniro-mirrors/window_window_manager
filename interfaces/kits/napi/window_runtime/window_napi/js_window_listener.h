@@ -133,6 +133,7 @@ public:
         const sptr<OccupiedAreaChangeInfo>& info = nullptr) override;
     void OnAvoidAreaInsetsChanged() override;
     void AfterForeground() override;
+    void AfterForeground(LifecycleListenerParam param) override;
     void AfterBackground() override;
     void AfterFocused() override;
     void AfterUnfocused() override;

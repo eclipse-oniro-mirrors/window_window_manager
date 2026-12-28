@@ -336,6 +336,9 @@ std::map<int32_t, std::vector<sptr<IWindowTentModeChangeListener>>>
     WindowSessionImpl::windowTentModeChangeListeners_;
 bool WindowSessionImpl::isUIExtensionAbilityProcess_ = false;
 
+/**
+ * @deprecated This macro is about to be deprecated, please use CALL_LIFECYCLE_LISTENER_WITH_LIFECYCLE_PARAM instead.
+ */
 #define CALL_LIFECYCLE_LISTENER(windowLifecycleCb, listeners, isGamePreLaunch)  \
     do {                                                                        \
         if ((listeners).size() == 0) {                                          \
@@ -353,6 +356,30 @@ bool WindowSessionImpl::isUIExtensionAbilityProcess_ = false;
             for (auto& listener : (listeners)) {                                \
                 if (listener != nullptr) {                                      \
                     listener->windowLifecycleCb();                              \
+                } else {                                                        \
+                    TLOGE(WmsLogTag::WMS_LIFE, "listeners is null");            \
+                }                                                               \
+            }                                                                   \
+        }                                                                       \
+    } while (0)
+
+#define CALL_LIFECYCLE_LISTENER_WITH_LIFECYCLE_PARAM(windowLifecycleCb, listeners, param) \
+    do {                                                                        \
+        if ((listeners).size() == 0) {                                          \
+            TLOGE(WmsLogTag::WMS_LIFE, "listeners size is 0!");                 \
+        }                                                                       \
+        if ((param).isGamePreLaunch_) {                                         \
+            for (auto& listener : (listeners)) {                                \
+                if (listener != nullptr && listener->IsWindowSceneListener()) { \
+                    listener->windowLifecycleCb(param);                         \
+                } else {                                                        \
+                    TLOGE(WmsLogTag::WMS_LIFE, "listeners is null!");           \
+                }                                                               \
+            }                                                                   \
+        } else {                                                                \
+            for (auto& listener : (listeners)) {                                \
+                if (listener != nullptr) {                                      \
+                    listener->windowLifecycleCb(param);                         \
                 } else {                                                        \
                     TLOGE(WmsLogTag::WMS_LIFE, "listeners is null");            \
                 }                                                               \
@@ -6913,11 +6940,15 @@ void WindowSessionImpl::NotifyAfterForeground(bool needNotifyListeners, bool nee
 {
     if (needNotifyListeners) {
         NotifyAfterLifecycleForeground();
+        // Exchange the flag atomically, so that the flag is consumed by exactly one notification.
+        bool forceNotifyForeground = forceNotifyForeground_.exchange(false);
         {
             HITRACE_METER_FMT(HITRACE_TAG_WINDOW_MANAGER, "NotifyAfterForeground, id: %u", GetWindowId());
             std::lock_guard<std::recursive_mutex> lockListener(lifeCycleListenerMutex_);
             auto lifecycleListeners = GetListeners<IWindowLifeCycle>();
-            CALL_LIFECYCLE_LISTENER(AfterForeground, lifecycleListeners, isGamePreLaunch_);
+            CALL_LIFECYCLE_LISTENER_WITH_LIFECYCLE_PARAM(AfterForeground, lifecycleListeners,
+                LifecycleListenerParam{}.setIsGamePrelaunch(isGamePreLaunch_)
+                .setForceNotifyForeground(forceNotifyForeground));
         }
     }
     GetAttachStateSyncResult(waitAttach, true);
