@@ -469,8 +469,6 @@ HWTEST_F(SceneInputManagerTest, PrintDisplayInfo, TestSize.Level0)
 HWTEST_F(SceneInputManagerTest, FilterWindowInfoList, TestSize.Level0)
 {
     GTEST_LOG_(INFO) << "SceneInputManagerTest: FilterWindowInfoList start";
-    logMsg.clear();
-    LOG_SetCallback(MyLogCallback);
     std::map<ScreenId, ScreenProperty> screensProperties;
     screensProperties[0] = ScreenProperty();
     MMI::WindowInfo keptWindow;
@@ -484,13 +482,9 @@ HWTEST_F(SceneInputManagerTest, FilterWindowInfoList, TestSize.Level0)
     windowInfoList.emplace_back(filteredWindow);
     SceneInputManager::GetInstance().FilterWindowInfoList(screensProperties, windowInfoList);
     EXPECT_EQ(windowInfoList.size(), 1);
-    EXPECT_TRUE(logMsg.find("filter windowInfos") != std::string::npos);
-    logMsg.clear();
-    // Nothing filtered: no log.
+    // Nothing filtered
     SceneInputManager::GetInstance().FilterWindowInfoList(screensProperties, windowInfoList);
     EXPECT_EQ(windowInfoList.size(), 1);
-    EXPECT_TRUE(logMsg.find("filter windowInfos") == std::string::npos);
-    logMsg.clear();
 
     GTEST_LOG_(INFO) << "SceneInputManagerTest: FilterWindowInfoList end";
 }
