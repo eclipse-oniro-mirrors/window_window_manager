@@ -1178,7 +1178,7 @@ HWTEST_F(WindowSceneSessionImplLayoutTest, UpdateSubWindowDragEnabled03,
 
 /**
  * @tc.name: UpdateSubWindowDragEnabled04
- * @tc.desc: hasSetEnableDrag_ is true, should skip update
+ * @tc.desc: Respect explicit drag settings and compatibility restrictions
  * @tc.type: FUNC
  */
 HWTEST_F(WindowSceneSessionImplLayoutTest, UpdateSubWindowDragEnabled04,
@@ -1188,17 +1188,19 @@ HWTEST_F(WindowSceneSessionImplLayoutTest, UpdateSubWindowDragEnabled04,
     option->SetWindowName("UpdateSubWindowDragEnabled04");
     sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
     window->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
-    window->property_->SetPersistentId(1);
-    window->windowSystemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
-    SessionInfo sessionInfo = { "TestBundle", "TestModule", "TestAbility" };
-    window->hostSession_ = sptr<SessionMocker>::MakeSptr(sessionInfo);
-
+    window->property_->SetDecorEnable(true);
     window->property_->SetDragEnabled(false);
+
     window->hasSetEnableDrag_.store(true);
     window->UpdateSubWindowDragEnabled(true);
-    // Should skip, drag remains false
     EXPECT_FALSE(window->property_->GetDragEnabled());
+
     window->hasSetEnableDrag_.store(false);
+    auto compatibleMode = sptr<CompatibleModeProperty>::MakeSptr();
+    compatibleMode->SetDisableDragResize(true);
+    window->property_->SetCompatibleModeProperty(compatibleMode);
+    window->UpdateSubWindowDragEnabled(true);
+    EXPECT_FALSE(window->property_->GetDragEnabled());
 }
 
 /**
@@ -1233,7 +1235,7 @@ HWTEST_F(WindowSceneSessionImplLayoutTest, UpdateSubWindowDragEnabled05,
 
 /**
  * @tc.name: UpdateSubWindowDragEnabled06
- * @tc.desc: Sub-window drag should be disabled after exiting free multi-window mode
+ * @tc.desc: Only decorated PC app sub-windows on Pad remain draggable after exiting free multi-window mode
  * @tc.type: FUNC
  */
 HWTEST_F(WindowSceneSessionImplLayoutTest, UpdateSubWindowDragEnabled06,
@@ -1243,11 +1245,19 @@ HWTEST_F(WindowSceneSessionImplLayoutTest, UpdateSubWindowDragEnabled06,
     option->SetWindowName("UpdateSubWindowDragEnabled06");
     sptr<WindowSceneSessionImpl> window = sptr<WindowSceneSessionImpl>::MakeSptr(option);
     window->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    window->windowSystemConfig_.windowUIType_ = WindowUIType::PAD_WINDOW;
     window->property_->SetDecorEnable(true);
     window->property_->SetDragEnabled(true);
 
     window->UpdateSubWindowDragEnabled(false);
+    EXPECT_FALSE(window->property_->GetDragEnabled());
 
+    window->property_->SetIsPcAppInPad(true);
+    window->UpdateSubWindowDragEnabled(false);
+    EXPECT_TRUE(window->property_->GetDragEnabled());
+
+    window->property_->SetDecorEnable(false);
+    window->UpdateSubWindowDragEnabled(false);
     EXPECT_FALSE(window->property_->GetDragEnabled());
 }
 

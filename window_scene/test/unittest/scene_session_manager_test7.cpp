@@ -23,6 +23,8 @@
 #include "session_info.h"
 #include "session/host/include/scene_session.h"
 #include "session_manager.h"
+#include "screen_session_manager_client.h"
+#include "zidl/screen_session_manager_proxy.h"
 #define private public
 #include "session/host/include/keyboard_session.h"
 #undef private
@@ -2114,6 +2116,513 @@ HWTEST_F(SceneSessionManagerTest7, ConfigSupportFunctionType, Function | SmallTe
     ssm_->ConfigSupportFunctionType(SupportFunctionType::ALLOW_KEYBOARD_WILL_ANIMATION_NOTIFICATION);
     EXPECT_EQ(SupportFunctionType::ALLOW_KEYBOARD_WILL_ANIMATION_NOTIFICATION,
         (ssm_->systemConfig_.supportFunctionType_ & SupportFunctionType::ALLOW_KEYBOARD_WILL_ANIMATION_NOTIFICATION));
+}
+
+class SecondaryDisplayCandidateRestore {
+public:
+    SecondaryDisplayCandidateRestore(SceneSessionManager* ssm, ScreenSessionManagerClient* client)
+        : ssm_(ssm), client_(client), isScreenLocked_(ssm->isScreenLocked_),
+          isSupportSecondaryDisplay_(ssm->isSupportSecondaryDisplay_),
+          candidatePid_(ssm->lastSecondaryDisplayCandidatePid_),
+          screenSessionManager_(client->screenSessionManager_) {}
+    ~SecondaryDisplayCandidateRestore()
+    {
+        ssm_->isScreenLocked_ = isScreenLocked_;
+        ssm_->isSupportSecondaryDisplay_ = isSupportSecondaryDisplay_;
+        ssm_->lastSecondaryDisplayCandidatePid_ = candidatePid_;
+        client_->screenSessionManager_ = screenSessionManager_;
+    }
+private:
+    SceneSessionManager* ssm_;
+    ScreenSessionManagerClient* client_;
+    bool isScreenLocked_;
+    bool isSupportSecondaryDisplay_;
+    int32_t candidatePid_;
+    sptr<IScreenSessionManager> screenSessionManager_;
+};
+
+class SecondaryDisplayUpdateRecorder {
+public:
+    SecondaryDisplayUpdateRecorder()
+    {
+        remoteObject_ = sptr<RemoteObjectMocker>::MakeSptr();
+        ON_CALL(*remoteObject_, SendRequest(_, _, _, _)).WillByDefault(
+            [this](uint32_t code, MessageParcel& data, MessageParcel&, MessageOption&) -> int {
+                if (code ==
+                    static_cast<uint32_t>(DisplayManagerMessage::TRANS_ID_UPDATE_SECONDARY_DISPLAY_AVAILABLE)) {
+                    ++count;
+                    data.ReadInterfaceToken();
+                    data.ReadInt32(pid);
+                }
+                return ERR_NONE;
+            });
+        ScreenSessionManagerClient::GetInstance().screenSessionManager_ = new ScreenSessionManagerProxy(remoteObject_);
+    }
+
+    int32_t count = 0;
+    int32_t pid = INVALID_PID;
+private:
+    sptr<RemoteObjectMocker> remoteObject_;
+};
+
+sptr<SceneSession> CreateSecondaryDisplayCandidateSession(const std::string& name, ScreenId screenId, int32_t pid)
+{
+    SessionInfo sessionInfo;
+    sessionInfo.bundleName_ = "SceneSessionManagerTest7";
+    sessionInfo.abilityName_ = name;
+    sessionInfo.screenId_ = screenId;
+    sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(sessionInfo, nullptr);
+    if (sceneSession == nullptr || sceneSession->property_ == nullptr) {
+        return nullptr;
+    }
+    sceneSession->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    sceneSession->property_->SetWindowMode(WindowMode::WINDOW_MODE_FULLSCREEN);
+    sceneSession->callingPid_ = pid;
+    sceneSession->isVisible_ = true;
+    return sceneSession;
+}
+
+// FlushUIParams and SetScreenLocked post their work as async tasks, which run inline when they are posted from the
+// thread of SceneSessionManager, so the work is finished once the sync task has been executed there
+void RunOnSceneSessionManagerThread(TaskScheduler::Task&& task, const std::string& name)
+{
+    SceneSessionManagerTest7::ssm_->GetTaskScheduler()->PostVoidSyncTask(std::move(task), name);
+}
+
+// FlushUIParams does nothing while the SCB core is disabled, which is a process wide switch
+class ScbCoreEnabledRestore {
+public:
+    explicit ScbCoreEnabledRestore(bool isEnabled) : isEnabled_(Session::IsScbCoreEnabled())
+    {
+        Session::SetScbCoreEnabled(isEnabled);
+    }
+    ~ScbCoreEnabledRestore()
+    {
+        Session::SetScbCoreEnabled(isEnabled_);
+    }
+private:
+    bool isEnabled_;
+};
+
+// uiParams holds the sessions drawn by SCB in this frame, they are visible once the flush is done
+void FlushUIParamsAndWait(ScreenId screenId, const sptr<SceneSession>& drawnSession = sptr<SceneSession>())
+{
+    std::unordered_map<int32_t, SessionUIParam> uiParams;
+    if (drawnSession != nullptr) {
+        uiParams.emplace(drawnSession->GetPersistentId(), SessionUIParam());
+    }
+    auto flush = [screenId, uiParams = std::move(uiParams)]() mutable {
+        SceneSessionManagerTest7::ssm_->FlushUIParams(screenId, std::move(uiParams));
+    };
+    RunOnSceneSessionManagerThread(std::move(flush), "FlushUIParams");
+}
+
+void SetScreenLockedAndWait(bool isScreenLocked)
+{
+    auto setScreenLocked = [isScreenLocked] {
+        SceneSessionManagerTest7::ssm_->SetScreenLocked(isScreenLocked);
+    };
+    RunOnSceneSessionManagerThread(std::move(setScreenLocked), "SetScreenLocked");
+}
+
+/**
+ * @tc.name: UpdateSecondaryDisplayCandidate01
+ * @tc.desc: a visible fullscreen app on the default screen is the candidate; an unchanged candidate is not reported
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerTest7, UpdateSecondaryDisplayCandidate01, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, ssm_);
+    auto& client = ScreenSessionManagerClient::GetInstance();
+    SecondaryDisplayCandidateRestore restore(ssm_.GetRefPtr(), &client);
+    ssm_->isScreenLocked_ = false;
+    ssm_->lastSecondaryDisplayCandidatePid_ = INVALID_PID;
+    SecondaryDisplayUpdateRecorder recorder;
+    constexpr int32_t appPid = 10001;
+    sptr<SceneSession> appSession = CreateSecondaryDisplayCandidateSession("UpdateSecondaryDisplayCandidate01",
+        client.GetDefaultScreenId(), appPid);
+    ASSERT_NE(nullptr, appSession);
+
+    ssm_->UpdateSecondaryDisplayCandidate();
+    EXPECT_EQ(recorder.count, 0);
+
+    ssm_->sceneSessionMap_.insert({ 1, appSession });
+    ssm_->UpdateSecondaryDisplayCandidate();
+    EXPECT_EQ(recorder.count, 1);
+    EXPECT_EQ(recorder.pid, appPid);
+    EXPECT_EQ(ssm_->lastSecondaryDisplayCandidatePid_, appPid);
+
+    ssm_->UpdateSecondaryDisplayCandidate();
+    EXPECT_EQ(recorder.count, 1);
+}
+
+/**
+ * @tc.name: UpdateSecondaryDisplayCandidate02
+ * @tc.desc: the app is no longer the candidate when it is invisible or not fullscreen, and is again when restored
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerTest7, UpdateSecondaryDisplayCandidate02, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, ssm_);
+    auto& client = ScreenSessionManagerClient::GetInstance();
+    SecondaryDisplayCandidateRestore restore(ssm_.GetRefPtr(), &client);
+    ssm_->isScreenLocked_ = false;
+    ssm_->lastSecondaryDisplayCandidatePid_ = INVALID_PID;
+    SecondaryDisplayUpdateRecorder recorder;
+    constexpr int32_t appPid = 10001;
+    sptr<SceneSession> appSession = CreateSecondaryDisplayCandidateSession("UpdateSecondaryDisplayCandidate02",
+        client.GetDefaultScreenId(), appPid);
+    ASSERT_NE(nullptr, appSession);
+    ssm_->sceneSessionMap_.insert({ 1, appSession });
+    ssm_->UpdateSecondaryDisplayCandidate();
+    EXPECT_EQ(recorder.count, 1);
+    EXPECT_EQ(recorder.pid, appPid);
+
+    appSession->isVisible_ = false;
+    ssm_->UpdateSecondaryDisplayCandidate();
+    EXPECT_EQ(recorder.count, 2);
+    EXPECT_EQ(recorder.pid, INVALID_PID);
+
+    appSession->isVisible_ = true;
+    appSession->property_->SetWindowMode(WindowMode::WINDOW_MODE_FLOATING);
+    ssm_->UpdateSecondaryDisplayCandidate();
+    EXPECT_EQ(recorder.count, 2);
+
+    appSession->property_->SetWindowMode(WindowMode::WINDOW_MODE_FULLSCREEN);
+    ssm_->UpdateSecondaryDisplayCandidate();
+    EXPECT_EQ(recorder.count, 3);
+    EXPECT_EQ(recorder.pid, appPid);
+}
+
+/**
+ * @tc.name: UpdateSecondaryDisplayCandidate03
+ * @tc.desc: sessions on other screens, without calling pid, of sub window type or null are skipped as candidate
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerTest7, UpdateSecondaryDisplayCandidate03, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, ssm_);
+    auto& client = ScreenSessionManagerClient::GetInstance();
+    SecondaryDisplayCandidateRestore restore(ssm_.GetRefPtr(), &client);
+    ssm_->isScreenLocked_ = false;
+    ssm_->lastSecondaryDisplayCandidatePid_ = INVALID_PID;
+    SecondaryDisplayUpdateRecorder recorder;
+    constexpr int32_t appPid = 10001;
+    ScreenId defaultScreenId = client.GetDefaultScreenId();
+    ScreenId otherScreenId = (defaultScreenId == SCREEN_ID_INVALID) ? 1 : defaultScreenId + 1;
+    sptr<SceneSession> appSession = CreateSecondaryDisplayCandidateSession("UpdateSecondaryDisplayCandidate03",
+        defaultScreenId, appPid);
+    sptr<SceneSession> otherScreenSession = CreateSecondaryDisplayCandidateSession("OtherScreen",
+        otherScreenId, appPid + 1);
+    sptr<SceneSession> sessionWithoutPid = CreateSecondaryDisplayCandidateSession("NoPid",
+        defaultScreenId, INVALID_PID);
+    sptr<SceneSession> subSession = CreateSecondaryDisplayCandidateSession("SubWindow", defaultScreenId, appPid + 2);
+    ASSERT_NE(nullptr, appSession);
+    ASSERT_NE(nullptr, otherScreenSession);
+    ASSERT_NE(nullptr, sessionWithoutPid);
+    ASSERT_NE(nullptr, subSession);
+    subSession->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    ssm_->sceneSessionMap_.insert({ 1, appSession });
+    ssm_->sceneSessionMap_.insert({ 2, otherScreenSession });
+    ssm_->sceneSessionMap_.insert({ 3, sessionWithoutPid });
+    ssm_->sceneSessionMap_.insert({ 4, subSession });
+    ssm_->sceneSessionMap_[5] = nullptr;
+
+    ssm_->UpdateSecondaryDisplayCandidate();
+    EXPECT_EQ(recorder.count, 1);
+    EXPECT_EQ(recorder.pid, appPid);
+
+    appSession->isVisible_ = false;
+    ssm_->UpdateSecondaryDisplayCandidate();
+    EXPECT_EQ(recorder.count, 2);
+    EXPECT_EQ(recorder.pid, INVALID_PID);
+}
+
+/**
+ * @tc.name: UpdateSecondaryDisplayCandidate04
+ * @tc.desc: there is no candidate while the screen is locked, and the app is the candidate again once unlocked
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerTest7, UpdateSecondaryDisplayCandidate04, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, ssm_);
+    auto& client = ScreenSessionManagerClient::GetInstance();
+    SecondaryDisplayCandidateRestore restore(ssm_.GetRefPtr(), &client);
+    ssm_->isScreenLocked_ = true;
+    ssm_->lastSecondaryDisplayCandidatePid_ = INVALID_PID;
+    SecondaryDisplayUpdateRecorder recorder;
+    constexpr int32_t appPid = 10001;
+    sptr<SceneSession> appSession = CreateSecondaryDisplayCandidateSession("UpdateSecondaryDisplayCandidate04",
+        client.GetDefaultScreenId(), appPid);
+    ASSERT_NE(nullptr, appSession);
+    ssm_->sceneSessionMap_.insert({ 1, appSession });
+
+    ssm_->UpdateSecondaryDisplayCandidate();
+    EXPECT_EQ(recorder.count, 0);
+
+    ssm_->isScreenLocked_ = false;
+    ssm_->UpdateSecondaryDisplayCandidate();
+    EXPECT_EQ(recorder.count, 1);
+    EXPECT_EQ(recorder.pid, appPid);
+
+    ssm_->isScreenLocked_ = true;
+    ssm_->UpdateSecondaryDisplayCandidate();
+    EXPECT_EQ(recorder.count, 2);
+    EXPECT_EQ(recorder.pid, INVALID_PID);
+}
+
+/**
+ * @tc.name: SetScreenLockedWithSecondaryDisplay
+ * @tc.desc: on a supported device the candidate is re-evaluated when the screen lock state changes
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerTest7, SetScreenLockedWithSecondaryDisplay, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, ssm_);
+    auto& client = ScreenSessionManagerClient::GetInstance();
+    SecondaryDisplayCandidateRestore restore(ssm_.GetRefPtr(), &client);
+    ssm_->isSupportSecondaryDisplay_ = true;
+    ssm_->isScreenLocked_ = true;
+    ssm_->lastSecondaryDisplayCandidatePid_ = INVALID_PID;
+    client.screenSessionManager_ = nullptr; // DMS is absent
+
+    constexpr int32_t appPid = 10002;
+    sptr<SceneSession> appSession = CreateSecondaryDisplayCandidateSession("SetScreenLockedWithSecondaryDisplay",
+        client.GetDefaultScreenId(), appPid);
+    ASSERT_NE(nullptr, appSession);
+    ssm_->sceneSessionMap_.insert({ 1, appSession });
+
+    SetScreenLockedAndWait(false);
+    EXPECT_FALSE(ssm_->isScreenLocked_);
+    EXPECT_EQ(ssm_->lastSecondaryDisplayCandidatePid_, appPid);
+
+    SetScreenLockedAndWait(true);
+    EXPECT_TRUE(ssm_->isScreenLocked_);
+    EXPECT_EQ(ssm_->lastSecondaryDisplayCandidatePid_, INVALID_PID);
+
+    // the lock state is unchanged, so the candidate is not evaluated again
+    ssm_->lastSecondaryDisplayCandidatePid_ = appPid + 1;
+    SetScreenLockedAndWait(true);
+    EXPECT_EQ(ssm_->lastSecondaryDisplayCandidatePid_, appPid + 1);
+}
+
+/**
+ * @tc.name: IsSecondaryDisplayCandidate01
+ * @tc.desc: a null session is not the candidate, a visible fullscreen app main window on the default screen is
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerTest7, IsSecondaryDisplayCandidate01, TestSize.Level1)
+{
+    constexpr ScreenId defaultScreenId = 0;
+    sptr<SceneSession> nullSession;
+    EXPECT_FALSE(SceneSessionManager::IsSecondaryDisplayCandidate(nullSession, defaultScreenId));
+
+    sptr<SceneSession> appSession = CreateSecondaryDisplayCandidateSession("IsSecondaryDisplayCandidate01",
+        defaultScreenId, 10001);
+    ASSERT_NE(nullptr, appSession);
+    EXPECT_TRUE(SceneSessionManager::IsSecondaryDisplayCandidate(appSession, defaultScreenId));
+}
+
+/**
+ * @tc.name: IsSecondaryDisplayCandidate02
+ * @tc.desc: an invisible, non app, non fullscreen, other screen or pid-less session is not the candidate
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerTest7, IsSecondaryDisplayCandidate02, TestSize.Level1)
+{
+    constexpr ScreenId defaultScreenId = 0;
+    constexpr ScreenId otherScreenId = defaultScreenId + 1;
+    sptr<SceneSession> sceneSession = CreateSecondaryDisplayCandidateSession("IsSecondaryDisplayCandidate02",
+        defaultScreenId, 10001);
+    ASSERT_NE(nullptr, sceneSession);
+    auto isCandidate = [&sceneSession](ScreenId screenId) {
+        return SceneSessionManager::IsSecondaryDisplayCandidate(sceneSession, screenId);
+    };
+
+    sceneSession->isVisible_ = false;
+    EXPECT_FALSE(isCandidate(defaultScreenId));
+    sceneSession->isVisible_ = true;
+
+    sceneSession->property_->SetWindowType(WindowType::WINDOW_TYPE_STATUS_BAR);
+    EXPECT_FALSE(isCandidate(defaultScreenId));
+    sceneSession->property_->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+
+    sceneSession->property_->SetWindowMode(WindowMode::WINDOW_MODE_FLOATING);
+    EXPECT_FALSE(isCandidate(defaultScreenId));
+    sceneSession->property_->SetWindowMode(WindowMode::WINDOW_MODE_FULLSCREEN);
+
+    sceneSession->callingPid_ = INVALID_PID;
+    EXPECT_FALSE(isCandidate(defaultScreenId));
+    sceneSession->callingPid_ = 10001;
+
+    EXPECT_FALSE(isCandidate(otherScreenId));
+    EXPECT_TRUE(isCandidate(defaultScreenId));
+}
+
+/**
+ * @tc.name: ApplySecondaryDisplayCandidate01
+ * @tc.desc: a changed candidate is reported to DMS, an unchanged candidate is not reported again
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerTest7, ApplySecondaryDisplayCandidate01, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, ssm_);
+    auto& client = ScreenSessionManagerClient::GetInstance();
+    SecondaryDisplayCandidateRestore restore(ssm_.GetRefPtr(), &client);
+    ssm_->lastSecondaryDisplayCandidatePid_ = INVALID_PID;
+    SecondaryDisplayUpdateRecorder recorder;
+    constexpr int32_t appPid = 10001;
+
+    ssm_->ApplySecondaryDisplayCandidate(appPid);
+    EXPECT_EQ(recorder.count, 1);
+    EXPECT_EQ(recorder.pid, appPid);
+    EXPECT_EQ(ssm_->lastSecondaryDisplayCandidatePid_, appPid);
+
+    ssm_->ApplySecondaryDisplayCandidate(appPid);
+    EXPECT_EQ(recorder.count, 1);
+
+    ssm_->ApplySecondaryDisplayCandidate(INVALID_PID);
+    EXPECT_EQ(recorder.count, 2);
+    EXPECT_EQ(recorder.pid, INVALID_PID);
+    EXPECT_EQ(ssm_->lastSecondaryDisplayCandidatePid_, INVALID_PID);
+}
+
+/**
+ * @tc.name: ApplySecondaryDisplayCandidate02
+ * @tc.desc: the candidate is remembered even when DMS is absent and can not be notified
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerTest7, ApplySecondaryDisplayCandidate02, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, ssm_);
+    auto& client = ScreenSessionManagerClient::GetInstance();
+    SecondaryDisplayCandidateRestore restore(ssm_.GetRefPtr(), &client);
+    ssm_->lastSecondaryDisplayCandidatePid_ = INVALID_PID;
+    client.screenSessionManager_ = nullptr; // DMS is absent
+    constexpr int32_t appPid = 10001;
+
+    ssm_->ApplySecondaryDisplayCandidate(appPid);
+    EXPECT_EQ(ssm_->lastSecondaryDisplayCandidatePid_, appPid);
+}
+
+/**
+ * @tc.name: FlushUIParamsWithSecondaryDisplayCandidate
+ * @tc.desc: the candidate reported by a flush depends on the visibility applied by the same flush
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerTest7, FlushUIParamsWithSecondaryDisplayCandidate, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, ssm_);
+    auto& client = ScreenSessionManagerClient::GetInstance();
+    SecondaryDisplayCandidateRestore restore(ssm_.GetRefPtr(), &client);
+    ScbCoreEnabledRestore scbCoreRestore(true);
+    ssm_->isSupportSecondaryDisplay_ = true;
+    ssm_->isScreenLocked_ = false;
+    ssm_->lastSecondaryDisplayCandidatePid_ = INVALID_PID;
+    SecondaryDisplayUpdateRecorder recorder;
+    ScreenId screenId = client.GetDefaultScreenId();
+    constexpr int32_t appPid = 10001;
+    sptr<SceneSession> appSession = CreateSecondaryDisplayCandidateSession(
+        "FlushUIParamsWithSecondaryDisplayCandidate", screenId, appPid);
+    ASSERT_NE(nullptr, appSession);
+    appSession->persistentId_ = 1;
+    appSession->isVisible_ = false; // the app has not been drawn by SCB yet
+    ssm_->sceneSessionMap_.insert({ 1, appSession });
+
+    // drawn in this frame: visible once the flush is done and reported by the same flush
+    FlushUIParamsAndWait(screenId, appSession);
+    EXPECT_TRUE(appSession->IsVisible());
+    EXPECT_EQ(recorder.count, 1);
+    EXPECT_EQ(recorder.pid, appPid);
+    EXPECT_EQ(ssm_->lastSecondaryDisplayCandidatePid_, appPid);
+
+    FlushUIParamsAndWait(screenId, appSession);
+    EXPECT_EQ(recorder.count, 1);
+
+    // not drawn any more: invisible once the flush is done and no longer the candidate
+    FlushUIParamsAndWait(screenId);
+    EXPECT_FALSE(appSession->IsVisible());
+    EXPECT_EQ(recorder.count, 2);
+    EXPECT_EQ(recorder.pid, INVALID_PID);
+}
+
+/**
+ * @tc.name: FlushUIParamsWithSecondaryDisplayLocked
+ * @tc.desc: a flush reports no candidate while secondary display is unsupported or the screen is locked
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerTest7, FlushUIParamsWithSecondaryDisplayLocked, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, ssm_);
+    auto& client = ScreenSessionManagerClient::GetInstance();
+    SecondaryDisplayCandidateRestore restore(ssm_.GetRefPtr(), &client);
+    ScbCoreEnabledRestore scbCoreRestore(true);
+    ssm_->isSupportSecondaryDisplay_ = false;
+    ssm_->isScreenLocked_ = false;
+    ssm_->lastSecondaryDisplayCandidatePid_ = INVALID_PID;
+    SecondaryDisplayUpdateRecorder recorder;
+    ScreenId screenId = client.GetDefaultScreenId();
+    constexpr int32_t appPid = 10001;
+    sptr<SceneSession> appSession = CreateSecondaryDisplayCandidateSession("FlushUIParamsWithSecondaryDisplayLocked",
+        screenId, appPid);
+    ASSERT_NE(nullptr, appSession);
+    appSession->persistentId_ = 1;
+    ssm_->sceneSessionMap_.insert({ 1, appSession });
+
+    FlushUIParamsAndWait(screenId, appSession);
+    EXPECT_TRUE(appSession->IsVisible());
+    EXPECT_EQ(recorder.count, 0);
+
+    ssm_->isSupportSecondaryDisplay_ = true;
+    ssm_->isScreenLocked_ = true;
+    FlushUIParamsAndWait(screenId, appSession);
+    EXPECT_EQ(recorder.count, 0);
+    EXPECT_EQ(ssm_->lastSecondaryDisplayCandidatePid_, INVALID_PID);
+
+    ssm_->isScreenLocked_ = false;
+    FlushUIParamsAndWait(screenId, appSession);
+    EXPECT_EQ(recorder.count, 1);
+    EXPECT_EQ(recorder.pid, appPid);
+}
+
+/**
+ * @tc.name: FlushUIParamsWithSecondaryDisplayHandover
+ * @tc.desc: the candidate is handed over to the new app once SCB draws it instead of the previous one
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerTest7, FlushUIParamsWithSecondaryDisplayHandover, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, ssm_);
+    auto& client = ScreenSessionManagerClient::GetInstance();
+    SecondaryDisplayCandidateRestore restore(ssm_.GetRefPtr(), &client);
+    ScbCoreEnabledRestore scbCoreRestore(true);
+    ssm_->isSupportSecondaryDisplay_ = true;
+    ssm_->isScreenLocked_ = false;
+    ssm_->lastSecondaryDisplayCandidatePid_ = INVALID_PID;
+    SecondaryDisplayUpdateRecorder recorder;
+    ScreenId screenId = client.GetDefaultScreenId();
+    sptr<SceneSession> firstApp = CreateSecondaryDisplayCandidateSession("FirstApp", screenId, 10001);
+    sptr<SceneSession> secondApp = CreateSecondaryDisplayCandidateSession("SecondApp", screenId, 10002);
+    ASSERT_NE(nullptr, firstApp);
+    ASSERT_NE(nullptr, secondApp);
+    firstApp->persistentId_ = 1;
+    secondApp->persistentId_ = 2;
+    ssm_->sceneSessionMap_.insert({ 1, firstApp });
+    ssm_->sceneSessionMap_.insert({ 2, secondApp });
+
+    FlushUIParamsAndWait(screenId, firstApp);
+    EXPECT_EQ(recorder.count, 1);
+    EXPECT_EQ(recorder.pid, 10001);
+
+    FlushUIParamsAndWait(screenId, secondApp);
+    EXPECT_FALSE(firstApp->IsVisible());
+    EXPECT_TRUE(secondApp->IsVisible());
+    EXPECT_EQ(recorder.count, 2);
+    EXPECT_EQ(recorder.pid, 10002);
+
+    FlushUIParamsAndWait(screenId);
+    EXPECT_EQ(recorder.count, 3);
+    EXPECT_EQ(recorder.pid, INVALID_PID);
 }
 } // namespace
 } // namespace Rosen

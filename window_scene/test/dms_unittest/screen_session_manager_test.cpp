@@ -28,6 +28,7 @@
 #include "common_test_utils.h"
 #include "iremote_object_mocker.h"
 #include "screen_session_manager_client.h"
+#include "ipc_skeleton.h"
 #include "../mock/mock_accesstoken_kit.h"
 #include "test_client.h"
 
@@ -81,6 +82,41 @@ public:
     }
     int32_t count = 0;
     TentMode lastTentMode = TentMode::UNKNOWN;
+};
+class SecondaryDisplayAgentRecorder : public DisplayManagerAgentDefault {
+public:
+    void NotifySecondaryDisplayAvailable(bool isAvailable) override
+    {
+        count++;
+        lastIsAvailable = isAvailable;
+    }
+    int32_t count = 0;
+    bool lastIsAvailable = false;
+};
+class SecondaryDisplayStateGuard {
+public:
+    explicit SecondaryDisplayStateGuard(const sptr<ScreenSessionManager>& ssm) : ssm_(ssm)
+    {
+        Reset();
+    }
+    ~SecondaryDisplayStateGuard()
+    {
+        Reset();
+    }
+    void Reset()
+    {
+        if (ssm_ == nullptr) {
+            return;
+        }
+        ssm_->isSupportSecondaryDisplay_ = false;
+        ssm_->isScreenOn_ = false;
+        ssm_->isFoldAngleSupported_ = false;
+        std::lock_guard<std::mutex> lock(ssm_->secondaryDisplayStateMutex_);
+        ssm_->secondaryDisplayStateMap_.clear();
+        ssm_->candidatePid_ = INVALID_PID;
+    }
+private:
+    sptr<ScreenSessionManager> ssm_;
 };
 class ScreenSessionManagerTest : public testing::Test {
 public:
@@ -2676,41 +2712,6 @@ HWTEST_F(ScreenSessionManagerTest, SaveScreenCapabilityToDB07, TestSize.Level1)
 }
 
 /**
- * @tc.name: GetSecondaryDisplayAvailable01
- * @tc.desc: SSM stub reads cached flag for GetSecondaryDisplayAvailable
- * @tc.type: FUNC
- */
-HWTEST_F(ScreenSessionManagerTest, GetSecondaryDisplayAvailable01, TestSize.Level1)
-{
-    ASSERT_TRUE(ssm_ != nullptr);
-    ASSERT_EQ(ssm_->GetSecondaryDisplayAvailable(100), true);
-    ssm_->isSecondaryDisplayAvailable_ = false;
-    ASSERT_EQ(ssm_->GetSecondaryDisplayAvailable(100), false);
-    ssm_->isSecondaryDisplayAvailable_ = true;
-    ASSERT_EQ(ssm_->GetSecondaryDisplayAvailable(100), true);
-}
-
-/**
- * @tc.name: UpdateSecondaryDisplayAvailable01
- * @tc.desc: UpdateSecondaryDisplayAvailable: flag change, no-change, restore
- * @tc.type: FUNC
- */
-HWTEST_F(ScreenSessionManagerTest, UpdateSecondaryDisplayAvailable01, TestSize.Level1)
-{
-    ASSERT_TRUE(ssm_ != nullptr);
-    ASSERT_EQ(ssm_->isSecondaryDisplayAvailable_.load(), true);
-
-    ssm_->UpdateSecondaryDisplayAvailable(false);
-    ASSERT_EQ(ssm_->isSecondaryDisplayAvailable_.load(), false);
-
-    ssm_->UpdateSecondaryDisplayAvailable(true);
-    ASSERT_EQ(ssm_->isSecondaryDisplayAvailable_.load(), true);
-
-    ssm_->UpdateSecondaryDisplayAvailable(true);
-    ASSERT_EQ(ssm_->isSecondaryDisplayAvailable_.load(), true);
-}
-
-/**
  * @tc.name: StartSecondaryDisplay01
  * @tc.desc: SSM stub returns DM_OK for StartSecondaryDisplay
  * @tc.type: FUNC
@@ -2750,26 +2751,410 @@ HWTEST_F(ScreenSessionManagerTest, SecondaryDisplayAvailableTask01, TestSize.Lev
 
 /**
  * @tc.name: SecondaryDisplayAvailableTask02
- * @tc.desc: Unfreeze task reads cached flag value (true and false branches)
+ * @tc.desc: SecondaryDisplayAvailableTask::Execute delivers the availability to its agent
  * @tc.type: FUNC
  */
 HWTEST_F(ScreenSessionManagerTest, SecondaryDisplayAvailableTask02, TestSize.Level1)
 {
-    ASSERT_TRUE(ssm_ != nullptr);
-    sptr<DisplayManagerAgentDefault> agent = new DisplayManagerAgentDefault();
+    sptr<SecondaryDisplayAgentRecorder> agent = new SecondaryDisplayAgentRecorder();
     ASSERT_NE(agent, nullptr);
 
-    ScreenSessionManager::SecondaryDisplayAvailableTask taskTrue(agent,
-        ssm_->isSecondaryDisplayAvailable_.load());
+    ScreenSessionManager::SecondaryDisplayAvailableTask taskTrue(agent, true);
     taskTrue.Execute();
+    EXPECT_EQ(agent->count, 1);
+    EXPECT_TRUE(agent->lastIsAvailable);
 
-    ssm_->isSecondaryDisplayAvailable_ = false;
-    ScreenSessionManager::SecondaryDisplayAvailableTask taskFalse(agent,
-        ssm_->isSecondaryDisplayAvailable_.load());
+    ScreenSessionManager::SecondaryDisplayAvailableTask taskFalse(agent, false);
     taskFalse.Execute();
+    EXPECT_EQ(agent->count, 2);
+    EXPECT_FALSE(agent->lastIsAvailable);
+}
 
-    ssm_->isSecondaryDisplayAvailable_ = true;
-    ASSERT_TRUE(true);
+/**
+ * @tc.name: GetSecondaryDisplayAvailable01
+ * @tc.desc: availability depends on support flag, candidate pid, screen on state and fold angle
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, GetSecondaryDisplayAvailable01, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    SecondaryDisplayStateGuard guard(ssm_);
+    constexpr int32_t candidatePid = 100;
+    int32_t callingPid = static_cast<int32_t>(IPCSkeleton::GetCallingPid());
+    ssm_->candidatePid_ = candidatePid;
+    ssm_->isScreenOn_ = true;
+    ssm_->isFoldAngleSupported_ = true;
+
+    ssm_->isSupportSecondaryDisplay_ = false;
+    EXPECT_FALSE(ssm_->GetSecondaryDisplayAvailable(candidatePid));
+    EXPECT_FALSE(ssm_->GetSecondaryDisplayAvailable());
+
+    ssm_->isSupportSecondaryDisplay_ = true;
+    EXPECT_TRUE(ssm_->GetSecondaryDisplayAvailable(candidatePid));
+    EXPECT_FALSE(ssm_->GetSecondaryDisplayAvailable(candidatePid + 1));
+    EXPECT_FALSE(ssm_->GetSecondaryDisplayAvailable());
+
+    ssm_->isScreenOn_ = false;
+    EXPECT_FALSE(ssm_->GetSecondaryDisplayAvailable(candidatePid));
+    ssm_->isScreenOn_ = true;
+    ssm_->isFoldAngleSupported_ = false;
+    EXPECT_FALSE(ssm_->GetSecondaryDisplayAvailable(candidatePid));
+
+    ssm_->isFoldAngleSupported_ = true;
+    ssm_->candidatePid_ = callingPid;
+    EXPECT_TRUE(ssm_->GetSecondaryDisplayAvailable());
+}
+
+/**
+ * @tc.name: UpdateSecondaryDisplayAvailable01
+ * @tc.desc: UpdateSecondaryDisplayAvailable is rejected without system permission
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, UpdateSecondaryDisplayAvailable01, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    SecondaryDisplayStateGuard guard(ssm_);
+    ssm_->isSupportSecondaryDisplay_ = true;
+    ssm_->candidatePid_ = INVALID_PID;
+
+    MockAccesstokenKit::MockIsSystemApp(false);
+    MockAccesstokenKit::MockIsSACalling(false);
+    ssm_->UpdateSecondaryDisplayAvailable(100);
+    EXPECT_EQ(ssm_->candidatePid_, INVALID_PID);
+
+    MockAccesstokenKit::ChangeMockStateToInit();
+    ssm_->UpdateSecondaryDisplayAvailable(100);
+    EXPECT_EQ(ssm_->candidatePid_, 100);
+}
+
+/**
+ * @tc.name: UpdateSecondaryDisplayAvailable02
+ * @tc.desc: UpdateSecondaryDisplayAvailable notifies the listener whose availability changed
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, UpdateSecondaryDisplayAvailable02, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    SecondaryDisplayStateGuard guard(ssm_);
+    ssm_->isSupportSecondaryDisplay_ = true;
+    ssm_->isScreenOn_ = true;
+    ssm_->isFoldAngleSupported_ = true;
+
+    sptr<SecondaryDisplayAgentRecorder> agent = new SecondaryDisplayAgentRecorder();
+    DisplayManagerAgentType type = DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER;
+    ASSERT_EQ(DMError::DM_OK, ssm_->RegisterDisplayManagerAgent(agent, type));
+    int32_t agentPid = ScreenSessionManagerAdapter::GetInstance().dmAgentContainer_.GetAgentPid(agent);
+
+    ssm_->UpdateSecondaryDisplayAvailable(agentPid);
+    EXPECT_EQ(ssm_->candidatePid_, agentPid);
+    EXPECT_TRUE(ssm_->GetSecondaryDisplayAvailable(agentPid));
+    EXPECT_EQ(agent->count, 1);
+    EXPECT_TRUE(agent->lastIsAvailable);
+
+    ssm_->UpdateSecondaryDisplayAvailable(agentPid);
+    EXPECT_EQ(agent->count, 1);
+
+    ssm_->UpdateSecondaryDisplayAvailable(agentPid + 1);
+    EXPECT_EQ(ssm_->candidatePid_, agentPid + 1);
+    EXPECT_EQ(agent->count, 2);
+    EXPECT_FALSE(agent->lastIsAvailable);
+
+    ASSERT_EQ(DMError::DM_OK, ssm_->UnregisterDisplayManagerAgent(agent, type));
+}
+
+/**
+ * @tc.name: SecondaryDisplayRegisterAgent01
+ * @tc.desc: register/unregister of a secondary display listener keeps the pid state in sync
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, SecondaryDisplayRegisterAgent01, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    SecondaryDisplayStateGuard guard(ssm_);
+    int32_t callingPid = static_cast<int32_t>(IPCSkeleton::GetCallingPid());
+    DisplayManagerAgentType type = DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER;
+
+    ssm_->isSupportSecondaryDisplay_ = false;
+    sptr<IDisplayManagerAgent> agent = new DisplayManagerAgentDefault();
+    ASSERT_EQ(DMError::DM_OK, ssm_->RegisterDisplayManagerAgent(agent, type));
+    EXPECT_TRUE(ssm_->secondaryDisplayStateMap_.empty());
+    ASSERT_EQ(DMError::DM_OK, ssm_->UnregisterDisplayManagerAgent(agent, type));
+
+    ssm_->isSupportSecondaryDisplay_ = true;
+    ssm_->isScreenOn_ = true;
+    ssm_->isFoldAngleSupported_ = true;
+    ssm_->candidatePid_ = callingPid;
+    sptr<SecondaryDisplayAgentRecorder> recorder = new SecondaryDisplayAgentRecorder();
+    ASSERT_EQ(DMError::DM_OK, ssm_->RegisterDisplayManagerAgent(recorder, type));
+    EXPECT_TRUE(ssm_->HasSecondaryDisplayAgent(callingPid));
+    ASSERT_EQ(ssm_->secondaryDisplayStateMap_.size(), 1);
+    EXPECT_TRUE(ssm_->secondaryDisplayStateMap_[callingPid]);
+
+    sptr<IDisplayManagerAgent> anotherAgent = new DisplayManagerAgentDefault();
+    ASSERT_EQ(DMError::DM_OK, ssm_->RegisterDisplayManagerAgent(anotherAgent, type));
+    ASSERT_EQ(DMError::DM_OK, ssm_->UnregisterDisplayManagerAgent(recorder, type));
+    EXPECT_TRUE(ssm_->HasSecondaryDisplayAgent(callingPid));
+    EXPECT_EQ(ssm_->secondaryDisplayStateMap_.size(), 1);
+
+    ASSERT_EQ(DMError::DM_OK, ssm_->UnregisterDisplayManagerAgent(anotherAgent, type));
+    EXPECT_FALSE(ssm_->HasSecondaryDisplayAgent(callingPid));
+    EXPECT_TRUE(ssm_->secondaryDisplayStateMap_.empty());
+}
+
+/**
+ * @tc.name: NotifySecondaryDisplayAvailable01
+ * @tc.desc: notify an untracked pid, a freezed pid and a normal pid
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, NotifySecondaryDisplayAvailable01, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    SecondaryDisplayStateGuard guard(ssm_);
+    sptr<SecondaryDisplayAgentRecorder> agent = new SecondaryDisplayAgentRecorder();
+    DisplayManagerAgentType type = DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER;
+    ASSERT_EQ(DMError::DM_OK, ssm_->RegisterDisplayManagerAgent(agent, type));
+    int32_t agentPid = ScreenSessionManagerAdapter::GetInstance().dmAgentContainer_.GetAgentPid(agent);
+
+    ssm_->NotifySecondaryDisplayAvailable(agentPid + 1);
+    EXPECT_EQ(agent->count, 0);
+
+    ssm_->secondaryDisplayStateMap_[agentPid] = true;
+    ssm_->NotifySecondaryDisplayAvailable(agentPid);
+    EXPECT_EQ(agent->count, 1);
+    EXPECT_TRUE(agent->lastIsAvailable);
+
+    ssm_->freezedPidList_.insert(agentPid);
+    ssm_->secondaryDisplayStateMap_[agentPid] = false;
+    ssm_->NotifySecondaryDisplayAvailable(agentPid);
+    EXPECT_EQ(agent->count, 1);
+    ssm_->freezedPidList_.erase(agentPid);
+    ssm_->pidAgentTypeMap_.erase(agentPid);
+
+    ssm_->NotifySecondaryDisplayAvailable(agentPid);
+    EXPECT_EQ(agent->count, 2);
+    EXPECT_FALSE(agent->lastIsAvailable);
+
+    ASSERT_EQ(DMError::DM_OK, ssm_->UnregisterDisplayManagerAgent(agent, type));
+}
+
+/**
+ * @tc.name: SetSecondaryDisplayScreenOn01
+ * @tc.desc: screen on state drives the availability, only changes are notified
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, SetSecondaryDisplayScreenOn01, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    SecondaryDisplayStateGuard guard(ssm_);
+
+    ssm_->isSupportSecondaryDisplay_ = false;
+    ssm_->SetSecondaryDisplayScreenOn(true);
+    EXPECT_FALSE(ssm_->isScreenOn_.load());
+
+    ssm_->isSupportSecondaryDisplay_ = true;
+    ssm_->isFoldAngleSupported_ = true;
+    sptr<SecondaryDisplayAgentRecorder> agent = new SecondaryDisplayAgentRecorder();
+    DisplayManagerAgentType type = DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER;
+    ASSERT_EQ(DMError::DM_OK, ssm_->RegisterDisplayManagerAgent(agent, type));
+    int32_t agentPid = ScreenSessionManagerAdapter::GetInstance().dmAgentContainer_.GetAgentPid(agent);
+    {
+        std::lock_guard<std::mutex> lock(ssm_->secondaryDisplayStateMutex_);
+        ssm_->candidatePid_ = agentPid;
+    }
+
+    ssm_->SetSecondaryDisplayScreenOn(true);
+    EXPECT_TRUE(ssm_->isScreenOn_.load());
+    EXPECT_EQ(agent->count, 1);
+    EXPECT_TRUE(agent->lastIsAvailable);
+
+    ssm_->SetSecondaryDisplayScreenOn(true);
+    EXPECT_EQ(agent->count, 1);
+
+    ssm_->SetSecondaryDisplayScreenOn(false);
+    EXPECT_FALSE(ssm_->isScreenOn_.load());
+    EXPECT_EQ(agent->count, 2);
+    EXPECT_FALSE(agent->lastIsAvailable);
+
+    ASSERT_EQ(DMError::DM_OK, ssm_->UnregisterDisplayManagerAgent(agent, type));
+}
+
+/**
+ * @tc.name: NotifyFoldAngleChanged01
+ * @tc.desc: fold angle decides the availability with 30 degrees as threshold
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, NotifyFoldAngleChanged01, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    SecondaryDisplayStateGuard guard(ssm_);
+
+    ssm_->NotifyFoldAngleChanged({ 90.0f });
+    EXPECT_FALSE(ssm_->isFoldAngleSupported_.load());
+
+    ssm_->isSupportSecondaryDisplay_ = true;
+    ssm_->isScreenOn_ = true;
+    sptr<SecondaryDisplayAgentRecorder> agent = new SecondaryDisplayAgentRecorder();
+    DisplayManagerAgentType type = DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER;
+    ASSERT_EQ(DMError::DM_OK, ssm_->RegisterDisplayManagerAgent(agent, type));
+    int32_t agentPid = ScreenSessionManagerAdapter::GetInstance().dmAgentContainer_.GetAgentPid(agent);
+    {
+        std::lock_guard<std::mutex> lock(ssm_->secondaryDisplayStateMutex_);
+        ssm_->candidatePid_ = agentPid;
+    }
+
+    ssm_->NotifyFoldAngleChanged({ 29.0f });
+    EXPECT_FALSE(ssm_->isFoldAngleSupported_.load());
+    EXPECT_EQ(agent->count, 0);
+
+    ssm_->NotifyFoldAngleChanged({ 30.0f });
+    EXPECT_TRUE(ssm_->isFoldAngleSupported_.load());
+    EXPECT_EQ(agent->count, 1);
+    EXPECT_TRUE(agent->lastIsAvailable);
+
+    ssm_->NotifyFoldAngleChanged({ 120.0f });
+    EXPECT_EQ(agent->count, 1);
+
+    ssm_->NotifyFoldAngleChanged({ 10.0f, 90.0f });
+    EXPECT_FALSE(ssm_->isFoldAngleSupported_.load());
+    EXPECT_EQ(agent->count, 2);
+    EXPECT_FALSE(agent->lastIsAvailable);
+
+    ssm_->NotifyFoldAngleChanged({});
+    EXPECT_FALSE(ssm_->isFoldAngleSupported_.load());
+    EXPECT_EQ(agent->count, 2);
+
+    ASSERT_EQ(DMError::DM_OK, ssm_->UnregisterDisplayManagerAgent(agent, type));
+}
+
+/**
+ * @tc.name: InitSecondaryDisplayAgent01
+ * @tc.desc: a new listener is tracked, and is available only if it is already the candidate
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, InitSecondaryDisplayAgent01, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    SecondaryDisplayStateGuard guard(ssm_);
+
+    ssm_->isSupportSecondaryDisplay_ = false;
+    ssm_->InitSecondaryDisplayAgent(100);
+    EXPECT_TRUE(ssm_->secondaryDisplayStateMap_.empty());
+
+    ssm_->isSupportSecondaryDisplay_ = true;
+    ssm_->InitSecondaryDisplayAgent(100);
+    ASSERT_EQ(ssm_->secondaryDisplayStateMap_.size(), 1);
+    EXPECT_FALSE(ssm_->secondaryDisplayStateMap_[100]);
+
+    ssm_->isScreenOn_ = true;
+    ssm_->isFoldAngleSupported_ = true;
+    ssm_->candidatePid_ = 100;
+    ssm_->InitSecondaryDisplayAgent(100);
+    EXPECT_TRUE(ssm_->secondaryDisplayStateMap_[100]);
+
+    ssm_->InitSecondaryDisplayAgent(200);
+    EXPECT_FALSE(ssm_->secondaryDisplayStateMap_[200]);
+}
+
+/**
+ * @tc.name: OnSecondaryDisplayClientDied01
+ * @tc.desc: client death removes the state of its pid and resets the candidate
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, OnSecondaryDisplayClientDied01, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    SecondaryDisplayStateGuard guard(ssm_);
+    sptr<SecondaryDisplayAgentRecorder> agent = new SecondaryDisplayAgentRecorder();
+    DisplayManagerAgentType type = DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER;
+    ASSERT_EQ(DMError::DM_OK, ssm_->RegisterDisplayManagerAgent(agent, type));
+    int32_t agentPid = ScreenSessionManagerAdapter::GetInstance().dmAgentContainer_.GetAgentPid(agent);
+    {
+        std::lock_guard<std::mutex> lock(ssm_->secondaryDisplayStateMutex_);
+        ssm_->secondaryDisplayStateMap_[agentPid] = true;
+        ssm_->candidatePid_ = agentPid;
+    }
+
+    sptr<IRemoteObject> unrelatedRemote = new DisplayManagerAgentDefault();
+    ssm_->OnSecondaryDisplayClientDied(nullptr);
+    ssm_->OnSecondaryDisplayClientDied(unrelatedRemote);
+    EXPECT_TRUE(ssm_->HasSecondaryDisplayAgent(agentPid));
+    EXPECT_EQ(ssm_->secondaryDisplayStateMap_.count(agentPid), 1);
+    EXPECT_EQ(ssm_->candidatePid_, agentPid);
+
+    ssm_->OnSecondaryDisplayClientDied(agent->AsObject());
+    EXPECT_EQ(ssm_->secondaryDisplayStateMap_.count(agentPid), 0);
+    EXPECT_EQ(ssm_->candidatePid_, INVALID_PID);
+
+    ASSERT_EQ(DMError::DM_OK, ssm_->UnregisterDisplayManagerAgent(agent, type));
+    EXPECT_FALSE(ssm_->HasSecondaryDisplayAgent(agentPid));
+}
+
+/**
+ * @tc.name: CollectUnfreezedAgentTasks01
+ * @tc.desc: unfreeze task of secondary display listener carries the current availability
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, CollectUnfreezedAgentTasks01, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    SecondaryDisplayStateGuard guard(ssm_);
+    ssm_->isSupportSecondaryDisplay_ = true;
+    ssm_->isScreenOn_ = true;
+    ssm_->isFoldAngleSupported_ = true;
+    sptr<SecondaryDisplayAgentRecorder> agent = new SecondaryDisplayAgentRecorder();
+    DisplayManagerAgentType type = DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER;
+    ASSERT_EQ(DMError::DM_OK, ssm_->RegisterDisplayManagerAgent(agent, type));
+    int32_t agentPid = ScreenSessionManagerAdapter::GetInstance().dmAgentContainer_.GetAgentPid(agent);
+    {
+        std::lock_guard<std::mutex> lock(ssm_->secondaryDisplayStateMutex_);
+        ssm_->candidatePid_ = agentPid;
+    }
+
+    ScreenSessionManager::UnfreezeNotifyContext ctx;
+    ctx.mgr = ssm_.GetRefPtr();
+    std::vector<std::unique_ptr<ScreenSessionManager::UnfreezeTask>> tasks;
+    std::set<DisplayManagerAgentType> pidAgentTypes = { type };
+
+    ssm_->CollectUnfreezedAgentTasks(agentPid, type, ctx, tasks, pidAgentTypes);
+    ASSERT_EQ(tasks.size(), 1);
+    EXPECT_TRUE(pidAgentTypes.empty());
+    EXPECT_EQ(agent->count, 0);
+    tasks[0]->Execute();
+    EXPECT_EQ(agent->count, 1);
+    EXPECT_TRUE(agent->lastIsAvailable);
+
+    tasks.clear();
+    pidAgentTypes = { type };
+    ssm_->CollectUnfreezedAgentTasks(agentPid + 1, type, ctx, tasks, pidAgentTypes);
+    EXPECT_TRUE(tasks.empty());
+    EXPECT_EQ(pidAgentTypes.size(), 1);
+
+    ASSERT_EQ(DMError::DM_OK, ssm_->UnregisterDisplayManagerAgent(agent, type));
+}
+
+/**
+ * @tc.name: NotifyDisplayPowerEvent01
+ * @tc.desc: display on/off events update the screen on state of secondary display
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, NotifyDisplayPowerEvent01, TestSize.Level1)
+{
+    ASSERT_NE(ssm_, nullptr);
+    SecondaryDisplayStateGuard guard(ssm_);
+    ssm_->isSupportSecondaryDisplay_ = true;
+    PowerStateChangeReason reason = PowerStateChangeReason::STATE_CHANGE_REASON_POWER_KEY;
+
+    ssm_->NotifyDisplayPowerEvent(DisplayPowerEvent::DISPLAY_ON, EventStatus::END, reason);
+    EXPECT_TRUE(ssm_->isScreenOn_.load());
+
+    ssm_->NotifyDisplayPowerEvent(DisplayPowerEvent::DISPLAY_OFF, EventStatus::END, reason);
+    EXPECT_FALSE(ssm_->isScreenOn_.load());
+
+    ssm_->NotifyDisplayPowerEvent(DisplayPowerEvent::DESKTOP_READY, EventStatus::END, reason);
+    EXPECT_TRUE(ssm_->isScreenOn_.load());
+
+    ssm_->NotifyDisplayPowerEvent(DisplayPowerEvent::WAKE_UP, EventStatus::BEGIN, reason);
+    EXPECT_TRUE(ssm_->isScreenOn_.load());
 }
 } // namespace
 } // namespace Rosen

@@ -45,6 +45,30 @@ public:
     MOCK_METHOD0(AfterDidBackground, void(void));
 };
 
+/**
+ * @brief Record the force notify flag carried by the foreground notification.
+ *
+ * The window manager notifies the foreground event with a flag which marks whether the notification
+ * is forced to be dispatched. This listener records the flag of the latest foreground notification,
+ * so that the unit tests can check whether the foreground event is forced to be dispatched.
+ */
+class MockForceNotifyLifeCycleListener : public IWindowLifeCycle {
+public:
+    void AfterForeground() override
+    {
+        foregroundCount_++;
+    }
+
+    void AfterForeground(LifecycleListenerParam param) override
+    {
+        foregroundCount_++;
+        lastForceNotifyForeground_ = param.forceNotifyForeground_;
+    }
+
+    int32_t foregroundCount_ = 0;
+    bool lastForceNotifyForeground_ = false;
+};
+
 class MockWindowStageLifeCycleListener : public IWindowStageLifeCycle {
 public:
     MOCK_METHOD0(AfterLifecycleForeground, void(void));

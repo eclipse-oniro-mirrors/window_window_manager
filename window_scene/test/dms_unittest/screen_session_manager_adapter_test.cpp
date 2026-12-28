@@ -17,6 +17,7 @@
 #include "screen_session_manager_adapter.h"
 #include "display_manager_agent_default.h"
 #include "scene_board_judgement.h"
+#include "screen_session_manager/include/screen_session_manager.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -382,31 +383,70 @@ HWTEST_F(ScreenSessionManagerAdapterTest, NotifySpecifiedDisplayPowerEvent_WhenA
 }
 
 /**
- * @tc.name: NotifySecondaryDisplayAvailable01
- * @tc.desc: NotifySecondaryDisplayAvailable with no registered agents (empty branch)
+ * @tc.name: SecondaryDisplayAgentDeathCleanup01
+ * @tc.desc: when a secondary display agent dies, the death callback removes its state from SSM
  * @tc.type: FUNC
  */
-HWTEST_F(ScreenSessionManagerAdapterTest, NotifySecondaryDisplayAvailable01, TestSize.Level1)
+HWTEST_F(ScreenSessionManagerAdapterTest, SecondaryDisplayAgentDeathCleanup01, TestSize.Level1)
 {
-    ScreenSessionManagerAdapter adapter;
-    adapter.NotifySecondaryDisplayAvailable(true);
-    EXPECT_TRUE(g_errLog.find("agent is null") != std::string::npos);
+    auto& ssm = ScreenSessionManager::GetInstance();
+    // the death callback of the adapter updates the singleton SSM
+    auto& adapter = ScreenSessionManagerAdapter::GetInstance();
+    DisplayManagerAgentType type = DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER;
+    sptr<IDisplayManagerAgent> agent = new DisplayManagerAgentDefault();
+    ASSERT_TRUE(adapter.dmAgentContainer_.RegisterAgent(agent, type));
+    int32_t agentPid = adapter.dmAgentContainer_.GetAgentPid(agent);
+    ASSERT_NE(agentPid, INVALID_PID_ID);
+    {
+        std::lock_guard<std::mutex> lock(ssm.secondaryDisplayStateMutex_);
+        ssm.secondaryDisplayStateMap_[agentPid] = true;
+        ssm.candidatePid_ = agentPid;
+    }
+    EXPECT_TRUE(ssm.HasSecondaryDisplayAgent(agentPid));
+
+    adapter.dmAgentContainer_.deathRecipient_->OnRemoteDied(wptr<IRemoteObject>(agent->AsObject()));
+    EXPECT_EQ(adapter.dmAgentContainer_.GetAgentsByType(type).size(), 0);
+    EXPECT_FALSE(ssm.HasSecondaryDisplayAgent(agentPid));
+    std::lock_guard<std::mutex> lock(ssm.secondaryDisplayStateMutex_);
+    EXPECT_EQ(ssm.secondaryDisplayStateMap_.count(agentPid), 0);
+    EXPECT_EQ(ssm.candidatePid_, INVALID_PID);
 }
 
 /**
- * @tc.name: NotifySecondaryDisplayAvailable02
- * @tc.desc: NotifySecondaryDisplayAvailable with registered agent (normal branch)
+ * @tc.name: SecondaryDisplayAgentDeathCleanup02
+ * @tc.desc: a null or unrelated remote object does not remove the state of registered agents
  * @tc.type: FUNC
  */
-HWTEST_F(ScreenSessionManagerAdapterTest, NotifySecondaryDisplayAvailable02, TestSize.Level1)
+HWTEST_F(ScreenSessionManagerAdapterTest, SecondaryDisplayAgentDeathCleanup02, TestSize.Level1)
 {
+    auto& ssm = ScreenSessionManager::GetInstance();
+    auto& adapter = ScreenSessionManagerAdapter::GetInstance();
+    DisplayManagerAgentType type = DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER;
     sptr<IDisplayManagerAgent> agent = new DisplayManagerAgentDefault();
-    ScreenSessionManagerAdapter adapter;
-    adapter.dmAgentContainer_.RegisterAgent(agent,
-        DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER);
+    ASSERT_TRUE(adapter.dmAgentContainer_.RegisterAgent(agent, type));
+    int32_t agentPid = adapter.dmAgentContainer_.GetAgentPid(agent);
+    ASSERT_NE(agentPid, INVALID_PID_ID);
+    {
+        std::lock_guard<std::mutex> lock(ssm.secondaryDisplayStateMutex_);
+        ssm.secondaryDisplayStateMap_[agentPid] = true;
+        ssm.candidatePid_ = agentPid;
+    }
 
-    adapter.NotifySecondaryDisplayAvailable(true);
-    EXPECT_TRUE(g_errLog.find("agent is null") == std::string::npos);
+    ssm.OnSecondaryDisplayClientDied(nullptr);
+    sptr<IRemoteObject> unrelatedRemote = new DisplayManagerAgentDefault();
+    ssm.OnSecondaryDisplayClientDied(unrelatedRemote);
+    EXPECT_TRUE(ssm.HasSecondaryDisplayAgent(agentPid));
+    {
+        std::lock_guard<std::mutex> lock(ssm.secondaryDisplayStateMutex_);
+        EXPECT_EQ(ssm.secondaryDisplayStateMap_.count(agentPid), 1);
+        EXPECT_EQ(ssm.candidatePid_, agentPid);
+    }
+
+    EXPECT_EQ(DMError::DM_OK, ssm.UnregisterDisplayManagerAgent(agent, type));
+    EXPECT_FALSE(ssm.HasSecondaryDisplayAgent(agentPid));
+    std::lock_guard<std::mutex> lock(ssm.secondaryDisplayStateMutex_);
+    EXPECT_EQ(ssm.secondaryDisplayStateMap_.count(agentPid), 0);
+    ssm.candidatePid_ = INVALID_PID;
 }
 
 /**

@@ -59,6 +59,7 @@
 #include "string_util.h"
 #include "surface_capture_future.h"
 #include "sys_cap_util.h"
+#include "tracepoint/tracepoint.h"
 #include "permission.h"
 #include "window_manager_hilog.h"
 #include "screen_rotation_property.h"
@@ -170,6 +171,7 @@ constexpr float EXTEND_SCREEN_DPI_FOR_PHONE_GAP = 0.4f;
 constexpr float ADAPTIVE_SCALE_RATIO_MIN = 0.0f;
 constexpr float ADAPTIVE_SCALE_RATIO_MAX = 1.0f;
 constexpr float ADAPTIVE_METRIC_MIN = 0.0f;
+constexpr float SECONDARY_DISPLAY_FOLD_ANGLE_THRESHOLD = 30.0f;
 constexpr size_t MAX_WINDOW_MIRROR_WINDOW_NUM = 1000;
 
 template <typename T>
@@ -510,6 +512,7 @@ ScreenSessionManager::ScreenSessionManager()
     WatchParameter(BOOTEVENT_BOOT_COMPLETED.c_str(), BootFinishedCallback, this);
 
     isSupportCapture_ = IsSupportCapture();
+    isSupportSecondaryDisplay_ = system::GetBoolParameter("const.display.support_secondary_display", false);
     if (SUPPORT_COMPATIBLE_MODE) {
         InitExtendScreenDpiOptions();
     }
@@ -1200,13 +1203,14 @@ bool ScreenSessionManager::IsNeedAddInputServiceAbility()
 DMError ScreenSessionManager::RegisterDisplayManagerAgent(
     const sptr<IDisplayManagerAgent>& displayManagerAgent, DisplayManagerAgentType type)
 {
-    TLOGNFI(WmsLogTag::DMS, "type: %{public}u, pid: %{public}d", type, IPCSkeleton::GetCallingPid());
+    auto pid = IPCSkeleton::GetCallingPid();
+    TLOGNFI(WmsLogTag::DMS, "type: %{public}u, pid: %{public}d", type, pid);
     DmsXcollie dmsXcollie("DMS:RegisterDisplayManagerAgent", XCOLLIE_TIMEOUT_10S);
     if ((type == DisplayManagerAgentType::SCREEN_EVENT_LISTENER ||
         type == DisplayManagerAgentType::PRIVATE_WINDOW_LISTENER) &&
         !SessionPermission::IsSystemCalling() && !SessionPermission::IsStartByHdcd()) {
         TLOGNFE(WmsLogTag::DMS, "Permission Denied! calling: %{public}s, pid: %{public}d",
-            SysCapUtil::GetClientName().c_str(), IPCSkeleton::GetCallingPid());
+            SysCapUtil::GetClientName().c_str(), pid);
         return DMError::DM_ERROR_NOT_SYSTEM_APP;
     }
     if (type < DisplayManagerAgentType::DISPLAY_POWER_EVENT_LISTENER
@@ -1220,13 +1224,10 @@ DMError ScreenSessionManager::RegisterDisplayManagerAgent(
     }
     if (type == DisplayManagerAgentType::DISPLAY_EVENT_LISTENER) {
         auto uid = IPCSkeleton::GetCallingUid();
-        auto pid = IPCSkeleton::GetCallingPid();
-        {
-            std::unique_lock<std::shared_mutex> lock(uidAndPidMapMutex_);
-            auto& pidList = uidAndPidMap_[uid];
-            if (std::find(pidList.begin(), pidList.end(), pid) == pidList.end()) {
-                pidList.push_back(pid);   
-            }
+        std::unique_lock<std::shared_mutex> lock(uidAndPidMapMutex_);
+        auto& pidList = uidAndPidMap_[uid];
+        if (std::find(pidList.begin(), pidList.end(), pid) == pidList.end()) {
+            pidList.push_back(pid);
         }
     }
     if (type == DisplayManagerAgentType::BRIGHTNESS_INFO_CHANGED_LISTENER &&
@@ -1241,8 +1242,10 @@ DMError ScreenSessionManager::RegisterDisplayManagerAgent(
         for (auto displayId : displayIds) {
             ScreenSessionManagerAdapter::GetInstance().SetAgentDisplayInfo(displayManagerAgent, userId, displayId);
         }
-        TLOGNFI(WmsLogTag::DMS, "register agent type: %{public}u, uid: %{public}d, userId: %{public}d",
-            type, callingUid, userId);
+        TLOGNFI(WmsLogTag::DMS, "type: %{public}u, uid: %{public}d, userId: %{public}d", type, callingUid, userId);
+    }
+    if (type == DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER) {
+        InitSecondaryDisplayAgent(static_cast<int32_t>(IPCSkeleton::GetCallingPid()));
     }
     return ScreenSessionManagerAdapter::GetInstance().dmAgentContainer_.RegisterAgent(
         displayManagerAgent, type) ? DMError::DM_OK : DMError::DM_ERROR_NULLPTR;
@@ -1346,6 +1349,14 @@ DMError ScreenSessionManager::UnregisterDisplayManagerAgent(
         ScreenSessionManagerAdapter::GetInstance().dmAgentContainer_.GetAgentsByType(
         DisplayManagerAgentType::BRIGHTNESS_INFO_CHANGED_LISTENER).size() == 0) {
         UnRegisterBrightnessInfoChangeListener();
+    }
+    if (type == DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER) {
+        int32_t secondaryPid = static_cast<int32_t>(IPCSkeleton::GetCallingPid());
+        if (!HasSecondaryDisplayAgent(secondaryPid)) {
+            std::lock_guard<std::mutex> lock(secondaryDisplayStateMutex_);
+            secondaryDisplayStateMap_.erase(secondaryPid);
+        }
+        TLOGNFI(WmsLogTag::DMS, "secondary display agent unregistered, pid: %{public}d", secondaryPid);
     }
     return ret ? DMError::DM_OK : DMError::DM_ERROR_NULLPTR;
 }
@@ -2257,6 +2268,220 @@ bool ScreenSessionManager::GetIsCurrentInUseById(ScreenId screenId)
     return true;
 }
 
+bool ScreenSessionManager::FindRecoveryInfo(sptr<ScreenSession> defaultScreen,
+    sptr<ScreenSession> screenSession, MultiScreenModeInfo& info)
+{
+    std::map<std::string, MultiScreenModeInfo> multiScreenInfoMap =
+        ScreenSettingHelper::GetMultiScreenModeInfo();
+    LogMultiScreenInfoMap(multiScreenInfoMap);
+    std::string connectSerialNumber = screenSession->GetSerialNumber();
+    TLOGNFI(WmsLogTag::DMS, "connectSerialNumber: %{public}s, rsScreenId: %{public}" PRIu64,
+        connectSerialNumber.c_str(), screenSession->GetRSScreenId());
+    std::string defaultSerialNumber = defaultScreen->GetSerialNumber();
+    std::string recoveryKey = defaultSerialNumber + " " + connectSerialNumber;
+    if (connectSerialNumber < defaultSerialNumber) {
+        recoveryKey = connectSerialNumber + " " + defaultSerialNumber;
+    }
+    TLOGNFI(WmsLogTag::DMS, "defaultSerialNumber: %{public}s, recoveryKey: %{public}s",
+        defaultSerialNumber.c_str(), recoveryKey.c_str());
+    if (!CheckMapHasKey(multiScreenInfoMap, recoveryKey)) {
+        TLOGNFI(WmsLogTag::DMS, "recoveryKey not found in map, key: %{public}s", recoveryKey.c_str());
+        return false;
+    }
+    info = multiScreenInfoMap[recoveryKey];
+    TLOGNFI(WmsLogTag::DMS,
+        "found recovery info, mainScreen: %{public}s, "
+        "isSameSerial: %{public}d, screenDetails size: %{public}zu",
+        info.mainScreen.c_str(), info.isSameSerialNumber, info.screenDetails.size());
+    if (info.mainScreen.empty()) {
+        TLOGE(WmsLogTag::DMS, "mainScreen is empty, skip recovery");
+        return false;
+    }
+    return true;
+}
+
+void ScreenSessionManager::LogMultiScreenInfoMap(
+    const std::map<std::string, MultiScreenModeInfo>& multiScreenInfoMap)
+{
+    std::ostringstream oss;
+    oss << "size=" << multiScreenInfoMap.size() << " {";
+    for (const auto& [key, modeInfo] : multiScreenInfoMap) {
+        oss << "[" << key << ": main=" << modeInfo.mainScreen
+            << ", isSameSerial=" << modeInfo.isSameSerialNumber
+            << ", details={";
+        for (const auto& [serial, detail] : modeInfo.screenDetails) {
+            oss << serial << "->mode="
+                << static_cast<uint32_t>(detail.screenMode)
+                << ",id=" << detail.position.screenId_
+                << ",pos=(" << detail.position.startX_
+                << "," << detail.position.startY_ << "); ";
+        }
+        oss << "}], ";
+    }
+    oss << "}";
+    TLOGNFI(WmsLogTag::DMS, "multiScreenInfoMap: %{public}s", oss.str().c_str());
+}
+
+bool ScreenSessionManager::TrySetMultiScreenRelativePositionBySavedPosition(
+    sptr<ScreenSession>& mainSession, sptr<ScreenSession>& extendSession)
+{
+#ifdef WM_MULTI_SCREEN_ENABLE
+    if (mainSession == nullptr || extendSession == nullptr) {
+        TLOGNFI(WmsLogTag::DMS, "skip saved position recovery, mainSession:%{public}d, extendSession:%{public}d",
+            mainSession != nullptr, extendSession != nullptr);
+        return false;
+    }
+
+    MultiScreenModeInfo info;
+    uint32_t aX = 0;
+    uint32_t aY = 0;
+    uint32_t bX = 0;
+    uint32_t bY = 0;
+    if (!FindRecoveryInfo(mainSession, extendSession, info) ||
+        !GetSavedScreenPosition(info, mainSession, aX, aY) ||
+        !GetSavedScreenPosition(info, extendSession, bX, bY)) {
+        TLOGNFI(WmsLogTag::DMS, "no valid saved position, fallback to default");
+        return false;
+    }
+    TLOGNFI(WmsLogTag::DMS, "recover by saved position, A id:%{public}" PRIu64 " pos:(%{public}u,%{public}u), "
+        "B id:%{public}" PRIu64 " pos:(%{public}u,%{public}u)", mainSession->GetScreenId(), aX, aY,
+        extendSession->GetScreenId(), bX, bY);
+
+    ScreenProperty mainProperty = mainSession->GetScreenProperty();
+    ScreenProperty extendProperty = extendSession->GetScreenProperty();
+    int32_t mainWidth = mainProperty.GetBounds().rect_.GetWidth();
+    int32_t mainHeight = mainProperty.GetBounds().rect_.GetHeight();
+    int32_t extendWidth = extendProperty.GetBounds().rect_.GetWidth();
+    int32_t extendHeight = extendProperty.GetBounds().rect_.GetHeight();
+
+    int32_t direction = ScreenSettingHelper::GetUserSetExtendDeviceDirection(
+        mainSession->GetSerialNumber(), extendSession->GetSerialNumber());
+    int64_t offsetX = 0;
+    int64_t offsetY = 0;
+    if (!CalcSavedPositionOffset(aX, aY, bX, bY, mainWidth, mainHeight, extendWidth, extendHeight,
+        offsetX, offsetY, direction)) {
+        return false;
+    }
+
+    return SetRecoveredRelativePosition(mainSession, extendSession, aX, aY, offsetX, offsetY);
+
+#else
+    return false;
+#endif
+}
+
+bool ScreenSessionManager::SetRecoveredRelativePosition(sptr<ScreenSession>& mainSession,
+    sptr<ScreenSession>& extendSession, uint32_t aX, uint32_t aY, int64_t offsetX, int64_t offsetY)
+{
+    int64_t mainStartX = static_cast<int64_t>(aX);
+    int64_t mainStartY = static_cast<int64_t>(aY);
+    int64_t extendStartX = mainStartX + offsetX;
+    int64_t extendStartY = mainStartY + offsetY;
+    int64_t minStartX = std::min(mainStartX, extendStartX);
+    if (minStartX < 0) {
+        mainStartX -= minStartX;
+        extendStartX -= minStartX;
+    }
+    int64_t minStartY = std::min(mainStartY, extendStartY);
+    if (minStartY < 0) {
+        mainStartY -= minStartY;
+        extendStartY -= minStartY;
+    }
+
+    ScreenId mainScreenId = g_isPcDevice ? mainSession->GetRSScreenId() : mainSession->GetScreenId();
+    ScreenId extendScreenId = g_isPcDevice ? extendSession->GetRSScreenId() : extendSession->GetScreenId();
+    MultiScreenPositionOptions mainOptions = { mainScreenId,
+        static_cast<uint32_t>(mainStartX), static_cast<uint32_t>(mainStartY) };
+    MultiScreenPositionOptions extendOptions = { extendScreenId,
+        static_cast<uint32_t>(extendStartX), static_cast<uint32_t>(extendStartY) };
+    TLOGNFI(WmsLogTag::DMS,
+        "set recovered relative pos, main id:%{public}" PRIu64 " pos:(%{public}u,%{public}u), "
+        "extend id:%{public}" PRIu64 " pos:(%{public}u,%{public}u)",
+        mainOptions.screenId_, mainOptions.startX_, mainOptions.startY_,
+        extendOptions.screenId_, extendOptions.startX_, extendOptions.startY_);
+    auto ret = SetMultiScreenRelativePosition(mainOptions, extendOptions);
+    if (ret != DMError::DM_OK) {
+        TLOGNFE(WmsLogTag::DMS, "set recovered relative pos failed, DMError:%{public}d, fallback to default",
+            static_cast<int32_t>(ret));
+        return false;
+    }
+    return true;
+}
+
+#ifdef WM_MULTI_SCREEN_ENABLE
+namespace {
+constexpr int32_t EXTEND_DIRECTION_VERTICAL = 2;
+constexpr double ADJACENT_RATIO = 0.15;
+
+int64_t CalcPerpendicularAdjacentOffset(int64_t aStart, int64_t aLen, int64_t bStart, int64_t bLen)
+{
+    int64_t overlap = std::max<int64_t>(0,
+        std::min(aStart + aLen, bStart + bLen) - std::max(aStart, bStart));
+    int64_t needOverlap = static_cast<int64_t>(
+        std::ceil(ADJACENT_RATIO * static_cast<double>(std::min(aLen, bLen))));
+    if (overlap >= needOverlap) {
+        TLOGNFI(WmsLogTag::DMS, "perpendicular keep saved offset, overlap:%{public}" PRId64
+            ", needOverlap:%{public}" PRId64, overlap, needOverlap);
+        return bStart - aStart;
+    }
+    int64_t offset = (bStart >= aStart) ? (aLen - needOverlap) : (needOverlap - bLen);
+    TLOGNFI(WmsLogTag::DMS, "perpendicular overlap insufficient, overlap:%{public}" PRId64
+        ", needOverlap:%{public}" PRId64 ", offset:%{public}" PRId64, overlap, needOverlap, offset);
+    return offset;
+}
+} // namespace
+#endif
+
+bool ScreenSessionManager::CalcSavedPositionOffset(uint32_t aX, uint32_t aY, uint32_t bX, uint32_t bY,
+    int32_t mainWidth, int32_t mainHeight, int32_t extendWidth, int32_t extendHeight,
+    int64_t& offsetX, int64_t& offsetY, int32_t direction)
+{
+#ifdef WM_MULTI_SCREEN_ENABLE
+    const int64_t aXi = static_cast<int64_t>(aX);
+    const int64_t aYi = static_cast<int64_t>(aY);
+    const int64_t bXi = static_cast<int64_t>(bX);
+    const int64_t bYi = static_cast<int64_t>(bY);
+    const int64_t mw = static_cast<int64_t>(mainWidth);
+    const int64_t mh = static_cast<int64_t>(mainHeight);
+    const int64_t ew = static_cast<int64_t>(extendWidth);
+    const int64_t eh = static_cast<int64_t>(extendHeight);
+    if (direction == EXTEND_DIRECTION_VERTICAL) {
+        offsetY = (bYi >= aYi) ? mh : -eh;
+        offsetX = CalcPerpendicularAdjacentOffset(aXi, mw, bXi, ew);
+        TLOGNFI(WmsLogTag::DMS, "vertical(up-down) restore, dir:%{public}d, offset:(%{public}" PRId64
+            ",%{public}" PRId64 "), a:(%{public}" PRId64 ",%{public}" PRId64 "), b:(%{public}" PRId64
+            ",%{public}" PRId64 ")", direction, offsetX, offsetY, aXi, aYi, bXi, bYi);
+    } else {
+        offsetX = (bXi >= aXi) ? mw : -ew;
+        offsetY = CalcPerpendicularAdjacentOffset(aYi, mh, bYi, eh);
+        TLOGNFI(WmsLogTag::DMS, "horizontal(left-right) restore, dir:%{public}d, offset:(%{public}" PRId64
+            ",%{public}" PRId64 "), a:(%{public}" PRId64 ",%{public}" PRId64 "), b:(%{public}" PRId64
+            ",%{public}" PRId64 ")", direction, offsetX, offsetY, aXi, aYi, bXi, bYi);
+    }
+    return true;
+#else
+    return false;
+#endif
+}
+
+bool ScreenSessionManager::GetSavedScreenPosition(const MultiScreenModeInfo& info,
+    const sptr<ScreenSession>& session, uint32_t& startX, uint32_t& startY)
+{
+    ScreenId screenId = session->GetRSScreenId();
+    std::string key = info.isSameSerialNumber ?
+        session->GetSerialNumber() + std::to_string(screenId) : session->GetSerialNumber();
+    auto detailIt = info.screenDetails.find(key);
+    if (detailIt == info.screenDetails.end()) {
+        TLOGNFI(WmsLogTag::DMS, "saved position not found, key:%{public}s", key.c_str());
+        return false;
+    }
+    startX = detailIt->second.position.startX_;
+    startY = detailIt->second.position.startY_;
+    TLOGNFI(WmsLogTag::DMS, "get saved position, key:%{public}s, pos:(%{public}u,%{public}u)",
+        key.c_str(), startX, startY);
+    return true;
+}
+
 void ScreenSessionManager::SetMultiScreenDefaultRelativePosition()
 {
 #ifdef WM_MULTI_SCREEN_ENABLE
@@ -2283,6 +2508,9 @@ void ScreenSessionManager::SetMultiScreenDefaultRelativePosition()
         }
     }
     if (extendSession != nullptr && mainSession != nullptr) {
+        if (TrySetMultiScreenRelativePositionBySavedPosition(mainSession, extendSession)) {
+            return;
+        }
         ScreenProperty mainProperty = mainSession->GetScreenProperty();
         int32_t mainWidth = mainProperty.GetBounds().rect_.GetWidth();
         int32_t mainHeight = mainProperty.GetBounds().rect_.GetHeight();
@@ -9063,6 +9291,11 @@ int ScreenSessionManager::NotifyPowerEventForDualDisplay(DisplayPowerEvent event
 bool ScreenSessionManager::NotifyDisplayPowerEvent(DisplayPowerEvent event, EventStatus status,
     PowerStateChangeReason reason)
 {
+    if (event == DisplayPowerEvent::DISPLAY_ON || event == DisplayPowerEvent::DISPLAY_OFF ||
+        event == DisplayPowerEvent::DESKTOP_READY) {
+        SetSecondaryDisplayScreenOn(
+            event == DisplayPowerEvent::DISPLAY_ON || event == DisplayPowerEvent::DESKTOP_READY);
+    }
     bool notifyResult = ScreenSessionManagerAdapter::GetInstance().NotifyDisplayPowerEvent(event, status);
     if (!notifyResult) {
         TLOGNFI(WmsLogTag::DMS, "[UL_POWER] Agents failed to notify");
@@ -9359,7 +9592,10 @@ ScreenId ScreenSessionManager::CreateVirtualScreen(VirtualScreenOption option,
     rsOption.whiteList = option.missionIds_;
     rsOption.hdrMode = option.hdrMode_;
     int32_t rsErrorCode = 0;
-    ScreenId rsId = rsInterface_.CreateVirtualScreen(rsOption, &rsErrorCode);
+    ScreenId rsId = SCREEN_ID_INVALID;
+    WM_TP_START(DMS_CREATE_VIRTUAL_SCREEN_RS_CREATE, &rsId);
+    rsId = rsInterface_.CreateVirtualScreen(rsOption, &rsErrorCode);
+    WM_TP_END;
     if (rsId == SCREEN_ID_INVALID) {
         *errorCode = rsErrorCode == StatusCode::HDR_NOT_SUPPORT ? DMError::DM_ERROR_HDR_NOT_SUPPORT
                                                                 : DMError::DM_ERROR_INVALID_PARAM;
@@ -9922,7 +10158,7 @@ DMError ScreenSessionManager::ResizeVirtualScreen(ScreenId screenId, uint32_t wi
         int32_t userId = GetUserIdByCallingUid();
         int32_t screenUserId = INVALID_USER_ID;
         GetVirtualScreenUser(screenUserId, screenId);
-        if (screenUserId != userId) {
+        if (screenUserId != userId && userId != USER_ID_DEFAULT && screenUserId != INVALID_USER_ID) {
             TLOGE(WmsLogTag::DMS, "Permission denied for user %{public}d to resize screen %{public}" PRIu64,
                 userId, screenId);
             return DMError::DM_ERROR_INVALID_PERMISSION;
@@ -9947,9 +10183,13 @@ DMError ScreenSessionManager::ResizeVirtualScreen(ScreenId screenId, uint32_t wi
     }
     int32_t rsRet = RSERROR_SUCCESS;
     if (renderWidth > 0 && renderHeight > 0) {
+        WM_TP_START(DMS_RESIZE_VIRTUAL_SCREEN_RS_RESIZE, &rsRet);
         rsRet = rsInterface_.ResizeVirtualScreen(rsScreenId, renderWidth, renderHeight);
+        WM_TP_END;
     } else {
+        WM_TP_START(DMS_RESIZE_VIRTUAL_SCREEN_RS_RESIZE, &rsRet);
         rsRet = rsInterface_.ResizeVirtualScreen(rsScreenId, width, height);
+        WM_TP_END;
     }
     if (rsRet != RSERROR_SUCCESS) {
         TLOGNFE(WmsLogTag::DMS, "RS side failed in resizing virtual screen, rsRet: %{public}d", rsRet);
@@ -9973,7 +10213,7 @@ DMError ScreenSessionManager::DestroyVirtualScreen(ScreenId screenId, bool isCal
         int32_t userId = GetUserIdByCallingUid();
         int32_t screenUserId = INVALID_USER_ID;
         GetVirtualScreenUser(screenUserId, screenId);
-        if (screenUserId != userId) {
+        if (screenUserId != userId && userId != USER_ID_DEFAULT && screenUserId != INVALID_USER_ID) {
             TLOGE(WmsLogTag::DMS, "Permission denied for user %{public}d to destroy screen %{public}" PRIu64,
                 userId, screenId);
             return DMError::DM_ERROR_INVALID_PERMISSION;
@@ -10154,7 +10394,7 @@ DMError ScreenSessionManager::MakeMirror(ScreenId mainScreenId, std::vector<Scre
 }
 
 DMError ScreenSessionManager::MakeMirrorForRecord(const std::vector<ScreenId>& mainScreenIds,
-    std::vector<ScreenId>& mirrorScreenIds, ScreenId& screenGroupId)
+    std::vector<ScreenId>& mirrorScreenIds, ScreenId& screenGroupId, const RotationOption& rotationOption)
 {
 #ifdef FOLD_ABILITY_ENABLE
     if (!SessionPermission::IsSystemCalling()) {
@@ -10172,7 +10412,8 @@ DMError ScreenSessionManager::MakeMirrorForRecord(const std::vector<ScreenId>& m
             "width: " << mainScreenRect.width_ <<
             "height: " << mainScreenRect.height_;
         TLOGNFI(WmsLogTag::DMS, "mainScreenRect: %{public}s", oss.str().c_str());
-        auto makeResult = DoMakeMirror(realScreenId, mirrorScreenIds, mainScreenRect, screenGroupId);
+        auto makeResult = DoMakeMirror(realScreenId, mirrorScreenIds, mainScreenRect, screenGroupId,
+            rotationOption);
         if (makeResult == DMError::DM_OK) {
             SuperFoldStateManager::GetInstance().AddMirrorVirtualScreenIds(mirrorScreenIds);
         }
@@ -10181,7 +10422,7 @@ DMError ScreenSessionManager::MakeMirrorForRecord(const std::vector<ScreenId>& m
     return DMError::DM_ERROR_INVALID_PARAM;
 #else
     if (mainScreenIds.size() == 1) {
-        return DoMakeMirror(mainScreenIds[0], mirrorScreenIds, DMRect::NONE(), screenGroupId);
+        return DoMakeMirror(mainScreenIds[0], mirrorScreenIds, DMRect::NONE(), screenGroupId, rotationOption);
     } else {
         return DMError::DM_ERROR_INVALID_PARAM;
     }
@@ -12820,17 +13061,17 @@ void ScreenSessionManager::SetDisplayScale(ScreenId screenId, float scaleX, floa
 void ScreenSessionManager::SetFoldStatusLocked(bool locked)
 {
 #ifdef FOLD_ABILITY_ENABLE
+    if (!SessionPermission::IsSystemCalling()) {
+        TLOGNFE(WmsLogTag::DMS, "Permission Denied! clientName: %{public}s, pid: %{public}d",
+            SysCapUtil::GetClientName().c_str(), IPCSkeleton::GetCallingPid());
+        return;
+    }
     HandleSuperFoldStatusLocked(locked);
     if (!g_foldScreenFlag) {
         return;
     }
     if (foldScreenController_ == nullptr) {
         TLOGNFI(WmsLogTag::DMS, "foldScreenController_ is null");
-        return;
-    }
-    if (!SessionPermission::IsSystemCalling()) {
-        TLOGNFE(WmsLogTag::DMS, "Permission Denied! clientName: %{public}s, pid: %{public}d",
-            SysCapUtil::GetClientName().c_str(), IPCSkeleton::GetCallingPid());
         return;
     }
     foldScreenController_->LockDisplayStatus(locked);
@@ -13410,14 +13651,24 @@ void ScreenSessionManager::SetLowTemp(LowTempMode lowTemp)
 
 void ScreenSessionManager::NotifyFoldAngleChanged(std::vector<float> foldAngles)
 {
-    auto agents = ScreenSessionManagerAdapter::GetInstance().dmAgentContainer_.GetAgentsByType(DisplayManagerAgentType::FOLD_ANGLE_CHANGED_LISTENER);
-    if (agents.empty()) {
-        TLOGNFI(WmsLogTag::DMS, "agents is empty");
-        return;
+    if (isSupportSecondaryDisplay_ && !foldAngles.empty()) {
+        float foldAngle = foldAngles.front();
+        bool angleSupported = foldAngle >= SECONDARY_DISPLAY_FOLD_ANGLE_THRESHOLD;
+        bool prevSupported = isFoldAngleSupported_.exchange(angleSupported);
+        if (angleSupported != prevSupported) {
+            TLOGNFI(WmsLogTag::DMS, "foldAngle: %{public}f, angleSupported: %{public}d", foldAngle, angleSupported);
+            UpdateSecondaryDisplayAvailable();
+        }
     }
     {
         std::lock_guard<std::mutex> lock(lastStatusUpdateMutex_);
         lastFoldAngles_ = foldAngles;
+    }
+    auto agents = ScreenSessionManagerAdapter::GetInstance().dmAgentContainer_.GetAgentsByType(
+        DisplayManagerAgentType::FOLD_ANGLE_CHANGED_LISTENER);
+    if (agents.empty()) {
+        TLOGNFI(WmsLogTag::DMS, "agents is empty");
+        return;
     }
 
     ScreenSessionManagerAdapter::GetInstance().NotifyFoldAngleChanged(foldAngles);
@@ -13466,7 +13717,13 @@ void ScreenSessionManager::NotifyPrivateWindowStateChangedForDisplay(bool hasPri
 
 void ScreenSessionManager::NotifyDisplayChangeInfoChanged(const sptr<DisplayChangeInfo>& info)
 {
-    auto agents = ScreenSessionManagerAdapter::GetInstance().dmAgentContainer_.GetAgentsByType(DisplayManagerAgentType::DISPLAY_UPDATE_LISTENER);
+    if (!SessionPermission::IsSystemCalling()) {
+        TLOGNFE(WmsLogTag::DMS, "Permission Denied! clientName: %{public}s, pid: %{public}d",
+            SysCapUtil::GetClientName().c_str(), IPCSkeleton::GetCallingPid());
+        return;
+    }
+    auto agents = ScreenSessionManagerAdapter::GetInstance().dmAgentContainer_.GetAgentsByType(
+        DisplayManagerAgentType::DISPLAY_UPDATE_LISTENER);
     if (agents.empty()) {
         return;
     }
@@ -14952,7 +15209,7 @@ void ScreenSessionManager::HandleDefaultMultiScreenMode(sptr<ScreenSession> inte
         TLOGNFW(WmsLogTag::DMS, "same rsId: %{public}" PRIu64, innerRsId);
         return;
     }
-    if (IS_SUPPORT_PC_MODE) {
+    if (IS_SUPPORT_PC_MODE && !FoldScreenStateInternel::IsSuperFoldMultiDisplayDevice()) {
         TLOGNFI(WmsLogTag::DMS, "default mode mirror");
         SetMultiScreenMode(innerRsId, externalRsId, MultiScreenMode::SCREEN_MIRROR);
         ReportHandleScreenEvent(ScreenEvent::CONNECTED, ScreenCombination::SCREEN_MIRROR);
@@ -15742,7 +15999,7 @@ void ScreenSessionManager::CollectUnfreezedAgentTasks(int32_t pid, DisplayManage
             tasks.push_back(std::make_unique<TentModeTask>(agent, ctx.mgr->GetTentModeStatus()));
         } else if (agentType == DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER) {
             tasks.push_back(std::make_unique<SecondaryDisplayAvailableTask>(agent,
-                ctx.mgr->isSecondaryDisplayAvailable_.load()));
+                ctx.mgr->GetSecondaryDisplayAvailable(agentPid)));
         } else if (agentType == DisplayManagerAgentType::FOLD_ANGLE_CHANGED_LISTENER) {
             tasks.push_back(std::make_unique<FoldAngleTask>(agent, ctx.lastFoldAngles));
         } else if (agentType == DisplayManagerAgentType::SCREEN_EVENT_LISTENER) {
@@ -17027,6 +17284,123 @@ void ScreenSessionManager::SetCoordinationFlag(bool isCoordinationFlag)
 bool ScreenSessionManager::GetCoordinationFlag()
 {
     return isCoordinationFlag_;
+}
+
+void ScreenSessionManager::OnSecondaryDisplayClientDied(const sptr<IRemoteObject>& remoteObject)
+{
+    if (remoteObject == nullptr) {
+        return;
+    }
+    auto& adapter = ScreenSessionManagerAdapter::GetInstance();
+    auto agents = adapter.dmAgentContainer_.GetAgentsByType(
+        DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER);
+    for (auto& agent : agents) {
+        if (agent == nullptr || agent->AsObject() != remoteObject) {
+            continue;
+        }
+        int32_t deathPid = adapter.dmAgentContainer_.GetAgentPid(agent);
+        TLOGNFI(WmsLogTag::DMS, "secondary display client died, pid: %{public}d", deathPid);
+        std::lock_guard<std::mutex> lock(secondaryDisplayStateMutex_);
+        secondaryDisplayStateMap_.erase(deathPid);
+        if (candidatePid_ == deathPid) {
+            candidatePid_ = INVALID_PID;
+        }
+        return;
+    }
+}
+
+bool ScreenSessionManager::HasSecondaryDisplayAgent(int32_t pid)
+{
+    auto& adapter = ScreenSessionManagerAdapter::GetInstance();
+    auto agents = adapter.dmAgentContainer_.GetAgentsByType(
+        DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER);
+    for (auto& agent : agents) {
+        if (agent != nullptr && adapter.dmAgentContainer_.GetAgentPid(agent) == pid) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void ScreenSessionManager::SetSecondaryDisplayScreenOn(bool isScreenOn)
+{
+    if (!isSupportSecondaryDisplay_ || isScreenOn_.exchange(isScreenOn) == isScreenOn) {
+        return;
+    }
+    TLOGNFI(WmsLogTag::DMS, "isScreenOn_: %{public}d", isScreenOn_.load());
+    UpdateSecondaryDisplayAvailable();
+}
+
+void ScreenSessionManager::InitSecondaryDisplayAgent(int32_t pid)
+{
+    if (!isSupportSecondaryDisplay_) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(secondaryDisplayStateMutex_);
+    bool baseAvailable = isScreenOn_.load() && isFoldAngleSupported_.load();
+    secondaryDisplayStateMap_[pid] = (pid == candidatePid_) && baseAvailable;
+    TLOGNFI(WmsLogTag::DMS, "pid: %{public}d, available: %{public}d", pid, secondaryDisplayStateMap_[pid]);
+}
+
+void ScreenSessionManager::UpdateSecondaryDisplayAvailable(int32_t pid)
+{
+    if (!SessionPermission::IsSystemCalling()) {
+        TLOGNFW(WmsLogTag::DMS, "permission denied, callingPid: %{public}d", IPCSkeleton::GetCallingPid());
+        return;
+    }
+    {
+        std::lock_guard<std::mutex> lock(secondaryDisplayStateMutex_);
+        candidatePid_ = pid;
+        TLOGNFI(WmsLogTag::DMS, "UpdateSecondaryDisplayAvailable pid: %{public}d", pid);
+    }
+    UpdateSecondaryDisplayAvailable();
+}
+
+void ScreenSessionManager::UpdateSecondaryDisplayAvailable()
+{
+    std::vector<int32_t> changedPids;
+    {
+        std::lock_guard<std::mutex> lock(secondaryDisplayStateMutex_);
+        bool baseAvailable = isScreenOn_.load() && isFoldAngleSupported_.load();
+        for (auto& [pid, currentAvailable] : secondaryDisplayStateMap_) {
+            bool available = (pid == candidatePid_) && baseAvailable;
+            if (currentAvailable == available) {
+                continue;
+            }
+            currentAvailable = available;
+            changedPids.emplace_back(pid);
+        }
+    }
+    for (int32_t pid : changedPids) {
+        NotifySecondaryDisplayAvailable(pid);
+    }
+}
+
+void ScreenSessionManager::NotifySecondaryDisplayAvailable(int32_t pid)
+{
+    bool isAvailable = false;
+    {
+        std::lock_guard<std::mutex> lock(secondaryDisplayStateMutex_);
+        auto iter = secondaryDisplayStateMap_.find(pid);
+        if (iter == secondaryDisplayStateMap_.end()) {
+            TLOGNFI(WmsLogTag::DMS, "pid is not in secondaryDisplayStateMap_: %{public}d", pid);
+            return;
+        }
+        isAvailable = iter->second;
+    }
+    auto& adapter = ScreenSessionManagerAdapter::GetInstance();
+    auto agents = adapter.dmAgentContainer_.GetAgentsByType(
+        DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER);
+    for (auto& agent : agents) {
+        if (agent == nullptr || adapter.dmAgentContainer_.GetAgentPid(agent) != pid) {
+            continue;
+        }
+        if (IsFreezed(pid, DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER)) {
+            continue;
+        }
+        TLOGNFI(WmsLogTag::DMS, "notify agent pid: %{public}d, isAvailable: %{public}d", pid, isAvailable);
+        agent->NotifySecondaryDisplayAvailable(isAvailable);
+    }
 }
 
 void ScreenSessionManager::NotifyRSCoordination(bool isEnterCoordination) const
@@ -19240,6 +19614,11 @@ void ScreenSessionManager::SetPropertyChangedCallback(
 
 void ScreenSessionManager::NotifyAodOpCompletion(AodOP operation, int32_t result)
 {
+    if (!SessionPermission::IsSystemCalling()) {
+        TLOGNFE(WmsLogTag::DMS, "Permission Denied! clientName: %{public}s, pid: %{public}d",
+            SysCapUtil::GetClientName().c_str(), IPCSkeleton::GetCallingPid());
+        return;
+    }
     TLOGNFI(WmsLogTag::DMS, "AOD operation completed, operation: %{public}d, result: %{public}d", operation, result);
     ScreenPowerInfoType params;
     if (operation == AodOP::ENTER_FINISH) {
@@ -20389,18 +20768,25 @@ void ScreenSessionManager::ClearWindowMirrorConfig(const std::vector<ScreenId>& 
 }
 // LCOV_EXCL_STOP
 
-bool ScreenSessionManager::GetSecondaryDisplayAvailable(int32_t uid)
+bool ScreenSessionManager::GetSecondaryDisplayAvailable(int32_t pid)
 {
-    TLOGI(WmsLogTag::DMS, "[GetSecondaryDisplayAvailable] uid: %{public}d", uid);
-    return isSecondaryDisplayAvailable_.load();
+    if (!isSupportSecondaryDisplay_) {
+        return false;
+    }
+
+    bool ret = false;
+    {
+        std::lock_guard<std::mutex> lock(secondaryDisplayStateMutex_);
+        ret = (pid == candidatePid_) && isScreenOn_.load() && isFoldAngleSupported_.load();
+        TLOGD(WmsLogTag::DMS, "pid: %{public}d, candidatePid_: %{public}d, isScreenOn_: %{public}d"
+            ", foldAngleSupport: %{public}d", pid, candidatePid_, isScreenOn_.load(), isFoldAngleSupported_.load());
+    }
+    return ret;
 }
 
-void ScreenSessionManager::UpdateSecondaryDisplayAvailable(bool available)
+bool ScreenSessionManager::GetSecondaryDisplayAvailable()
 {
-    bool old = isSecondaryDisplayAvailable_.exchange(available);
-    if (old != available) {
-        ScreenSessionManagerAdapter::GetInstance().NotifySecondaryDisplayAvailable(available);
-    }
+    return GetSecondaryDisplayAvailable(static_cast<int32_t>(IPCSkeleton::GetCallingPid()));
 }
 
 DMError ScreenSessionManager::StartSecondaryDisplay()

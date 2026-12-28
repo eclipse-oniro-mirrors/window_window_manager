@@ -1901,4 +1901,13 @@ void ScreenSessionManagerClient::SetHoverBlockList(const std::vector<std::string
     }
     return screenSessionManager_->SetHoverBlockList(hoverBlockList);
 }
+
+void ScreenSessionManagerClient::UpdateSecondaryDisplayAvailable(int32_t pid)
+{
+    if (!screenSessionManager_) {
+        TLOGE(WmsLogTag::DMS, "[UpdateSecondaryDisplayAvailable] screenSessionManager_ is null");
+        return;
+    }
+    screenSessionManager_->UpdateSecondaryDisplayAvailable(pid);
+}
 } // namespace OHOS::Rosen

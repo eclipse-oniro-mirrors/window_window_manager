@@ -705,6 +705,15 @@ DMError BaseAdapter::UnregisterDisplayManagerAgent(const sptr<IDisplayManagerAge
     return ConvertToDMError(errCode, dmError);
 }
 
+bool DisplayManagerAdapter::GetSecondaryDisplayAvailable()
+{
+    INIT_PROXY_CHECK_RETURN(false);
+    if (screenSessionManagerServiceProxy_) {
+        return screenSessionManagerServiceProxy_->GetSecondaryDisplayAvailable();
+    }
+    return false;
+}
+
 DMError DisplayManagerAdapter::StartSecondaryDisplay()
 {
     INIT_PROXY_CHECK_RETURN(DMError::DM_ERROR_INIT_DMS_PROXY_LOCKED);
@@ -1028,12 +1037,13 @@ DMError ScreenManagerAdapter::MakeMirror(ScreenId mainScreenId, std::vector<Scre
 }
 
 DMError ScreenManagerAdapter::MakeMirrorForRecord(const std::vector<ScreenId>& mainScreenIds,
-    std::vector<ScreenId>& mirrorScreenIds, ScreenId& screenGroupId)
+    std::vector<ScreenId>& mirrorScreenIds, ScreenId& screenGroupId, const RotationOption& rotationOption)
 {
     INIT_PROXY_CHECK_RETURN(DMError::DM_ERROR_INIT_DMS_PROXY_LOCKED);
 
     if (screenSessionManagerServiceProxy_) {
-        return screenSessionManagerServiceProxy_->MakeMirrorForRecord(mainScreenIds, mirrorScreenIds, screenGroupId);
+        return screenSessionManagerServiceProxy_->MakeMirrorForRecord(mainScreenIds, mirrorScreenIds, screenGroupId,
+            rotationOption);
     }
 
     return DMError::DM_ERROR_DEVICE_NOT_SUPPORT;
@@ -1376,17 +1386,6 @@ TentMode DisplayManagerAdapter::GetTentModeStatus()
     }
 
     return TentMode::UNKNOWN;
-}
-
-bool DisplayManagerAdapter::GetSecondaryDisplayAvailable(int32_t uid)
-{
-    INIT_PROXY_CHECK_RETURN(false);
-
-    if (screenSessionManagerServiceProxy_) {
-        return screenSessionManagerServiceProxy_->GetSecondaryDisplayAvailable(uid);
-    }
-
-    return false;
 }
 
 FoldDisplayMode DisplayManagerAdapter::GetFoldDisplayMode()

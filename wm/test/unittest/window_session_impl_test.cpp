@@ -68,6 +68,22 @@ public:
     bool CheckWindowCanInTentMode() override { return tentGateOpen; }
     bool tentGateOpen = true;
 };
+class MultiUserWindowSessionImpl : public WindowSessionImpl {
+public:
+    explicit MultiUserWindowSessionImpl(const sptr<WindowOption>& option)
+        : WindowSessionImpl(option) {}
+    ~MultiUserWindowSessionImpl() override = default;
+
+    void SetForceNotifyForeground(bool value)
+    {
+        forceNotifyForeground_.store(value);
+    }
+
+    bool GetForceNotifyForeground()
+    {
+        return forceNotifyForeground_.load();
+    }
+};
 class WindowSessionImplTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -1439,6 +1455,42 @@ HWTEST_F(WindowSessionImplTest, NotifyAfterForeground, TestSize.Level1)
     window->NotifyAfterForeground(false, false);
     ASSERT_EQ(WMError::WM_ERROR_INVALID_WINDOW, window->Destroy());
     GTEST_LOG_(INFO) << "WindowSessionImplTest: NotifyAfterForeground end";
+}
+
+/**
+ * @tc.name: NotifyAfterForegroundWithMultiUserSwitch
+ * @tc.desc: The multi user switch flag is passed to the lifecycle listeners, and it is consumed
+ *           after the foreground notification is dispatched.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionImplTest, NotifyAfterForegroundWithMultiUserSwitch, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "WindowSessionImplTest: NotifyAfterForegroundWithMultiUserSwitch start";
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("NotifyAfterForegroundWithMultiUserSwitch");
+    sptr<MultiUserWindowSessionImpl> window = sptr<MultiUserWindowSessionImpl>::MakeSptr(option);
+
+    SessionInfo sessionInfo = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
+    sptr<SessionMocker> session = sptr<SessionMocker>::MakeSptr(sessionInfo);
+    ASSERT_NE(nullptr, session);
+    ASSERT_EQ(WMError::WM_OK, window->Create(nullptr, session));
+    window->property_->SetPersistentId(1);
+
+    sptr<MockForceNotifyLifeCycleListener> listener = sptr<MockForceNotifyLifeCycleListener>::MakeSptr();
+    ASSERT_NE(nullptr, listener);
+    ASSERT_EQ(WMError::WM_OK, window->RegisterLifeCycleListener(listener));
+
+    window->SetForceNotifyForeground(true);
+    window->NotifyAfterForeground(true, false);
+    EXPECT_EQ(1, listener->foregroundCount_);
+    EXPECT_TRUE(listener->lastForceNotifyForeground_);
+    // The flag is consumed after the foreground notification is dispatched.
+    EXPECT_FALSE(window->GetForceNotifyForeground());
+
+    window->NotifyAfterForeground(true, false);
+    EXPECT_EQ(2, listener->foregroundCount_);
+    EXPECT_FALSE(listener->lastForceNotifyForeground_);
+    GTEST_LOG_(INFO) << "WindowSessionImplTest: NotifyAfterForegroundWithMultiUserSwitch end";
 }
 
 /**

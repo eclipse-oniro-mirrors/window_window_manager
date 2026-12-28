@@ -609,6 +609,16 @@ enum class MultiScreenMode : uint32_t {
 };
 
 /**
+ * @brief Enumerates multi-screen source mode for mode memory recovery.
+ */
+enum class MultiScreenSourceMode : uint32_t {
+    SCREEN_MAIN = 0,
+    SCREEN_MIRROR = 1,
+    SCREEN_EXTEND = 2,
+    SCREEN_UNUSED = 3,
+};
+
+/**
  * @brief Enumerates the low temp mode.
  */
 enum class LowTempMode: int32_t {
