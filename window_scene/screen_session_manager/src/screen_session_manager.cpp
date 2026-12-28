@@ -16452,6 +16452,9 @@ DMError ScreenSessionManager::GetFoldableDeviceCapability(std::string& capabilit
     nlohmann::ordered_json expandCapabilityInfo = GetCapabilityJson(expandStatus, expandDisplayMode,
         ROTATION_DEFAULT, orientationExpand);
     jsonDisplayCapabilityList["capability"].push_back(std::move(expandCapabilityInfo));
+    nlohmann::ordered_json halfFoldCapabilityInfo = GetCapabilityJson(FoldStatus::HALF_FOLD, FoldDisplayMode::FULL,
+        ROTATION_DEFAULT, orientationExpand);
+    jsonDisplayCapabilityList["capability"].push_back(std::move(halfFoldCapabilityInfo));
     nlohmann::ordered_json foldCapabilityInfo = GetCapabilityJson(foldStatus, foldDisplayMode,
         ROTATION_DEFAULT, ORIENTATION_DEFAULT);
     jsonDisplayCapabilityList["capability"].push_back(std::move(foldCapabilityInfo));
