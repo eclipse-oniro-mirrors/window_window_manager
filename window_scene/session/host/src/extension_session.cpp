@@ -118,6 +118,7 @@ ExtensionSession::SyncIpcStatus ExtensionSession::SubmitExtensionSyncIpc(const c
         },
         EXTENSION_SYNC_IPC_TIMEOUT, taskName);
     if (isTimeout) {
+        (this->*transferringFlag).store(false);
         TLOGE(WmsLogTag::WMS_UIEXT, "%{public}s timeout, persistentId:%{public}d", taskName, persistentId);
         return SyncIpcStatus::TIMEOUT;
     }

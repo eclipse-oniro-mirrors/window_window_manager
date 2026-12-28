@@ -1186,7 +1186,7 @@ HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcTimeoutForComponentDataSync, Test
     });
     thread.join();
     ASSERT_EQ(ret, WSErrorCode::WS_ERROR_TRANSFER_DATA_FAILED);
-    ASSERT_TRUE(session->isTransferringComponentDataSync_.load());
+    ASSERT_FALSE(session->isTransferringComponentDataSync_.load());
 
     wptr<BlockingSessionStageForSyncIpc> stageWeak = stage;
     session->sessionStage_ = nullptr;
@@ -1228,7 +1228,7 @@ HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcTimeoutForDumpChildInfo, TestSize
     ASSERT_EQ(ret, WSError::WS_ERROR_IPC_FAILED);
     ASSERT_EQ(infoResult.size(), 1u);
     ASSERT_EQ(infoResult[0], "originalChildInfo");
-    ASSERT_TRUE(session->isTransferringAccessibilityDumpChildInfo_.load());
+    ASSERT_FALSE(session->isTransferringAccessibilityDumpChildInfo_.load());
 
     wptr<BlockingWindowEventChannelForSyncIpc> channelWeak = channel;
     session->windowEventChannel_ = nullptr;
@@ -1271,7 +1271,7 @@ HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcTimeoutForDumpInfo, TestSize.Leve
     ASSERT_EQ(ret, WSError::WS_ERROR_IPC_FAILED);
     ASSERT_EQ(infoResult.size(), 1u);
     ASSERT_EQ(infoResult[0], "originalDumpInfo");
-    ASSERT_TRUE(session->isTransferringDumpInfo_.load());
+    ASSERT_FALSE(session->isTransferringDumpInfo_.load());
 
     wptr<BlockingSessionStageForSyncIpc> stageWeak = stage;
     session->sessionStage_ = nullptr;
