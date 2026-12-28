@@ -853,6 +853,54 @@ HWTEST_F(SceneSessionManagerStubTest, TransIdGetSessionDump, TestSize.Level1)
 }
 
 /**
+ * @tc.name: HandleUpdateSessionAvoidAreaListenerInvalidType
+ * @tc.desc: test HandleUpdateSessionAvoidAreaListener with listenerTypeValue out of valid range.
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerStubTest, HandleUpdateSessionAvoidAreaListenerInvalidType, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, stub_);
+ 
+    MessageParcel data;
+    MessageParcel reply;
+ 
+    int32_t persistentId = 65535;
+    data.WriteInt32(persistentId);
+    bool haveAvoidAreaListener = false;
+    data.WriteBool(haveAvoidAreaListener);
+    uint32_t invalidListenerTypeValue =
+        static_cast<uint32_t>(AvoidAreaListenerType::AVOID_AREA_INSETS_CHANGE) + 1;
+    data.WriteUint32(invalidListenerTypeValue);
+ 
+    int res = stub_->HandleUpdateSessionAvoidAreaListener(data, reply);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+}
+ 
+/**
+ * @tc.name: HandleUpdateSessionAvoidAreaListenerBoundaryType
+ * @tc.desc: test HandleUpdateSessionAvoidAreaListener with the upper boundary valid listenerTypeValue.
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerStubTest, HandleUpdateSessionAvoidAreaListenerBoundaryType, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, stub_);
+ 
+    MessageParcel data;
+    MessageParcel reply;
+ 
+    int32_t persistentId = 65535;
+    data.WriteInt32(persistentId);
+    bool haveAvoidAreaListener = false;
+    data.WriteBool(haveAvoidAreaListener);
+    uint32_t boundaryListenerTypeValue =
+        static_cast<uint32_t>(AvoidAreaListenerType::AVOID_AREA_INSETS_CHANGE);
+    data.WriteUint32(boundaryListenerTypeValue);
+ 
+    int res = stub_->HandleUpdateSessionAvoidAreaListener(data, reply);
+    EXPECT_EQ(res, ERR_NONE);
+}
+
+/**
  * @tc.name: TransIdGetSessionSnapshot
  * @tc.desc: test TransIdGetSessionSnapshot
  * @tc.type: FUNC
