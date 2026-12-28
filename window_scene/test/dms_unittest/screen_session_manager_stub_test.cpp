@@ -4239,6 +4239,95 @@ HWTEST_F(ScreenSessionManagerStubTest, OnRemoteRequestSetVirtualScreenCursorMode
 }
 
 /**
+ * @tc.name: OnRemoteRequestMakeMirrorForRecord01
+ * @tc.desc: TRANS_ID_SCREEN_MAKE_MIRROR_FOR_RECORD with full tail fields
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerStubTest, OnRemoteRequestMakeMirrorForRecord01, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(ScreenSessionManagerStub::GetDescriptor());
+    std::vector<ScreenId> mainScreenIds = { 1 };
+    std::vector<ScreenId> mirrorScreenIds = { 2 };
+    ASSERT_TRUE(data.WriteUInt64Vector(mainScreenIds));
+    ASSERT_TRUE(data.WriteUInt64Vector(mirrorScreenIds));
+    ASSERT_TRUE(data.WriteUint32(static_cast<uint32_t>(Rotation::ROTATION_90)));
+    ASSERT_TRUE(data.WriteBool(true));
+    uint32_t code = static_cast<uint32_t>(
+        DisplayManagerMessage::TRANS_ID_SCREEN_MAKE_MIRROR_FOR_RECORD);
+    int res = stub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_NONE);
+    int32_t errCode = 0;
+    EXPECT_TRUE(reply.ReadInt32(errCode));
+    EXPECT_EQ(static_cast<DMError>(errCode), DMError::DM_ERROR_DEVICE_NOT_SUPPORT);
+    ScreenId screenGroupId = 0;
+    EXPECT_TRUE(reply.ReadUint64(screenGroupId));
+    EXPECT_EQ(screenGroupId, INVALID_SCREEN_ID);
+}
+
+/**
+ * @tc.name: OnRemoteRequestMakeMirrorForRecord02
+ * @tc.desc: TRANS_ID_SCREEN_MAKE_MIRROR_FOR_RECORD with legacy parcel without tail fields
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerStubTest, OnRemoteRequestMakeMirrorForRecord02, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(ScreenSessionManagerStub::GetDescriptor());
+    std::vector<ScreenId> mainScreenIds = { 1 };
+    std::vector<ScreenId> mirrorScreenIds = { 2 };
+    ASSERT_TRUE(data.WriteUInt64Vector(mainScreenIds));
+    ASSERT_TRUE(data.WriteUInt64Vector(mirrorScreenIds));
+    // rotation tail fields omitted: legacy parcel, stub must fall back to default RotationOption
+    uint32_t code = static_cast<uint32_t>(
+        DisplayManagerMessage::TRANS_ID_SCREEN_MAKE_MIRROR_FOR_RECORD);
+    int res = stub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_NONE);
+    int32_t errCode = 0;
+    EXPECT_TRUE(reply.ReadInt32(errCode));
+    EXPECT_EQ(static_cast<DMError>(errCode), DMError::DM_ERROR_DEVICE_NOT_SUPPORT);
+    ScreenId screenGroupId = 0;
+    EXPECT_TRUE(reply.ReadUint64(screenGroupId));
+    EXPECT_EQ(screenGroupId, INVALID_SCREEN_ID);
+}
+
+/**
+ * @tc.name: OnRemoteRequestMakeMirrorForRecord03
+ * @tc.desc: TRANS_ID_SCREEN_MAKE_MIRROR_FOR_RECORD with truncated tail fields
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerStubTest, OnRemoteRequestMakeMirrorForRecord03, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(ScreenSessionManagerStub::GetDescriptor());
+    std::vector<ScreenId> mainScreenIds = { 1 };
+    std::vector<ScreenId> mirrorScreenIds = { 2 };
+    ASSERT_TRUE(data.WriteUInt64Vector(mainScreenIds));
+    ASSERT_TRUE(data.WriteUInt64Vector(mirrorScreenIds));
+    // needSetRotation missing: truncated tail must be rejected with an IPC error
+    ASSERT_TRUE(data.WriteUint32(static_cast<uint32_t>(Rotation::ROTATION_90)));
+    uint32_t code = static_cast<uint32_t>(
+        DisplayManagerMessage::TRANS_ID_SCREEN_MAKE_MIRROR_FOR_RECORD);
+    int res = stub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_NONE);
+    int32_t errCode = 0;
+    EXPECT_TRUE(reply.ReadInt32(errCode));
+    EXPECT_EQ(static_cast<DMError>(errCode), DMError::DM_ERROR_IPC_FAILED);
+    ScreenId screenGroupId = 0;
+    EXPECT_TRUE(reply.ReadUint64(screenGroupId));
+    EXPECT_EQ(screenGroupId, INVALID_SCREEN_ID);
+}
+
+/**
  * @tc.name: OnRemoteRequestGetTentMode
  * @tc.desc: normal function, TRANS_ID_SCENE_BOARD_GET_TENT_MODE test
  * @tc.type: FUNC

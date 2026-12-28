@@ -10394,7 +10394,7 @@ DMError ScreenSessionManager::MakeMirror(ScreenId mainScreenId, std::vector<Scre
 }
 
 DMError ScreenSessionManager::MakeMirrorForRecord(const std::vector<ScreenId>& mainScreenIds,
-    std::vector<ScreenId>& mirrorScreenIds, ScreenId& screenGroupId)
+    std::vector<ScreenId>& mirrorScreenIds, ScreenId& screenGroupId, const RotationOption& rotationOption)
 {
 #ifdef FOLD_ABILITY_ENABLE
     if (!SessionPermission::IsSystemCalling()) {
@@ -10412,7 +10412,8 @@ DMError ScreenSessionManager::MakeMirrorForRecord(const std::vector<ScreenId>& m
             "width: " << mainScreenRect.width_ <<
             "height: " << mainScreenRect.height_;
         TLOGNFI(WmsLogTag::DMS, "mainScreenRect: %{public}s", oss.str().c_str());
-        auto makeResult = DoMakeMirror(realScreenId, mirrorScreenIds, mainScreenRect, screenGroupId);
+        auto makeResult = DoMakeMirror(realScreenId, mirrorScreenIds, mainScreenRect, screenGroupId,
+            rotationOption);
         if (makeResult == DMError::DM_OK) {
             SuperFoldStateManager::GetInstance().AddMirrorVirtualScreenIds(mirrorScreenIds);
         }
@@ -10421,7 +10422,7 @@ DMError ScreenSessionManager::MakeMirrorForRecord(const std::vector<ScreenId>& m
     return DMError::DM_ERROR_INVALID_PARAM;
 #else
     if (mainScreenIds.size() == 1) {
-        return DoMakeMirror(mainScreenIds[0], mirrorScreenIds, DMRect::NONE(), screenGroupId);
+        return DoMakeMirror(mainScreenIds[0], mirrorScreenIds, DMRect::NONE(), screenGroupId, rotationOption);
     } else {
         return DMError::DM_ERROR_INVALID_PARAM;
     }
