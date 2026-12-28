@@ -342,7 +342,7 @@ bool WindowSessionImpl::isUIExtensionAbilityProcess_ = false;
 #define CALL_LIFECYCLE_LISTENER(windowLifecycleCb, listeners, isGamePreLaunch)  \
     do {                                                                        \
         if ((listeners).size() == 0) {                                          \
-            TLOGE(WmsLogTag::WMS_LIFE, "listeners size is 0!");                 \
+            TLOGD(WmsLogTag::WMS_LIFE, "listeners size is 0!");                 \
         }                                                                       \
         if (isGamePreLaunch) {                                                  \
             for (auto& listener : (listeners)) {                                \
@@ -366,7 +366,7 @@ bool WindowSessionImpl::isUIExtensionAbilityProcess_ = false;
 #define CALL_LIFECYCLE_LISTENER_WITH_LIFECYCLE_PARAM(windowLifecycleCb, listeners, param) \
     do {                                                                        \
         if ((listeners).size() == 0) {                                          \
-            TLOGE(WmsLogTag::WMS_LIFE, "listeners size is 0!");                 \
+            TLOGD(WmsLogTag::WMS_LIFE, "listeners size is 0!");                 \
         }                                                                       \
         if ((param).isGamePreLaunch_) {                                         \
             for (auto& listener : (listeners)) {                                \
@@ -2860,7 +2860,7 @@ void WindowSessionImpl::ReleaseUIContent()
 
 void WindowSessionImpl::DestroyExistUIContent()
 {
-    TLOGNI(WmsLogTag::WMS_LIFE, "start");
+    TLOGD(WmsLogTag::WMS_LIFE, "start");
     std::shared_ptr<Ace::UIContent> uiContent = GetUIContentSharedPtr();
     if (uiContent) {
         uiContent->Destroy();
@@ -2914,7 +2914,7 @@ WMError WindowSessionImpl::InitUIContent(const std::string& contentInfo, void* e
     WindowSetUIContentType setUIContentType, BackupAndRestoreType restoreType, AppExecFwk::Ability* ability,
     OHOS::Ace::UIContentErrorCode& aceRet, int isAni)
 {
-    TLOGNI(WmsLogTag::WMS_LIFE, "start");
+    TLOGD(WmsLogTag::WMS_LIFE, "start");
     DestroyExistUIContent();
     std::unique_ptr<Ace::UIContent> uiContent = UIContentCreate(ability, (void*)env, isAni);
     if (uiContent == nullptr) {

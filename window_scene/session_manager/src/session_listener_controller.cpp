@@ -382,7 +382,7 @@ WMError SessionListenerController::RegisterSessionLifecycleListener(const sptr<I
     }
     if (bundleNameList.empty()) {
         listenersOfAllBundles_.emplace_back(listener);
-        TLOGI(WmsLogTag::WMS_LIFE, "register sessionLifecycleListener by all bundles finished.");
+        TLOGNI(WmsLogTag::WMS_LIFE, "register by all bundles");
         return WMError::WM_OK;
     }
     for (const std::string& bundleName : bundleNameList) {
@@ -403,7 +403,7 @@ WMError SessionListenerController::RegisterSessionLifecycleListener(const sptr<I
             listenerMapByBundle_.emplace(bundleName, newListenerList);
         }
     }
-    TLOGNI(WmsLogTag::WMS_LIFE, "register lifecycleListener by bundle.");
+    TLOGNI(WmsLogTag::WMS_LIFE, "register by bundle");
     return WMError::WM_OK;
 }
 
@@ -451,7 +451,7 @@ WMError SessionListenerController::UnregisterSessionLifecycleListener(const sptr
         return WMError::WM_ERROR_INVALID_PARAM;
     }
     RemoveSessionLifecycleListener(target);
-    TLOGNI(WmsLogTag::WMS_LIFE, "lifecycle listener unregister finished.");
+    TLOGNI(WmsLogTag::WMS_LIFE, "unregLifeLsnr");
     return WMError::WM_OK;
 }
 
@@ -482,7 +482,7 @@ void SessionListenerController::RemoveSessionLifecycleListener(const sptr<IRemot
 
     auto iter = std::remove_if(listenersOfAllBundles_.begin(), listenersOfAllBundles_.end(), compareByAsObject);
     listenersOfAllBundles_.erase(iter, listenersOfAllBundles_.end());
-    TLOGNI(WmsLogTag::WMS_LIFE, "Remove listeners successfully");
+    TLOGND(WmsLogTag::WMS_LIFE, "Remove listeners successfully");
 }
 
 void SessionListenerController::NotifySessionLifecycleEvent(ISessionLifecycleListener::SessionLifecycleEvent event,

@@ -2876,8 +2876,9 @@ napi_value JsSceneSessionManager::OnRequestSceneSessionBackground(napi_env env, 
         ConvertFromJsValue(env, argv[ARGC_FOUR], reason);
     }
 
-    TLOGI(WmsLogTag::WMS_LIFE, "isDelegator:%{public}u,isToDesktop:%{public}u,isSaveSnapshot:%{public}u"
-        ",reason: %{public}u", isDelegator, isToDesktop, isSaveSnapshot, reason);
+    TLOGNI(WmsLogTag::WMS_LIFE, "reqBg|%{public}u|%{public}u|%{public}u|%{public}u",
+        static_cast<uint32_t>(isDelegator), static_cast<uint32_t>(isToDesktop),
+        static_cast<uint32_t>(isSaveSnapshot), static_cast<uint32_t>(reason));
     SceneSessionManager::GetInstance().RequestSceneSessionBackground(sceneSession, isDelegator, isToDesktop,
         isSaveSnapshot, reason);
     return NapiGetUndefined(env);

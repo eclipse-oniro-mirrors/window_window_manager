@@ -5329,8 +5329,8 @@ void AniWindow::HideWindowFunction(ani_env* env, WmErrorCode errCode)
         return;
     }
     WmErrorCode ret = WM_JS_TO_ERROR_CODE_MAP.at(windowToken_->Hide(0, false, false, true));
-    TLOGI(WmsLogTag::WMS_LIFE, "[ANI] end, window [%{public}u] ret=%{public}d",
-        windowToken_->GetWindowId(), ret);
+    TLOGI(WmsLogTag::WMS_LIFE, "[ANI] id:%{public}u|ret:%{public}d",
+        windowToken_->GetWindowId(), static_cast<int32_t>(ret));
     if (ret != WmErrorCode::WM_OK) {
         AniWindowUtils::AniThrowError(env, ret);
     }

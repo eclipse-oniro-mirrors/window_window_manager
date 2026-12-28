@@ -2050,8 +2050,8 @@ napi_value JsWindow::HideWindowFunction(napi_env env, napi_callback_info info, W
             task->Reject(env, JsErrUtils::CreateJsError(env, ret,
                 "[window][hide]msg: Window hide failed."));
         }
-        TLOGNI(WmsLogTag::WMS_LIFE, "%{public}s end, window [%{public}u] ret=%{public}d", where,
-            weakWindow->GetWindowId(), ret);
+        TLOGNI(WmsLogTag::WMS_LIFE, "%{public}s|id:%{public}u|ret:%{public}d",
+            where, weakWindow->GetWindowId(), static_cast<int32_t>(ret));
     };
     if (napi_send_event(env, asyncTask, napi_eprio_high, "HideWindowFunction") != napi_status::napi_ok) {
         TLOGE(WmsLogTag::WMS_LIFE, "napi send event failed, window state is abnormal");
