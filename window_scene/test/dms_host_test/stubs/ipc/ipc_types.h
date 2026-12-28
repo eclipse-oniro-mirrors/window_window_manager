@@ -1,0 +1,85 @@
+/*
+ * Copyright (c) 2026 Huawei Device Co., Ltd.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/* Host-side replacement for IPC "ipc_types.h". Values follow the device implementation. */
+#ifndef DMS_HOST_TEST_STUBS_IPC_TYPES_H
+#define DMS_HOST_TEST_STUBS_IPC_TYPES_H
+
+namespace OHOS {
+enum {
+    NO_ERROR = 0,
+    TRANSACTION_ERR = 1,
+    FLATTEN_ERR = 3,
+    INVALID_DATA = 5,
+    INVALID_OPERATION = 8,
+    DEAD_OBJECT = -32,
+    UNKNOWN_ERROR = -33,
+};
+
+enum {
+    ERR_NONE = 0,
+    ERR_TRANSACTION_FAILED = 1,
+    ERR_UNKNOWN_OBJECT = 2,
+    ERR_FLATTEN_OBJECT = 3,
+    ERR_UNKNOWN_TRANSACTION = 4,
+    ERR_INVALID_DATA = 5,
+    ERR_NULL_OBJECT = 7,
+    ERR_UNKNOWN_REASON,
+    ERR_INVALID_REPLY,
+    ERR_INVALID_STATE,
+    ERR_ALLOC_MEMORY,
+    ERR_SEND_EVENT,
+    IPC_SKELETON_ERR = 100,
+    IPC_SKELETON_NULL_OBJECT_ERR,
+    IPC_PROXY_ERR = 200,
+    IPC_PROXY_DEAD_OBJECT_ERR,
+    IPC_PROXY_NULL_INVOKER_ERR,
+    IPC_PROXY_TRANSACTION_ERR,
+    IPC_PROXY_INVALID_CODE_ERR,
+    IPC_PROXY_WRITE_PARCEL_ERR,
+    IPC_PROXY_INVALID_DATA_ERR,
+    IPC_PROXY_ERROR,
+    IPC_STUB_ERR = 300,
+    IPC_STUB_WRITE_PARCEL_ERR,
+    IPC_STUB_INVOKE_THREAD_ERR,
+    IPC_STUB_INVALID_DATA_ERR,
+    IPC_STUB_CURRENT_NULL_ERR,
+    IPC_STUB_UNKNOW_TRANS_ERR,
+    IPC_STUB_CREATE_BUS_SERVER_ERR,
+    IPC_STUB_REMOVE_SESSION_NAME_ERR,
+    IPC_INVOKER_ERR = 400,
+    IPC_INVOKER_WRITE_TRANS_ERR,
+    IPC_INVOKER_TRANSLATE_ERR,
+    IPC_INVOKER_CONNECT_ERR,
+    IPC_INVOKER_ON_TRANSACT_ERR,
+    IPC_INVOKER_INVALID_DATA_ERR,
+    IPC_INVOKER_INVALID_REPLY_ERR,
+    IPC_TRANSLATE_DBINDER_STUB_ERR,
+    IPC_INVALID_PARAM_ERR,
+    RPC_BASE_INVOKER_ERR = 500,
+    RPC_BASE_INVOKER_INVALID_REPLY_ERR,
+    RPC_BASE_INVOKER_WAIT_REPLY_ERR,
+    RPC_BASE_INVOKER_CURRENT_NULL_ERR,
+    RPC_BASE_INVOKER_INVALID_DATA_ERR,
+    RPC_BASE_INVOKER_WRITE_TRANS_ERR,
+    RPC_BASE_INVOKER_SEND_REPLY_ERR,
+    RPC_BASE_INVOKER_TRANSLATE_ERR,
+    RPC_BASE_INVOKER_STUBINDEX_ERR,
+    RPC_BASE_INVOKER_MALLOC_ERR,
+    RPC_BASE_INVOKER_ERROR,
+    RPC_BASE_INVOKER_NOT_SUPPORT_ERR,
+};
+} // namespace OHOS
+#endif
