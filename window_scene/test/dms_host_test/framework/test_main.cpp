@@ -64,7 +64,7 @@ constexpr int EXIT_NO_TEST_RAN = NOTHING_SELECTED;
 
 // The name of the program and the options of the command line. InitGoogleMock() removes the
 // options that it knows from argv, and the processes that this process starts need them.
-std::string programName;
+std::string g_programName;
 std::vector<std::string> options;
 
 // Whether the option of the command line selects the tests.
@@ -93,7 +93,7 @@ std::vector<char*> CommandLineOf(const std::string& filter, const std::string& a
     static std::deque<std::string> made;
     made.push_back(std::string(FILTER_OPTION) + filter);
     std::vector<char*> args;
-    args.push_back(const_cast<char*>(programName.c_str()));
+    args.push_back(const_cast<char*>(g_programName.c_str()));
     for (const std::string& option : options) {
         if (!IsFilter(option)) {
             args.push_back(const_cast<char*>(option.c_str()));
@@ -339,7 +339,7 @@ int NothingSelected()
 
 int main(int argc, char** argv)
 {
-    programName = argv[0];
+    g_programName = argv[0];
     for (int i = 1; i < argc; ++i) {
         options.push_back(argv[i]);
     }

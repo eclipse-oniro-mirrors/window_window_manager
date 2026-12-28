@@ -59,6 +59,8 @@ using Rosen::StatusCode;
 using Rosen::ScreenId;
 using Rosen::INVALID_SCREEN_ID;
 
+// The id of the first virtual screen that the replacement of RenderService creates.
+constexpr ScreenId RS_FIRST_VIRTUAL_SCREEN_ID = 100;
 
 class RsStub {
 public:
@@ -94,8 +96,8 @@ public:
     ScreenId defaultScreenId = 0;
     ScreenId mainScreenId = 0;
     // The id that the next CreateVirtualScreen call returns. The first one is
-    // FIRST_VIRTUAL_SCREEN_ID.
-    ScreenId nextVirtualScreenId = FIRST_VIRTUAL_SCREEN_ID;
+    // RS_FIRST_VIRTUAL_SCREEN_ID.
+    ScreenId nextVirtualScreenId = RS_FIRST_VIRTUAL_SCREEN_ID;
     std::map<ScreenId, RSScreenCapability> capabilities;
     std::map<ScreenId, std::vector<RSScreenModeInfo>> supportedModes;
     std::map<ScreenId, RSScreenModeInfo> activeModes;
@@ -126,8 +128,6 @@ public:
 
     // The calls that the product code has made, in order.
     std::vector<Call> calls;
-
-    static constexpr ScreenId FIRST_VIRTUAL_SCREEN_ID = 100;
 
     // Records the call and returns it, so that the replacement can fill in what the product code
     // passed as a list of ids or as a text.

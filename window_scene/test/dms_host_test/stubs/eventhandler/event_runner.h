@@ -28,10 +28,16 @@
 
 namespace OHOS::AppExecFwk {
 class EventRunner {
+private:
+    // The key of the constructor: only Create() makes it. The constructor takes the key and is
+    // public, so that std::make_shared, which constructs the runner from outside this class, can
+    // call it.
+    struct Key {};
+
 public:
     static std::shared_ptr<EventRunner> Create(const std::string& threadName)
     {
-        return std::shared_ptr<EventRunner>(new EventRunner(threadName));
+        return std::make_shared<EventRunner>(Key {}, threadName);
     }
 
     static std::shared_ptr<EventRunner> Create(const char* threadName)
@@ -64,12 +70,12 @@ public:
         return *queue_;
     }
 
-private:
-    explicit EventRunner(const std::string& threadName)
+    EventRunner(Key, const std::string& threadName)
         : queue_(std::make_shared<DmsHostTest::FakeTaskQueue>(threadName))
     {
     }
 
+private:
     std::shared_ptr<DmsHostTest::FakeTaskQueue> queue_;
 };
 } // namespace OHOS::AppExecFwk

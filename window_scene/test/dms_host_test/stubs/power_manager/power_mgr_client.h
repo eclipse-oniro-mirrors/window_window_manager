@@ -38,8 +38,7 @@ public:
         const std::string& detail = std::string("app call"), const std::string& apiVersion = "-1");
     void WakeupDeviceAsync(WakeupDeviceType reason = WakeupDeviceType::WAKEUP_DEVICE_APPLICATION,
         const std::string& detail = std::string("app call"));
-    bool RefreshActivity(UserActivityType type = UserActivityType::USER_ACTIVITY_TYPE_OTHER);
-    PowerErrors RefreshActivity(UserActivityType type, const std::string& refreshReason);
+    bool RefreshActivity();
     PowerErrors OverrideScreenOffTime(int64_t timeout);
     PowerErrors RestoreScreenOffTime();
     bool IsScreenOn(bool needPrintLog = false);

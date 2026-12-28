@@ -389,6 +389,14 @@ protected:
         dataSize_ += size;
     }
 
+    // Appends the bytes of one value of a fixed-width type.
+    template <typename T>
+    bool WritePod(const T& value)
+    {
+        Append(&value, sizeof(value));
+        return true;
+    }
+
     template <typename T>
     bool ReadPod(T& value)
     {
@@ -402,6 +410,12 @@ protected:
     }
 
 private:
+    // What ReadEach() and ReadBuffer() use, see "parcel_values.h" and "parcel_content.h".
+    // ReadLength() reads the number of the bytes or of the items that follow and checks it.
+    int32_t ReadLength(size_t minLength);
+    template <typename T, typename Read>
+    bool ReadItems(std::vector<T>& values, int32_t size, Read read);
+
     std::vector<uint8_t> data_;
     size_t dataSize_ = 0;
     size_t readPos_ = 0;

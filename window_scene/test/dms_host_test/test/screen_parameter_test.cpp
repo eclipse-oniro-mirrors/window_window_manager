@@ -402,14 +402,14 @@ HWTEST_F(ScreenDensityTest, AnswersErrorForDefaultDensityToNonSystemCaller, Test
  */
 HWTEST_F(ScreenDensityTest, ChangesDensityOfPrimaryDisplay, TestSize.Level1)
 {
-    constexpr float PRIMARY_DENSITY = 2.5F;
+    constexpr float primaryDensity = 2.5F;
     EXPECT_CALL(SceneBoardClient(), OnDisplayStateChanged(0, _, _, DisplayStateChangeType::VIRTUAL_PIXEL_RATIO_CHANGE))
         .Times(1);
 
-    EXPECT_EQ(Dms().SetPrimaryDisplaySystemDpi(PRIMARY_DENSITY), DMError::DM_OK);
+    EXPECT_EQ(Dms().SetPrimaryDisplaySystemDpi(primaryDensity), DMError::DM_OK);
     RunPendingTasks();
 
-    EXPECT_EQ(AnsweredDisplay().density, PRIMARY_DENSITY);
+    EXPECT_EQ(AnsweredDisplay().density, primaryDensity);
 }
 
 /**

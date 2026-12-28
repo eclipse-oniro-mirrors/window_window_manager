@@ -37,24 +37,13 @@ class SystemAbilityRegistry;
 
 namespace OHOS {
 
-#define DECLEAR_SYSTEM_ABILITY(className) \
-public: \
-    virtual std::string GetClassName() override \
-    { \
-        return #className; \
-    }
-#define DECLEAR_BASE_SYSTEM_ABILITY(className) \
-public: \
-    virtual std::string GetClassName() = 0
+// The macro of the device that the product code uses in a system ability: it names the class.
 #define DECLARE_SYSTEM_ABILITY(className) \
 public: \
     virtual std::string GetClassName() override \
     { \
         return #className; \
     }
-#define DECLARE_BASE_SYSTEM_ABILITY(className) \
-public: \
-    virtual std::string GetClassName() = 0
 
 enum class SystemAbilityState {
     NOT_LOADED = 0,
@@ -63,8 +52,8 @@ enum class SystemAbilityState {
 };
 
 class SystemAbility {
-    DECLARE_BASE_SYSTEM_ABILITY(SystemAbility);
 public:
+    virtual std::string GetClassName() = 0;
     static bool MakeAndRegisterAbility(SystemAbility* systemAbility);
     bool AddSystemAbilityListener(int32_t systemAbilityId);
     bool RemoveSystemAbilityListener(int32_t systemAbilityId);

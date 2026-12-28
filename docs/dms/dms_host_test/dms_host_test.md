@@ -97,7 +97,7 @@ CMake 中的目标：
 | 项目 | 方案 |
 | --- | --- |
 | 构建系统 | CMake 3.16 及以上 |
-| 编译器 | 默认 `<源码根>/prebuilts/clang/ohos/linux-x86_64/llvm/bin/clang++`（本机为 15.0.4）；源码树中没有这个文件时使用主机的默认编译器。`-D DMS_HOST_TEST_CXX=<编译器>` 指定其它编译器。C 代码只有 securec，它的编译器跟随 C++ 编译器，取同一套工具链里的 C 编译器：`clang++` 旁边的 C 编译器，`g++` 旁边的 `gcc`，`c++` 旁边的 `cc`；都没有时使用主机的默认 C 编译器。也可以用 `-D DMS_HOST_TEST_CC=<编译器>` 指定 |
+| 编译器 | 默认用源码树自带的编译器，即 `<源码根>/prebuilts/` 下 LLVM 工具链 `llvm/bin` 目录中的 C++ 编译器（本机为 15.0.4）；源码树中没有这个文件时使用主机的默认编译器。`-D DMS_HOST_TEST_CXX=<编译器>` 指定其它编译器。C 代码只有 securec，它的编译器跟随 C++ 编译器，取同一套工具链里的 C 编译器，即 C++ 编译器旁边的那个：`g++` 旁边的 `gcc`，`c++` 旁边的 `cc`；都没有时使用主机的默认 C 编译器。也可以用 `-D DMS_HOST_TEST_CC=<编译器>` 指定 |
 | C++ 标准 | C++17，与 `window_scene/screen_session_manager/BUILD.gn` 一致 |
 | 测试库 | gtest 和 gmock，从 `<源码根>/third_party/googletest` 编译 |
 | 产品代码用到的库 | securec 从 `<源码根>/third_party/bounds_checking_function` 编译，使用它的 `BUILD.gn` 中的编译选项，行为与设备上相同。产品代码开始使用它的新函数时，框架不需要改动 |
@@ -1624,10 +1624,9 @@ addr2line -e ~/.cache/dms_host_test/dms_host_test -f -C 0xfabd0
 
 过滤条件的写法与 gtest 的 `--gtest_filter` 相同：`ScreenActiveModeTest.*` 选择一个测试类的全部用例，`ScreenActiveModeTest.AnswersErrorForUnknownScreen` 选择一个用例，`A.*:B.*` 选择两组。
 
-只运行一个测试类时的输出如下，中间的用例省略：
+只运行一个测试类时的输出如下，中间的用例省略。测试框架在开头打印一行以 `Note:` 开头、说明过滤条件的输出，这里也省略：
 
 ```
-Note: Google Test filter = ScreenActiveModeTest.*
 [==========] Running 6 tests from 1 test suite.
 [----------] Global test environment set-up.
 [----------] 6 tests from ScreenActiveModeTest
@@ -1654,14 +1653,13 @@ Note: Google Test filter = ScreenActiveModeTest.*
 ./run.sh --no-build -f 'ScreenActiveModeTest.SetsActiveModeOfBuiltInScreen:BootParametersOnFoldDeviceTest.AnswersTheBootParametersOfTheDevice'
 ```
 
-输出中，折叠屏设备的用例是一组，排在前面；手机的用例在后面：
+输出中，折叠屏设备的用例是一组，排在前面；手机的用例在后面。手机那一组的开头有测试框架说明过滤条件的一行输出，这里省略：
 
 ```
 [----------] 1 test of the device "fold" runs in a process of the device.
 [ RUN      ] BootParametersOnFoldDeviceTest.AnswersTheBootParametersOfTheDevice
 [       OK ] BootParametersOnFoldDeviceTest.AnswersTheBootParametersOfTheDevice (0 ms)
 [  PASSED  ] 1 test of the device "fold".
-Note: Google Test filter = ...:-*OnFoldDevice*.*
 [==========] Running 1 test from 1 test suite.
 [ RUN      ] ScreenActiveModeTest.SetsActiveModeOfBuiltInScreen
 [       OK ] ScreenActiveModeTest.SetsActiveModeOfBuiltInScreen (0 ms)

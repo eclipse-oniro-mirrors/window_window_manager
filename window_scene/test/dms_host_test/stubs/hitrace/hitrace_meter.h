@@ -97,8 +97,5 @@ public:
 #define HITRACE_METER_NAME(name, ...) ((void)0)
 #define HITRACE_METER_FMT(tag, fmt, ...) ((void)0)
 #define HITRACE_METER_NAME_EXTEND(tag, name, ...) ((void)0)
-#define HITRACE_START_TRACE(tag, value) ((void)0)
-#define HITRACE_FINISH_TRACE(tag) ((void)0)
-#define HITRACE_TIMESTAMP_METER(tag) ((void)0)
 
 #endif // DMS_HOST_TEST_STUBS_HITRACE_METER_H

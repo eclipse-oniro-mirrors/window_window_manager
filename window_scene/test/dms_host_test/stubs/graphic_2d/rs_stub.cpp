@@ -43,7 +43,7 @@ void RsStub::Reset()
     exposedEventCallback = nullptr;
     defaultScreenId = 0;
     mainScreenId = 0;
-    nextVirtualScreenId = FIRST_VIRTUAL_SCREEN_ID;
+    nextVirtualScreenId = RS_FIRST_VIRTUAL_SCREEN_ID;
     capabilities.clear();
     supportedModes.clear();
     activeModes.clear();
@@ -141,7 +141,6 @@ ScreenId RsStub::CreateVirtualScreenId()
 } // namespace OHOS::DmsHostTest
 
 namespace OHOS::Rosen {
-// The two timing curves that the product code names. They carry no data.
-const RSAnimationTimingCurve RSAnimationTimingCurve::DEFAULT;
+// The timing curve that the product code names. It carries no data.
 const RSAnimationTimingCurve RSAnimationTimingCurve::LINEAR;
 } // namespace OHOS::Rosen

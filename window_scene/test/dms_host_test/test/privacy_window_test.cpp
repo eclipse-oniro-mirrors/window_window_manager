@@ -69,6 +69,9 @@ constexpr DisplayId UNKNOWN_DISPLAY = 50;
 // The names of the windows of a display that protect their content.
 const std::vector<std::string> PRIVATE_WINDOWS{ "dms_host_test.pay", "dms_host_test.chat" };
 
+// The tag that DMS names when a screen is to skip the windows that protect their content.
+constexpr char KEYBOARD_TAG[] = "SCB_KEYBOARD_FLOATING";
+
 // What DMS told the window manager service about the tags of the windows of a screen, in order.
 std::vector<std::string> ReportsOfTheTagsToTheWindowManager()
 {
@@ -415,11 +418,7 @@ HWTEST_F(ScreenOwnerTest, AnswersAnErrorForADisplayThatDoesNotExist, TestSize.Le
 
 // SetScreenPrivacyWindowTagSwitch(): whether the window manager hides the windows with the given
 // tags on a screen.
-class PrivacyWindowTagTest : public DmsHostTestBase {
-protected:
-    // The tag that DMS names when a screen is to skip the windows that protect their content.
-    static constexpr char KEYBOARD_TAG[] = "SCB_KEYBOARD_FLOATING";
-};
+class PrivacyWindowTagTest : public DmsHostTestBase {};
 
 /**
  * @tc.name: TellsTheWindowManagerTheTagsOfTheScreen

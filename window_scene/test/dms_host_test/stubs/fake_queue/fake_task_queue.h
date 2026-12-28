@@ -164,6 +164,12 @@ private:
     std::pair<FakeTaskQueue*, size_t> PickNextTask();
     std::map<uint64_t, TimerState>::iterator PickNextTimer();
 
+    // Takes what is due and was registered first out of the scheduler, under the lock: a timer,
+    // which is answered by its callback, or a task, which is answered by its queue, its function
+    // and its name. Answers whether there was one. The caller runs it without the lock.
+    bool TakeDueWork(FakeTaskQueue*& queue, Task& task, std::string& name,
+        std::function<void()>& timerCallback);
+
     void RunTimer(const std::function<void()>& callback);
 
     mutable std::recursive_mutex mutex_;

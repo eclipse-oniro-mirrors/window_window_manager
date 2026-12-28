@@ -58,10 +58,8 @@ inline const uint8_t* Parcel::ReadBuffer(size_t size)
 
 inline const uint8_t* Parcel::ReadBuffer(size_t size, bool isValidate)
 {
-    int32_t length = ReadInt32();
-    if (error_ || length < 0 || static_cast<size_t>(length) < size ||
-        static_cast<size_t>(length) > GetReadableBytes()) {
-        error_ = true;
+    const int32_t length = ReadLength(size);
+    if (length < 0) {
         return nullptr;
     }
     const uint8_t* current = data_.data() + readPos_;
@@ -241,23 +239,10 @@ inline sptr<T> Parcel::ReadStrongParcelable()
 template <typename T>
 inline bool Parcel::ReadParcelable(std::vector<sptr<T>>* objects)
 {
-    if (objects == nullptr) {
-        return false;
-    }
-    int32_t size = ReadInt32();
-    if (error_ || size < 0 || static_cast<size_t>(size) > GetReadableBytes()) {
-        error_ = true;
-        return false;
-    }
-    objects->clear();
-    for (int32_t i = 0; i < size; i++) {
-        sptr<T> object = ReadStrongParcelable<T>();
-        if (object == nullptr) {
-            return false;
-        }
-        objects->push_back(object);
-    }
-    return true;
+    return ReadEach(objects, [this](sptr<T>& object) {
+        object = ReadStrongParcelable<T>();
+        return object != nullptr;
+    });
 }
 
 

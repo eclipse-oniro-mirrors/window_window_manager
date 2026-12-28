@@ -204,43 +204,48 @@ std::map<uint64_t, FakeTaskScheduler::TimerState>::iterator FakeTaskScheduler::P
     return found;
 }
 
+bool FakeTaskScheduler::TakeDueWork(FakeTaskQueue*& queue, Task& task, std::string& name,
+    std::function<void()>& timerCallback)
+{
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    queue = nullptr;
+    task = nullptr;
+    name.clear();
+    timerCallback = nullptr;
+    auto nextTask = PickNextTask();
+    auto nextTimer = PickNextTimer();
+    const bool hasTimer = nextTimer != timers_.end();
+    const bool hasTask = nextTask.first != nullptr;
+    // A timer and a task that are both due fire in the order they were registered.
+    const uint64_t taskSeq = hasTask ? nextTask.first->tasks_[nextTask.second].seq : 0;
+    if (hasTimer && (!hasTask || nextTimer->second.seq < taskSeq)) {
+        timerCallback = nextTimer->second.callback;
+        if (nextTimer->second.repeat) {
+            nextTimer->second.dueTimeMs = nowMs_ + nextTimer->second.periodMs;
+            nextTimer->second.seq = nextSeq_++;
+        } else {
+            timers_.erase(nextTimer);
+        }
+        return true;
+    }
+    if (hasTask) {
+        queue = nextTask.first;
+        name = queue->tasks_[nextTask.second].name;
+        task = std::move(queue->tasks_[nextTask.second].func);
+        queue->tasks_.erase(queue->tasks_.begin() + static_cast<std::ptrdiff_t>(nextTask.second));
+        return true;
+    }
+    return false;
+}
+
 void FakeTaskScheduler::RunPendingTasks()
 {
-    while (true) {
-        FakeTaskQueue* queue = nullptr;
-        Task task;
-        std::string name;
-        std::function<void()> timerCallback;
-        bool hasWork = false;
-        {
-            std::lock_guard<std::recursive_mutex> lock(mutex_);
-            auto nextTask = PickNextTask();
-            auto nextTimer = PickNextTimer();
-            const bool hasTimer = nextTimer != timers_.end();
-            const bool hasTask = nextTask.first != nullptr;
-            // A timer and a task that are both due fire in the order they were registered.
-            const uint64_t taskSeq = hasTask ? nextTask.first->tasks_[nextTask.second].seq : 0;
-            if (hasTimer && (!hasTask || nextTimer->second.seq < taskSeq)) {
-                timerCallback = nextTimer->second.callback;
-                if (nextTimer->second.repeat) {
-                    nextTimer->second.dueTimeMs = nowMs_ + nextTimer->second.periodMs;
-                    nextTimer->second.seq = nextSeq_++;
-                } else {
-                    timers_.erase(nextTimer);
-                }
-                hasWork = true;
-            } else if (hasTask) {
-                queue = nextTask.first;
-                name = queue->tasks_[nextTask.second].name;
-                task = std::move(queue->tasks_[nextTask.second].func);
-                queue->tasks_.erase(queue->tasks_.begin() + static_cast<std::ptrdiff_t>(nextTask.second));
-                hasWork = true;
-            }
-        }
-        // Nothing is due any more: the loop ends here.
-        if (!hasWork) {
-            break;
-        }
+    // Runs what is due until nothing is left, including what the tasks register while they run.
+    FakeTaskQueue* queue = nullptr;
+    Task task;
+    std::string name;
+    std::function<void()> timerCallback;
+    while (TakeDueWork(queue, task, name, timerCallback)) {
         if (timerCallback) {
             RunTimer(timerCallback);
         } else {

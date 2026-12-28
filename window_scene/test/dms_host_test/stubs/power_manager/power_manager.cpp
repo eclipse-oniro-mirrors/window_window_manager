@@ -105,18 +105,11 @@ void PowerMgrClient::WakeupDeviceAsync(WakeupDeviceType reason, const std::strin
     stub.screenOn = true;
 }
 
-bool PowerMgrClient::RefreshActivity(UserActivityType type)
+bool PowerMgrClient::RefreshActivity()
 {
     DmsHostTest::PowerStub& stub = DmsHostTest::PowerStub::Instance();
     stub.calls.push_back("RefreshActivity");
     return stub.refreshActivityResult == PowerErrors::ERR_OK;
-}
-
-PowerErrors PowerMgrClient::RefreshActivity(UserActivityType type, const std::string& refreshReason)
-{
-    (void)refreshReason;
-    RefreshActivity(type);
-    return DmsHostTest::PowerStub::Instance().refreshActivityResult;
 }
 
 PowerErrors PowerMgrClient::OverrideScreenOffTime(int64_t timeout)

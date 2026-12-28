@@ -22,10 +22,12 @@ namespace DataShare {
 class DataShareValueObject {
 public:
     DataShareValueObject() = default;
-    DataShareValueObject(int val) : value_(std::to_string(val)) {}
-    DataShareValueObject(int64_t val) : value_(std::to_string(val)) {}
-    DataShareValueObject(double val) : value_(std::to_string(val)) {}
-    DataShareValueObject(bool val) : value_(val ? "true" : "false") {}
+    explicit DataShareValueObject(int val) : value_(std::to_string(val)) {}
+    explicit DataShareValueObject(int64_t val) : value_(std::to_string(val)) {}
+    explicit DataShareValueObject(double val) : value_(std::to_string(val)) {}
+    explicit DataShareValueObject(bool val) : value_(val ? "true" : "false") {}
+    // Not explicit, as on the device: the product code passes a string to DataSharePredicates::
+    // EqualTo(), which takes a DataShareValueObject.
     DataShareValueObject(std::string val) : value_(std::move(val)) {}
 
     const std::string& Text() const

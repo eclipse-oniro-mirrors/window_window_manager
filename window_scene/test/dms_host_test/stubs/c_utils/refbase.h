@@ -37,7 +37,17 @@ namespace OHOS {
 class RefBase;
 
 class WeakRefType {
+private:
+    friend class RefBase;
+
+    // The key of the constructor: only RefBase makes it, see RefBase::RefBase(). The constructor
+    // takes the key and is public, so that std::make_shared, which constructs the counter block
+    // from outside this class, can call it.
+    struct Key {};
+
 public:
+    WeakRefType(Key) {}
+
     int32_t GetWeakRefCount() const
     {
         return weakRefs_.load(std::memory_order_relaxed);
@@ -79,9 +89,6 @@ public:
     }
 
 private:
-    friend class RefBase;
-    WeakRefType() = default;
-
     // Like the device implementation, the counters change inside const member functions.
     mutable std::atomic<int32_t> strongRefs_ { 0 };
     mutable std::atomic<int32_t> weakRefs_ { 0 }; // includes the weak references paired with strong references
@@ -97,7 +104,7 @@ public:
         OBJECT_LIFETIME_FOREVER = 0x0010,
     };
 
-    RefBase() : refs_(std::shared_ptr<WeakRefType>(new WeakRefType()))
+    RefBase() : refs_(std::make_shared<WeakRefType>(WeakRefType::Key {}))
     {
         refs_->owner_ = this;
     }

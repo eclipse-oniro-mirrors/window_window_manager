@@ -67,8 +67,8 @@ void FoldDeviceTestBase::ReportHall(float hall)
 {
     Rosen::DMS::ExtHallData data;
     // The second bit says that the hall value is valid.
-    constexpr uint32_t HALL_VALUE_IS_VALID = 1U << 1;
-    data.flag = HALL_VALUE_IS_VALID;
+    constexpr uint32_t hallValueIsValid = 1U << 1;
+    data.flag = hallValueIsValid;
     data.hall = hall;
     SensorStub::Instance().PostData(SENSOR_TYPE_ID_HALL_EXT, data);
 }

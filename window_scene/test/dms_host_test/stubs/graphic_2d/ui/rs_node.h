@@ -44,7 +44,6 @@ protected:
 
 class RSAnimationTimingCurve final {
 public:
-    static const RSAnimationTimingCurve DEFAULT;
     static const RSAnimationTimingCurve LINEAR;
 
     RSAnimationTimingCurve() = default;

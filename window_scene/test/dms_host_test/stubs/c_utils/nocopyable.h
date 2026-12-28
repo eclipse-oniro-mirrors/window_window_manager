@@ -20,17 +20,13 @@
 #define DMS_HOST_TEST_STUBS_C_UTILS_NOCOPYABLE_H
 
 namespace OHOS {
-#define DISALLOW_COPY_AND_ASSIGN(className) \
-    className(const className&) = delete;   \
-    className& operator=(const className&) = delete
-
-#define DISALLOW_MOVE(className) \
+// The macro of c_utils that the product code uses in a class: the class can neither be copied nor
+// moved.
+#define DISALLOW_COPY_AND_MOVE(className) \
+    className(const className&) = delete; \
+    className& operator=(const className&) = delete; \
     className(className&&) = delete; \
     className& operator=(className&&) = delete
-
-#define DISALLOW_COPY_AND_MOVE(className) \
-    DISALLOW_COPY_AND_ASSIGN(className);  \
-    DISALLOW_MOVE(className)
 
 class NoCopyable {
 protected:

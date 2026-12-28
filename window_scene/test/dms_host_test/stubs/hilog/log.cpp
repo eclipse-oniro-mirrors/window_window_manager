@@ -17,12 +17,13 @@
 
 #include "log.h"
 
-#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <string>
+
+#include <securec.h>
 
 namespace OHOS::DmsHostTest {
 namespace {
@@ -156,9 +157,11 @@ int HiLogVPrint(LogType type, LogLevel level, unsigned int domain, const char* t
     char buffer[2048];
     va_list copy;
     va_copy(copy, args);
-    int length = std::vsnprintf(buffer, sizeof(buffer), plainFormat.c_str(), copy);
+    // The secure function answers -1 when the message does not fit into the buffer: the message
+    // is dropped then, not cut.
+    int length = vsnprintf_s(buffer, sizeof(buffer), sizeof(buffer) - 1, plainFormat.c_str(), copy);
     va_end(copy);
-    std::string message = length > 0 ? std::string(buffer, static_cast<size_t>(std::min(length, 2047))) : "";
+    std::string message = length > 0 ? std::string(buffer, static_cast<size_t>(length)) : "";
     OHOS::DmsHostTest::Deliver(level, domain, tag, message);
     OHOS::DmsHostTest::Write(level, domain, tag, message);
     return length;

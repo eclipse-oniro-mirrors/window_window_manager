@@ -85,8 +85,8 @@ struct DisplayFacts {
 void PrintTo(const DisplayFacts& facts, std::ostream* os)
 {
     *os << facts.width << " x " << facts.height << ", rotation " <<
-        static_cast<int>(facts.rotation) << ", orientation " << static_cast<int>(facts.orientation)
-        << ", available " << facts.availableWidth << " x " << facts.availableHeight << ", state " <<
+        static_cast<int>(facts.rotation) << ", orientation " << static_cast<int>(facts.orientation) <<
+        ", available " << facts.availableWidth << " x " << facts.availableHeight << ", state " <<
         static_cast<int>(facts.state);
 }
 
@@ -695,12 +695,12 @@ protected:
     static DMHookInfo HookOfDisplay0()
     {
         // The size of the display that the hook makes of the display 0.
-        constexpr uint32_t HOOK_WIDTH = 720;
-        constexpr uint32_t HOOK_HEIGHT = 1560;
+        constexpr uint32_t hookWidth = 720;
+        constexpr uint32_t hookHeight = 1560;
         DMHookInfo hook {};
         hook.displayId_ = 0;
-        hook.width_ = HOOK_WIDTH;
-        hook.height_ = HOOK_HEIGHT;
+        hook.width_ = hookWidth;
+        hook.height_ = hookHeight;
         return hook;
     }
 
