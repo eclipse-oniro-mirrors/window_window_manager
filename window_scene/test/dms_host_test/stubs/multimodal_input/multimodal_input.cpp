@@ -66,10 +66,10 @@ namespace DeviceStatus {
 std::shared_ptr<InteractionManager> InteractionManager::GetInstance()
 {
     // Never destroyed: the product code may call this while its static objects are destroyed,
-    // after main() has returned.
-    static std::shared_ptr<InteractionManager>* manager = new std::shared_ptr<InteractionManager>(
-        std::make_shared<InteractionManager>());
-    return *manager;
+    // after main() has returned. The manager is kept for the whole run, and the deleter of the
+    // shared pointers does nothing, so that the copies of the answer do not destroy it either.
+    static InteractionManager* manager = new InteractionManager();
+    return std::shared_ptr<InteractionManager>(manager, [](InteractionManager*) {});
 }
 
 int32_t InteractionManager::SetDragWindowScreenId(uint64_t displayId, uint64_t screenId)
