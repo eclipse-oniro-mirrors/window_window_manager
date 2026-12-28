@@ -4157,13 +4157,13 @@ HWTEST_F(DisplayManagerTest, SecondaryDisplayBaseAdapter01, TestSize.Level1)
     adapter.screenSessionManagerServiceProxy_ = nullptr;
     EXPECT_EQ(adapter.StartSecondaryDisplay(), DMError::DM_ERROR_DEVICE_NOT_SUPPORT);
     EXPECT_EQ(adapter.StopSecondaryDisplay(), DMError::DM_ERROR_DEVICE_NOT_SUPPORT);
-    EXPECT_EQ(adapter.GetSecondaryDisplayAvailable(100), false);
+    EXPECT_EQ(adapter.GetSecondaryDisplayAvailable(), false);
 
     sptr<IRemoteObject> nullRemote = nullptr;
     adapter.screenSessionManagerServiceProxy_ = new ScreenSessionManagerProxy(nullRemote);
     EXPECT_NE(adapter.StartSecondaryDisplay(), DMError::DM_ERROR_DEVICE_NOT_SUPPORT);
     EXPECT_NE(adapter.StopSecondaryDisplay(), DMError::DM_ERROR_DEVICE_NOT_SUPPORT);
-    adapter.GetSecondaryDisplayAvailable(100);
+    EXPECT_EQ(adapter.GetSecondaryDisplayAvailable(), false);
 
     adapter.screenSessionManagerServiceProxy_ = origProxy;
     adapter.isProxyValid_ = origValid;
@@ -4180,9 +4180,9 @@ HWTEST_F(DisplayManagerTest, SecondaryDisplayController02, TestSize.Level1)
     ASSERT_NE(controller, nullptr);
 
     std::unique_ptr<Mocker> m = std::make_unique<Mocker>();
-    EXPECT_CALL(m->Mock(), GetSecondaryDisplayAvailable(_)).Times(1).WillOnce(Return(true));
+    EXPECT_CALL(m->Mock(), GetSecondaryDisplayAvailable()).Times(1).WillOnce(Return(true));
     ASSERT_EQ(controller->IsSecondaryDisplayAvailable(), true);
-    EXPECT_CALL(m->Mock(), GetSecondaryDisplayAvailable(_)).Times(1).WillOnce(Return(false));
+    EXPECT_CALL(m->Mock(), GetSecondaryDisplayAvailable()).Times(1).WillOnce(Return(false));
     ASSERT_EQ(controller->IsSecondaryDisplayAvailable(), false);
 
     DisplayManager::GetInstance().secondaryDisplayController_ = nullptr;

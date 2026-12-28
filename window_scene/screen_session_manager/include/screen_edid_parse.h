@@ -17,6 +17,7 @@
 #define SCREEN_EDID_PARSE_H
 
 #include <string>
+#include <map>
 #include <stdio.h>
 #include <stdlib.h>
 #include <vector>
@@ -39,6 +40,17 @@ struct MultiScreenInfo {
     MultiScreenMode multiScreenMode;
     MultiScreenPositionOptions mainScreenOption;
     MultiScreenPositionOptions secondaryScreenOption;
+};
+
+struct ScreenModeDetail {
+    MultiScreenSourceMode screenMode = MultiScreenSourceMode::SCREEN_MAIN;
+    MultiScreenPositionOptions position;
+};
+
+struct MultiScreenModeInfo {
+    std::string mainScreen;
+    bool isSameSerialNumber = false;
+    std::map<std::string, ScreenModeDetail> screenDetails;
 };
 
 // BaseEdid is defined by the edid parse plugin (edidparse.h). The caller must use exactly

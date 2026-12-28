@@ -1117,6 +1117,7 @@ protected:
     bool interactive_ = true;
     bool isDidForeground_ = false;
     bool isInteractiveStateFlag_ = false;
+    std::atomic_bool forceNotifyForeground_ { false };
     std::string intentParam_;
     std::function<void()> loadPageCallback_;
     bool isColdStart_ = true;

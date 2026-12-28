@@ -4239,6 +4239,95 @@ HWTEST_F(ScreenSessionManagerStubTest, OnRemoteRequestSetVirtualScreenCursorMode
 }
 
 /**
+ * @tc.name: OnRemoteRequestMakeMirrorForRecord01
+ * @tc.desc: TRANS_ID_SCREEN_MAKE_MIRROR_FOR_RECORD with full tail fields
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerStubTest, OnRemoteRequestMakeMirrorForRecord01, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(ScreenSessionManagerStub::GetDescriptor());
+    std::vector<ScreenId> mainScreenIds = { 1 };
+    std::vector<ScreenId> mirrorScreenIds = { 2 };
+    ASSERT_TRUE(data.WriteUInt64Vector(mainScreenIds));
+    ASSERT_TRUE(data.WriteUInt64Vector(mirrorScreenIds));
+    ASSERT_TRUE(data.WriteUint32(static_cast<uint32_t>(Rotation::ROTATION_90)));
+    ASSERT_TRUE(data.WriteBool(true));
+    uint32_t code = static_cast<uint32_t>(
+        DisplayManagerMessage::TRANS_ID_SCREEN_MAKE_MIRROR_FOR_RECORD);
+    int res = stub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_NONE);
+    int32_t errCode = 0;
+    EXPECT_TRUE(reply.ReadInt32(errCode));
+    EXPECT_EQ(static_cast<DMError>(errCode), DMError::DM_ERROR_DEVICE_NOT_SUPPORT);
+    ScreenId screenGroupId = 0;
+    EXPECT_TRUE(reply.ReadUint64(screenGroupId));
+    EXPECT_EQ(screenGroupId, INVALID_SCREEN_ID);
+}
+
+/**
+ * @tc.name: OnRemoteRequestMakeMirrorForRecord02
+ * @tc.desc: TRANS_ID_SCREEN_MAKE_MIRROR_FOR_RECORD with legacy parcel without tail fields
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerStubTest, OnRemoteRequestMakeMirrorForRecord02, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(ScreenSessionManagerStub::GetDescriptor());
+    std::vector<ScreenId> mainScreenIds = { 1 };
+    std::vector<ScreenId> mirrorScreenIds = { 2 };
+    ASSERT_TRUE(data.WriteUInt64Vector(mainScreenIds));
+    ASSERT_TRUE(data.WriteUInt64Vector(mirrorScreenIds));
+    // rotation tail fields omitted: legacy parcel, stub must fall back to default RotationOption
+    uint32_t code = static_cast<uint32_t>(
+        DisplayManagerMessage::TRANS_ID_SCREEN_MAKE_MIRROR_FOR_RECORD);
+    int res = stub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_NONE);
+    int32_t errCode = 0;
+    EXPECT_TRUE(reply.ReadInt32(errCode));
+    EXPECT_EQ(static_cast<DMError>(errCode), DMError::DM_ERROR_DEVICE_NOT_SUPPORT);
+    ScreenId screenGroupId = 0;
+    EXPECT_TRUE(reply.ReadUint64(screenGroupId));
+    EXPECT_EQ(screenGroupId, INVALID_SCREEN_ID);
+}
+
+/**
+ * @tc.name: OnRemoteRequestMakeMirrorForRecord03
+ * @tc.desc: TRANS_ID_SCREEN_MAKE_MIRROR_FOR_RECORD with truncated tail fields
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerStubTest, OnRemoteRequestMakeMirrorForRecord03, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(ScreenSessionManagerStub::GetDescriptor());
+    std::vector<ScreenId> mainScreenIds = { 1 };
+    std::vector<ScreenId> mirrorScreenIds = { 2 };
+    ASSERT_TRUE(data.WriteUInt64Vector(mainScreenIds));
+    ASSERT_TRUE(data.WriteUInt64Vector(mirrorScreenIds));
+    // needSetRotation missing: truncated tail must be rejected with an IPC error
+    ASSERT_TRUE(data.WriteUint32(static_cast<uint32_t>(Rotation::ROTATION_90)));
+    uint32_t code = static_cast<uint32_t>(
+        DisplayManagerMessage::TRANS_ID_SCREEN_MAKE_MIRROR_FOR_RECORD);
+    int res = stub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_NONE);
+    int32_t errCode = 0;
+    EXPECT_TRUE(reply.ReadInt32(errCode));
+    EXPECT_EQ(static_cast<DMError>(errCode), DMError::DM_ERROR_IPC_FAILED);
+    ScreenId screenGroupId = 0;
+    EXPECT_TRUE(reply.ReadUint64(screenGroupId));
+    EXPECT_EQ(screenGroupId, INVALID_SCREEN_ID);
+}
+
+/**
  * @tc.name: OnRemoteRequestGetTentMode
  * @tc.desc: normal function, TRANS_ID_SCENE_BOARD_GET_TENT_MODE test
  * @tc.type: FUNC
@@ -4268,15 +4357,13 @@ HWTEST_F(ScreenSessionManagerStubTest, OnRemoteRequestSecondaryDisplay01, TestSi
     MessageOption option;
 
     data.WriteInterfaceToken(ScreenSessionManagerStub::GetDescriptor());
-    int32_t uid = 100;
-    data.WriteInt32(uid);
-
     uint32_t code = static_cast<uint32_t>(
         DisplayManagerMessage::TRANS_ID_GET_SECONDARY_DISPLAY_AVAILABLE);
     int res = stub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(res, ERR_NONE);
-    bool available = false;
+    bool available = true;
     EXPECT_TRUE(reply.ReadBool(available));
+    EXPECT_FALSE(available);
 }
 
 /**
@@ -4321,7 +4408,7 @@ HWTEST_F(ScreenSessionManagerStubTest, OnRemoteRequestSecondaryDisplay03, TestSi
 
 /**
  * @tc.name: OnRemoteRequestSecondaryDisplay04
- * @tc.desc: TRANS_ID_GET_SECONDARY_DISPLAY_AVAILABLE with invalid parcel (no uid written)
+ * @tc.desc: TRANS_ID_UPDATE_SECONDARY_DISPLAY_AVAILABLE with invalid parcel (no pid written)
  * @tc.type: FUNC
  */
 HWTEST_F(ScreenSessionManagerStubTest, OnRemoteRequestSecondaryDisplay04, TestSize.Level1)
@@ -4331,11 +4418,34 @@ HWTEST_F(ScreenSessionManagerStubTest, OnRemoteRequestSecondaryDisplay04, TestSi
     MessageOption option;
 
     data.WriteInterfaceToken(ScreenSessionManagerStub::GetDescriptor());
-    // no uid written: ReadInt32 should fail and stub returns ERR_INVALID_DATA
+    g_logMsg.clear();
+    LOG_SetCallback(MyLogCallback);
     uint32_t code = static_cast<uint32_t>(
-        DisplayManagerMessage::TRANS_ID_GET_SECONDARY_DISPLAY_AVAILABLE);
+        DisplayManagerMessage::TRANS_ID_UPDATE_SECONDARY_DISPLAY_AVAILABLE);
     int res = stub_->OnRemoteRequest(code, data, reply, option);
-    EXPECT_EQ(res, -1);
+    EXPECT_EQ(res, -1); // ERR_INVALID_DATA
+    EXPECT_TRUE(g_logMsg.find("[UpdateSecondaryDisplayAvailable] read pid failed") != std::string::npos);
+    LOG_SetCallback(nullptr);
+}
+
+/**
+ * @tc.name: OnRemoteRequestSecondaryDisplay05
+ * @tc.desc: TRANS_ID_UPDATE_SECONDARY_DISPLAY_AVAILABLE stub dispatch
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerStubTest, OnRemoteRequestSecondaryDisplay05, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(ScreenSessionManagerStub::GetDescriptor());
+    int32_t pid = 100;
+    data.WriteInt32(pid);
+    uint32_t code = static_cast<uint32_t>(
+        DisplayManagerMessage::TRANS_ID_UPDATE_SECONDARY_DISPLAY_AVAILABLE);
+    int res = stub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_NONE);
 }
 } // namespace
 } // namespace Rosen

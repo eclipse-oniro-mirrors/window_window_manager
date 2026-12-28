@@ -116,7 +116,7 @@ public:
     virtual bool IsCapturedByBundleNameList(const std::vector<std::string>& bundleNameList);
     virtual FoldStatus GetFoldStatus();
     virtual TentMode GetTentModeStatus();
-    virtual bool GetSecondaryDisplayAvailable(int32_t uid);
+    virtual bool GetSecondaryDisplayAvailable();
     virtual DMError StartSecondaryDisplay();
     virtual DMError StopSecondaryDisplay();
     virtual FoldDisplayMode GetFoldDisplayMode();
@@ -199,7 +199,8 @@ public:
     virtual DMError MakeMirror(ScreenId mainScreenId, std::vector<ScreenId> mirrorScreenId, ScreenId& screenGroupId,
         const RotationOption& rotationOption = {Rotation::ROTATION_0, false});
     virtual DMError MakeMirrorForRecord(const std::vector<ScreenId>& mainScreenIds,
-        std::vector<ScreenId>& mirrorScreenIds, ScreenId& screenGroupId);
+        std::vector<ScreenId>& mirrorScreenIds, ScreenId& screenGroupId,
+        const RotationOption& rotationOption = {Rotation::ROTATION_0, false});
     virtual DMError QueryMultiScreenCapture(const std::vector<ScreenId>& displayIdList, DMRect& rect);
     virtual DMError MakeMirror(ScreenId mainScreenId, std::vector<ScreenId> mirrorScreenId, DMRect mainScreenRegion,
         ScreenId& screenGroupId);

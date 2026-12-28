@@ -131,11 +131,14 @@ void JsSecondaryDisplayAvailableListener::OnSecondaryDisplayAvailable(bool isAva
         }
         for (auto& callback : callbackList) {
             napi_value event = nullptr;
-            napi_create_object(env, &event);
             napi_value value = nullptr;
-            napi_get_boolean(env, isAvailable, &value);
-            napi_set_named_property(env, event, "isAvailable", value);
-            napi_call_function(env, nullptr, callback, 1, &event, nullptr);
+            if (napi_create_object(env, &event) != napi_ok ||
+                napi_get_boolean(env, isAvailable, &value) != napi_ok ||
+                napi_set_named_property(env, event, "isAvailable", value) != napi_ok) {
+                TLOGE(WmsLogTag::DMS, "notify failed: create event object error");
+                continue;
+            }
+            napi_call_function(env, nullptr, callback, ARGC_ONE, &event, nullptr);
         }
     };
     if (env_ != nullptr) {
@@ -257,27 +260,39 @@ napi_value JsSecondaryDisplayController::OnRegisterSecondaryDisplayAvailable(nap
             "[controller][onSecondaryDisplayAvailable] callback is invalid"));
         return NapiGetUndefined(env);
     }
-    std::lock_guard<std::mutex> lock(jsListenerMutex_);
-    if (jsListener_ == nullptr) {
-        jsListener_ = new(std::nothrow) JsSecondaryDisplayAvailableListener(env);
-    }
-    if (jsListener_ == nullptr) {
-        napi_throw(env, JsErrUtils::CreateJsError(env, DmErrorCode::DM_ERROR_SYSTEM_INNORMAL,
-            "[controller][onSecondaryDisplayAvailable] listener is nullptr"));
-        return NapiGetUndefined(env);
-    }
-    auto* listener = static_cast<JsSecondaryDisplayAvailableListener*>(jsListener_.GetRefPtr());
-    if (listener->IsEmpty()) {
-        DMError ret = controller_->RegisterSecondaryDisplayAvailableListener(jsListener_);
-        if (ret != DMError::DM_OK) {
-            TLOGE(WmsLogTag::DMS, "RegisterSecondaryDisplayAvailableListener failed, ret: %{public}u", ret);
-            jsListener_ = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(jsListenerMutex_);
+        if (jsListener_ == nullptr) {
+            jsListener_ = new(std::nothrow) JsSecondaryDisplayAvailableListener(env);
+        }
+        if (jsListener_ == nullptr) {
             napi_throw(env, JsErrUtils::CreateJsError(env, DmErrorCode::DM_ERROR_SYSTEM_INNORMAL,
-                "[controller][onSecondaryDisplayAvailable] register failed"));
+                "[controller][onSecondaryDisplayAvailable] listener is nullptr"));
             return NapiGetUndefined(env);
         }
+        auto* listener = static_cast<JsSecondaryDisplayAvailableListener*>(jsListener_.GetRefPtr());
+        if (listener->IsEmpty()) {
+            DMError ret = controller_->RegisterSecondaryDisplayAvailableListener(jsListener_);
+            if (ret != DMError::DM_OK) {
+                TLOGE(WmsLogTag::DMS, "RegisterSecondaryDisplayAvailableListener failed, ret: %{public}u", ret);
+                jsListener_ = nullptr;
+                napi_throw(env, JsErrUtils::CreateJsError(env, DmErrorCode::DM_ERROR_SYSTEM_INNORMAL,
+                    "[controller][onSecondaryDisplayAvailable] register failed"));
+                return NapiGetUndefined(env);
+            }
+        }
+        listener->AddCallback(argv[0]);
     }
-    listener->AddCallback(argv[0]);
+    bool available = controller_->IsSecondaryDisplayAvailable();
+    napi_value event = nullptr;
+    napi_value value = nullptr;
+    if (napi_create_object(env, &event) != napi_ok ||
+        napi_get_boolean(env, available, &value) != napi_ok ||
+        napi_set_named_property(env, event, "isAvailable", value) != napi_ok) {
+        TLOGE(WmsLogTag::DMS, "replay failed: create event object error");
+    } else {
+        napi_call_function(env, nullptr, argv[0], ARGC_ONE, &event, nullptr);
+    }
     return NapiGetUndefined(env);
 }
 

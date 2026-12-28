@@ -29,6 +29,7 @@
 #include "display_info.h"
 #include "display_manager.h"
 #include "dm_common.h"
+#include "parameters.h"
 #include "refbase.h"
 #include "singleton_container.h"
 #include "window_manager_hilog.h"
@@ -1248,8 +1249,8 @@ ani_object DisplayManagerAni::OnGetBrightnessInfoAni(ani_env* env, ani_long disp
 
 ani_boolean DisplayManagerAni::IsSecondaryDisplaySupported(ani_env* env)
 {
-    bool supported = true;
-    TLOGI(WmsLogTag::DMS, "[ANI] isSecondaryDisplaySupported = %{public}u", supported);
+    static bool supported = OHOS::system::GetBoolParameter("const.display.support_secondary_display", false);
+    TLOGI(WmsLogTag::DMS, "[ANI] isSecondaryDisplaySupported = %{public}d", supported);
     return static_cast<ani_boolean>(supported);
 }
 

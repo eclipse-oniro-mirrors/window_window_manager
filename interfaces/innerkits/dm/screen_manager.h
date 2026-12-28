@@ -134,6 +134,20 @@ public:
         std::vector<ScreenId>& mirrorScreenIds, ScreenId& screenGroupId);
 
     /**
+     * @brief Make screens as mirror-screen with rotation.
+     *
+     * @param mainScreenIds Main screen ids.
+     * @param mirrorScreenIds Mirror screen ids.
+     * @param screenGroupId Screen group id.
+     * @param rotation Mirror screen rotation, only ROTATION_0/ROTATION_90/ROTATION_180/ROTATION_270
+     *                  are supported. This overload always enables the rotation lock; call the
+     *                  overload without rotation to clear it.
+     * @return DM_OK means make mirror success, others means make mirror failed.
+     */
+    DMError MakeMirrorForRecord(const std::vector<ScreenId>& mainScreenIds,
+        std::vector<ScreenId>& mirrorScreenIds, ScreenId& screenGroupId, Rotation rotation);
+
+    /**
      * @brief Query screens can be jointly recorded
      *
      * @param ScreenIdList Capturing display ids.
@@ -631,6 +645,9 @@ private:
     ScreenManager();
     ~ScreenManager();
     void OnRemoteDied();
+
+    static DMError MakeMirrorForRecordInner(const std::vector<ScreenId>& mainScreenIds,
+        std::vector<ScreenId>& mirrorScreenIds, ScreenId& screenGroupId, const RotationOption& rotationOption);
 
     class Impl;
     sptr<Impl> pImpl_;

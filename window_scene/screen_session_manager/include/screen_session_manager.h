@@ -42,6 +42,7 @@
 #include "fold_screen_controller/fold_screen_controller.h"
 #include "fold_screen_controller/fold_screen_sensor_manager.h"
 #include "fold_screen_controller/super_fold_state_manager.h"
+#include "window_manager_hilog.h"
 #include "window_mirror_option.h"
 
 namespace OHOS::Rosen {
@@ -63,6 +64,24 @@ struct ScaleProperty {
     ScaleProperty(float scaleX, float scaleY, float pivotX, float pivotY) : scaleX(scaleX), scaleY(scaleY),
                                                                             pivotX(pivotX), pivotY(pivotY) {}
 };
+
+template <typename T>
+bool CheckMapHasKey(const std::map<std::string, T>& infoMap, const std::string& serialNumber)
+{
+    if (infoMap.empty()) {
+        TLOGNFE(WmsLogTag::DMS, "map is empty");
+        return false;
+    }
+    if (serialNumber.empty()) {
+        TLOGNFE(WmsLogTag::DMS, "key is empty");
+        return false;
+    }
+    if (infoMap.find(serialNumber) == infoMap.end()) {
+        TLOGNFE(WmsLogTag::DMS, "key not found in map");
+        return false;
+    }
+    return true;
+}
 
 class ScreenSessionManager : public SystemAbility, public ScreenSessionManagerStub, public IScreenChangeListener {
 DECLARE_SYSTEM_ABILITY(ScreenSessionManager)
@@ -167,7 +186,8 @@ public:
         ScreenId& screenGroupId, const RotationOption& rotationOption = {Rotation::ROTATION_0, false},
         bool forceMirror = false) override;
     virtual DMError MakeMirrorForRecord(const std::vector<ScreenId>& mainScreenIds,
-        std::vector<ScreenId>& mirrorScreenIds, ScreenId& screenGroupId) override;
+        std::vector<ScreenId>& mirrorScreenIds, ScreenId& screenGroupId,
+        const RotationOption& rotationOption = {Rotation::ROTATION_0, false}) override;
     virtual void GetVirtualScreenUser(int32_t& userId, ScreenId screenId);
     virtual DMError QueryMultiScreenCapture(const std::vector<ScreenId>& displayIdList, DMRect& rect) override;
     std::vector<DisplayId> GetAllValidDisplayIds(const std::vector<DisplayId>& displayIds);
@@ -390,10 +410,22 @@ public:
     float GetSuperRotation() override;
     void SetLandscapeLockStatus(bool isLocked) override;
     TentMode GetTentModeStatus() override;
-    bool GetSecondaryDisplayAvailable(int32_t uid) override;
-    void UpdateSecondaryDisplayAvailable(bool available);
+
+    /**
+     * Secondary Display
+     */
+    bool GetSecondaryDisplayAvailable() override;
+    bool GetSecondaryDisplayAvailable(int32_t pid);
+    void UpdateSecondaryDisplayAvailable(int32_t pid) override;
+    void UpdateSecondaryDisplayAvailable();
+    void SetSecondaryDisplayScreenOn(bool isScreenOn);
+    void OnSecondaryDisplayClientDied(const sptr<IRemoteObject>& remoteObject);
+    bool HasSecondaryDisplayAgent(int32_t pid);
+    void InitSecondaryDisplayAgent(int32_t pid);
+    void NotifySecondaryDisplayAvailable(int32_t pid);
     DMError StartSecondaryDisplay() override;
     DMError StopSecondaryDisplay() override;
+
     bool GetTentMode();
     bool GetCameraMode();
     ExtendScreenConnectStatus GetExtendScreenConnectStatus() override;
@@ -765,6 +797,19 @@ protected:
     bool RecoverRestoredMultiScreenMode(sptr<ScreenSession> screenSession);
     void HandleDefaultMultiScreenMode(sptr<ScreenSession> internalSession, sptr<ScreenSession> screenSession);
     void SetMultiScreenDefaultRelativePosition();
+    bool FindRecoveryInfo(sptr<ScreenSession> defaultScreen, sptr<ScreenSession> screenSession,
+        MultiScreenModeInfo& info);
+    void LogMultiScreenInfoMap(const std::map<std::string, MultiScreenModeInfo>& multiScreenInfoMap);
+    bool TrySetMultiScreenRelativePositionBySavedPosition(sptr<ScreenSession>& mainSession,
+        sptr<ScreenSession>& extendSession);
+    bool CalcSavedPositionOffset(uint32_t aX, uint32_t aY, uint32_t bX, uint32_t bY,
+        int32_t mainWidth, int32_t mainHeight, int32_t extendWidth, int32_t extendHeight,
+        int64_t& offsetX, int64_t& offsetY, int32_t direction);
+    bool SetRecoveredRelativePosition(sptr<ScreenSession>& mainSession,
+        sptr<ScreenSession>& extendSession, uint32_t aX, uint32_t aY,
+        int64_t offsetX, int64_t offsetY);
+    bool GetSavedScreenPosition(const MultiScreenModeInfo& info, const sptr<ScreenSession>& session,
+        uint32_t& startX, uint32_t& startY);
     void ReportHandleScreenEvent(ScreenEvent screenEvent, ScreenCombination screenCombination);
     void SetExtendedScreenFallbackPlan(ScreenId screenId);
     void WaitUpdateAvailableAreaForPc();
@@ -1008,6 +1053,16 @@ private:
     void WakeUpPictureFrameBlock(DisplayEvent event);
     void SetTpFeatureWhenScreenConnect(sptr<ScreenSession> screenSession);
     void SetTpFeatureWhenScreenDisconnect();
+
+    /**
+     * Secondary Display
+     */
+    bool isSupportSecondaryDisplay_ = false;
+    std::mutex secondaryDisplayStateMutex_;
+    std::map<int32_t, bool> secondaryDisplayStateMap_;
+    int32_t candidatePid_ = -1;
+    std::atomic<bool> isScreenOn_ { false };
+    std::atomic<bool> isFoldAngleSupported_ { false };
 
     /**
      * multi user concurrency
@@ -1650,7 +1705,6 @@ private:
     std::atomic<FoldDisplayMode> foldDisplayModeAfterRotation_ = FoldDisplayMode::UNKNOWN;
     std::atomic<bool> needAnotherScreenKeepOffFakeFlag_{false};
     std::atomic<bool> onBootAnimation_ = false;
-    std::atomic<bool> isSecondaryDisplayAvailable_{true};
     bool isBoot_ = false;
     bool isUpdatePowerStateNeeded_ = true;
     int32_t retryCount_ = 50;

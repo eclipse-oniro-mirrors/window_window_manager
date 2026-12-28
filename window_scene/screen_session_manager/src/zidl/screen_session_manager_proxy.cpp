@@ -1751,7 +1751,7 @@ DMError ScreenSessionManagerProxy::MakeMirror(ScreenId mainScreenId, std::vector
 }
 
 DMError ScreenSessionManagerProxy::MakeMirrorForRecord(const std::vector<ScreenId>& mainScreenIds,
-    std::vector<ScreenId>& mirrorScreenIds, ScreenId& screenGroupId)
+    std::vector<ScreenId>& mirrorScreenIds, ScreenId& screenGroupId, const RotationOption& rotationOption)
 {
     TLOGW(WmsLogTag::DMS, "SCB: ENTER");
     sptr<IRemoteObject> remote = Remote();
@@ -1767,8 +1767,14 @@ DMError ScreenSessionManagerProxy::MakeMirrorForRecord(const std::vector<ScreenI
         TLOGE(WmsLogTag::DMS, "SCB: create mirror fail: WriteInterfaceToken failed");
         return DMError::DM_ERROR_WRITE_INTERFACE_TOKEN_FAILED;
     }
+    // rotation fields are appended at the tail for version compatibility:
+    // new client -> old stub: the old stub ignores the extra tail fields;
+    // old client -> new stub: reads return 0/false, i.e. default RotationOption {ROTATION_0, false}.
+    // mixed-version interop must be verified on board before release.
     bool res = data.WriteUInt64Vector(mainScreenIds) &&
-        data.WriteUInt64Vector(mirrorScreenIds);
+        data.WriteUInt64Vector(mirrorScreenIds) &&
+        data.WriteUint32(static_cast<uint32_t>(rotationOption.rotation_)) &&
+        data.WriteBool(rotationOption.needSetRotation_);
     if (!res) {
         TLOGE(WmsLogTag::DMS, "SCB: create mirror fail: data write failed");
         return DMError::DM_ERROR_IPC_FAILED;
@@ -4884,7 +4890,7 @@ bool ScreenSessionManagerProxy::IsDisplayHookedByUid(int32_t uid)
     return hooked;
 }
 
-bool ScreenSessionManagerProxy::GetSecondaryDisplayAvailable(int32_t uid)
+bool ScreenSessionManagerProxy::GetSecondaryDisplayAvailable()
 {
     sptr<IRemoteObject> remote = Remote();
     if (remote == nullptr) {
@@ -4898,10 +4904,6 @@ bool ScreenSessionManagerProxy::GetSecondaryDisplayAvailable(int32_t uid)
         TLOGE(WmsLogTag::DMS, "[GetSecondaryDisplayAvailable] WriteInterfaceToken failed");
         return false;
     }
-    if (!data.WriteInt32(uid)) {
-        TLOGE(WmsLogTag::DMS, "[GetSecondaryDisplayAvailable] Write uid failed");
-        return false;
-    }
     if (remote->SendRequest(static_cast<uint32_t>(
         DisplayManagerMessage::TRANS_ID_GET_SECONDARY_DISPLAY_AVAILABLE), data, reply, option) != ERR_NONE) {
         TLOGE(WmsLogTag::DMS, "[GetSecondaryDisplayAvailable] SendRequest failed");
@@ -4913,6 +4915,30 @@ bool ScreenSessionManagerProxy::GetSecondaryDisplayAvailable(int32_t uid)
         return false;
     }
     return available;
+}
+
+void ScreenSessionManagerProxy::UpdateSecondaryDisplayAvailable(int32_t pid)
+{
+    sptr<IRemoteObject> remote = Remote();
+    if (remote == nullptr) {
+        TLOGE(WmsLogTag::DMS, "[UpdateSecondaryDisplayAvailable] remote is nullptr");
+        return;
+    }
+    MessageOption option{ MessageOption::TF_ASYNC };
+    MessageParcel reply;
+    MessageParcel data;
+    if (!data.WriteInterfaceToken(GetDescriptor())) {
+        TLOGE(WmsLogTag::DMS, "[UpdateSecondaryDisplayAvailable] WriteInterfaceToken failed");
+        return;
+    }
+    if (!data.WriteInt32(pid)) {
+        TLOGE(WmsLogTag::DMS, "[UpdateSecondaryDisplayAvailable] write pid failed");
+        return;
+    }
+    if (remote->SendRequest(static_cast<uint32_t>(
+        DisplayManagerMessage::TRANS_ID_UPDATE_SECONDARY_DISPLAY_AVAILABLE), data, reply, option) != ERR_NONE) {
+        TLOGE(WmsLogTag::DMS, "[UpdateSecondaryDisplayAvailable] SendRequest failed");
+    }
 }
 
 DMError ScreenSessionManagerProxy::StartSecondaryDisplay()

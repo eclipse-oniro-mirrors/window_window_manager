@@ -28,6 +28,7 @@ WM_IMPLEMENT_SINGLE_INSTANCE(ScreenSessionManagerAdapter)
 ScreenSessionManagerAdapter::ScreenSessionManagerAdapter()
 {
     auto deathCallback = [this](const sptr<IRemoteObject>& remoteObject) {
+        ScreenSessionManager::GetInstance().OnSecondaryDisplayClientDied(remoteObject);
         RemoveAgentDisplayInfo(remoteObject);
     };
     dmAgentContainer_.SetAgentDeathCallback(deathCallback);
@@ -593,24 +594,6 @@ void ScreenSessionManagerAdapter::NotifyTentModeChanged(TentMode tentMode)
         if (!ScreenSessionManager::GetInstance().IsFreezed(agentPid,
             DisplayManagerAgentType::TENT_MODE_CHANGED_LISTENER)) {
             agent->NotifyTentModeChanged(tentMode);
-        }
-    }
-}
-
-void ScreenSessionManagerAdapter::NotifySecondaryDisplayAvailable(bool isAvailable)
-{
-    INIT_PROXY_CHECK_RETURN();
-    TLOGNFI(WmsLogTag::DMS, "isAvailable:%{public}u", static_cast<uint32_t>(isAvailable));
-    auto agents = dmAgentContainer_.GetAgentsByType(DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER);
-    if (agents.empty()) {
-        TLOGE(WmsLogTag::DMS, "NotifySecondaryDisplayAvailable agent is null");
-        return;
-    }
-    for (auto& agent : agents) {
-        int32_t agentPid = dmAgentContainer_.GetAgentPid(agent);
-        if (!ScreenSessionManager::GetInstance().IsFreezed(agentPid,
-            DisplayManagerAgentType::SECONDARY_DISPLAY_AVAILABLE_LISTENER)) {
-            agent->NotifySecondaryDisplayAvailable(isAvailable);
         }
     }
 }

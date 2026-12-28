@@ -615,7 +615,20 @@ int32_t ScreenSessionManagerStub::OnRemoteRequestInner(uint32_t code, MessagePar
                 break;
             }
             ScreenId screenGroupId = INVALID_SCREEN_ID;
-            DMError ret = MakeMirrorForRecord(mainScreenIds, mirrorScreenIds, screenGroupId);
+            Rotation rotation = Rotation::ROTATION_0;
+            bool needSetRotation = false;
+            if (data.GetReadableBytes() != 0) {
+                uint32_t rotationValue = 0;
+                if (!data.ReadUint32(rotationValue) || !data.ReadBool(needSetRotation)) {
+                    TLOGE(WmsLogTag::DMS, "fail to receive rotation option in stub.");
+                    static_cast<void>(reply.WriteInt32(static_cast<int32_t>(DMError::DM_ERROR_IPC_FAILED)));
+                    static_cast<void>(reply.WriteUint64(static_cast<uint64_t>(screenGroupId)));
+                    break;
+                }
+                rotation = static_cast<Rotation>(rotationValue);
+            }
+            RotationOption rotationOption = { rotation, needSetRotation };
+            DMError ret = MakeMirrorForRecord(mainScreenIds, mirrorScreenIds, screenGroupId, rotationOption);
             static_cast<void>(reply.WriteInt32(static_cast<int32_t>(ret)));
             static_cast<void>(reply.WriteUint64(static_cast<uint64_t>(screenGroupId)));
             break;
@@ -1554,12 +1567,19 @@ int32_t ScreenSessionManagerStub::OnRemoteRequestInner(uint32_t code, MessagePar
             break;
         }
         case DisplayManagerMessage::TRANS_ID_GET_SECONDARY_DISPLAY_AVAILABLE: {
-            int32_t uid = 0;
-            if (!data.ReadInt32(uid)) {
-                TLOGE(WmsLogTag::DMS, "[GetSecondaryDisplayAvailable] read uid failed");
+            if (!reply.WriteBool(GetSecondaryDisplayAvailable())) {
+                TLOGE(WmsLogTag::DMS, "[GetSecondaryDisplayAvailable] write result failed");
                 return ERR_INVALID_DATA;
             }
-            reply.WriteBool(GetSecondaryDisplayAvailable(uid));
+            break;
+        }
+        case DisplayManagerMessage::TRANS_ID_UPDATE_SECONDARY_DISPLAY_AVAILABLE: {
+            int32_t pid = 0;
+            if (!data.ReadInt32(pid)) {
+                TLOGE(WmsLogTag::DMS, "[UpdateSecondaryDisplayAvailable] read pid failed");
+                return ERR_INVALID_DATA;
+            }
+            UpdateSecondaryDisplayAvailable(pid);
             break;
         }
         case DisplayManagerMessage::TRANS_ID_START_SECONDARY_DISPLAY: {
