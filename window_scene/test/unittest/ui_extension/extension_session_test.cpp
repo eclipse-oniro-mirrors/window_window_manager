@@ -78,6 +78,45 @@ void ExtensionSessionTest::TearDown()
 }
 
 namespace {
+class BlockingSessionStageForSyncIpc : public SessionStageMocker {
+public:
+    explicit BlockingSessionStageForSyncIpc(std::shared_future<void> unblock)
+        : unblock_(unblock) {}
+
+    WSErrorCode NotifyTransferComponentDataSync(const AAFwk::WantParams&, AAFwk::WantParams&) override
+    {
+        unblock_.wait();
+        return WSErrorCode::WS_OK;
+    }
+
+    WSError NotifyDumpInfo(const std::vector<std::string>&, std::vector<std::string>& info) override
+    {
+        unblock_.wait();
+        info.emplace_back("lateDumpInfo");
+        return WSError::WS_OK;
+    }
+
+private:
+    std::shared_future<void> unblock_;
+};
+
+class BlockingWindowEventChannelForSyncIpc : public WindowEventChannel {
+public:
+    explicit BlockingWindowEventChannelForSyncIpc(std::shared_future<void> unblock)
+        : WindowEventChannel(nullptr), unblock_(unblock) {}
+
+    WSError TransferAccessibilityDumpChildInfo(const std::vector<std::string>&,
+        std::vector<std::string>& info) override
+    {
+        unblock_.wait();
+        info.emplace_back("lateChildInfo");
+        return WSError::WS_OK;
+    }
+
+private:
+    std::shared_future<void> unblock_;
+};
+
 /**
  * @tc.name: Connect
  * @tc.desc: test function : Connect
@@ -1079,14 +1118,18 @@ HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcPendingGuard, TestSize.Level1)
 HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcResultPropagation, TestSize.Level1)
 {
     extensionSession_->state_ = SessionState::STATE_CONNECT;
-    extensionSession_->sessionStage_ = mockSessionStage_;
     extensionSession_->windowEventChannel_ = mockEventChannel_;
 
     AAFwk::WantParams wantParams;
     AAFwk::WantParams reWantParams;
+    extensionSession_->sessionStage_ = nullptr;
+    auto res = extensionSession_->TransferComponentDataSync(wantParams, reWantParams);
+    ASSERT_EQ(res, WSErrorCode::WS_ERROR_TRANSFER_DATA_FAILED);
+
+    extensionSession_->sessionStage_ = mockSessionStage_;
     EXPECT_CALL(*mockSessionStage_, NotifyTransferComponentDataSync)
         .WillOnce(Return(WSErrorCode::WS_ERROR_NOT_REGISTER_SYNC_CALLBACK));
-    auto res = extensionSession_->TransferComponentDataSync(wantParams, reWantParams);
+    res = extensionSession_->TransferComponentDataSync(wantParams, reWantParams);
     ASSERT_EQ(res, WSErrorCode::WS_ERROR_NOT_REGISTER_SYNC_CALLBACK);
     ASSERT_FALSE(extensionSession_->isTransferringComponentDataSync_.load());
 
@@ -1117,40 +1160,129 @@ HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcResultPropagation, TestSize.Level
 }
 
 /**
- * @tc.name: ExtensionSyncIpcTimeout
- * @tc.desc: test extension sync ipc timeout does not overwrite output and clears flag after task finishes
+ * @tc.name: ExtensionSyncIpcTimeoutForComponentDataSync
+ * @tc.desc: test timeout and expired session cleanup for component data sync
  * @tc.type: FUNC
  */
-HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcTimeout, TestSize.Level1)
+HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcTimeoutForComponentDataSync, TestSize.Level1)
 {
-    extensionSession_->state_ = SessionState::STATE_CONNECT;
-    extensionSession_->sessionStage_ = mockSessionStage_;
-
+    SessionInfo info;
+    info.abilityName_ = "ExtensionSyncIpcTimeoutForComponentDataSync";
+    info.bundleName_ = "ExtensionSyncIpcTimeoutForComponentDataSync";
+    auto session = sptr<ExtensionSession>::MakeSptr(info);
+    ASSERT_NE(session, nullptr);
     auto unblock = std::make_shared<std::promise<void>>();
     auto unblockFuture = unblock->get_future().share();
-    EXPECT_CALL(*mockSessionStage_, NotifyDumpInfo)
-        .WillOnce([unblockFuture](const std::vector<std::string>&, std::vector<std::string>& out) {
-            unblockFuture.wait();
-            out.emplace_back("lateInfo");
-            return WSError::WS_OK;
-        });
+    auto stage = sptr<BlockingSessionStageForSyncIpc>::MakeSptr(unblockFuture);
+    ASSERT_NE(stage, nullptr);
+    session->state_ = SessionState::STATE_CONNECT;
+    session->sessionStage_ = stage;
 
-    std::vector<std::string> params;
-    std::vector<std::string> info { "original" };
-    WSError ret = extensionSession_->NotifyDumpInfo(params, info);
-    ASSERT_EQ(ret, WSError::WS_ERROR_IPC_FAILED);
-    ASSERT_EQ(info.size(), 1u);
-    ASSERT_EQ(info[0], "original");
-    ASSERT_TRUE(extensionSession_->isTransferringDumpInfo_.load());
+    AAFwk::WantParams wantParams;
+    AAFwk::WantParams reWantParams;
+    WSErrorCode ret = WSErrorCode::WS_OK;
+    std::thread thread([&]() {
+        ret = session->TransferComponentDataSync(wantParams, reWantParams);
+    });
+    thread.join();
+    ASSERT_EQ(ret, WSErrorCode::WS_ERROR_TRANSFER_DATA_FAILED);
+    ASSERT_TRUE(session->isTransferringComponentDataSync_.load());
 
+    wptr<BlockingSessionStageForSyncIpc> stageWeak = stage;
+    session->sessionStage_ = nullptr;
+    session = nullptr;
+    stage = nullptr;
     unblock->set_value();
-    constexpr int32_t maxWaitTimes = 100;
-    for (int32_t i = 0; i < maxWaitTimes && extensionSession_->isTransferringDumpInfo_.load(); ++i) {
+    constexpr int32_t maxWaitTimes = 500;
+    for (int32_t i = 0; i < maxWaitTimes && stageWeak.promote() != nullptr; ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
-    ASSERT_FALSE(extensionSession_->isTransferringDumpInfo_.load());
-    ASSERT_EQ(info.size(), 1u);
-    ASSERT_EQ(info[0], "original");
+    ASSERT_EQ(stageWeak.promote(), nullptr);
+}
+
+/**
+ * @tc.name: ExtensionSyncIpcTimeoutForDumpChildInfo
+ * @tc.desc: test timeout and expired session cleanup for dump child info
+ * @tc.type: FUNC
+ */
+HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcTimeoutForDumpChildInfo, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "ExtensionSyncIpcTimeoutForDumpChildInfo";
+    info.bundleName_ = "ExtensionSyncIpcTimeoutForDumpChildInfo";
+    auto session = sptr<ExtensionSession>::MakeSptr(info);
+    ASSERT_NE(session, nullptr);
+    auto unblock = std::make_shared<std::promise<void>>();
+    auto unblockFuture = unblock->get_future().share();
+    auto channel = sptr<BlockingWindowEventChannelForSyncIpc>::MakeSptr(unblockFuture);
+    ASSERT_NE(channel, nullptr);
+    session->windowEventChannel_ = channel;
+
+    std::vector<std::string> params;
+    std::vector<std::string> infoResult { "originalChildInfo" };
+    WSError ret = WSError::WS_OK;
+    std::thread thread([&]() {
+        ret = session->TransferAccessibilityDumpChildInfo(params, infoResult);
+    });
+    thread.join();
+    ASSERT_EQ(ret, WSError::WS_ERROR_IPC_FAILED);
+    ASSERT_EQ(infoResult.size(), 1u);
+    ASSERT_EQ(infoResult[0], "originalChildInfo");
+    ASSERT_TRUE(session->isTransferringAccessibilityDumpChildInfo_.load());
+
+    wptr<BlockingWindowEventChannelForSyncIpc> channelWeak = channel;
+    session->windowEventChannel_ = nullptr;
+    session = nullptr;
+    channel = nullptr;
+    unblock->set_value();
+    constexpr int32_t maxWaitTimes = 500;
+    for (int32_t i = 0; i < maxWaitTimes && channelWeak.promote() != nullptr; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    ASSERT_EQ(channelWeak.promote(), nullptr);
+}
+
+/**
+ * @tc.name: ExtensionSyncIpcTimeoutForDumpInfo
+ * @tc.desc: test timeout and expired session cleanup for dump info
+ * @tc.type: FUNC
+ */
+HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcTimeoutForDumpInfo, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "ExtensionSyncIpcTimeoutForDumpInfo";
+    info.bundleName_ = "ExtensionSyncIpcTimeoutForDumpInfo";
+    auto session = sptr<ExtensionSession>::MakeSptr(info);
+    ASSERT_NE(session, nullptr);
+    auto unblock = std::make_shared<std::promise<void>>();
+    auto unblockFuture = unblock->get_future().share();
+    auto stage = sptr<BlockingSessionStageForSyncIpc>::MakeSptr(unblockFuture);
+    ASSERT_NE(stage, nullptr);
+    session->state_ = SessionState::STATE_CONNECT;
+    session->sessionStage_ = stage;
+
+    std::vector<std::string> params;
+    std::vector<std::string> infoResult { "originalDumpInfo" };
+    WSError ret = WSError::WS_OK;
+    std::thread thread([&]() {
+        ret = session->NotifyDumpInfo(params, infoResult);
+    });
+    thread.join();
+    ASSERT_EQ(ret, WSError::WS_ERROR_IPC_FAILED);
+    ASSERT_EQ(infoResult.size(), 1u);
+    ASSERT_EQ(infoResult[0], "originalDumpInfo");
+    ASSERT_TRUE(session->isTransferringDumpInfo_.load());
+
+    wptr<BlockingSessionStageForSyncIpc> stageWeak = stage;
+    session->sessionStage_ = nullptr;
+    session = nullptr;
+    stage = nullptr;
+    unblock->set_value();
+    constexpr int32_t maxWaitTimes = 500;
+    for (int32_t i = 0; i < maxWaitTimes && stageWeak.promote() != nullptr; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    ASSERT_EQ(stageWeak.promote(), nullptr);
 }
 
 /**
