@@ -53,6 +53,12 @@ static ani_status GetStdString(ani_env *env, ani_string ani_str, std::string &re
 
 static ani_status GetAniArrayInt(ani_env *env, ani_object arrayObj, std::vector<int32_t>& arrayNative);
 
+static bool ParseAniModesArray(ani_env *env, ani_ref modesRef, DisplayListenerOptions& options);
+
+static void SetDefaultDisplayListenerModes(DisplayListenerOptions& options);
+
+static bool ParseAniDisplayListenerOptions(ani_env *env, ani_ref listenerOptions, DisplayListenerOptions& options);
+
 static ani_status NewAniObject(ani_env* env, ani_class cls, const char *signature, ani_object* result, ...);
 
 static ani_status NewAniObjectNoParams(ani_env* env, ani_class cls, ani_object* object);

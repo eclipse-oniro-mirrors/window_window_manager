@@ -79,6 +79,25 @@ public:
     void OnChange(DisplayId) override {}
 };
 
+class DmCountingDisplayListener : public DisplayManager::IDisplayListener {
+public:
+    void OnCreate(DisplayId) override
+    {
+        createCount++;
+    }
+    void OnDestroy(DisplayId) override
+    {
+        destroyCount++;
+    }
+    void OnChange(DisplayId) override
+    {
+        changeCount++;
+    }
+    int32_t createCount = 0;
+    int32_t destroyCount = 0;
+    int32_t changeCount = 0;
+};
+
 class DmMockDisplayAttributeListener : public DisplayManager::IDisplayAttributeListener {
     void OnAttributeChange(DisplayId displayId, const std::vector<std::string>& attributes) override {}
 };
@@ -4322,6 +4341,293 @@ HWTEST_F(DisplayManagerTest, SecondaryDisplayNotify01, TestSize.Level1)
     controller = nullptr;
     agent->NotifySecondaryDisplayAvailable(false);
     ASSERT_TRUE(true);
+}
+
+/**
+ * @tc.name: RegisterDisplayListenerWithOptions01
+ * @tc.desc: register display listener with event options: null listener rejected, first register creates
+ *           agent via adapter and records options, second register reuses the existing agent
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerTest, RegisterDisplayListenerWithOptions01, TestSize.Level1)
+{
+    auto& pImpl = DisplayManager::GetInstance().pImpl_;
+    pImpl->displayManagerListener_ = nullptr;
+
+    DisplayListenerOptions options;
+    options.modes = { DisplaySourceMode::MAIN, DisplaySourceMode::SECONDARY };
+    ASSERT_EQ(DisplayManager::GetInstance().RegisterDisplayListener(nullptr, options), DMError::DM_ERROR_NULLPTR);
+
+    std::unique_ptr<Mocker> m = std::make_unique<Mocker>();
+    EXPECT_CALL(m->Mock(), RegisterDisplayManagerAgent(_, _)).Times(1).WillOnce(Return(DMError::DM_OK));
+    sptr<DmCountingDisplayListener> listener1 = new DmCountingDisplayListener();
+    ASSERT_EQ(DisplayManager::GetInstance().RegisterDisplayListener(listener1, options), DMError::DM_OK);
+    ASSERT_NE(pImpl->displayManagerListener_, nullptr);
+    ASSERT_EQ(pImpl->displayListenerOptionsMap_.count(listener1), 1);
+    EXPECT_EQ(pImpl->displayListenerOptionsMap_[listener1].modes, options.modes);
+
+    // agent already exists: adapter is not called again, Times(1) still holds
+    sptr<DmCountingDisplayListener> listener2 = new DmCountingDisplayListener();
+    DisplayListenerOptions emptyOptions;
+    ASSERT_EQ(DisplayManager::GetInstance().RegisterDisplayListener(listener2, emptyOptions), DMError::DM_OK);
+    ASSERT_EQ(pImpl->displayListenerOptionsMap_.count(listener2), 1);
+    EXPECT_TRUE(pImpl->displayListenerOptionsMap_[listener2].modes.empty());
+
+    pImpl->displayListeners_.erase(listener1);
+    pImpl->displayListeners_.erase(listener2);
+    pImpl->displayListenerOptionsMap_.erase(listener1);
+    pImpl->displayListenerOptionsMap_.erase(listener2);
+    pImpl->displayManagerListener_ = nullptr;
+}
+
+/**
+ * @tc.name: RegisterDisplayListenerWithOptions02
+ * @tc.desc: register display listener with event options: adapter failure resets the agent and skips
+ *           listener insertion
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerTest, RegisterDisplayListenerWithOptions02, TestSize.Level1)
+{
+    auto& pImpl = DisplayManager::GetInstance().pImpl_;
+    pImpl->displayManagerListener_ = nullptr;
+
+    std::unique_ptr<Mocker> m = std::make_unique<Mocker>();
+    EXPECT_CALL(m->Mock(), RegisterDisplayManagerAgent(_, _)).Times(1)
+        .WillOnce(Return(DMError::DM_ERROR_IPC_FAILED));
+    DisplayListenerOptions options;
+    options.modes = { DisplaySourceMode::MAIN };
+    sptr<DmCountingDisplayListener> listener = new DmCountingDisplayListener();
+    ASSERT_EQ(DisplayManager::GetInstance().RegisterDisplayListener(listener, options),
+        DMError::DM_ERROR_IPC_FAILED);
+    EXPECT_EQ(pImpl->displayManagerListener_, nullptr); // agent reset on failure
+    EXPECT_EQ(pImpl->displayListeners_.count(listener), 0); // listener not inserted
+    EXPECT_EQ(pImpl->displayListenerOptionsMap_.count(listener), 0); // options not recorded
+}
+
+/**
+ * @tc.name: UnregisterDisplayListenerRemovesListenerOptions01
+ * @tc.desc: unregister display listener removes both the listener and its registered event options
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerTest, UnregisterDisplayListenerRemovesListenerOptions01, TestSize.Level1)
+{
+    auto& pImpl = DisplayManager::GetInstance().pImpl_;
+    pImpl->displayManagerListener_ = nullptr;
+
+    std::unique_ptr<Mocker> m = std::make_unique<Mocker>();
+    EXPECT_CALL(m->Mock(), RegisterDisplayManagerAgent(_, _)).Times(1).WillOnce(Return(DMError::DM_OK));
+    DisplayListenerOptions options;
+    options.modes = { DisplaySourceMode::SECONDARY };
+    sptr<DmCountingDisplayListener> listener = new DmCountingDisplayListener();
+    ASSERT_EQ(DisplayManager::GetInstance().RegisterDisplayListener(listener, options), DMError::DM_OK);
+    ASSERT_EQ(pImpl->displayListenerOptionsMap_.count(listener), 1);
+
+    ASSERT_EQ(DisplayManager::GetInstance().UnregisterDisplayListener(listener), DMError::DM_OK);
+    EXPECT_EQ(pImpl->displayListenerOptionsMap_.count(listener), 0); // options removed together
+    EXPECT_EQ(pImpl->displayListeners_.count(listener), 0);
+
+    pImpl->displayManagerListener_ = nullptr;
+}
+
+/**
+ * @tc.name: OnDisplayCreateFilterBySourceMode01
+ * @tc.desc: OnDisplayCreate notifies listener without options, notifies listener whose modes contain
+ *           the current source mode, skips listener whose modes do not, and records the source mode
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerTest, OnDisplayCreateFilterBySourceMode01, TestSize.Level1)
+{
+    auto& pImpl = DisplayManager::GetInstance().pImpl_;
+    pImpl->displayManagerListener_ = nullptr;
+
+    std::unique_ptr<Mocker> m = std::make_unique<Mocker>();
+    EXPECT_CALL(m->Mock(), RegisterDisplayManagerAgent(_, _)).Times(1).WillOnce(Return(DMError::DM_OK));
+    sptr<DmCountingDisplayListener> noFilterListener = new DmCountingDisplayListener();
+    DisplayListenerOptions mainOnly;
+    mainOnly.modes = { DisplaySourceMode::MAIN };
+    sptr<DmCountingDisplayListener> mainListener = new DmCountingDisplayListener();
+    DisplayManager::GetInstance().RegisterDisplayListener(noFilterListener); // no options: notify all
+    DisplayManager::GetInstance().RegisterDisplayListener(mainListener, mainOnly);
+    auto displayManagerListener = pImpl->displayManagerListener_;
+    ASSERT_NE(displayManagerListener, nullptr);
+
+    sptr<DisplayInfo> displayInfo = new DisplayInfo();
+    displayInfo->SetDisplayId(600);
+    displayInfo->SetDisplaySourceMode(DisplaySourceMode::MAIN);
+    displayManagerListener->OnDisplayCreate(displayInfo);
+    EXPECT_EQ(noFilterListener->createCount, 1); // no options registered: always notified
+    EXPECT_EQ(mainListener->createCount, 1); // MAIN is in registered modes: notified
+    EXPECT_EQ(pImpl->displaySourceModeMap_[600], DisplaySourceMode::MAIN); // last known mode recorded
+
+    sptr<DisplayInfo> secondaryInfo = new DisplayInfo();
+    secondaryInfo->SetDisplayId(601);
+    secondaryInfo->SetDisplaySourceMode(DisplaySourceMode::SECONDARY);
+    displayManagerListener->OnDisplayCreate(secondaryInfo);
+    EXPECT_EQ(noFilterListener->createCount, 2);
+    EXPECT_EQ(mainListener->createCount, 1); // SECONDARY not in {MAIN}: skipped
+    EXPECT_EQ(pImpl->displaySourceModeMap_[601], DisplaySourceMode::SECONDARY);
+
+    pImpl->displayListeners_.erase(noFilterListener);
+    pImpl->displayListeners_.erase(mainListener);
+    pImpl->displayListenerOptionsMap_.erase(mainListener);
+    pImpl->displaySourceModeMap_.erase(600);
+    pImpl->displaySourceModeMap_.erase(601);
+    pImpl->displayManagerListener_ = nullptr;
+}
+
+/**
+ * @tc.name: OnDisplayChangeFilterBySourceMode01
+ * @tc.desc: OnDisplayChange notifies listener without options, notifies listener whose modes contain
+ *           the current source mode, skips listener whose modes do not, and updates the source mode
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerTest, OnDisplayChangeFilterBySourceMode01, TestSize.Level1)
+{
+    auto& pImpl = DisplayManager::GetInstance().pImpl_;
+    pImpl->displayManagerListener_ = nullptr;
+
+    std::unique_ptr<Mocker> m = std::make_unique<Mocker>();
+    EXPECT_CALL(m->Mock(), RegisterDisplayManagerAgent(_, _)).Times(1).WillOnce(Return(DMError::DM_OK));
+    sptr<DmCountingDisplayListener> noFilterListener = new DmCountingDisplayListener();
+    DisplayListenerOptions mainOnly;
+    mainOnly.modes = { DisplaySourceMode::MAIN };
+    sptr<DmCountingDisplayListener> mainListener = new DmCountingDisplayListener();
+    DisplayManager::GetInstance().RegisterDisplayListener(noFilterListener); // no options: notify all
+    DisplayManager::GetInstance().RegisterDisplayListener(mainListener, mainOnly);
+    auto displayManagerListener = pImpl->displayManagerListener_;
+    ASSERT_NE(displayManagerListener, nullptr);
+
+    sptr<DisplayInfo> mainInfo = new DisplayInfo();
+    mainInfo->SetDisplayId(700);
+    mainInfo->SetDisplaySourceMode(DisplaySourceMode::MAIN);
+    displayManagerListener->OnDisplayChange(mainInfo, DisplayChangeEvent::SOURCE_MODE_CHANGED);
+    EXPECT_EQ(noFilterListener->changeCount, 1);
+    EXPECT_EQ(mainListener->changeCount, 1); // MAIN is in registered modes: notified
+    EXPECT_EQ(pImpl->displaySourceModeMap_[700], DisplaySourceMode::MAIN); // mode updated
+
+    sptr<DisplayInfo> mirrorInfo = new DisplayInfo();
+    mirrorInfo->SetDisplayId(701);
+    mirrorInfo->SetDisplaySourceMode(DisplaySourceMode::MIRROR);
+    displayManagerListener->OnDisplayChange(mirrorInfo, DisplayChangeEvent::SOURCE_MODE_CHANGED);
+    EXPECT_EQ(noFilterListener->changeCount, 2);
+    EXPECT_EQ(mainListener->changeCount, 1); // MIRROR not in {MAIN}: skipped
+    EXPECT_EQ(pImpl->displaySourceModeMap_[701], DisplaySourceMode::MIRROR);
+
+    pImpl->displayListeners_.erase(noFilterListener);
+    pImpl->displayListeners_.erase(mainListener);
+    pImpl->displayListenerOptionsMap_.erase(mainListener);
+    pImpl->displaySourceModeMap_.erase(700);
+    pImpl->displaySourceModeMap_.erase(701);
+    pImpl->displayManagerListener_ = nullptr;
+}
+
+/**
+ * @tc.name: OnDisplayDestroyFilterBySourceMode01
+ * @tc.desc: OnDisplayDestroy filters by last known source mode: no options notified, mode in modes
+ *           notified, mode not in modes skipped, unknown mode skipped, recorded mode erased
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerTest, OnDisplayDestroyFilterBySourceMode01, TestSize.Level1)
+{
+    auto& pImpl = DisplayManager::GetInstance().pImpl_;
+    pImpl->displayManagerListener_ = nullptr;
+
+    std::unique_ptr<Mocker> m = std::make_unique<Mocker>();
+    EXPECT_CALL(m->Mock(), RegisterDisplayManagerAgent(_, _)).Times(1).WillOnce(Return(DMError::DM_OK));
+    sptr<DmCountingDisplayListener> noFilterListener = new DmCountingDisplayListener();
+    DisplayListenerOptions secondaryOnly;
+    secondaryOnly.modes = { DisplaySourceMode::SECONDARY };
+    DisplayListenerOptions mainOnly;
+    mainOnly.modes = { DisplaySourceMode::MAIN };
+    sptr<DmCountingDisplayListener> secondaryListener = new DmCountingDisplayListener();
+    sptr<DmCountingDisplayListener> mainListener = new DmCountingDisplayListener();
+    DisplayManager::GetInstance().RegisterDisplayListener(noFilterListener); // no options: notify all
+    DisplayManager::GetInstance().RegisterDisplayListener(secondaryListener, secondaryOnly);
+    DisplayManager::GetInstance().RegisterDisplayListener(mainListener, mainOnly);
+    auto displayManagerListener = pImpl->displayManagerListener_;
+    ASSERT_NE(displayManagerListener, nullptr);
+
+    // seed the last known source mode of display 800 as SECONDARY
+    pImpl->displaySourceModeMap_[800] = DisplaySourceMode::SECONDARY;
+    displayManagerListener->OnDisplayDestroy(800);
+    EXPECT_EQ(noFilterListener->destroyCount, 1); // no options registered: always notified
+    EXPECT_EQ(secondaryListener->destroyCount, 1); // last known mode in modes: notified
+    EXPECT_EQ(mainListener->destroyCount, 0); // last known mode not in modes: skipped
+    EXPECT_EQ(pImpl->displaySourceModeMap_.count(800), 0); // recorded mode erased
+
+    // display 801 has no recorded source mode
+    displayManagerListener->OnDisplayDestroy(801);
+    EXPECT_EQ(noFilterListener->destroyCount, 2);
+    EXPECT_EQ(secondaryListener->destroyCount, 1); // source mode unknown: skipped
+    EXPECT_EQ(mainListener->destroyCount, 0); // source mode unknown: skipped
+
+    pImpl->displayListeners_.erase(noFilterListener);
+    pImpl->displayListeners_.erase(secondaryListener);
+    pImpl->displayListeners_.erase(mainListener);
+    pImpl->displayListenerOptionsMap_.erase(secondaryListener);
+    pImpl->displayListenerOptionsMap_.erase(mainListener);
+    pImpl->displaySourceModeMap_.erase(801);
+    pImpl->displayManagerListener_ = nullptr;
+}
+
+/**
+ * @tc.name: GetAllDisplaysWithListenerOptions01
+ * @tc.desc: GetAllDisplays with event options: empty modes return all displays without filter,
+ *           non-empty modes keep matching display, filter out unmatched one and skip the display
+ *           whose display info is unavailable
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerTest, GetAllDisplaysWithListenerOptions01, TestSize.Level1)
+{
+    auto& pImpl = DisplayManager::GetInstance().pImpl_;
+    const DisplayId mainId = 900;
+    const DisplayId secondaryId = 901;
+    const DisplayId nullInfoId = 902;
+
+    sptr<DisplayInfo> mainInfo = new DisplayInfo();
+    mainInfo->SetDisplayId(mainId);
+    mainInfo->SetDisplaySourceMode(DisplaySourceMode::MAIN);
+    sptr<Display> mainDisplay = new Display("displayMock", mainInfo);
+    sptr<DisplayInfo> secondaryInfo = new DisplayInfo();
+    secondaryInfo->SetDisplayId(secondaryId);
+    secondaryInfo->SetDisplaySourceMode(DisplaySourceMode::SECONDARY);
+    sptr<Display> secondaryDisplay = new Display("displayMock", secondaryInfo);
+    sptr<Display> nullInfoDisplay = new Display("displayMock", nullptr);
+
+    pImpl->displayMap_.insert(std::make_pair(mainId, mainDisplay));
+    pImpl->displayMap_.insert(std::make_pair(secondaryId, secondaryDisplay));
+    pImpl->displayMap_.insert(std::make_pair(nullInfoId, nullInfoDisplay));
+    for (auto displayId : { mainId, secondaryId, nullInfoId }) {
+        uint64_t tag = pImpl->GetCurrentTimeTagNs();
+        pImpl->globalDisplayTagMap_[displayId] = tag;
+        pImpl->currentDisplayTagMap_[displayId] = tag;
+    }
+
+    std::unique_ptr<Mocker> m = std::make_unique<Mocker>();
+    std::vector<DisplayId> displayIds = { mainId, secondaryId, nullInfoId };
+    EXPECT_CALL(m->Mock(), GetAllDisplayIds(_)).Times(2).WillRepeatedly(Return(displayIds));
+
+    // empty modes: no filter, all displays returned
+    DisplayListenerOptions noFilter;
+    auto allDisplays = DisplayManager::GetInstance().GetAllDisplays(noFilter);
+    EXPECT_EQ(allDisplays.size(), 3u);
+
+    // filter by SECONDARY: matching display kept, unmatched filtered, display without info skipped
+    DisplayListenerOptions secondaryOnly;
+    secondaryOnly.modes = { DisplaySourceMode::SECONDARY };
+    auto filteredDisplays = DisplayManager::GetInstance().GetAllDisplays(secondaryOnly);
+    ASSERT_EQ(filteredDisplays.size(), 1u);
+    EXPECT_EQ(filteredDisplays[0]->GetId(), secondaryId);
+
+    pImpl->displayMap_.erase(mainId);
+    pImpl->displayMap_.erase(secondaryId);
+    pImpl->displayMap_.erase(nullInfoId);
+    pImpl->globalDisplayTagMap_.erase(mainId);
+    pImpl->globalDisplayTagMap_.erase(secondaryId);
+    pImpl->globalDisplayTagMap_.erase(nullInfoId);
+    pImpl->currentDisplayTagMap_.erase(mainId);
+    pImpl->currentDisplayTagMap_.erase(secondaryId);
+    pImpl->currentDisplayTagMap_.erase(nullInfoId);
 }
 }
 } // namespace Rosen

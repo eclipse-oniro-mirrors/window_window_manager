@@ -281,6 +281,17 @@ public:
     std::vector<sptr<Display>> GetAllDisplays(int32_t userId = CONCURRENT_USER_ID_DEFAULT);
 
     /**
+     * @brief Obtain all displays filtered by the given options.
+     *
+     * @param listenerOptions when DisplayListenerOptions::modes is not empty, only displays whose
+     *        source mode is contained in modes are returned; otherwise all displays are returned.
+     * @param userId user id.
+     * @return Displays matching the options.
+     */
+    std::vector<sptr<Display>> GetAllDisplays(const DisplayListenerOptions& listenerOptions,
+        int32_t userId = CONCURRENT_USER_ID_DEFAULT);
+
+    /**
      * @brief Obtain the id of the default display.
      *
      * @return Default display id.
@@ -558,6 +569,19 @@ public:
      * @return DM_OK means register success, others means register failed.
      */
     DMError RegisterDisplayListener(sptr<IDisplayListener> listener);
+
+    /**
+     * @brief Register a display listener, with event options.
+     * The options are cached in the client process and bound to the registered listener: when a
+     * filtered mode list is provided, the listener is notified (in DisplayManagerListener's
+     * OnDisplayCreate / OnDisplayDestroy / OnDisplayChange callbacks) only if the current display
+     * source mode is contained in DisplayListenerOptions::modes.
+     *
+     * @param listener IDisplayListener.
+     * @param listenerOptions DisplayListenerOptions cached per listener.
+     * @return DM_OK means register success, others means register failed.
+     */
+    DMError RegisterDisplayListener(sptr<IDisplayListener> listener, const DisplayListenerOptions& listenerOptions);
 
     /**
      * @brief Unregister an existed display listener.

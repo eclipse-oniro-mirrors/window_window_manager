@@ -15,6 +15,7 @@
 
 #include "display_manager.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cinttypes>
 #include <transaction/rs_interfaces.h>
@@ -105,6 +106,7 @@ public:
     DMError RestorePhysicalFoldStatus();
     sptr<FoldCreaseRegion> GetCurrentFoldCreaseRegion();
     DMError RegisterDisplayListener(sptr<IDisplayListener> listener);
+    DMError RegisterDisplayListener(sptr<IDisplayListener> listener, const DisplayListenerOptions& listenerOptions);
     DMError UnregisterDisplayListener(sptr<IDisplayListener> listener);
     bool SetDisplayState(DisplayState state, DisplayStateCallback callback);
     void SetVirtualDisplayMuteFlag(ScreenId screenId, bool muteFlag);
@@ -216,6 +218,9 @@ private:
     std::set<sptr<IAvailableAreaListener>> availableAreaListeners_;
     std::set<sptr<IDisplayAttributeListener>> displayAttributeListeners_;
     std::map<DisplayId, std::set<sptr<IAvailableAreaListener>>> availableAreaListenersMap_;
+    std::map<sptr<IDisplayListener>, DisplayListenerOptions> displayListenerOptionsMap_;
+    std::map<DisplayId, DisplaySourceMode> displaySourceModeMap_;
+
     class DisplayManagerListener;
     sptr<DisplayManagerListener> displayManagerListener_;
     class DisplayManagerAgent;
@@ -274,11 +279,19 @@ public:
         }
         pImpl_->NotifyDisplayCreate(displayInfo);
         std::set<sptr<IDisplayListener>> displayListeners;
+        std::map<sptr<IDisplayListener>, DisplayListenerOptions> listenerOptionsMap;
         {
             std::lock_guard<std::recursive_mutex> lock(pImpl_->mutex_);
             displayListeners = pImpl_->displayListeners_;
+            listenerOptionsMap = pImpl_->displayListenerOptionsMap_;
+            pImpl_->displaySourceModeMap_[displayInfo->GetDisplayId()] = displayInfo->GetDisplaySourceMode();
         }
         for (auto listener : displayListeners) {
+            if (!ShouldNotify(listenerOptionsMap, listener, displayInfo->GetDisplaySourceMode())) {
+                TLOGI(WmsLogTag::DMS, "OnDisplayCreate: current source mode not in registered modes, "
+                    "skip listener, displayId: %{public}" PRIu64, displayInfo->GetDisplayId());
+                continue;
+            }
             listener->OnCreate(displayInfo->GetDisplayId());
         }
     };
@@ -295,11 +308,35 @@ public:
         }
         pImpl_->NotifyDisplayDestroy(displayId);
         std::set<sptr<IDisplayListener>> displayListeners;
+        std::map<sptr<IDisplayListener>, DisplayListenerOptions> listenerOptionsMap;
+        DisplaySourceMode lastKnownSourceMode = DisplaySourceMode::NONE;
+        bool sourceModeKnown = false;
         {
             std::lock_guard<std::recursive_mutex> lock(pImpl_->mutex_);
             displayListeners = pImpl_->displayListeners_;
+            listenerOptionsMap = pImpl_->displayListenerOptionsMap_;
+            auto modeIter = pImpl_->displaySourceModeMap_.find(displayId);
+            if (modeIter != pImpl_->displaySourceModeMap_.end()) {
+                lastKnownSourceMode = modeIter->second;
+                sourceModeKnown = true;
+                pImpl_->displaySourceModeMap_.erase(modeIter);
+            }
         }
         for (auto listener : displayListeners) {
+            auto optionsIter = listenerOptionsMap.find(listener);
+            if (optionsIter != listenerOptionsMap.end() && !optionsIter->second.modes.empty()) {
+                if (!sourceModeKnown) {
+                    TLOGW(WmsLogTag::DMS, "OnDisplayDestroy: last known source mode unavailable, skip"
+                        "listener, displayId: %{public}" PRIu64, displayId);
+                    continue;
+                }
+                const auto& modes = optionsIter->second.modes;
+                if (std::find(modes.begin(), modes.end(), lastKnownSourceMode) == modes.end()) {
+                    TLOGI(WmsLogTag::DMS, "OnDisplayDestroy: last known source mode not in registered "
+                        "modes, skip listener, displayId: %{public}" PRIu64, displayId);
+                    continue;
+                }
+            }
             listener->OnDestroy(displayId);
         }
     };
@@ -318,15 +355,33 @@ public:
             displayInfo->GetDisplayId(), event);
         pImpl_->NotifyDisplayChange(displayInfo);
         std::set<sptr<IDisplayListener>> displayListeners;
+        std::map<sptr<IDisplayListener>, DisplayListenerOptions> listenerOptionsMap;
         {
             std::lock_guard<std::recursive_mutex> lock(pImpl_->mutex_);
             displayListeners = pImpl_->displayListeners_;
+            listenerOptionsMap = pImpl_->displayListenerOptionsMap_;
+            pImpl_->displaySourceModeMap_[displayInfo->GetDisplayId()] = displayInfo->GetDisplaySourceMode();
         }
         for (auto listener : displayListeners) {
+            if (!ShouldNotify(listenerOptionsMap, listener, displayInfo->GetDisplaySourceMode())) {
+                TLOGI(WmsLogTag::DMS, "OnDisplayChange: current source mode not in registered modes, "
+                    "skip listener, displayId: %{public}" PRIu64, displayInfo->GetDisplayId());
+                continue;
+            }
             listener->OnChange(displayInfo->GetDisplayId());
         }
     };
 private:
+    bool ShouldNotify(const std::map<sptr<IDisplayListener>, DisplayListenerOptions>& listenerOptionsMap,
+        sptr<IDisplayListener> listener, DisplaySourceMode sourceMode)
+    {
+        auto optionsIter = listenerOptionsMap.find(listener);
+        if (optionsIter == listenerOptionsMap.end() || optionsIter->second.modes.empty()) {
+            return true; // no options registered, notify as before
+        }
+        const auto& modes = optionsIter->second.modes;
+        return std::find(modes.begin(), modes.end(), sourceMode) != modes.end();
+    }
     sptr<Impl> pImpl_;
 };
 
@@ -1340,6 +1395,33 @@ std::vector<sptr<Display>> DisplayManager::GetAllDisplays(int32_t userId)
     return res;
 }
 
+std::vector<sptr<Display>> DisplayManager::GetAllDisplays(const DisplayListenerOptions& listenerOptions,
+    int32_t userId)
+{
+    TLOGD(WmsLogTag::DMS, "start");
+    std::vector<sptr<Display>> allDisplays = GetAllDisplays(userId);
+    if (listenerOptions.modes.empty()) {
+        return allDisplays; // no filter, return all displays
+    }
+    std::vector<sptr<Display>> res;
+    for (const auto& display : allDisplays) {
+        const sptr<DisplayInfo> displayInfo = (display != nullptr) ? display->GetDisplayInfo() : nullptr;
+        if (displayInfo == nullptr) {
+            TLOGW(WmsLogTag::DMS, "display info nullptr, skip");
+            continue;
+        }
+        DisplaySourceMode sourceMode = displayInfo->GetDisplaySourceMode();
+        if (std::find(listenerOptions.modes.begin(), listenerOptions.modes.end(), sourceMode) !=
+            listenerOptions.modes.end()) {
+            res.emplace_back(display);
+        } else {
+            TLOGI(WmsLogTag::DMS, "display source mode not in options, filtered, displayId: %{public}" PRIu64,
+                displayInfo->GetDisplayId());
+        }
+    }
+    return res;
+}
+
 DMError DisplayManager::HasPrivateWindow(DisplayId displayId, bool& hasPrivateWindow)
 {
     return pImpl_->HasPrivateWindow(displayId, hasPrivateWindow);
@@ -1529,6 +1611,27 @@ DMError DisplayManager::Impl::RegisterDisplayListener(sptr<IDisplayListener> lis
     return ret;
 }
 
+DMError DisplayManager::Impl::RegisterDisplayListener(sptr<IDisplayListener> listener,
+    const DisplayListenerOptions& listenerOptions)
+{
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    DMError ret = DMError::DM_OK;
+    if (displayManagerListener_ == nullptr) {
+        displayManagerListener_ = new DisplayManagerListener(this);
+        ret = SingletonContainer::Get<DisplayManagerAdapter>().RegisterDisplayManagerAgent(
+            displayManagerListener_,
+            DisplayManagerAgentType::DISPLAY_EVENT_LISTENER);
+    }
+    if (ret != DMError::DM_OK) {
+        TLOGW(WmsLogTag::DMS, "RegisterDisplayManagerAgent failed!");
+        displayManagerListener_ = nullptr;
+    } else {
+        displayListeners_.insert(listener);
+        displayListenerOptionsMap_[listener] = listenerOptions;
+    }
+    return ret;
+}
+
 void DisplayManager::Impl::NotifyPrivateWindowStateChanged(bool hasPrivate)
 {
     std::set<sptr<IPrivateWindowListener>> privateWindowListeners;
@@ -1676,6 +1779,16 @@ DMError DisplayManager::RegisterDisplayListener(sptr<IDisplayListener> listener)
     return pImpl_->RegisterDisplayListener(listener);
 }
 
+DMError DisplayManager::RegisterDisplayListener(sptr<IDisplayListener> listener,
+    const DisplayListenerOptions& listenerOptions)
+{
+    if (listener == nullptr) {
+        TLOGE(WmsLogTag::DMS, "RegisterDisplayListener listener is nullptr.");
+        return DMError::DM_ERROR_NULLPTR;
+    }
+    return pImpl_->RegisterDisplayListener(listener, listenerOptions);
+}
+
 DMError DisplayManager::RegisterDisplayAttributeListener(const std::vector<std::string>& attributes,
     sptr<IDisplayAttributeListener> listener)
 {
@@ -1718,6 +1831,7 @@ DMError DisplayManager::Impl::UnregisterDisplayListener(sptr<IDisplayListener> l
         return DMError::DM_ERROR_NULLPTR;
     }
     displayListeners_.erase(iter);
+    displayListenerOptionsMap_.erase(listener);
     DMError ret = DMError::DM_OK;
     if (displayListeners_.empty() && displayManagerListener_ != nullptr) {
         ret = SingletonContainer::Get<DisplayManagerAdapter>().UnregisterDisplayManagerAgent(

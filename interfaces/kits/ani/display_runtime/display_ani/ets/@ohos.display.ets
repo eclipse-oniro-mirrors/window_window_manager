@@ -261,7 +261,13 @@ export enum DisplaySourceMode {
 
     EXTEND = 3,
 
-    ALONE = 4
+    ALONE = 4,
+
+    SECONDARY = 5
+}
+
+export interface DisplayListenerOptions {
+    modes: Array<DisplaySourceMode>;
 }
 
 export enum CornerType {
@@ -756,12 +762,14 @@ export function getDefaultDisplaySync(): Display {
 
 export native function getDefaultDisplaySyncNative(obj: object): void;
 
-export native function getAllDisplaysSyncNative(displayArray: Array<Display>): void;
+export native function getAllDisplaysSyncNative(displayArray: Array<Display>, modes: Array<DisplaySourceMode>): void;
 
-export function getAllDisplays(callback: AsyncCallback<Array<Display>>): void {
+export function getAllDisplays(callback: AsyncCallback<Array<Display>>, 
+    options?: DisplayListenerOptions): void {
+    let modes: Array<DisplaySourceMode> = options?.modes ?? [];
     let res: Array<Display> = new Array<Display>(DISPLAY_ARRAY_LENGTH, () => { return new DisplayImpl() });
     try {
-        getAllDisplaysSyncNative(res);
+        getAllDisplaysSyncNative(res, modes);
         minusDisplayArray(res);
         callback(null, res);
     } catch (err) {
@@ -771,14 +779,15 @@ export function getAllDisplays(callback: AsyncCallback<Array<Display>>): void {
     return;
 }
 
-export function getAllDisplays(): Promise<Array<Display>> {
+export function getAllDisplays(options?: DisplayListenerOptions): Promise<Array<Display>> {
+    let modes: Array<DisplaySourceMode> = options?.modes ?? [];
     return new Promise<Array<Display>>((resolve: (value: Array<Display>) => void, reject: (error: BusinessError) => void ) => {
         taskpool.execute((): Array<Display> => {
             let res: Array<Display> = new Array<Display>(DISPLAY_ARRAY_LENGTH,  () => { return new DisplayImpl() });
             for (let i = 0; i < res.length; i++) {
                 res[i] = new DisplayImpl();
             }
-            getAllDisplaysSyncNative(res);
+            getAllDisplaysSyncNative(res, modes);
             minusDisplayArray(res)
             return res;
         }).then((ret: Any) => {
@@ -806,20 +815,20 @@ export function getNewDisplay(): DisplayImpl {
 
 export type BrightnessCallback<T1, T2> = (id:T1, data:T2) => void;
 
-export function on<T>(type: string, callback: Callback<T>): void {
-    syncOn(type, callback as object, displayMgrRef);
+export function on<T>(type: string, callback: Callback<T>, listenerOptions?: DisplayListenerOptions): void {
+    syncOn(type, callback as object, displayMgrRef, listenerOptions);
 }
 
-export function onAdd(callback: Callback<long>): void {
-    syncOn('add', callback as object, displayMgrRef);
+export function onAdd(callback: Callback<long>, listenerOptions?: DisplayListenerOptions): void {
+    syncOn('add', callback as object, displayMgrRef, listenerOptions);
 }
 
-export function onRemove(callback: Callback<long>): void {
-    syncOn('remove', callback as object, displayMgrRef);
+export function onRemove(callback: Callback<long>, listenerOptions?: DisplayListenerOptions): void {
+    syncOn('remove', callback as object, displayMgrRef, listenerOptions);
 }
 
-export function onChange(callback: Callback<long>): void {
-    syncOn('change', callback as object, displayMgrRef);
+export function onChange(callback: Callback<long>, listenerOptions?: DisplayListenerOptions): void {
+    syncOn('change', callback as object, displayMgrRef, listenerOptions);
 }
 
 export function onPrivateModeChange(callback: Callback<boolean>): void {
@@ -886,7 +895,7 @@ export function offBrightnessInfoChange<T1, T2>(callback?: BrightnessCallback<T1
     syncOff('brightnessInfoChange', displayMgrRef, callback);
 }
 
-export native function syncOn(type: string, callback: object, nativeObj: long): void;
+export native function syncOn(type: string, callback: object, nativeObj: long, listenerOptions?: object): void;
 export native function syncOff(type: string, nativeObj: long, callback?: object) : void;
 
 export function displayEventCallBack(cb: object, cbArg: long): void {
