@@ -366,7 +366,7 @@ bool WindowSessionImpl::isUIExtensionAbilityProcess_ = false;
 #define CALL_LIFECYCLE_LISTENER_WITH_LIFECYCLE_PARAM(windowLifecycleCb, listeners, param) \
     do {                                                                        \
         if ((listeners).size() == 0) {                                          \
-            TLOGE(WmsLogTag::WMS_LIFE, "listeners size is 0!");                 \
+            TLOGD(WmsLogTag::WMS_LIFE, "listeners size is 0!");                 \
         }                                                                       \
         if ((param).isGamePreLaunch_) {                                         \
             for (auto& listener : (listeners)) {                                \
