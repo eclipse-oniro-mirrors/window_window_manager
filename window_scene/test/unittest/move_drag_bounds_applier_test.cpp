@@ -323,23 +323,5 @@ HWTEST_F(MoveDragBoundsApplierTest, ApplyWithFlushKeepsOriginalLeashNodeSynced, 
     EXPECT_NE(nullptr, applier->GetTargetShadowSurfaceNode());
 }
 
-/**
- * @tc.name: OnBoundsChangedUpdatesSessionRect
- * @tc.desc: Handle bounds changed callback for changed and unchanged session rect.
- * @tc.type: FUNC
- */
-HWTEST_F(MoveDragBoundsApplierTest, OnBoundsChangedUpdatesSessionRect, TestSize.Level1)
-{
-    auto session = CreateSceneSession(WindowType::APP_SUB_WINDOW_BASE);
-    ASSERT_NE(nullptr, session);
-    auto applier = std::make_shared<MoveDragBoundsApplier>(wptr(session));
-    ASSERT_NE(nullptr, applier);
-
-    applier->OnBoundsChanged(nullptr, { 10.4f, 20.5f, 300.0f, 400.0f });
-    WSRect expectedRect = { 10, 21, 300, 400 };
-    EXPECT_EQ(expectedRect, session->GetSessionRect());
-    applier->OnBoundsChanged(nullptr, { 10.4f, 20.5f, 300.0f, 400.0f });
-    EXPECT_EQ(expectedRect, session->GetSessionRect());
-}
 } // namespace
 } // namespace OHOS::Rosen

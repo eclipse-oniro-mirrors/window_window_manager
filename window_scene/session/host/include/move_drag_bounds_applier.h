@@ -26,11 +26,7 @@
 
 namespace OHOS::Rosen {
 class RSSurfaceNode;
-class RSUIContext;
 class SceneSession;
-
-template <typename T> class Vector4;
-typedef Vector4<float> Vector4f;
 
 /**
  * @brief Applies move-drag bounds to original and shadow surface nodes.
@@ -40,7 +36,7 @@ typedef Vector4<float> Vector4f;
  * the independent RSUIContext, while keeping original nodes in sync for the normal
  * transaction path.
  */
-class MoveDragBoundsApplier : public std::enable_shared_from_this<MoveDragBoundsApplier> {
+class MoveDragBoundsApplier {
 public:
     /**
      * @brief Creates an applier bound to the owner SceneSession.
@@ -96,17 +92,6 @@ private:
      * @return Leash shadow node, original leash node as fallback, or nullptr.
      */
     std::shared_ptr<RSSurfaceNode> GetLeashWinShadowSurfaceNode();
-
-    /**
-     * @brief Handles bounds changes reported by a move-drag shadow node.
-     *
-     * Updates SceneSession bounds and rect state so server-side layout data stays
-     * consistent with the RS node changed during move-drag.
-     *
-     * @param rsUIContext RSUIContext used to create the sync transaction.
-     * @param bounds Bounds reported by RS.
-     */
-    void OnBoundsChanged(std::shared_ptr<RSUIContext> rsUIContext, const Vector4f& bounds);
 
     /**
      * @brief Applies bounds to the original surface tree.
