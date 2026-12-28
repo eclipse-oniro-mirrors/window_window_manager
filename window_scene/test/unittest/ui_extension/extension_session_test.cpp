@@ -1181,7 +1181,7 @@ HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcTimeoutForComponentDataSync, Test
     AAFwk::WantParams wantParams;
     AAFwk::WantParams reWantParams;
     WSErrorCode ret = WSErrorCode::WS_OK;
-    std::thread thread([&]() {
+    std::thread thread([&ret, &session, &wantParams, &reWantParams]() {
         ret = session->TransferComponentDataSync(wantParams, reWantParams);
     });
     thread.join();
@@ -1221,7 +1221,7 @@ HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcTimeoutForDumpChildInfo, TestSize
     std::vector<std::string> params;
     std::vector<std::string> infoResult { "originalChildInfo" };
     WSError ret = WSError::WS_OK;
-    std::thread thread([&]() {
+    std::thread thread([&ret, &session, &params, &infoResult]() {
         ret = session->TransferAccessibilityDumpChildInfo(params, infoResult);
     });
     thread.join();
@@ -1264,7 +1264,7 @@ HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcTimeoutForDumpInfo, TestSize.Leve
     std::vector<std::string> params;
     std::vector<std::string> infoResult { "originalDumpInfo" };
     WSError ret = WSError::WS_OK;
-    std::thread thread([&]() {
+    std::thread thread([&ret, &session, &params, &infoResult]() {
         ret = session->NotifyDumpInfo(params, infoResult);
     });
     thread.join();
