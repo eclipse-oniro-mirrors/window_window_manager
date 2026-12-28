@@ -17587,9 +17587,9 @@ void SceneSessionManager::FlushUIParams(ScreenId screenId, std::unordered_map<in
                     uint32_t lastZOrder = sceneSession->GetZOrder();
                     sessionMapDirty_ |= sceneSession->UpdateUIParam(iter->second);
                     if (sceneSession->GetZOrder() != lastZOrder) {
-                        auto mainSessionId = sceneSession->GetMainSessionId();
-                        if (mainSessionId != INVALID_SESSION_ID) {
-                            zOrderChangedMainSessionIds.insert(mainSessionId);
+                        auto mainSession = sceneSession->GetMainSession();
+                        if (mainSession != nullptr) {
+                            zOrderChangedMainSessionIds.insert(mainSession->GetPersistentId());
                         }
                     }
                 } else {
@@ -17618,13 +17618,13 @@ void SceneSessionManager::FlushUIParams(ScreenId screenId, std::unordered_map<in
             PostProcessProperty(sessionMapDirty_);
             NotifyAllAccessibilityInfo();
             AnomalyDetection::SceneZOrderCheckProcess();
-            NotifyZOrderChangedMainSessions(zOrderChangedMainSessionIds);
         } else if (sessionMapDirty_ == static_cast<uint32_t>(SessionUIDirtyFlag::AVOID_AREA)) {
             PostProcessProperty(sessionMapDirty_);
         }
         SceneInputManager::GetInstance().SetIsRotationBegin(false);
         FlushWindowInfoToMMI();
         NotifyWindowPropertyChange(screenId);
+        NotifyZOrderChangedMainSessions(zOrderChangedMainSessionIds);
         sessionMapDirty_ = 0;
         ScreenId defaultScreenId = ScreenSessionManagerClient::GetInstance().GetDefaultScreenId();
         int32_t candidatePid = INVALID_PID;
@@ -21123,9 +21123,9 @@ bool SceneSessionManager::RefreshSingleSessionZOrder(size_t index, int32_t persi
     if (sceneSession->GetZOrder() == lastZOrder) {
         return true;
     }
-    auto mainSessionId = sceneSession->GetMainSessionId();
-    if (mainSessionId != INVALID_SESSION_ID) {
-        zOrderChangedMainSessionIds.insert(mainSessionId);
+    auto mainSession = sceneSession->GetMainSession();
+    if (mainSession != nullptr) {
+        zOrderChangedMainSessionIds.insert(mainSession->GetPersistentId());
     }
     return true;
 }
