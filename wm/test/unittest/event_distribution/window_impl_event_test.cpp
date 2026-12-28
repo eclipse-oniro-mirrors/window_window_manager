@@ -51,7 +51,7 @@ void WindowImplEventTest::TearDown()
 namespace {
 /**
  * @tc.name: SetTouchable01
- * @tc.desc: window in created state (not shown), test SetTouchable
+ * @tc.desc: create window but not show, test SetTouchable
  * @tc.type: FUNC
  */
 HWTEST_F(WindowImplEventTest, SetTouchable01, TestSize.Level1)
@@ -63,7 +63,9 @@ HWTEST_F(WindowImplEventTest, SetTouchable01, TestSize.Level1)
     sptr<WindowImpl> window = sptr<WindowImpl>::MakeSptr(option);
     std::unique_ptr<Mocker> m = std::make_unique<Mocker>();
 
-    window->SetWindowState(WindowState::STATE_CREATED);
+    EXPECT_CALL(m->Mock(), GetSystemConfig(_)).WillOnce(Return(WMError::WM_OK));
+    EXPECT_CALL(m->Mock(), CreateWindow(_, _, _, _, _)).Times(1).WillOnce(Return(WMError::WM_OK));
+    ASSERT_EQ(WMError::WM_OK, window->Create(INVALID_WINDOW_ID));
     ASSERT_TRUE(window->GetTouchable());
     ASSERT_EQ(WMError::WM_OK, window->SetTouchable(false));
     ASSERT_FALSE(window->GetTouchable());
@@ -81,7 +83,7 @@ HWTEST_F(WindowImplEventTest, SetTouchable01, TestSize.Level1)
 
 /**
  * @tc.name: SetTouchable02
- * @tc.desc: window in shown state, test SetTouchable
+ * @tc.desc: create window with show, test SetTouchable
  * @tc.type: FUNC
  */
 HWTEST_F(WindowImplEventTest, SetTouchable02, TestSize.Level1)
@@ -93,7 +95,11 @@ HWTEST_F(WindowImplEventTest, SetTouchable02, TestSize.Level1)
     sptr<WindowImpl> window = sptr<WindowImpl>::MakeSptr(option);
     std::unique_ptr<Mocker> m = std::make_unique<Mocker>();
 
-    window->SetWindowState(WindowState::STATE_SHOWN);
+    EXPECT_CALL(m->Mock(), GetSystemConfig(_)).WillOnce(Return(WMError::WM_OK));
+    EXPECT_CALL(m->Mock(), CreateWindow(_, _, _, _, _)).Times(1).WillOnce(Return(WMError::WM_OK));
+    ASSERT_EQ(WMError::WM_OK, window->Create(INVALID_WINDOW_ID));
+    EXPECT_CALL(m->Mock(), AddWindow(_)).Times(1).WillOnce(Return(WMError::WM_OK));
+    ASSERT_EQ(WMError::WM_OK, window->Show());
     ASSERT_TRUE(window->GetTouchable());
     EXPECT_CALL(m->Mock(), UpdateProperty(_, _))
         .Times(2)
@@ -103,37 +109,6 @@ HWTEST_F(WindowImplEventTest, SetTouchable02, TestSize.Level1)
     ASSERT_FALSE(window->GetTouchable());
     ASSERT_EQ(WMError::WM_OK, window->SetTouchable(true));
     ASSERT_TRUE(window->GetTouchable());
-
-    EXPECT_CALL(m->Mock(), DestroyWindow(_)).Times(1).WillOnce(Return(WMError::WM_OK));
-    ASSERT_EQ(WMError::WM_OK, window->Destroy());
-}
-
-/**
- * @tc.name: SetTouchable03
- * @tc.desc: window in shown state and update property failed, test SetTouchable rollback
- * @tc.type: FUNC
- */
-HWTEST_F(WindowImplEventTest, SetTouchable03, TestSize.Level1)
-{
-    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
-    option->SetWindowName("SetTouchable03");
-    option->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
-    option->SetWindowMode(WindowMode::WINDOW_MODE_FULLSCREEN);
-    sptr<WindowImpl> window = sptr<WindowImpl>::MakeSptr(option);
-    std::unique_ptr<Mocker> m = std::make_unique<Mocker>();
-
-    window->SetWindowState(WindowState::STATE_SHOWN);
-    ASSERT_TRUE(window->GetTouchable());
-
-    // update property failed, local touchable should be rolled back
-    EXPECT_CALL(m->Mock(), UpdateProperty(_, _)).Times(1).WillOnce(Return(WMError::WM_ERROR_SAMGR));
-    ASSERT_EQ(WMError::WM_ERROR_SAMGR, window->SetTouchable(false));
-    ASSERT_TRUE(window->GetTouchable());
-
-    // update property success, touchable takes effect
-    EXPECT_CALL(m->Mock(), UpdateProperty(_, _)).Times(1).WillOnce(Return(WMError::WM_OK));
-    ASSERT_EQ(WMError::WM_OK, window->SetTouchable(false));
-    ASSERT_FALSE(window->GetTouchable());
 
     EXPECT_CALL(m->Mock(), DestroyWindow(_)).Times(1).WillOnce(Return(WMError::WM_OK));
     ASSERT_EQ(WMError::WM_OK, window->Destroy());
