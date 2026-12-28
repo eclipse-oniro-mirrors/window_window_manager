@@ -2268,6 +2268,220 @@ bool ScreenSessionManager::GetIsCurrentInUseById(ScreenId screenId)
     return true;
 }
 
+bool ScreenSessionManager::FindRecoveryInfo(sptr<ScreenSession> defaultScreen,
+    sptr<ScreenSession> screenSession, MultiScreenModeInfo& info)
+{
+    std::map<std::string, MultiScreenModeInfo> multiScreenInfoMap =
+        ScreenSettingHelper::GetMultiScreenModeInfo();
+    LogMultiScreenInfoMap(multiScreenInfoMap);
+    std::string connectSerialNumber = screenSession->GetSerialNumber();
+    TLOGNFI(WmsLogTag::DMS, "connectSerialNumber: %{public}s, rsScreenId: %{public}" PRIu64,
+        connectSerialNumber.c_str(), screenSession->GetRSScreenId());
+    std::string defaultSerialNumber = defaultScreen->GetSerialNumber();
+    std::string recoveryKey = defaultSerialNumber + " " + connectSerialNumber;
+    if (connectSerialNumber < defaultSerialNumber) {
+        recoveryKey = connectSerialNumber + " " + defaultSerialNumber;
+    }
+    TLOGNFI(WmsLogTag::DMS, "defaultSerialNumber: %{public}s, recoveryKey: %{public}s",
+        defaultSerialNumber.c_str(), recoveryKey.c_str());
+    if (!CheckMapHasKey(multiScreenInfoMap, recoveryKey)) {
+        TLOGNFI(WmsLogTag::DMS, "recoveryKey not found in map, key: %{public}s", recoveryKey.c_str());
+        return false;
+    }
+    info = multiScreenInfoMap[recoveryKey];
+    TLOGNFI(WmsLogTag::DMS,
+        "found recovery info, mainScreen: %{public}s, "
+        "isSameSerial: %{public}d, screenDetails size: %{public}zu",
+        info.mainScreen.c_str(), info.isSameSerialNumber, info.screenDetails.size());
+    if (info.mainScreen.empty()) {
+        TLOGE(WmsLogTag::DMS, "mainScreen is empty, skip recovery");
+        return false;
+    }
+    return true;
+}
+
+void ScreenSessionManager::LogMultiScreenInfoMap(
+    const std::map<std::string, MultiScreenModeInfo>& multiScreenInfoMap)
+{
+    std::ostringstream oss;
+    oss << "size=" << multiScreenInfoMap.size() << " {";
+    for (const auto& [key, modeInfo] : multiScreenInfoMap) {
+        oss << "[" << key << ": main=" << modeInfo.mainScreen
+            << ", isSameSerial=" << modeInfo.isSameSerialNumber
+            << ", details={";
+        for (const auto& [serial, detail] : modeInfo.screenDetails) {
+            oss << serial << "->mode="
+                << static_cast<uint32_t>(detail.screenMode)
+                << ",id=" << detail.position.screenId_
+                << ",pos=(" << detail.position.startX_
+                << "," << detail.position.startY_ << "); ";
+        }
+        oss << "}], ";
+    }
+    oss << "}";
+    TLOGNFI(WmsLogTag::DMS, "multiScreenInfoMap: %{public}s", oss.str().c_str());
+}
+
+bool ScreenSessionManager::TrySetMultiScreenRelativePositionBySavedPosition(
+    sptr<ScreenSession>& mainSession, sptr<ScreenSession>& extendSession)
+{
+#ifdef WM_MULTI_SCREEN_ENABLE
+    if (mainSession == nullptr || extendSession == nullptr) {
+        TLOGNFI(WmsLogTag::DMS, "skip saved position recovery, mainSession:%{public}d, extendSession:%{public}d",
+            mainSession != nullptr, extendSession != nullptr);
+        return false;
+    }
+
+    MultiScreenModeInfo info;
+    uint32_t aX = 0;
+    uint32_t aY = 0;
+    uint32_t bX = 0;
+    uint32_t bY = 0;
+    if (!FindRecoveryInfo(mainSession, extendSession, info) ||
+        !GetSavedScreenPosition(info, mainSession, aX, aY) ||
+        !GetSavedScreenPosition(info, extendSession, bX, bY)) {
+        TLOGNFI(WmsLogTag::DMS, "no valid saved position, fallback to default");
+        return false;
+    }
+    TLOGNFI(WmsLogTag::DMS, "recover by saved position, A id:%{public}" PRIu64 " pos:(%{public}u,%{public}u), "
+        "B id:%{public}" PRIu64 " pos:(%{public}u,%{public}u)", mainSession->GetScreenId(), aX, aY,
+        extendSession->GetScreenId(), bX, bY);
+
+    ScreenProperty mainProperty = mainSession->GetScreenProperty();
+    ScreenProperty extendProperty = extendSession->GetScreenProperty();
+    int32_t mainWidth = mainProperty.GetBounds().rect_.GetWidth();
+    int32_t mainHeight = mainProperty.GetBounds().rect_.GetHeight();
+    int32_t extendWidth = extendProperty.GetBounds().rect_.GetWidth();
+    int32_t extendHeight = extendProperty.GetBounds().rect_.GetHeight();
+
+    int32_t direction = ScreenSettingHelper::GetUserSetExtendDeviceDirection(
+        mainSession->GetSerialNumber(), extendSession->GetSerialNumber());
+    int64_t offsetX = 0;
+    int64_t offsetY = 0;
+    if (!CalcSavedPositionOffset(aX, aY, bX, bY, mainWidth, mainHeight, extendWidth, extendHeight,
+        offsetX, offsetY, direction)) {
+        return false;
+    }
+
+    return SetRecoveredRelativePosition(mainSession, extendSession, aX, aY, offsetX, offsetY);
+
+#else
+    return false;
+#endif
+}
+
+bool ScreenSessionManager::SetRecoveredRelativePosition(sptr<ScreenSession>& mainSession,
+    sptr<ScreenSession>& extendSession, uint32_t aX, uint32_t aY, int64_t offsetX, int64_t offsetY)
+{
+    int64_t mainStartX = static_cast<int64_t>(aX);
+    int64_t mainStartY = static_cast<int64_t>(aY);
+    int64_t extendStartX = mainStartX + offsetX;
+    int64_t extendStartY = mainStartY + offsetY;
+    int64_t minStartX = std::min(mainStartX, extendStartX);
+    if (minStartX < 0) {
+        mainStartX -= minStartX;
+        extendStartX -= minStartX;
+    }
+    int64_t minStartY = std::min(mainStartY, extendStartY);
+    if (minStartY < 0) {
+        mainStartY -= minStartY;
+        extendStartY -= minStartY;
+    }
+
+    ScreenId mainScreenId = g_isPcDevice ? mainSession->GetRSScreenId() : mainSession->GetScreenId();
+    ScreenId extendScreenId = g_isPcDevice ? extendSession->GetRSScreenId() : extendSession->GetScreenId();
+    MultiScreenPositionOptions mainOptions = { mainScreenId,
+        static_cast<uint32_t>(mainStartX), static_cast<uint32_t>(mainStartY) };
+    MultiScreenPositionOptions extendOptions = { extendScreenId,
+        static_cast<uint32_t>(extendStartX), static_cast<uint32_t>(extendStartY) };
+    TLOGNFI(WmsLogTag::DMS,
+        "set recovered relative pos, main id:%{public}" PRIu64 " pos:(%{public}u,%{public}u), "
+        "extend id:%{public}" PRIu64 " pos:(%{public}u,%{public}u)",
+        mainOptions.screenId_, mainOptions.startX_, mainOptions.startY_,
+        extendOptions.screenId_, extendOptions.startX_, extendOptions.startY_);
+    auto ret = SetMultiScreenRelativePosition(mainOptions, extendOptions);
+    if (ret != DMError::DM_OK) {
+        TLOGNFE(WmsLogTag::DMS, "set recovered relative pos failed, DMError:%{public}d, fallback to default",
+            static_cast<int32_t>(ret));
+        return false;
+    }
+    return true;
+}
+
+#ifdef WM_MULTI_SCREEN_ENABLE
+namespace {
+constexpr int32_t EXTEND_DIRECTION_VERTICAL = 2;
+constexpr double ADJACENT_RATIO = 0.15;
+
+int64_t CalcPerpendicularAdjacentOffset(int64_t aStart, int64_t aLen, int64_t bStart, int64_t bLen)
+{
+    int64_t overlap = std::max<int64_t>(0,
+        std::min(aStart + aLen, bStart + bLen) - std::max(aStart, bStart));
+    int64_t needOverlap = static_cast<int64_t>(
+        std::ceil(ADJACENT_RATIO * static_cast<double>(std::min(aLen, bLen))));
+    if (overlap >= needOverlap) {
+        TLOGNFI(WmsLogTag::DMS, "perpendicular keep saved offset, overlap:%{public}" PRId64
+            ", needOverlap:%{public}" PRId64, overlap, needOverlap);
+        return bStart - aStart;
+    }
+    int64_t offset = (bStart >= aStart) ? (aLen - needOverlap) : (needOverlap - bLen);
+    TLOGNFI(WmsLogTag::DMS, "perpendicular overlap insufficient, overlap:%{public}" PRId64
+        ", needOverlap:%{public}" PRId64 ", offset:%{public}" PRId64, overlap, needOverlap, offset);
+    return offset;
+}
+} // namespace
+#endif
+
+bool ScreenSessionManager::CalcSavedPositionOffset(uint32_t aX, uint32_t aY, uint32_t bX, uint32_t bY,
+    int32_t mainWidth, int32_t mainHeight, int32_t extendWidth, int32_t extendHeight,
+    int64_t& offsetX, int64_t& offsetY, int32_t direction)
+{
+#ifdef WM_MULTI_SCREEN_ENABLE
+    const int64_t aXi = static_cast<int64_t>(aX);
+    const int64_t aYi = static_cast<int64_t>(aY);
+    const int64_t bXi = static_cast<int64_t>(bX);
+    const int64_t bYi = static_cast<int64_t>(bY);
+    const int64_t mw = static_cast<int64_t>(mainWidth);
+    const int64_t mh = static_cast<int64_t>(mainHeight);
+    const int64_t ew = static_cast<int64_t>(extendWidth);
+    const int64_t eh = static_cast<int64_t>(extendHeight);
+    if (direction == EXTEND_DIRECTION_VERTICAL) {
+        offsetY = (bYi >= aYi) ? mh : -eh;
+        offsetX = CalcPerpendicularAdjacentOffset(aXi, mw, bXi, ew);
+        TLOGNFI(WmsLogTag::DMS, "vertical(up-down) restore, dir:%{public}d, offset:(%{public}" PRId64
+            ",%{public}" PRId64 "), a:(%{public}" PRId64 ",%{public}" PRId64 "), b:(%{public}" PRId64
+            ",%{public}" PRId64 ")", direction, offsetX, offsetY, aXi, aYi, bXi, bYi);
+    } else {
+        offsetX = (bXi >= aXi) ? mw : -ew;
+        offsetY = CalcPerpendicularAdjacentOffset(aYi, mh, bYi, eh);
+        TLOGNFI(WmsLogTag::DMS, "horizontal(left-right) restore, dir:%{public}d, offset:(%{public}" PRId64
+            ",%{public}" PRId64 "), a:(%{public}" PRId64 ",%{public}" PRId64 "), b:(%{public}" PRId64
+            ",%{public}" PRId64 ")", direction, offsetX, offsetY, aXi, aYi, bXi, bYi);
+    }
+    return true;
+#else
+    return false;
+#endif
+}
+
+bool ScreenSessionManager::GetSavedScreenPosition(const MultiScreenModeInfo& info,
+    const sptr<ScreenSession>& session, uint32_t& startX, uint32_t& startY)
+{
+    ScreenId screenId = session->GetRSScreenId();
+    std::string key = info.isSameSerialNumber ?
+        session->GetSerialNumber() + std::to_string(screenId) : session->GetSerialNumber();
+    auto detailIt = info.screenDetails.find(key);
+    if (detailIt == info.screenDetails.end()) {
+        TLOGNFI(WmsLogTag::DMS, "saved position not found, key:%{public}s", key.c_str());
+        return false;
+    }
+    startX = detailIt->second.position.startX_;
+    startY = detailIt->second.position.startY_;
+    TLOGNFI(WmsLogTag::DMS, "get saved position, key:%{public}s, pos:(%{public}u,%{public}u)",
+        key.c_str(), startX, startY);
+    return true;
+}
+
 void ScreenSessionManager::SetMultiScreenDefaultRelativePosition()
 {
 #ifdef WM_MULTI_SCREEN_ENABLE
@@ -2294,6 +2508,9 @@ void ScreenSessionManager::SetMultiScreenDefaultRelativePosition()
         }
     }
     if (extendSession != nullptr && mainSession != nullptr) {
+        if (TrySetMultiScreenRelativePositionBySavedPosition(mainSession, extendSession)) {
+            return;
+        }
         ScreenProperty mainProperty = mainSession->GetScreenProperty();
         int32_t mainWidth = mainProperty.GetBounds().rect_.GetWidth();
         int32_t mainHeight = mainProperty.GetBounds().rect_.GetHeight();
