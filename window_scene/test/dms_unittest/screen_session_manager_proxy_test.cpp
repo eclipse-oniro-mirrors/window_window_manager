@@ -135,6 +135,31 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetVirtualScreenBlackList, TestSize.Leve
 }
 
 /**
+ * @tc.name: SetVirtualScreenBlackListWithSurfaceList
+ * @tc.desc: SetVirtualScreenBlackList with surfaceIdList and typeBlackList
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerProxyTest, SetVirtualScreenBlackListWithSurfaceList, TestSize.Level1)
+{
+    ScreenId id = 1001;
+    std::vector<uint64_t> windowIdList{10, 20, 30};
+    std::vector<uint64_t> surfaceIdList{40, 50};
+    std::vector<uint8_t> typeBlackList{1};
+
+    g_logMsg.clear();
+    LOG_SetCallback(MyLogCallback);
+    std::function<void()> func = [&]()
+    {
+        screenSessionManagerProxy->SetVirtualScreenBlackList(id, windowIdList, surfaceIdList, typeBlackList);
+    };
+    func();
+    EXPECT_TRUE(g_logMsg.find("failed") == std::string::npos &&
+        g_logMsg.find("remote is null") == std::string::npos);
+    g_logMsg.clear();
+    LOG_SetCallback(nullptr);
+}
+
+/**
  * @tc.name: SetVirtualDisplayMuteFlag
  * @tc.desc: SetVirtualDisplayMuteFlag
  * @tc.type: FUNC

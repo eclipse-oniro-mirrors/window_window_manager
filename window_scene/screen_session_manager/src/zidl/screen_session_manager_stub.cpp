@@ -1487,6 +1487,16 @@ int32_t ScreenSessionManagerStub::OnRemoteRequestInner(uint32_t code, MessagePar
             SetVirtualScreenBlackList(screenId, windowIdList, surfaceIdList, typeBlackList);
             break;
         }
+        case DisplayManagerMessage::TRANS_ID_SET_VIRTUAL_SCREEN_BLACK_LIST_V2: {
+            ScreenId screenId = static_cast<ScreenId>(data.ReadUint64());
+            std::vector<uint64_t> windowIdList;
+            if (!data.ReadUInt64Vector(&windowIdList)) {
+                TLOGE(WmsLogTag::DMS, "Failed to receive windowIdList in stub");
+                break;
+            }
+            SetVirtualScreenBlackList(screenId, windowIdList);
+            break;
+        }
         case DisplayManagerMessage::TRANS_ID_DISABLE_POWEROFF_RENDER_CONTROL: {
             ScreenId screenId = static_cast<ScreenId>(data.ReadUint64());
             DisablePowerOffRenderControl(screenId);

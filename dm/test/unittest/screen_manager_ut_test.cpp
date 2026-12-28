@@ -528,6 +528,30 @@ HWTEST_F(ScreenManagerUtTest, SetVirtualScreenFlag01, TestSize.Level1)
 }
 
 /**
+ * @tc.name: SetVirtualScreenBlackList01
+ * @tc.desc: SetVirtualScreenBlackList01 set window id black list
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenManagerUtTest, SetVirtualScreenBlackList01, TestSize.Level1)
+{
+    std::vector<uint64_t> windowIdList = { 1 };
+    ScreenManager::GetInstance().SetVirtualScreenBlackList(testVirtualScreenId_, windowIdList);
+}
+
+/**
+ * @tc.name: SetVirtualScreenBlackList02
+ * @tc.desc: SetVirtualScreenBlackList02 delegate to adapter
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenManagerUtTest, SetVirtualScreenBlackList02, TestSize.Level1)
+{
+    std::unique_ptr<Mocker> m = std::make_unique<Mocker>();
+    EXPECT_CALL(m->Mock(), SetVirtualScreenBlackList(testVirtualScreenId_, _)).Times(1);
+    std::vector<uint64_t> windowIdList = { 1, 2, 3 };
+    ScreenManager::GetInstance().SetVirtualScreenBlackList(testVirtualScreenId_, windowIdList);
+}
+
+/**
  * @tc.name: SetVirtualScreenFlag02
  * @tc.desc: SetVirtualScreenFlag02 max flag
  * @tc.type: FUNC

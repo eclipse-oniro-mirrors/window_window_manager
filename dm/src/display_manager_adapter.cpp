@@ -1688,6 +1688,14 @@ DMError ScreenManagerAdapter::SetVirtualScreenFlag(ScreenId screenId, VirtualScr
     return DMError::DM_ERROR_DEVICE_NOT_SUPPORT;
 }
 
+void ScreenManagerAdapter::SetVirtualScreenBlackList(ScreenId screenId, std::vector<uint64_t>& windowIdList)
+{
+    INIT_PROXY_CHECK_RETURN();
+    if (screenSessionManagerServiceProxy_) {
+        screenSessionManagerServiceProxy_->SetVirtualScreenBlackList(screenId, windowIdList);
+    }
+}
+
 DMError ScreenManagerAdapter::SetVirtualScreenRefreshRate(ScreenId screenId, uint32_t refreshInterval)
 {
     INIT_PROXY_CHECK_RETURN(DMError::DM_ERROR_INIT_DMS_PROXY_LOCKED);

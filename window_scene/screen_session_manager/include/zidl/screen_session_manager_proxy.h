@@ -247,7 +247,8 @@ public:
     DMError ProxyForFreeze(const std::set<int32_t>& pidList, bool isProxy) override;
     DMError ResetAllFreezeStatus() override;
     void SetVirtualScreenBlackList(ScreenId screenId, std::vector<uint64_t>& windowIdList,
-        std::vector<uint64_t> surfaceIdList = {}, std::vector<uint8_t> typeBlackList = {}) override;
+        std::vector<uint64_t> surfaceIdList, std::vector<uint8_t> typeBlackList) override;
+    void SetVirtualScreenBlackList(ScreenId screenId, std::vector<uint64_t>& windowIdList) override;
     void SetVirtualDisplayMuteFlag(ScreenId screenId, bool muteFlag) override;
     void DisablePowerOffRenderControl(ScreenId screenId) override;
     std::vector<DisplayPhysicalResolution> GetAllDisplayPhysicalResolution() override;

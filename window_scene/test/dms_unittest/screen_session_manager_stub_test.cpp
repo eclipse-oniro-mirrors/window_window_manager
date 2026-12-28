@@ -4237,6 +4237,27 @@ HWTEST_F(ScreenSessionManagerStubTest, OnRemoteRequestSetVirtualScreenCursorMode
     int res = stub_->OnRemoteRequest(code, data, reply, option);
     EXPECT_EQ(res, ERR_NONE);
 }
+
+/**
+ * @tc.name: OnRemoteRequestSetVirtualScreenBlackListV2
+ * @tc.desc: normal function, TRANS_ID_SET_VIRTUAL_SCREEN_BLACK_LIST_V2 test
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerStubTest, OnRemoteRequestSetVirtualScreenBlackListV2, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    data.WriteInterfaceToken(ScreenSessionManagerStub::GetDescriptor());
+    ScreenId screenId = 1001;
+    std::vector<uint64_t> windowIdList{10, 20, 30};
+    data.WriteUint64(static_cast<uint64_t>(screenId));
+    data.WriteUInt64Vector(windowIdList);
+    uint32_t code = static_cast<uint32_t>(DisplayManagerMessage::TRANS_ID_SET_VIRTUAL_SCREEN_BLACK_LIST_V2);
+    int res = stub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_NONE);
+}
 } // namespace
 } // namespace Rosen
 } // namespace OHOS
