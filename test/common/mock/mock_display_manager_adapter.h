@@ -59,7 +59,7 @@ public:
     MOCK_METHOD2(RSIOPluginRenderParamUpdate, DMError(DisplayId displayId, const std::vector<uint8_t>& params));
     MOCK_METHOD0(StartSecondaryDisplay, DMError());
     MOCK_METHOD0(StopSecondaryDisplay, DMError());
-    MOCK_METHOD1(GetSecondaryDisplayAvailable, bool(int32_t uid));
+    MOCK_METHOD0(GetSecondaryDisplayAvailable, bool());
 };
 
 class MockScreenManagerAdapter : public ScreenManagerAdapter {

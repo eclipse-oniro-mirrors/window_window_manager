@@ -140,29 +140,33 @@ void AniSecondaryDisplayController::OnSecondaryDisplayAvailableAni(
             "callback is invalid");
         return;
     }
-    std::lock_guard<std::mutex> lock(aniController->listenerMutex_);
-    if (aniController->sharedListener_ == nullptr) {
-        ani_vm* vm = nullptr;
-        if (env->GetVM(&vm) != ANI_OK || vm == nullptr) {
-            AniErrUtils::ThrowBusinessError(env, DmErrorCode::DM_ERROR_SYSTEM_INNORMAL, "");
-            return;
+    {
+        std::lock_guard<std::mutex> lock(aniController->listenerMutex_);
+        if (aniController->sharedListener_ == nullptr) {
+            ani_vm* vm = nullptr;
+            if (env->GetVM(&vm) != ANI_OK || vm == nullptr) {
+                AniErrUtils::ThrowBusinessError(env, DmErrorCode::DM_ERROR_SYSTEM_INNORMAL, "");
+                return;
+            }
+            aniController->sharedListener_ = new AniSecondaryDisplayAvailableListener(env, vm);
+            aniController->sharedListener_->SetMainEventHandler();
         }
-        aniController->sharedListener_ = new AniSecondaryDisplayAvailableListener(env, vm);
-        aniController->sharedListener_->SetMainEventHandler();
-    }
-    if (aniController->sharedListener_->IsEmpty()) {
-        DMError ret = aniController->GetController()->RegisterSecondaryDisplayAvailableListener(
-            aniController->sharedListener_);
-        if (ret != DMError::DM_OK) {
-            TLOGE(WmsLogTag::DMS,
-                "[ANI] RegisterSecondaryDisplayAvailableListener failed, ret: %{public}u", ret);
-            aniController->sharedListener_ = nullptr;
-            AniErrUtils::ThrowBusinessError(env, DmErrorCode::DM_ERROR_SYSTEM_INNORMAL, "");
-            return;
+        if (aniController->sharedListener_->IsEmpty()) {
+            DMError ret = aniController->GetController()->RegisterSecondaryDisplayAvailableListener(
+                aniController->sharedListener_);
+            if (ret != DMError::DM_OK) {
+                TLOGE(WmsLogTag::DMS, "[ANI] RegisterSecondaryDisplayAvailableListener failed, ret: %{public}u", ret);
+                aniController->sharedListener_ = nullptr;
+                AniErrUtils::ThrowBusinessError(env, DmErrorCode::DM_ERROR_SYSTEM_INNORMAL, "");
+                return;
+            }
         }
+        aniController->sharedListener_->AddCallback(callback);
     }
-    aniController->sharedListener_->AddCallback(callback);
-    TLOGI(WmsLogTag::DMS, "[ANI] OnSecondaryDisplayAvailable registered");
+    bool available = aniController->GetController()->IsSecondaryDisplayAvailable();
+    DisplayAniUtils::CallAniFunctionVoid(env, "@ohos.display.display",
+        "secondaryDisplayEventCallBack", nullptr, callback, static_cast<ani_boolean>(available));
+    TLOGI(WmsLogTag::DMS, "[ANI] OnSecondaryDisplayAvailable registered, replay available: %{public}d", available);
 }
 
 void AniSecondaryDisplayController::OffSecondaryDisplayAvailableAni(

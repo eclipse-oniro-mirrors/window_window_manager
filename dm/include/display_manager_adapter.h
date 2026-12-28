@@ -116,7 +116,7 @@ public:
     virtual bool IsCapturedByBundleNameList(const std::vector<std::string>& bundleNameList);
     virtual FoldStatus GetFoldStatus();
     virtual TentMode GetTentModeStatus();
-    virtual bool GetSecondaryDisplayAvailable(int32_t uid);
+    virtual bool GetSecondaryDisplayAvailable();
     virtual DMError StartSecondaryDisplay();
     virtual DMError StopSecondaryDisplay();
     virtual FoldDisplayMode GetFoldDisplayMode();

@@ -3061,5 +3061,30 @@ HWTEST_F(ScreenSessionManagerClientTest, SetHoverBlockList, TestSize.Level1)
     screenSessionManagerClient_->screenSessionManager_ = nullptr;
     LOG_SetCallback(nullptr);
 }
+
+/**
+  * @tc.name: UpdateSecondaryDisplayAvailable
+  * @tc.desc: UpdateSecondaryDisplayAvailable with null proxy and mock proxy
+  * @tc.type: FUNC
+  */
+HWTEST_F(ScreenSessionManagerClientTest, UpdateSecondaryDisplayAvailable, TestSize.Level1)
+{
+    logMsg.clear();
+    LOG_SetCallback(MyLogCallback);
+    ASSERT_TRUE(screenSessionManagerClient_ != nullptr);
+    screenSessionManagerClient_->screenSessionManager_ = nullptr;
+    screenSessionManagerClient_->UpdateSecondaryDisplayAvailable(100);
+    EXPECT_TRUE(logMsg.find("[UpdateSecondaryDisplayAvailable] screenSessionManager_ is null") != std::string::npos);
+    logMsg.clear();
+
+    sptr<IRemoteObject> iRemoteObjectMocker = new IRemoteObjectMocker();
+    screenSessionManagerClient_->screenSessionManager_ = new ScreenSessionManagerProxy(iRemoteObjectMocker);
+    EXPECT_NE(screenSessionManagerClient_->screenSessionManager_, nullptr);
+    screenSessionManagerClient_->UpdateSecondaryDisplayAvailable(100);
+    EXPECT_FALSE(logMsg.find("screenSessionManager_ is null") != std::string::npos);
+    logMsg.clear();
+    screenSessionManagerClient_->screenSessionManager_ = nullptr;
+    LOG_SetCallback(nullptr);
+}
 } // namespace Rosen
 } // namespace OHOS

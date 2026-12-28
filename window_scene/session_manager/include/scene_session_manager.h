@@ -2045,6 +2045,16 @@ private:
     uint32_t sessionMapDirty_ { 0 };
     std::condition_variable nextFlushCompletedCV_;
     std::mutex nextFlushCompletedMutex_;
+
+    /*
+     * Secondary Display
+     */
+    void UpdateSecondaryDisplayCandidate();
+    static bool IsSecondaryDisplayCandidate(const sptr<SceneSession>& sceneSession, ScreenId defaultScreenId);
+    void ApplySecondaryDisplayCandidate(int32_t candidatePid);
+    int32_t lastSecondaryDisplayCandidatePid_ = INVALID_PID;
+    bool isSupportSecondaryDisplay_ = false;
+
     RootSceneProcessBackEventFunc rootSceneProcessBackEventFunc_ = nullptr;
 
     /*

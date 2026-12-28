@@ -28,6 +28,7 @@
 #include "js_display_manager.h"
 #include "js_secondary_display_controller.h"
 #include "display_histogram_management.h"
+#include "parameters.h"
 #include "screen.h"
 #include "screen_manager.h"
 #include "surface_utils.h"
@@ -1112,15 +1113,17 @@ napi_value OnIsSecondaryDisplaySupported(napi_env env, napi_callback_info info)
     HISTOGRAM_BOOLEAN("ArkUI.display.isSecondaryDisplaySupported.Count", HISTOGRAM_BOOLEAN_COUNTS);
     size_t argc = 0;
     napi_get_cb_info(env, info, &argc, nullptr, nullptr, nullptr);
-    if (argc != 0) {
+    if (argc >= ARGC_ONE) {
         HISTOGRAM_ENUMERATION_DM_ERROR_CODE("ArkUI.display.isSecondaryDisplaySupported",
             DmErrorCode::DM_ERROR_INVALID_PARAM);
         napi_throw(env, JsErrUtils::CreateJsError(env, DmErrorCode::DM_ERROR_INVALID_PARAM,
             GetFormatMsg("isSecondaryDisplaySupported", "Input parameter invalid")));
         return NapiGetUndefined(env);
     }
+    static bool supported = OHOS::system::GetBoolParameter("const.display.support_secondary_display", false);
+    TLOGI(WmsLogTag::DMS, "[NAPI]isSecondaryDisplaySupported = %{public}d", supported);
     napi_value result;
-    napi_get_boolean(env, true, &result);
+    napi_get_boolean(env, supported, &result);
     return result;
 }
 
