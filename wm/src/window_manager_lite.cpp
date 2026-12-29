@@ -469,8 +469,7 @@ void WindowManagerLite::Impl::NotifyAccessibilityWindowInfo(const std::vector<sp
 
 void WindowManagerLite::Impl::UpdateCameraWindowStatus(uint32_t accessTokenId, bool isShowing)
 {
-    TLOGI(WmsLogTag::WMS_PIP, "Camera window, accessTokenId=%{public}u, isShowing=%{public}u",
-        accessTokenId, isShowing);
+    TLOGI(WmsLogTag::WMS_PIP, "Camera window, isShowing=%{public}u", isShowing);
     std::vector<sptr<ICameraWindowChangedListener>> cameraWindowChangeListeners;
     {
         std::lock_guard<std::recursive_mutex> lock(mutex_);

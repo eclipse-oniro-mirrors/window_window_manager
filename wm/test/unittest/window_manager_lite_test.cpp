@@ -403,7 +403,7 @@ HWTEST_F(WindowManagerLiteTest, UpdateCameraWindowStatus01, TestSize.Level1)
     uint32_t accessTokenId = 0;
     bool isShowing = true;
     instance_->UpdateCameraWindowStatus(accessTokenId, isShowing);
-    EXPECT_FALSE(g_errLog.find("Camera window, accessTokenId=%{public}u, isShowing=%{public}u") != std::string::npos);
+    EXPECT_FALSE(g_errLog.find("Camera window, isShowing=%{public}u") != std::string::npos);
     LOG_SetCallback(nullptr);
 }
 
