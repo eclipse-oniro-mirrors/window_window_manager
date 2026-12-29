@@ -2024,6 +2024,50 @@ HWTEST_F(SceneSessionManagerStubTest, HandleNotifyDumpInfoResult, TestSize.Level
 }
 
 /**
+ * @tc.name: HandleNotifyDumpInfoResultExceedSingleLimit
+ * @tc.desc: test HandleNotifyDumpInfoResult when curSize exceeds 10M
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerStubTest, HandleNotifyDumpInfoResultExceedSingleLimit, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, stub_);
+
+    MessageParcel data;
+    MessageParcel reply;
+
+    uint64_t vectorSize = 1;
+    data.WriteUint64(vectorSize);
+    uint64_t curSize = 11 * 1024 * 1024;
+    data.WriteUint64(curSize);
+
+    int res = stub_->HandleNotifyDumpInfoResult(data, reply);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+}
+
+/**
+ * @tc.name: HandleNotifyDumpInfoResultExceedTotalLimit
+ * @tc.desc: test HandleNotifyDumpInfoResult when total curSize exceeds 80M
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerStubTest, HandleNotifyDumpInfoResultExceedTotalLimit, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, stub_);
+
+    MessageParcel data;
+    MessageParcel reply;
+
+    uint64_t vectorSize = 10;
+    data.WriteUint64(vectorSize);
+    uint64_t curSize = 9 * 1024 * 1024;
+    for (uint64_t i = 0; i < vectorSize; i++) {
+        data.WriteUint64(curSize);
+    }
+
+    int res = stub_->HandleNotifyDumpInfoResult(data, reply);
+    EXPECT_EQ(res, ERR_INVALID_DATA);
+}
+
+/**
  * @tc.name: HandleUnregisterCollaborator
  * @tc.desc: test HandleUnregisterCollaborator
  * @tc.type: FUNC
