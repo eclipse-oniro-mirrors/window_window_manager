@@ -718,7 +718,8 @@ HWTEST_F(FloatViewControllerTest, AfterDestroy_Test, TestSize.Level1)
 {
     fvController_ = sptr<FloatViewController>::MakeSptr(*option_, static_cast<napi_env>(nullptr));
     FloatViewManager::SetActiveController(fvController_);
-    fvController_->mainWindowLifeCycleListener_ = sptr<FloatViewController::WindowLifeCycleListener>::MakeSptr();
+    fvController_->mainWindowLifeCycleListener_ =
+        sptr<FloatViewController::WindowLifeCycleListener>::MakeSptr(INVALID_WINDOW_ID);
     fvController_->mainWindowLifeCycleListener_->AfterDestroyed();
     EXPECT_EQ(FvWindowState::FV_STATE_UNDEFINED, fvController_->curState_);
 }

@@ -17,6 +17,8 @@
 
 #include <csignal>
 #include <fstream>
+#include <sstream>
+#include <sys/stat.h>
 #include <transaction/rs_interfaces.h>
 
 #include "fold_screen_common.h"
@@ -26,6 +28,7 @@
 #include "fold_screen_controller/super_fold_state_manager.h"
 #include "fold_screen_state_internel.h"
 #include "parameters.h"
+#include "tracepoint/tracepoint.h"
 #include "power_mgr_client.h"
 #include "screen_rotation_property.h"
 #include "screen_scene_config.h"
@@ -35,6 +38,7 @@
 #include "session_permission.h"
 #include "unique_fd.h"
 #include "window_helper.h"
+#include "label/wm_label.h"
 
 namespace OHOS {
 namespace Rosen {
@@ -44,6 +48,13 @@ constexpr int MAX_DUMPER_PARAM_NUMBER = 10;
 const std::string ARG_DUMP_HELP = "-h";
 const std::string ARG_DUMP_ALL = "-a";
 const std::string ARG_DUMP_FOLD_STATUS = "-f";
+constexpr char K_ARG_ACTIVATE_TP[] = "activetp";
+constexpr char K_ARG_DEACTIVATE_TP[] = "deactivetp";
+constexpr char K_ARG_SHOW_TP[] = "showtp";
+constexpr char K_ARG_TP_NAME[] = "-p";
+constexpr char K_ARG_TP_TYPE[] = "-t";
+constexpr char K_ARG_TP_ALIVE[] = "-a";
+constexpr char K_ARG_TP_USER_PARAM[] = "-u";
 constexpr int DUMPER_PARAM_INDEX_ONE = 1;
 constexpr int DUMPER_PARAM_INDEX_TWO = 2;
 constexpr int DUMPER_PARAM_INDEX_THREE = 3;
@@ -51,6 +62,8 @@ constexpr int DUMPER_PARAM_INDEX_FOUR = 4;
 constexpr int DUMPER_PARAM_INDEX_FIVE = 5;
 constexpr int DUMPER_PARAM_INDEX_SIX = 6;
 const std::string ARG_DUMP_LCD_STATUS = "-lcd";
+const std::string ARG_SHOW_LABEL = "showlabel";
+const std::string ARG_CLEAR_LABEL = "clearlabel";
 
 constexpr int MOTION_SENSOR_PARAM_SIZE = 2;
 const std::string STATUS_FOLD_HALF = "-z";
@@ -105,6 +118,7 @@ const int32_t ANGLE_CHANGE_FOLDED_BEGIN = 20;
 const int32_t ANGLE_CHANGE_FOLDED = 0;
 const int32_t INVALID_VALUE = -1;
 #endif
+
 }
 
 static std::string GetProcessNameByPid(int32_t pid)
@@ -197,6 +211,87 @@ bool ScreenSessionDumper::IsConcurrentUser()
     return ScreenSceneConfig::IsConcurrentUser();
 }
 
+bool ScreenSessionDumper::IsActivateTpCommand() const
+{
+    return !params_.empty() && params_[0] == K_ARG_ACTIVATE_TP;
+}
+
+bool ScreenSessionDumper::IsDeactivateTpCommand() const
+{
+    return !params_.empty() && params_[0] == K_ARG_DEACTIVATE_TP;
+}
+
+bool ScreenSessionDumper::IsShowTpCommand() const
+{
+    return !params_.empty() && params_[0] == K_ARG_SHOW_TP;
+}
+
+void ScreenSessionDumper::ExecuteActivateTpCommand()
+{
+    std::string tpName;
+    std::string typeStr = "callback";
+    uint64_t aliveNum = 1;
+    std::string userParam;
+    for (size_t i = 1; i < params_.size(); ++i) {
+        if (params_[i] == K_ARG_TP_NAME && i + 1 < params_.size()) {
+            tpName = params_[++i];
+        } else if (params_[i] == K_ARG_TP_TYPE && i + 1 < params_.size()) {
+            typeStr = params_[++i];
+        } else if (params_[i] == K_ARG_TP_ALIVE && i + 1 < params_.size()) {
+            uint64_t num = 0;
+            std::istringstream iss(params_[i + 1]);
+            if ((iss >> num) && (num >= 1)) {
+                aliveNum = num;
+            }
+            ++i;
+        } else if (params_[i] == K_ARG_TP_USER_PARAM) {
+            size_t paramStart = i + 1;
+            for (size_t j = paramStart; j < params_.size(); ++j) {
+                userParam += (userParam.empty() ? "" : " ") + params_[j];
+            }
+            i = params_.size();
+        }
+    }
+    if (tpName.empty()) {
+        dumpInfo_ = "{\"status\":\"error\",\"message\":\"-p tpname is required\"}";
+        return;
+    }
+    dumpInfo_ = WmTracePoint::GetInstance().ActivateTracePoint(tpName, typeStr, aliveNum, userParam);
+}
+
+void ScreenSessionDumper::ExecuteDeactivateTpCommand()
+{
+    std::string tpName;
+    bool deactivateAll = false;
+    for (size_t i = 1; i < params_.size(); ++i) {
+        if (params_[i] == K_ARG_TP_NAME && i + 1 < params_.size()) {
+            tpName = params_[++i];
+        } else if (params_[i] == K_ARG_TP_ALIVE) {
+            deactivateAll = true;
+        }
+    }
+    if (deactivateAll || tpName.empty()) {
+        dumpInfo_ = WmTracePoint::GetInstance().DeactivateAllTracePoints();
+    } else {
+        dumpInfo_ = WmTracePoint::GetInstance().DeactivateTracePoint(tpName);
+    }
+}
+
+void ScreenSessionDumper::ExecuteShowTpCommand()
+{
+    std::string tpName;
+    for (size_t i = 1; i < params_.size(); ++i) {
+        if (params_[i] == K_ARG_TP_NAME && i + 1 < params_.size()) {
+            tpName = params_[++i];
+        }
+    }
+    if (tpName.empty()) {
+        dumpInfo_ = WmTracePoint::GetInstance().QueryAllTracePoints();
+    } else {
+        dumpInfo_ = WmTracePoint::GetInstance().QueryTracePoint(tpName);
+    }
+}
+
 void ScreenSessionDumper::OutputDumpInfo()
 {
     if (fd_ < 0) {
@@ -213,6 +308,16 @@ void ScreenSessionDumper::OutputDumpInfo()
     dumpInfo_.clear();
 }
 
+void ScreenSessionDumper::ExecuteShowLabelCommand()
+{
+    dumpInfo_ = WmLabelCounter::GetInstance().QueryLabels();
+}
+
+void ScreenSessionDumper::ExecuteClearLabelCommand()
+{
+    dumpInfo_ = WmLabelCounter::GetInstance().ClearLabels();
+}
+
 
 void ScreenSessionDumper::ExecuteDumpCmd()
 {
@@ -224,6 +329,7 @@ void ScreenSessionDumper::ExecuteDumpCmd()
         TLOGE(WmsLogTag::DMS, "params is null");
         return;
     }
+
     if (params_[0] == ARG_DUMP_HELP) {
         ShowHelpInfo();
     } else if (params_[0] == ARG_DUMP_ALL) {
@@ -234,11 +340,30 @@ void ScreenSessionDumper::ExecuteDumpCmd()
             ShowUserScreenRelation();
         }
         AppendSectionLine();
+        ExecuteShowLabelCommand();
     } else if (params_[0] == ARG_DUMP_FOLD_STATUS) {
         DumpFoldStatus();
     } else if (params_[0] == ARG_DUMP_LCD_STATUS) {
         ShowCurrentLcdStatus(SCREEN_ID_FULL);
         ShowCurrentLcdStatus(SCREEN_ID_MAIN);
+    } else if (params_[0] == ARG_SHOW_LABEL) {
+        ExecuteShowLabelCommand();
+        OutputDumpInfo();
+        return;
+    } else if (params_[0] == ARG_CLEAR_LABEL) {
+        ExecuteClearLabelCommand();
+    } else if (IsActivateTpCommand()) {
+        ExecuteActivateTpCommand();
+        OutputDumpInfo();
+        return;
+    } else if (IsDeactivateTpCommand()) {
+        ExecuteDeactivateTpCommand();
+        OutputDumpInfo();
+        return;
+    } else if (IsShowTpCommand()) {
+        ExecuteShowTpCommand();
+        OutputDumpInfo();
+        return;
     }
     ExecuteInjectCmd();
     OutputDumpInfo();
@@ -419,6 +544,13 @@ void ScreenSessionDumper::ShowHelpInfo()
         .append("|help text for the tool\n")
         .append(" -a                             ")
         .append("|dump all screen information in the system\n")
+        .append(" activetp -p <name> [-t <type>] ")
+        .append("|activate a WM trace point\n")
+        .append("            [-a <alive>] [-u <param>]\n")
+        .append(" deactivatp [-p <name>] [-a]    ")
+        .append("|deactivate WM trace point(s)\n")
+        .append(" showtp [-p <name>]             ")
+        .append("|query WM trace point info\n")
         .append(" -z                             ")
         .append("|switch to fold half status\n")
         .append(" -y                             ")
@@ -1212,21 +1344,29 @@ void ScreenSessionDumper::SetSuperFoldStatusChange(std::string input)
         SuperFoldStatusChangeEvents superFoldStatus = static_cast<SuperFoldStatusChangeEvents>(value);
         switch (superFoldStatus) {
             case SuperFoldStatusChangeEvents::KEYBOARD_ON:
-                return SetSuperFoldHallValue(HALL_HAVE_KEYBOARD_THRESHOLD);
+                SetSuperFoldHallValue(HALL_HAVE_KEYBOARD_THRESHOLD);
+                break;
             case SuperFoldStatusChangeEvents::KEYBOARD_OFF:
-                return SetSuperFoldHallValue(HALL_REMOVE_KEYBOARD_THRESHOLD);
+                SetSuperFoldHallValue(HALL_REMOVE_KEYBOARD_THRESHOLD);
+                break;
             case SuperFoldStatusChangeEvents::ANGLE_CHANGE_EXPANDED:
-                return SetSuperFoldPostureAndPower(ANGLE_CHANGE_EXPANDED);
+                SuperFoldStateManager::GetInstance().HandleSuperFoldStatusChange(superFoldStatus);
+                SetSuperFoldPowerValue(ANGLE_CHANGE_EXPANDED);
+                break;
             case SuperFoldStatusChangeEvents::ANGLE_CHANGE_HALF_FOLDED:
-                return SetSuperFoldPostureAndPower(ANGLE_CHANGE_HALF_FOLDED);
+                SuperFoldStateManager::GetInstance().HandleSuperFoldStatusChange(superFoldStatus);
+                SetSuperFoldPowerValue(ANGLE_CHANGE_HALF_FOLDED);
+                break;
             case SuperFoldStatusChangeEvents::ANGLE_CHANGE_FOLDED:
-                return SetSuperFoldPostureAndPower(ANGLE_CHANGE_FOLDED);
+                SuperFoldStateManager::GetInstance().HandleSuperFoldStatusChange(superFoldStatus);
+                SetSuperFoldPowerValue(ANGLE_CHANGE_FOLDED);
+                break;
             default:
                 SuperFoldStateManager::GetInstance().HandleSuperFoldStatusChange(superFoldStatus);
-                TLOGI(WmsLogTag::DMS, "state: %{public}d, event: %{public}d",
-                    SuperFoldStateManager::GetInstance().GetCurrentStatus(), value);
                 break;
         }
+        TLOGI(WmsLogTag::DMS, "state: %{public}d, event: %{public}d",
+            SuperFoldStateManager::GetInstance().GetCurrentStatus(), value);
     }
 #endif
 }
@@ -1587,6 +1727,16 @@ void ScreenSessionDumper::SetSuperFoldPostureValue(const int32_t postureVal)
 
 void ScreenSessionDumper::SetSuperFoldPostureAndPower(const int32_t postureVal)
 {
+    if (postureVal < ANGLE_CHANGE_FOLDED || postureVal > ANGLE_CHANGE_EXPANDED) {
+        TLOGE(WmsLogTag::DMS, "postureVal is out of range.");
+        return;
+    }
+    SetSuperFoldPostureValue(postureVal);
+    SetSuperFoldPowerValue(postureVal);
+}
+
+void ScreenSessionDumper::SetSuperFoldPowerValue(const int32_t postureVal)
+{
     auto state = ScreenClosedState::UNKNOWN;
     auto curDisplayMode = ScreenSessionManager::GetInstance().GetFoldDisplayMode();
     bool isScreenOn = true;
@@ -1594,14 +1744,13 @@ void ScreenSessionDumper::SetSuperFoldPostureAndPower(const int32_t postureVal)
         if (curDisplayMode == FoldDisplayMode::MAIN) {
             state = ScreenClosedState::OPEN;
         }
-    } else if (postureVal >=ANGLE_CHANGE_FOLDED &&  postureVal <= ANGLE_CHANGE_FOLDED_BEGIN) {
+    } else if (postureVal >= ANGLE_CHANGE_FOLDED && postureVal <= ANGLE_CHANGE_FOLDED_BEGIN) {
         state = ScreenClosedState::CLOSE;
         isScreenOn = PowerMgr::PowerMgrClient::GetInstance().IsFoldScreenOn();
     } else {
         TLOGE(WmsLogTag::DMS, "postureVal is out of range.");
         return;
     }
-    SetSuperFoldPostureValue(postureVal);
     ScreenSessionManager::GetInstance().SetScreenSwitchState(state, isScreenOn);
 }
 

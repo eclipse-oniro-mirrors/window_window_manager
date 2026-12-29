@@ -25,6 +25,7 @@
 #include "wm_common.h"
 #include "xcomponent_controller.h"
 #include "ability_context_impl.h"
+#include "mock_ability_context_impl.h"
 #include "web_picture_in_picture_controller.h"
 
 using namespace testing;
@@ -43,6 +44,7 @@ public:
     MOCK_METHOD1(NotifyPrepareClosePiPWindow, WMError(const bool isWeb));
     MOCK_METHOD4(SetAutoStartPiP, void(bool isAutoStart, uint32_t priority, uint32_t width, uint32_t height));
     MOCK_CONST_METHOD0(GetWindowState, WindowState());
+    MOCK_CONST_METHOD0(GetContext, const std::shared_ptr<AbilityRuntime::Context>());
 };
 
 class MockXComponentController : public XComponentController {

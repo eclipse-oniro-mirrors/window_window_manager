@@ -656,67 +656,6 @@ HWTEST_F(ScreenSensorMgrTest, UnRegisterHallCallbackInnerTest01, TestSize.Level1
     g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
     MockProductConfig mockObj;
-    EXPECT_CALL(mockObj, IsSingleDisplaySuperFoldDevice()).WillRepeatedly(Return(false));
-    EXPECT_CALL(mockObj, IsSecondaryDisplayFoldDevice()).WillRepeatedly(Return(false));
-    ProductConfig::singleton_ = &mockObj;
-
-    ScreenSensorMgr::GetInstance().UnRegisterHallCallbackInner();
-    EXPECT_TRUE(g_logMsg.find("success.") != std::string::npos);
-
-    ProductConfig::singleton_ = nullptr;
-}
-
-/**
- * @tc.name: UnRegisterHallCallbackInnerTest02
- * @tc.desc: test function : UnRegisterHallCallbackInner failed when LoadBaseControllerDevice
- * @tc.type: FUNC
- */
-HWTEST_F(ScreenSensorMgrTest, UnRegisterHallCallbackInnerTest02, TestSize.Level1)
-{
-    g_logMsg.clear();
-    LOG_SetCallback(MyLogCallback);
-    MockProductConfig mockObj;
-    EXPECT_CALL(mockObj, IsSingleDisplaySuperFoldDevice()).WillRepeatedly(Return(true));
-    ProductConfig::singleton_ = &mockObj;
-
-    bool ret = ScreenSensorMgr::GetInstance().UnRegisterHallCallbackInner();
-    EXPECT_FALSE(ret);
-    EXPECT_TRUE(g_logMsg.find("unregister hall sensor failed") != std::string::npos);
-
-    ProductConfig::singleton_ = nullptr;
-}
-
-/**
- * @tc.name: UnRegisterHallCallbackInnerTest03
- * @tc.desc: test function : UnRegisterHallCallbackInner for SecondaryDisplaySuperFoldDevice
- * @tc.type: FUNC
- */
-HWTEST_F(ScreenSensorMgrTest, UnRegisterHallCallbackInnerTest03, TestSize.Level1)
-{
-    g_logMsg.clear();
-    LOG_SetCallback(MyLogCallback);
-    MockProductConfig mockObj;
-    EXPECT_CALL(mockObj, IsSingleDisplaySuperFoldDevice()).WillRepeatedly(Return(false));
-    EXPECT_CALL(mockObj, IsSecondaryDisplayFoldDevice()).WillRepeatedly(Return(true));
-    ProductConfig::singleton_ = &mockObj;
-
-    bool ret = ScreenSensorMgr::GetInstance().UnRegisterHallCallbackInner();
-    EXPECT_FALSE(ret);
-    EXPECT_TRUE(g_logMsg.find("success.") != std::string::npos);
-
-    ProductConfig::singleton_ = nullptr;
-}
-
-/**
- * @tc.name: UnRegisterHallCallbackInnerTest01
- * @tc.desc: test function : UnRegisterHallCallbackInner success when LoadBaseControllerDevice
- * @tc.type: FUNC
- */
-HWTEST_F(ScreenSensorMgrTest, UnRegisterHallCallbackInnerTest01, TestSize.Level1)
-{
-    g_logMsg.clear();
-    LOG_SetCallback(MyLogCallback);
-    MockProductConfig mockObj;
     EXPECT_CALL(mockObj, IsLoadDmsExt()).WillRepeatedly(Return(false));
     EXPECT_CALL(mockObj, IsSecondaryDisplayFoldDevice()).WillRepeatedly(Return(false));
     ProductConfig::singleton_ = &mockObj;

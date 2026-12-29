@@ -20,6 +20,7 @@
             OHOS::Rosen::ExtensionSessionManager::RequestExtensionSessionBackground*;
             OHOS::Rosen::ExtensionSessionManager::RequestExtensionSessionDestruction*;
             OHOS::Rosen::ExtensionSessionManager::RequestExtensionSessionDestructionDone*;
+            OHOS::Rosen::ExtensionSessionManager::UpdateExtensionSessionParent*;
             OHOS::Rosen::PipChangeListenerStub::OnRemoteRequest*;
             OHOS::Rosen::PipController::ClearPipChgListenerMap*;
             OHOS::Rosen::PipController::ClearPipEnabledMap*;
@@ -61,6 +62,7 @@
             OHOS::Rosen::SceneSessionManager::GetCurrentUserId*;
             OHOS::Rosen::SceneSessionManager::GetCustomDecorHeight*;
             OHOS::Rosen::SceneSessionManager::GetDelayRemoveSnapshot*;
+            OHOS::Rosen::SceneSessionManager::GetExtensionHostWindowBundleName*;
             OHOS::Rosen::SceneSessionManager::GetFocusedSessionId*;
             OHOS::Rosen::SceneSessionManager::GetInstance*;
             OHOS::Rosen::SceneSessionManager::GetInstanceCount*;
@@ -155,8 +157,6 @@
             OHOS::Rosen::SceneSessionManager::SetAlivePersistentIds*;
             OHOS::Rosen::SceneSessionManager::SetAppDragResizeTypeInner*;
             OHOS::Rosen::SceneSessionManager::SetAppForceLandscapeConfig*;
-            OHOS::Rosen::SceneSessionManager::SetSelectMode*;
-            OHOS::Rosen::SceneSessionManager::GetSelectMode*;
             OHOS::Rosen::SceneSessionManager::SetBehindWindowFilterEnabled*;
             OHOS::Rosen::SceneSessionManager::SetCloseTargetFloatWindowFunc*;
             OHOS::Rosen::SceneSessionManager::SetCreateKeyboardSessionListener*;
@@ -237,7 +237,9 @@
             OHOS::Rosen::SceneSessionManagerLite::GetInstance*;
             OHOS::Rosen::SceneSessionManager::SyncFloatViewLimits*;
             OHOS::Rosen::SceneSessionManager::RegisterGetFloatViewLimitCallback*;
+            OHOS::Rosen::SceneSessionManager::ResetWantInfo*;
             OHOS::Rosen::SessionLifecycleListenerStub::OnRemoteRequest*;
+            OHOS::Rosen::SessionSurfaceListenerStub::OnRemoteRequest*;
             OHOS::Rosen::SessionRouterStackListenerStub::OnRemoteRequest*;
             OHOS::Rosen::UIEffectManager::GetInstance*;
             OHOS::Rosen::UIEffectManager::RegisterUIEffectAnimateToCallback*;
@@ -254,6 +256,7 @@
 
             VTT*OHOS::Rosen::SessionLifecycleListenerStub*;
             VTT*OHOS::Rosen::SessionRouterStackListenerStub*;
+            VTT*OHOS::Rosen::SessionSurfaceListenerStub*;
         };
     local:
     *;

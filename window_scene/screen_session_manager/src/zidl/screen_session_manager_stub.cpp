@@ -615,7 +615,20 @@ int32_t ScreenSessionManagerStub::OnRemoteRequestInner(uint32_t code, MessagePar
                 break;
             }
             ScreenId screenGroupId = INVALID_SCREEN_ID;
-            DMError ret = MakeMirrorForRecord(mainScreenIds, mirrorScreenIds, screenGroupId);
+            Rotation rotation = Rotation::ROTATION_0;
+            bool needSetRotation = false;
+            if (data.GetReadableBytes() != 0) {
+                uint32_t rotationValue = 0;
+                if (!data.ReadUint32(rotationValue) || !data.ReadBool(needSetRotation)) {
+                    TLOGE(WmsLogTag::DMS, "fail to receive rotation option in stub.");
+                    static_cast<void>(reply.WriteInt32(static_cast<int32_t>(DMError::DM_ERROR_IPC_FAILED)));
+                    static_cast<void>(reply.WriteUint64(static_cast<uint64_t>(screenGroupId)));
+                    break;
+                }
+                rotation = static_cast<Rotation>(rotationValue);
+            }
+            RotationOption rotationOption = { rotation, needSetRotation };
+            DMError ret = MakeMirrorForRecord(mainScreenIds, mirrorScreenIds, screenGroupId, rotationOption);
             static_cast<void>(reply.WriteInt32(static_cast<int32_t>(ret)));
             static_cast<void>(reply.WriteUint64(static_cast<uint64_t>(screenGroupId)));
             break;
@@ -1144,6 +1157,10 @@ int32_t ScreenSessionManagerStub::OnRemoteRequestInner(uint32_t code, MessagePar
             reply.WriteUint32(static_cast<uint32_t>(GetFoldStatus()));
             break;
         }
+        case DisplayManagerMessage::TRANS_ID_SCENE_BOARD_GET_TENT_MODE: {
+            reply.WriteUint32(static_cast<uint32_t>(GetTentModeStatus()));
+            break;
+        }
         case DisplayManagerMessage::TRANS_ID_SCENE_BOARD_GET_SUPER_FOLD_STATUS: {
             static_cast<void>(reply.WriteUint32(static_cast<uint32_t>(GetSuperFoldStatus())));
             break;
@@ -1559,6 +1576,30 @@ int32_t ScreenSessionManagerStub::OnRemoteRequestInner(uint32_t code, MessagePar
             reply.WriteBool(IsDisplayHookedByUid(uid));
             break;
         }
+        case DisplayManagerMessage::TRANS_ID_GET_SECONDARY_DISPLAY_AVAILABLE: {
+            if (!reply.WriteBool(GetSecondaryDisplayAvailable())) {
+                TLOGE(WmsLogTag::DMS, "[GetSecondaryDisplayAvailable] write result failed");
+                return ERR_INVALID_DATA;
+            }
+            break;
+        }
+        case DisplayManagerMessage::TRANS_ID_UPDATE_SECONDARY_DISPLAY_AVAILABLE: {
+            int32_t pid = 0;
+            if (!data.ReadInt32(pid)) {
+                TLOGE(WmsLogTag::DMS, "[UpdateSecondaryDisplayAvailable] read pid failed");
+                return ERR_INVALID_DATA;
+            }
+            UpdateSecondaryDisplayAvailable(pid);
+            break;
+        }
+        case DisplayManagerMessage::TRANS_ID_START_SECONDARY_DISPLAY: {
+            reply.WriteInt32(static_cast<int32_t>(StartSecondaryDisplay()));
+            break;
+        }
+        case DisplayManagerMessage::TRANS_ID_STOP_SECONDARY_DISPLAY: {
+            reply.WriteInt32(static_cast<int32_t>(StopSecondaryDisplay()));
+            break;
+        }
         case DisplayManagerMessage::TRANS_ID_GET_ALL_PHYSICAL_DISPLAY_RESOLUTION: {
             ProcGetAllDisplayPhysicalResolution(data, reply);
             break;
@@ -1692,6 +1733,10 @@ int32_t ScreenSessionManagerStub::OnRemoteRequestInner(uint32_t code, MessagePar
         }
         case DisplayManagerMessage::TRANS_ID_SET_PRIMARY_DISPLAY_SYSTEM_DPI: {
             ProcSetPrimaryDisplaySystemDpi(data, reply);
+            break;
+        }
+        case DisplayManagerMessage::TRANS_ID_SET_PRIMARY_DISPLAY_SYSTEM_DPI_WITH_SCREEN_ID: {
+            ProcSetPrimaryDisplaySystemDpiWithScreenId(data, reply);
             break;
         }
         case DisplayManagerMessage::TRANS_ID_SET_VIRTUAL_SCREEN_AUTO_ROTATION: {
@@ -1844,6 +1889,79 @@ int32_t ScreenSessionManagerStub::OnRemoteRequestInner(uint32_t code, MessagePar
             SetHoverBlockList(hoverBlockList);
             break;
         }
+        case DisplayManagerMessage::TRANS_ID_RSIO_PLUGIN_RENDER_PARAM_UPDATE: {
+            DisplayId displayId = static_cast<DisplayId>(data.ReadUint64());
+            std::vector<uint8_t> params;
+            if (!data.ReadUInt8Vector(&params)) {
+                TLOGE(WmsLogTag::DMS, "Read params failed");
+                return ERR_INVALID_DATA;
+            }
+            DMError ret = RSIOPluginRenderParamUpdate(displayId, params);
+            if (!reply.WriteInt32(static_cast<int32_t>(ret))) {
+                TLOGE(WmsLogTag::DMS, "Write ret failed!");
+            }
+            break;
+        }
+        case DisplayManagerMessage::TRANS_ID_SET_SKIP_COLOR_SPACE_CONVERSION: {
+            DisplayId displayId = static_cast<DisplayId>(data.ReadUint64());
+            bool isSkipColorSpaceConversion = data.ReadBool();
+            DMError ret = SetSkipColorSpaceConversion(displayId, isSkipColorSpaceConversion);
+            if (!reply.WriteInt32(static_cast<int32_t>(ret))) {
+                TLOGE(WmsLogTag::DMS, "write ret failed!");
+            }
+            break;
+        }
+        case DisplayManagerMessage::TRANS_ID_SCREEN_MAKE_WINDOW_MIRROR: {
+            ScreenId mainId = static_cast<ScreenId>(data.ReadUint64());
+            std::vector<uint64_t> screenIds;
+            if (!data.ReadUInt64Vector(&screenIds)) {
+                TLOGE(WmsLogTag::DMS, "fail to receive screenIds");
+                reply.WriteInt32(static_cast<int32_t>(DMError::DM_ERROR_INVALID_PARAM));
+                break;
+            }
+            WindowMirrorOption option;
+            if (!data.ReadUInt64Vector(&option.windowIds_)) {
+                TLOGE(WmsLogTag::DMS, "fail to receive windowIds");
+                reply.WriteInt32(static_cast<int32_t>(DMError::DM_ERROR_INVALID_PARAM));
+                break;
+            }
+            int32_t renderFit = data.ReadInt32();
+            option.renderFit_ = static_cast<WindowRecordFit>(renderFit);
+            DMError ret = MakeWindowMirror(mainId, screenIds, option);
+            reply.WriteInt32(static_cast<int32_t>(ret));
+            break;
+        }
+        case DisplayManagerMessage::TRANS_ID_SCREEN_STOP_WINDOW_MIRROR: {
+            std::vector<uint64_t> mirrorScreenIds;
+            if (!data.ReadUInt64Vector(&mirrorScreenIds)) {
+                TLOGE(WmsLogTag::DMS, "fail to receive mirrorScreenIds");
+                reply.WriteInt32(static_cast<int32_t>(DMError::DM_ERROR_INVALID_PARAM));
+                break;
+            }
+            DMError ret = StopWindowMirror(mirrorScreenIds);
+            reply.WriteInt32(static_cast<int32_t>(ret));
+            break;
+        }
+        case DisplayManagerMessage::TRANS_ID_SCREEN_UPDATE_WINDOW_MIRROR: {
+            ScreenId mainId = static_cast<ScreenId>(data.ReadUint64());
+            std::vector<uint64_t> screenIds;
+            if (!data.ReadUInt64Vector(&screenIds)) {
+                TLOGE(WmsLogTag::DMS, "fail to receive screenIds");
+                reply.WriteInt32(static_cast<int32_t>(DMError::DM_ERROR_INVALID_PARAM));
+                break;
+            }
+            WindowMirrorOption option;
+            if (!data.ReadUInt64Vector(&option.windowIds_)) {
+                TLOGE(WmsLogTag::DMS, "fail to receive windowIds");
+                reply.WriteInt32(static_cast<int32_t>(DMError::DM_ERROR_INVALID_PARAM));
+                break;
+            }
+            int32_t renderFit = data.ReadInt32();
+            option.renderFit_ = static_cast<WindowRecordFit>(renderFit);
+            DMError ret = UpdateWindowMirror(mainId, screenIds, option);
+            reply.WriteInt32(static_cast<int32_t>(ret));
+            break;
+        }
         default:
             TLOGW(WmsLogTag::DMS, "unknown transaction code");
             return IPCObjectStub::OnRemoteRequest(code, data, reply, option);
@@ -1949,7 +2067,8 @@ void ScreenSessionManagerStub::ProcSetVirtualScreenSecurityExemption(MessageParc
     uint32_t pid = data.ReadUint32();
     std::vector<uint64_t> windowIdList;
     data.ReadUInt64Vector(&windowIdList);
-    DMError ret = SetVirtualScreenSecurityExemption(screenId, pid, windowIdList);
+    bool exemptAll = data.ReadBool();
+    DMError ret = SetVirtualScreenSecurityExemption(screenId, pid, windowIdList, exemptAll);
     reply.WriteInt32(static_cast<int32_t>(ret));
 }
 
@@ -2088,6 +2207,27 @@ void ScreenSessionManagerStub::ProcSetPrimaryDisplaySystemDpi(MessageParcel& dat
         return;
     }
     DMError ret = SetPrimaryDisplaySystemDpi(dpi);
+    reply.WriteInt32(static_cast<int32_t>(ret));
+}
+
+void ScreenSessionManagerStub::ProcSetPrimaryDisplaySystemDpiWithScreenId(
+    MessageParcel& data, MessageParcel& reply)
+{
+    if (!SessionPermission::IsSystemCalling()) {
+        TLOGE(WmsLogTag::DMS, "only support system calling.");
+        return;
+    }
+    float dpi = INVALID_DEFAULT_DENSITY;
+    if (!data.ReadFloat(dpi)) {
+        TLOGE(WmsLogTag::DMS, "Read dpi failed.");
+        return;
+    }
+    ScreenId screenId = SCREEN_ID_INVALID;
+    if (!data.ReadUint64(screenId)) {
+        TLOGE(WmsLogTag::DMS, "Read screenId failed.");
+        return;
+    }
+    DMError ret = SetPrimaryDisplaySystemDpi(dpi, screenId);
     reply.WriteInt32(static_cast<int32_t>(ret));
 }
 

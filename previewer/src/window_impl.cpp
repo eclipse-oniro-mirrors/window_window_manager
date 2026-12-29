@@ -16,6 +16,7 @@
 #include "window_impl.h"
 
 #include <unordered_set>
+#include <cmath>
 
 #include "dm_common.h"
 #include "window_manager_hilog.h"
@@ -286,6 +287,13 @@ WMError WindowImpl::GetAvoidAreaByType(AvoidAreaType type, AvoidArea& avoidArea)
 
 WMError WindowImpl::SetWindowType(WindowType type)
 {
+    std::string errMsg;
+    return SetWindowType(type, errMsg);
+}
+
+WMError WindowImpl::SetWindowType(WindowType type, std::string& errMsg)
+{
+    errMsg.clear();
     return WMError::WM_OK;
 }
 
@@ -591,15 +599,26 @@ bool WindowImpl::IsShowWithOptions() const
     return showWithOptions_;
 }
 
-WMError WindowImpl::Show(uint32_t reason, bool withAnimation, bool withFocus)
+WMError WindowImpl::Show(uint32_t reason, bool withAnimation, bool withFocus,
+    int32_t requestId, int32_t scbRequestId)
 {
-    return Show(reason, withAnimation, withFocus, false);
+    return Show(reason, withAnimation, withFocus, false, requestId, scbRequestId);
 }
 
-WMError WindowImpl::Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach)
+WMError WindowImpl::Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
+    int32_t requestId, int32_t scbRequestId)
 {
+    std::string errMsg;
+    return Show(reason, withAnimation, withFocus, waitAttach, requestId, scbRequestId, errMsg);
+}
+
+WMError WindowImpl::Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
+    int32_t requestId, int32_t scbRequestId, std::string& errMsg)
+{
+    errMsg.clear();
     if (IsShowWithOptions()) {
         SetShowWithOptions(false);
+        errMsg = "Capability not supported when show with options";
         return WMError::WM_ERROR_DEVICE_NOT_SUPPORT;
     }
     return WMError::WM_OK;
@@ -1262,7 +1281,7 @@ void WindowImpl::SetViewportConfig(const Ace::ViewportConfig& config)
         height_ = config.Height();
         isUpdate = true;
     }
-    if (abs(density_ - config.Density()) >= 1e-6) {
+    if (std::abs(density_ - config.Density()) >= 1e-6) {
         density_ = config.Density();
         isUpdate = true;
     }
@@ -1311,7 +1330,7 @@ void WindowImpl::SetSize(int32_t width, int32_t height)
 void WindowImpl::SetDensity(float density)
 {
     WLOGFD("SetDensity : density=%{public}f", density);
-    if (abs(density_ - density) <= 0.000001) { // 0.000001: near zero.
+    if (std::abs(density_ - density) <= 0.000001) { // 0.000001: near zero.
         return;
     }
     density_ = density;

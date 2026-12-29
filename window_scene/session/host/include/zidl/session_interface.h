@@ -38,12 +38,14 @@ enum class CommonEventCommand : int32_t {
     UNLOCK_CURSOR,
     SET_RECEIVE_DRAG_EVENT,
     SET_WINDOW_SEPARATION_TOUCH_ENABLED,
+    SET_POINTER_EVENT_INTERCEPTABLE,
 };
 constexpr int32_t COMMON_EVENT_COMMAND_MAX_LENGTH = 5;
 constexpr int32_t LOCK_CURSOR_LENGTH = 2;
 constexpr int32_t UNLOCK_CURSOR_LENGTH = 1;
 constexpr int32_t SET_RECEIVE_DRAG_EVENT_LENGTH = 1;
 constexpr int32_t WINDOW_SEPARATION_TOUCH_ENABLED_LENGTH = 1;
+constexpr int32_t SET_POINTER_EVENT_INTERCEPTABLE_LENGTH = 2;
 
 class ISession : public IRemoteBroker {
 public:
@@ -572,6 +574,13 @@ public:
         const std::vector<AppExecFwk::SupportWindowMode>& supportedWindowModes) { return WSError::WS_OK; }
 
     /**
+     * @brief Start moving window.
+     *
+     * @return WSError::WS_OK on success, or appropriate error code on failure.
+     */
+    virtual WSError StartMoveWindow() { return WSError::WS_OK; }
+
+    /**
      * @brief Start moving window with options.
      *
      * @param options Options to control focus request and avoid region during this movement.
@@ -780,6 +789,10 @@ public:
         return WMError::WM_OK;
     }
     virtual WMError UnlockCursor(const std::vector<int32_t>& parameters)
+    {
+        return WMError::WM_OK;
+    }
+    virtual WMError SetPointerInterceptable(const std::vector<int32_t>& parameters)
     {
         return WMError::WM_OK;
     }

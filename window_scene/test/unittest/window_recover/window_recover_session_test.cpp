@@ -798,6 +798,46 @@ HWTEST_F(WindowRecoverSessionTest, OnSessionRecoverStateChange, TestSize.Level1)
 }
 
 /**
+ * @tc.name: OnSessionRecoverStateChange_DpiForceScale
+ * @tc.desc: Test dpi force scale state is restored to sceneSession on finish reconnect
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowRecoverSessionTest, OnSessionRecoverStateChange_DpiForceScale, TestSize.Level1)
+{
+    EXPECT_NE(nullptr, ssm_);
+    ssm_->recoverSceneSessionFunc_ = NotifyRecoverSceneSessionFuncTest;
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    property->SetPersistentId(170);
+    property->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+
+    // sceneSession not found -> hit the nullptr branch and return without crash
+    ssm_->sceneSessionMap_.clear();
+    ssm_->OnSessionRecoverStateChange(SessionRecoverState::SESSION_FINISH_RECONNECT, property);
+
+    SessionInfo info;
+    info.abilityName_ = "OnSessionRecoverStateChange_DpiForceScale";
+    info.bundleName_ = "OnSessionRecoverStateChange_DpiForceScale";
+    sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    ASSERT_NE(nullptr, sceneSession);
+    sceneSession->SetSessionProperty(property);
+    ssm_->sceneSessionMap_.insert({ 170, sceneSession });
+
+    // dpi force scale enabled -> property values are restored to sceneSession
+    property->SetIsDpiForceScale(true);
+    property->SetWindowStartDensity(2.0f);
+    ssm_->OnSessionRecoverStateChange(SessionRecoverState::SESSION_FINISH_RECONNECT, property);
+    EXPECT_TRUE(ssm_->GetSceneSession(170)->GetIsDpiForceScale());
+    EXPECT_FLOAT_EQ(ssm_->GetSceneSession(170)->GetWindowStartDensity(), 2.0f);
+
+    // dpi force scale disabled -> the restored state follows the property again
+    property->SetIsDpiForceScale(false);
+    property->SetWindowStartDensity(0.0f);
+    ssm_->OnSessionRecoverStateChange(SessionRecoverState::SESSION_FINISH_RECONNECT, property);
+    EXPECT_FALSE(ssm_->GetSceneSession(170)->GetIsDpiForceScale());
+    EXPECT_FLOAT_EQ(ssm_->GetSceneSession(170)->GetWindowStartDensity(), 0.0f);
+}
+
+/**
  * @tc.name: RegisterRecoverStateChangeListener
  * @tc.desc: normal test
  * @tc.type: FUNC
@@ -924,6 +964,41 @@ HWTEST_F(WindowRecoverSessionTest, RecoverSupportedWindowModes003, TestSize.Leve
     EXPECT_EQ(infoResult.supportedWindowModes.size(), 0);
     EXPECT_EQ(sceneSession->GetSessionInfo().supportedWindowModes.size(), 0);
     ssm_->systemConfig_.windowUIType_ = oldUIType;
+}
+
+/**
+ * @tc.name: ReconnectRestoreSelectModeAndSplitRatios
+ * @tc.desc: selectMode and split ratios are restored into session property after Reconnect
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowRecoverSessionTest, ReconnectRestoreSelectModeAndSplitRatios, TestSize.Level1)
+{
+    auto surfaceNode = CreateRSSurfaceNode();
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(nullptr, property);
+    // client-side property carries the cached force-split state back on recovery
+    property->SetSelectMode(SelectMode::SQUARE_MODE);
+    property->SetSplitRatios(0.5f, 0.6f);
+    sptr<SessionStageMocker> mockSessionStage = sptr<SessionStageMocker>::MakeSptr();
+    ASSERT_NE(nullptr, mockSessionStage);
+    sptr<TestWindowEventChannel> testWindowEventChannel = sptr<TestWindowEventChannel>::MakeSptr();
+    ASSERT_NE(nullptr, testWindowEventChannel);
+
+    // server-side property is freshly created with default values after WMS restart
+    auto sessionProperty = mainSession_->GetSessionProperty();
+    ASSERT_NE(nullptr, sessionProperty);
+    ASSERT_EQ(SelectMode::INVALID_MODE, sessionProperty->GetSelectMode());
+    auto [initWideRatio, initSquareRatio] = sessionProperty->GetSplitRatios();
+    ASSERT_FLOAT_EQ(INVALID_SPLIT_RATIO, initWideRatio);
+    ASSERT_FLOAT_EQ(INVALID_SPLIT_RATIO, initSquareRatio);
+
+    auto result = mainSession_->Reconnect(mockSessionStage, testWindowEventChannel, surfaceNode, property);
+    EXPECT_EQ(result, WSError::WS_OK);
+
+    EXPECT_EQ(SelectMode::SQUARE_MODE, sessionProperty->GetSelectMode());
+    auto [wideRatio, squareRatio] = sessionProperty->GetSplitRatios();
+    EXPECT_FLOAT_EQ(0.5f, wideRatio);
+    EXPECT_FLOAT_EQ(0.6f, squareRatio);
 }
 
 } // namespace

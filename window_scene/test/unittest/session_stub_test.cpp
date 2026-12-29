@@ -26,6 +26,7 @@
 #include "mock_message_parcel.h"
 #include "parcel/accessibility_event_info_parcel.h"
 #include "session/host/include/zidl/session_ipc_interface_code.h"
+#include "session/host/include/zidl/session_proxy.h"
 #include "session/host/include/zidl/session_stub.h"
 #include "transaction/rs_transaction.h"
 #include "want.h"
@@ -438,8 +439,9 @@ HWTEST_F(SessionStubTest, ProcessRemoteRequestTest08, TestSize.Level1)
     MessageParcel data;
     MessageParcel reply;
     MessageOption option = { MessageOption::TF_SYNC };
-    FloatingBallTemplateInfo fbTemplateInfo {{1, "fb", "fb_content", "red", "green", "blue", 0, false, 0, true, "test"},
-        nullptr};
+    FloatingBallTemplateInfo fbTemplateInfo(
+        FloatingBallTemplateBaseInfo(1, "fb", "fb_content", "red", "green", "blue", true, 0, false, 0, true, "test"),
+        nullptr);
     data.WriteParcelable(&fbTemplateInfo);
     auto res = session_->ProcessRemoteRequest(
         static_cast<uint32_t>(SessionInterfaceCode::TRANS_ID_UPDATE_FLOATING_BALL), data, reply, option);
@@ -1072,7 +1074,7 @@ HWTEST_F(SessionStubTest, HandlePendingSessionActivation, TestSize.Level1)
  * @tc.desc: sessionStub HandlePendingSessionActivation with valid splitRatioPreference value
  * @tc.type: FUNC
  */
-HWTEST_F(SessionStubTest, HandlePendingSessionActivation, TestSize.Level1)
+HWTEST_F(SessionStubTest, HandlePendingSessionActivation01, TestSize.Level1)
 {
     MessageParcel data2;
     MessageParcel reply2;
@@ -1107,6 +1109,53 @@ HWTEST_F(SessionStubTest, WindowCreateParams, TestSize.Level1)
     auto windowCreateParamsRead = std::make_shared<WindowCreateParams>();
     windowCreateParamsRead.reset(data.ReadParcelable<WindowCreateParams>());
     EXPECT_EQ(windowCreateParamsRead->animationParams->animationType, AnimationType::FADE_IN);
+}
+
+/**
+ * @tc.name: WindowCreateParamsPositionZ
+ * @tc.desc: sessionStub WindowCreateParams with positionZ round trip
+ * @tc.type: FUNC
+ */
+HWTEST_F(SessionStubTest, WindowCreateParamsPositionZ, TestSize.Level1)
+{
+    // Given: WindowCreateParams with positionZ BOTTOM
+    MessageParcel data;
+    auto windowCreateParams = std::make_shared<WindowCreateParams>();
+    ASSERT_NE(windowCreateParams, nullptr);
+    windowCreateParams->positionZ = std::make_shared<int32_t>(static_cast<int32_t>(WindowPosition::BOTTOM));
+ 
+    // When: marshal and unmarshal through the parcel
+    ASSERT_TRUE(data.WriteParcelable(windowCreateParams.get()));
+    auto windowCreateParamsRead = std::make_shared<WindowCreateParams>();
+    windowCreateParamsRead.reset(data.ReadParcelable<WindowCreateParams>());
+ 
+    // Then: positionZ survives the round trip
+    ASSERT_NE(windowCreateParamsRead, nullptr);
+    ASSERT_NE(windowCreateParamsRead->positionZ, nullptr);
+    EXPECT_EQ(*(windowCreateParamsRead->positionZ), static_cast<int32_t>(WindowPosition::BOTTOM));
+}
+ 
+/**
+ * @tc.name: WindowCreateParamsPositionZAbsent
+ * @tc.desc: sessionStub WindowCreateParams without positionZ round trip
+ * @tc.type: FUNC
+ */
+HWTEST_F(SessionStubTest, WindowCreateParamsPositionZAbsent, TestSize.Level1)
+{
+    // Given: WindowCreateParams without positionZ set
+    MessageParcel data;
+    auto windowCreateParams = std::make_shared<WindowCreateParams>();
+    ASSERT_NE(windowCreateParams, nullptr);
+    ASSERT_EQ(windowCreateParams->positionZ, nullptr);
+ 
+    // When: marshal and unmarshal through the parcel
+    ASSERT_TRUE(data.WriteParcelable(windowCreateParams.get()));
+    auto windowCreateParamsRead = std::make_shared<WindowCreateParams>();
+    windowCreateParamsRead.reset(data.ReadParcelable<WindowCreateParams>());
+ 
+    // Then: positionZ stays absent after the round trip
+    ASSERT_NE(windowCreateParamsRead, nullptr);
+    EXPECT_EQ(windowCreateParamsRead->positionZ, nullptr);
 }
 
 /**
@@ -1987,7 +2036,8 @@ HWTEST_F(SessionStubTest, HandleUpdateFloatingBall, Function | SmallTest | Level
     auto result = session_->HandleUpdateFloatingBall(data, reply);
     ASSERT_EQ(result, ERR_INVALID_DATA);
  
-    FloatingBallTemplateInfo fbTemplateInfo {{1, "fb", "fb_content", "red", true, false, 0, true, "test"}, nullptr};
+    FloatingBallTemplateInfo fbTemplateInfo(
+        FloatingBallTemplateBaseInfo(1, "fb", "fb_content", "red", "", "", true, 0, false, 0, true, "test"), nullptr);
     data.WriteParcelable(&fbTemplateInfo);
     result = session_->HandleUpdateFloatingBall(data, reply);
     ASSERT_EQ(result, ERR_NONE);
@@ -2385,8 +2435,8 @@ HWTEST_F(SessionStubTest, HandleSetFloatNavigationEnabled, TestSize.Level1)
  */
 HWTEST_F(SessionStubTest, HandleNotifyIsFullScreenInForceSplitMode, TestSize.Level1)
 {
+    sptr<SessionStubMocker> session = sptr<SessionStubMocker>::MakeSptr();
     {
-        MessageOption option;
         MessageParcel data;
         MessageParcel reply;
         MockMessageParcel::SetReadBoolErrorFlag(true);
@@ -2394,7 +2444,6 @@ HWTEST_F(SessionStubTest, HandleNotifyIsFullScreenInForceSplitMode, TestSize.Lev
         MockMessageParcel::SetReadBoolErrorFlag(false);
     }
     {
-        MessageOption option;
         MessageParcel data;
         MessageParcel reply;
         bool isFullScreen = true;
@@ -2404,12 +2453,11 @@ HWTEST_F(SessionStubTest, HandleNotifyIsFullScreenInForceSplitMode, TestSize.Lev
         MockMessageParcel::SetWriteInt32ErrorFlag(false);
     }
     {
-        MessageOption option;
         MessageParcel data;
         MessageParcel reply;
         bool isFullScreen = true;
         data.WriteBool(isFullScreen);
-        EXPECT_EQ(session->HandleNotifyIsFullScreenInForceSplitMode(code, data, reply, option), ERR_NONE);
+        EXPECT_EQ(session->HandleNotifyIsFullScreenInForceSplitMode(data, reply), ERR_NONE);
     }
 }
 
@@ -3321,6 +3369,22 @@ HWTEST_F(SessionStubTest, TestHandleSessionEventSwitchCompatibleRoundtrip01, Tes
     uint32_t errCode = reply.ReadUint32();
     EXPECT_EQ(errCode, static_cast<uint32_t>(WSError::WS_OK));
     EXPECT_EQ(capturedParam.compatibleStyleMode, compatibleStyleMode);
+}
+
+/**
+ * @tc.name: StartMoveWindowDispatchesSuccessfully
+ * @tc.desc: Verify the stub dispatches a successful start-move request.
+ * @tc.type: FUNC
+ */
+HWTEST_F(SessionStubTest, StartMoveWindowDispatchesSuccessfully, TestSize.Level1)
+{
+    auto session = sptr<SessionStubMocker>::MakeSptr();
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option(MessageOption::TF_SYNC);
+    const auto code = static_cast<uint32_t>(SessionInterfaceCode::TRANS_ID_START_MOVE_WINDOW);
+    EXPECT_CALL(*session, StartMoveWindow()).WillOnce(Return(WSError::WS_OK));
+    EXPECT_EQ(session->ProcessRemoteRequest(code, data, reply, option), ERR_NONE);
 }
 
 /**

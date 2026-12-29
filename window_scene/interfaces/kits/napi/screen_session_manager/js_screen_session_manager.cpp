@@ -1732,10 +1732,10 @@ napi_value JsScreenSessionManager::OnNotifyScreenMaskAppear(napi_env env, const 
 napi_value JsScreenSessionManager::OnSetPrimaryDisplaySystemDpi(napi_env env, napi_callback_info info)
 {
     TLOGD(WmsLogTag::DMS, "[NAPI].");
-    size_t argc = 1;
-    napi_value argv[1] = {nullptr};
+    size_t argc = ARGC_TWO;
+    napi_value argv[ARGC_TWO] = {nullptr, nullptr};
     napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-    if (argc != 1) {
+    if (argc != ARGC_ONE && argc != ARGC_TWO) {
         TLOGE(WmsLogTag::DMS, "[NAPI]Argc is invalid: %{public}zu", argc);
         napi_throw(env, CreateJsError(env, static_cast<int32_t>(WSErrorCode::WS_ERROR_INVALID_PARAM),
             "Input parameter is missing or invalid"));
@@ -1749,6 +1749,18 @@ napi_value JsScreenSessionManager::OnSetPrimaryDisplaySystemDpi(napi_env env, na
         return NapiGetUndefined(env);
     }
     float floatDpi = static_cast<float>(dpi / BASELINE_DENSITY);
+    if (argc == ARGC_TWO) {
+        int32_t screenId = INVALID_ID;
+        if (!ConvertFromJsValue(env, argv[1], screenId) || screenId < 0) {
+            TLOGE(WmsLogTag::DMS, "[NAPI]Failed to convert parameter screenId");
+            napi_throw(env, CreateJsError(env, static_cast<int32_t>(WSErrorCode::WS_ERROR_INVALID_PARAM),
+                "Input parameter is missing or invalid"));
+            return NapiGetUndefined(env);
+        }
+        ScreenSessionManagerClient::GetInstance().SetPrimaryDisplaySystemDpi(
+            floatDpi, static_cast<ScreenId>(screenId));
+        return NapiGetUndefined(env);
+    }
     ScreenSessionManagerClient::GetInstance().SetPrimaryDisplaySystemDpi(floatDpi);
     return NapiGetUndefined(env);
 }

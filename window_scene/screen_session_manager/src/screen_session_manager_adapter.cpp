@@ -25,6 +25,28 @@ namespace Rosen {
 WM_IMPLEMENT_SINGLE_INSTANCE(ScreenSessionManagerAdapter)
 #define INIT_PROXY_CHECK_RETURN() FREE_GLOBAL_LOCK_FOR_IPC()
 
+ScreenSessionManagerAdapter::ScreenSessionManagerAdapter()
+{
+    auto deathCallback = [this](const sptr<IRemoteObject>& remoteObject) {
+        ScreenSessionManager::GetInstance().OnSecondaryDisplayClientDied(remoteObject);
+        RemoveAgentDisplayInfo(remoteObject);
+    };
+    dmAgentContainer_.SetAgentDeathCallback(deathCallback);
+    dmAttributeAgentContainer_.SetAgentDeathCallback(deathCallback);
+}
+
+namespace {
+constexpr uintptr_t INVALID_AGENT_KEY = 0;
+
+uintptr_t GetAgentKey(const sptr<IDisplayManagerAgent>& agent)
+{
+    if (agent == nullptr || agent->AsObject() == nullptr) {
+        return INVALID_AGENT_KEY;
+    }
+    return reinterpret_cast<uintptr_t>(agent->AsObject().GetRefPtr());
+}
+}
+
 DMError ScreenSessionManagerAdapter::RegisterDisplayManagerAgent(
     const sptr<IDisplayManagerAgent>& displayManagerAgent,
     DisplayManagerAgentType type)
@@ -558,6 +580,24 @@ void ScreenSessionManagerAdapter::NotifyScreenMagneticStateChanged(bool isMagnet
     }
 }
 
+void ScreenSessionManagerAdapter::NotifyTentModeChanged(TentMode tentMode)
+{
+    INIT_PROXY_CHECK_RETURN();
+    TLOGNFI(WmsLogTag::DMS, "tentMode:%{public}u", static_cast<uint32_t>(tentMode));
+    auto agents = dmAgentContainer_.GetAgentsByType(DisplayManagerAgentType::TENT_MODE_CHANGED_LISTENER);
+    if (agents.empty()) {
+        TLOGE(WmsLogTag::DMS, "NotifyTentModeChanged agent is null");
+        return;
+    }
+    for (auto& agent : agents) {
+        int32_t agentPid = dmAgentContainer_.GetAgentPid(agent);
+        if (!ScreenSessionManager::GetInstance().IsFreezed(agentPid,
+            DisplayManagerAgentType::TENT_MODE_CHANGED_LISTENER)) {
+            agent->NotifyTentModeChanged(tentMode);
+        }
+    }
+}
+
 void ScreenSessionManagerAdapter::NotifyAvailableAreaChanged(DMRect area, DisplayId displayId)
 {
     INIT_PROXY_CHECK_RETURN();
@@ -681,11 +721,12 @@ void ScreenSessionManagerAdapter::OnDisplayChangeForConcurrentUser(sptr<DisplayI
 void ScreenSessionManagerAdapter::SetAgentDisplayInfo(const sptr<IDisplayManagerAgent>& agent,
     int32_t userId, DisplayId displayId)
 {
-    if (agent == nullptr) {
+    uintptr_t agentKey = GetAgentKey(agent);
+    if (agentKey == INVALID_AGENT_KEY) {
         return;
     }
     std::lock_guard<std::mutex> lock(agentDisplayInfoMapMutex_);
-    auto it = agentDisplayInfoMap_.find(agent);
+    auto it = agentDisplayInfoMap_.find(agentKey);
     if (it != agentDisplayInfoMap_.end()) {
         it->second.userId = userId;
         it->second.displayIds.insert(displayId);
@@ -693,7 +734,7 @@ void ScreenSessionManagerAdapter::SetAgentDisplayInfo(const sptr<IDisplayManager
         AgentDisplayInfo info;
         info.userId = userId;
         info.displayIds.insert(displayId);
-        agentDisplayInfoMap_[agent] = info;
+        agentDisplayInfoMap_[agentKey] = info;
     }
     TLOGD(WmsLogTag::DMS, "set agent userId: %{public}d, displayId: %{public}" PRIu64, userId, displayId);
 }
@@ -701,21 +742,66 @@ void ScreenSessionManagerAdapter::SetAgentDisplayInfo(const sptr<IDisplayManager
 AgentDisplayInfo ScreenSessionManagerAdapter::GetAgentDisplayInfo(const sptr<IDisplayManagerAgent>& agent)
 {
     std::lock_guard<std::mutex> lock(agentDisplayInfoMapMutex_);
-    auto it = agentDisplayInfoMap_.find(agent);
+    auto it = agentDisplayInfoMap_.find(GetAgentKey(agent));
     if (it != agentDisplayInfoMap_.end()) {
         return it->second;
     }
     return AgentDisplayInfo{ INVALID_USER_ID, {} };
 }
 
-void ScreenSessionManagerAdapter::RemoveAgentDisplayInfo(const sptr<IDisplayManagerAgent>& agent)
+void ScreenSessionManagerAdapter::RemoveAgentDisplayInfoIfUnregistered(const sptr<IDisplayManagerAgent>& agent)
 {
     if (agent == nullptr) {
         return;
     }
+    if (dmAgentContainer_.HasAgent(agent) || dmAttributeAgentContainer_.HasAgent(agent)) {
+        TLOGD(WmsLogTag::DMS, "agent still registered, keep display info");
+        return;
+    }
+    RemoveAgentDisplayInfo(agent->AsObject());
+}
+
+void ScreenSessionManagerAdapter::RemoveAgentDisplayInfo(const sptr<IRemoteObject>& remoteObject)
+{
+    if (remoteObject == nullptr) {
+        return;
+    }
     std::lock_guard<std::mutex> lock(agentDisplayInfoMapMutex_);
-    agentDisplayInfoMap_.erase(agent);
+    agentDisplayInfoMap_.erase(reinterpret_cast<uintptr_t>(remoteObject.GetRefPtr()));
     TLOGD(WmsLogTag::DMS, "remove agent display info mapping");
+}
+
+void ScreenSessionManagerAdapter::AddDisplayIdToUserAgents(int32_t userId, DisplayId displayId)
+{
+    if (userId == INVALID_USER_ID || displayId == DISPLAY_ID_INVALID) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(agentDisplayInfoMapMutex_);
+    uint32_t updateCount = 0;
+    for (auto& [agent, info] : agentDisplayInfoMap_) {
+        if (info.userId == userId) {
+            info.displayIds.insert(displayId);
+            updateCount++;
+        }
+    }
+    TLOGD(WmsLogTag::DMS, "add displayId: %{public}" PRIu64 " to userId: %{public}d, agent count: %{public}u",
+        displayId, userId, updateCount);
+}
+
+void ScreenSessionManagerAdapter::RemoveDisplayIdFromAllAgents(DisplayId displayId)
+{
+    if (displayId == DISPLAY_ID_INVALID) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(agentDisplayInfoMapMutex_);
+    uint32_t updateCount = 0;
+    for (auto& [agent, info] : agentDisplayInfoMap_) {
+        if (info.displayIds.erase(displayId) > 0) {
+            updateCount++;
+        }
+    }
+    TLOGD(WmsLogTag::DMS, "remove displayId: %{public}" PRIu64 " from agents, agent count: %{public}u",
+        displayId, updateCount);
 }
 
 std::set<sptr<IDisplayManagerAgent>> ScreenSessionManagerAdapter::GetFilteredAgents(DisplayManagerAgentType type,
@@ -843,6 +929,7 @@ void ScreenSessionManagerAdapter::OnDisplayCreateForConcurrentUser(sptr<DisplayI
     int32_t foregroundUserId =
         ScreenSessionManager::GetInstance().GetForegroundConcurrentUserWithVirtualScreen(displayId);
     TLOGNFI(WmsLogTag::DMS, "displayId: %{public}" PRIu64 ", UserId: %{public}d", displayId, foregroundUserId);
+    AddDisplayIdToUserAgents(foregroundUserId, displayId);
     auto agents = dmAgentContainer_.GetAgentsByType(DisplayManagerAgentType::DISPLAY_EVENT_LISTENER);
     TLOGNFI(WmsLogTag::DMS, "start, agent size: %{public}u", static_cast<uint32_t>(agents.size()));
     if (agents.empty()) {
@@ -900,6 +987,7 @@ void ScreenSessionManagerAdapter::OnScreenConnectForConcurrentUser(const sptr<Sc
         ScreenSessionManager::GetInstance().GetForegroundConcurrentUserWithVirtualScreen(displayId);
     TLOGNFI(WmsLogTag::DMS, "screenId:%{public}" PRIu64 ", displayId:%{public}" PRIu64 ", UserId:%{public}d",
         screenInfo->GetScreenId(), displayId, foregroundUserId);
+    AddDisplayIdToUserAgents(foregroundUserId, displayId);
 
     auto agents = dmAgentContainer_.GetAgentsByType(DisplayManagerAgentType::SCREEN_EVENT_LISTENER);
     if (agents.empty()) {

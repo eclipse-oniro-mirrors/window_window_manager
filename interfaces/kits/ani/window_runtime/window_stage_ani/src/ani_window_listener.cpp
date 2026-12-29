@@ -137,6 +137,27 @@ void AniWindowListener::OnAvoidAreaChanged(const AvoidArea avoidArea, AvoidAreaT
     eventHandler_->PostTask(task, __func__, 0, AppExecFwk::EventQueue::Priority::IMMEDIATE);
 }
 
+void AniWindowListener::OnAvoidAreaInsetsChanged()
+{
+    TLOGI(WmsLogTag::WMS_IMMS, "[ANI]");
+    auto task = [self = weakRef_, vm = vm_] {
+        auto thisListener = self.promote();
+        auto aniVm = AniVm(vm);
+        auto eng = aniVm.GetAniEnv();
+        if (!thisListener || !eng || !thisListener->aniCallback_) {
+            TLOGE(WmsLogTag::WMS_IMMS, "[ANI]this listener, eng or callback is nullptr");
+            return;
+        }
+        AniWindowUtils::CallAniFunctionVoid(eng, "@ohos.window.window", "runAvoidAreaInsetsChangeCallback",
+            nullptr, thisListener->aniCallback_);
+    };
+    if (!eventHandler_) {
+        TLOGE(WmsLogTag::WMS_IMMS, "get main event handler failed!");
+        return;
+    }
+    eventHandler_->PostTask(task, __func__, 0, AppExecFwk::EventQueue::Priority::IMMEDIATE);
+}
+
 void AniWindowListener::OnSystemDensityChanged(float density)
 {
     TLOGI(WmsLogTag::DEFAULT, "[ANI]");
@@ -232,7 +253,12 @@ void AniWindowListener::WindowStageLifecycleCallback(WindowStageLifecycleEventTy
 
 void AniWindowListener::AfterForeground()
 {
-    if (state_ == WindowState::STATE_INITIAL || state_ == WindowState::STATE_HIDDEN) {
+    AfterForeground(LifecycleListenerParam{});
+}
+
+void AniWindowListener::AfterForeground(LifecycleListenerParam param)
+{
+    if (state_ == WindowState::STATE_INITIAL || state_ == WindowState::STATE_HIDDEN || param.forceNotifyForeground_) {
         LifeCycleCallback(LifeCycleEventType::FOREGROUND);
         state_ = WindowState::STATE_SHOWN;
     } else {
@@ -536,6 +562,27 @@ void AniWindowListener::OnWindowHoverStateChange(bool hoverState)
         }
         AniWindowUtils::CallAniFunctionVoid(eng, "@ohos.window.window", "runWindowListenerBooleanArgCallback",
             nullptr, thisListener->aniCallback_, ani_boolean(hoverState));
+    };
+    if (!eventHandler_) {
+        TLOGE(WmsLogTag::WMS_ATTRIBUTE, "get main event handler failed!");
+        return;
+    }
+    eventHandler_->PostTask(task, __func__, 0, AppExecFwk::EventQueue::Priority::HIGH);
+}
+
+void AniWindowListener::OnWindowTentModeChange(bool isInTentMode)
+{
+    TLOGI(WmsLogTag::WMS_ATTRIBUTE, "[ANI]");
+    auto task = [self = weakRef_, vm = vm_, isInTentMode] {
+        auto thisListener = self.promote();
+        auto aniVm = AniVm(vm);
+        auto eng = aniVm.GetAniEnv();
+        if (thisListener == nullptr || eng == nullptr || thisListener->aniCallback_ == nullptr) {
+            TLOGE(WmsLogTag::WMS_ATTRIBUTE, "[ANI]this listener, eng or callback is nullptr");
+            return;
+        }
+        AniWindowUtils::CallAniFunctionVoid(eng, "@ohos.window.window", "runWindowListenerBooleanArgCallback",
+            nullptr, thisListener->aniCallback_, ani_boolean(isInTentMode));
     };
     if (!eventHandler_) {
         TLOGE(WmsLogTag::WMS_ATTRIBUTE, "get main event handler failed!");

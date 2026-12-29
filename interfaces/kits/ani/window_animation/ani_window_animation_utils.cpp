@@ -187,6 +187,30 @@ std::shared_ptr<bool> GetOptionalSharedBoolProp(ani_env* env, ani_object aniObje
     return std::make_shared<bool>(static_cast<bool>(boolValue));
 }
 
+std::shared_ptr<int32_t> GetOptionalSharedEnumProp(ani_env* env, ani_object aniObject, const char* propName)
+{
+    RETURN_IF_NULL(env, nullptr);
+    RETURN_IF_NULL(aniObject, nullptr);
+    RETURN_IF_NULL(propName, nullptr);
+ 
+    ani_ref propRef = nullptr;
+    ani_status status = env->Object_GetPropertyByName_Ref(aniObject, propName, &propRef);
+    if (status != ANI_OK) {
+        return nullptr;
+    }
+ 
+    ani_boolean isUndefined = ANI_TRUE;
+    if (env->Reference_IsUndefined(propRef, &isUndefined) != ANI_OK || isUndefined) {
+        return nullptr;
+    }
+ 
+    ani_int intValue = 0;
+    if (env->EnumItem_GetValue_Int(static_cast<ani_enum_item>(propRef), &intValue) != ANI_OK) {
+        TLOGE(WmsLogTag::DEFAULT, "[ANI] Failed to get %{public}s enum value.", propName);
+        return nullptr;
+    }
+    return std::make_shared<int32_t>(static_cast<int32_t>(intValue));
+}
 std::string GetAnimationCurveItemName(WindowAnimationCurve curve)
 {
     std::string name = "LINEAR";
@@ -725,6 +749,39 @@ bool ConvertWindowCreateParamsFromAniValue(ani_env* env, ani_object aniObject,
 
     windowCreateParams.excludeFromRecent =
         GetOptionalSharedBoolProp(env, aniObject, "excludeFromRecent");
+
+    windowCreateParams.positionZ =
+        GetOptionalSharedEnumProp(env, aniObject, "positionZ");
+    if (windowCreateParams.positionZ != nullptr &&
+        *windowCreateParams.positionZ != static_cast<int32_t>(WindowPosition::TOP) &&
+        *windowCreateParams.positionZ != static_cast<int32_t>(WindowPosition::BOTTOM)) {
+        TLOGE(WmsLogTag::WMS_HIERARCHY, "[ANI] Invalid positionZ: %{public}d, reset to TOP",
+            *windowCreateParams.positionZ);
+        windowCreateParams.positionZ =
+            std::make_shared<int32_t>(static_cast<int32_t>(WindowPosition::TOP));
+    }
+    return true;
+}
+
+bool ConvertWindowShowParamsFromAniValue(ani_env* env, ani_object aniObject, WindowShowParams& windowShowParams)
+{
+    CHECK_NULL_VALUE_RETURN_FALSE(env, "[ANI] env is null.");
+    CHECK_NULL_VALUE_RETURN_FALSE(aniObject, "[ANI] aniObject is null.");
+
+    ani_boolean isUndefined = ANI_TRUE;
+    ani_status ret = env->Reference_IsUndefined(static_cast<ani_ref>(aniObject), &isUndefined);
+    CHECK_RET_RETURN_FALSE(ret, "[ANI] Failed to check undefined for windowShowParams.");
+    if (isUndefined) {
+        TLOGE(WmsLogTag::WMS_ANIMATION, "[ANI] windowShowParams is undefined.");
+        return false;
+    }
+
+    windowShowParams.windowFocused =
+        GetOptionalBoolProp(env, aniObject, "windowFocused").value_or(true);
+    windowShowParams.raiseTop =
+        GetOptionalBoolProp(env, aniObject, "raiseTop").value_or(true);
+    TLOGD(WmsLogTag::WMS_ANIMATION, "[ANI] windowFocused: %{public}d, raiseTop: %{public}d",
+        windowShowParams.windowFocused, windowShowParams.raiseTop);
     return true;
 }
 

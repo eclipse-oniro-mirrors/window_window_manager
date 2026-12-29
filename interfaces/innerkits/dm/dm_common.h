@@ -21,6 +21,7 @@
 #include <sstream>
 #include <unordered_map>
 #include <iremote_object.h>
+#include <vector>
 
 #include <parcel.h>
 
@@ -179,6 +180,17 @@ enum class DisplaySourceMode : uint32_t {
     MIRROR = 2,
     EXTEND = 3,
     ALONE = 4,
+    SECONDARY = 5,
+};
+
+/**
+ * @brief Options for display listener registration.
+ * Used by the client to filter event callbacks: when [modes] is not empty, the callback bound
+ * with these options is invoked only if the current display source mode is in [modes];
+ * otherwise all events are notified.
+ */
+struct DisplayListenerOptions {
+    std::vector<DisplaySourceMode> modes; // empty means no filter, all events are notified
 };
 
 /**
@@ -608,6 +620,16 @@ enum class MultiScreenMode : uint32_t {
 };
 
 /**
+ * @brief Enumerates multi-screen source mode for mode memory recovery.
+ */
+enum class MultiScreenSourceMode : uint32_t {
+    SCREEN_MAIN = 0,
+    SCREEN_MIRROR = 1,
+    SCREEN_EXTEND = 2,
+    SCREEN_UNUSED = 3,
+};
+
+/**
  * @brief Enumerates the low temp mode.
  */
 enum class LowTempMode: int32_t {
@@ -711,6 +733,13 @@ struct DMRect {
     {
         return (posX_ >= a.posX_ && posY_ >= a.posY_ &&
             posX_ + width_ <= a.posX_ + a.width_ && posY_ + height_ <= a.posY_ + a.height_);
+    }
+
+    std::string ToString() const
+    {
+        std::ostringstream oss;
+        oss << "[" << posX_ << ", " << posY_ << ", " << width_ << ", " << height_ << "]";
+        return oss.str();
     }
 
     static DMRect NONE()
@@ -1038,6 +1067,7 @@ enum class DisplayModeChangeReason : uint32_t {
     SETMODE,
     FORCE_SET,
     RECOVER_FROM_CACHE_MODE,
+    SECONDARY_DISPLAY,
 };
 
 enum class ScreenClosedState : uint32_t {

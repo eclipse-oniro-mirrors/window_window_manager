@@ -13,6 +13,10 @@
  * limitations under the License.
  */
 
+#include <chrono>
+#include <future>
+#include <thread>
+
 #include <gtest/gtest.h>
 
 #include "extension_session.h"
@@ -74,6 +78,45 @@ void ExtensionSessionTest::TearDown()
 }
 
 namespace {
+class BlockingSessionStageForSyncIpc : public SessionStageMocker {
+public:
+    explicit BlockingSessionStageForSyncIpc(std::shared_future<void> unblock)
+        : unblock_(unblock) {}
+
+    WSErrorCode NotifyTransferComponentDataSync(const AAFwk::WantParams&, AAFwk::WantParams&) override
+    {
+        unblock_.wait();
+        return WSErrorCode::WS_OK;
+    }
+
+    WSError NotifyDumpInfo(const std::vector<std::string>&, std::vector<std::string>& info) override
+    {
+        unblock_.wait();
+        info.emplace_back("lateDumpInfo");
+        return WSError::WS_OK;
+    }
+
+private:
+    std::shared_future<void> unblock_;
+};
+
+class BlockingWindowEventChannelForSyncIpc : public WindowEventChannel {
+public:
+    explicit BlockingWindowEventChannelForSyncIpc(std::shared_future<void> unblock)
+        : WindowEventChannel(nullptr), unblock_(unblock) {}
+
+    WSError TransferAccessibilityDumpChildInfo(const std::vector<std::string>&,
+        std::vector<std::string>& info) override
+    {
+        unblock_.wait();
+        info.emplace_back("lateChildInfo");
+        return WSError::WS_OK;
+    }
+
+private:
+    std::shared_future<void> unblock_;
+};
+
 /**
  * @tc.name: Connect
  * @tc.desc: test function : Connect
@@ -81,11 +124,11 @@ namespace {
  */
 HWTEST_F(ExtensionSessionTest, Connect, TestSize.Level0)
 {
-    constexpr int32_t HOST_WINDOW_ID = 100;
+    constexpr int32_t hostWindowId = 100;
     SystemSessionConfig sessionConfig;
     extensionSession_->state_ = SessionState::STATE_DISCONNECT;
     sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
-    property->SetParentPersistentId(HOST_WINDOW_ID);
+    property->SetParentPersistentId(hostWindowId);
     sptr<IRemoteObject> renderSession;
     std::shared_ptr<RSSurfaceNode> surfaceNode;
     sptr<IRemoteObject> token;
@@ -94,7 +137,7 @@ HWTEST_F(ExtensionSessionTest, Connect, TestSize.Level0)
         renderSession, surfaceNode, property, token, "");
     ASSERT_EQ(res, WSError::WS_OK);
     ASSERT_NE(extensionSession_->GetSessionProperty(), nullptr);
-    EXPECT_EQ(extensionSession_->GetSessionProperty()->GetParentPersistentId(), HOST_WINDOW_ID);
+    EXPECT_EQ(extensionSession_->GetSessionProperty()->GetParentPersistentId(), hostWindowId);
 
     extensionSession_->state_ = SessionState::STATE_DISCONNECT;
     res = extensionSession_->Connect(mockSessionStage_, nullptr, nodeId, sessionConfig, renderSession,
@@ -150,18 +193,18 @@ HWTEST_F(ExtensionSessionTest, GetRSUIContext, TestSize.Level1)
         GTEST_SKIP() << "Skip test when RS client multi-instance is disabled.";
     }
 
-    constexpr int32_t HOST_WINDOW_ID = 100;
+    constexpr int32_t hostWindowId = 100;
     auto rsUIDirector = RSUIDirector::Create(nullptr);
     ASSERT_NE(rsUIDirector, nullptr);
     auto rsUIContext = rsUIDirector->GetRSUIContext();
     ASSERT_NE(rsUIContext, nullptr);
-    RSUIContextContainer::SetRSUIContext(HOST_WINDOW_ID, rsUIContext);
-    extensionSession_->GetSessionProperty()->SetParentPersistentId(HOST_WINDOW_ID);
+    RSUIContextContainer::SetRSUIContext(hostWindowId, rsUIContext);
+    extensionSession_->GetSessionProperty()->SetParentPersistentId(hostWindowId);
 
     sptr<Session> session = extensionSession_;
     EXPECT_EQ(session->GetRSUIContext(), rsUIContext);
 
-    RSUIContextContainer::RemoveRSUIContext(HOST_WINDOW_ID);
+    RSUIContextContainer::RemoveRSUIContext(hostWindowId);
 }
 
 /**
@@ -175,16 +218,16 @@ HWTEST_F(ExtensionSessionTest, GetRSUIContextFallback, TestSize.Level1)
         GTEST_SKIP() << "Skip test when RS client multi-instance is disabled.";
     }
 
-    constexpr int32_t HOST_WINDOW_ID = 101;
-    RSUIContextContainer::RemoveRSUIContext(HOST_WINDOW_ID);
-    ASSERT_EQ(RSUIContextContainer::GetRSUIContext(HOST_WINDOW_ID), nullptr);
+    constexpr int32_t hostWindowId = 101;
+    RSUIContextContainer::RemoveRSUIContext(hostWindowId);
+    ASSERT_EQ(RSUIContextContainer::GetRSUIContext(hostWindowId), nullptr);
 
     auto rsUIDirector = RSUIDirector::Create(nullptr);
     ASSERT_NE(rsUIDirector, nullptr);
     auto fallbackRSUIContext = rsUIDirector->GetRSUIContext();
     ASSERT_NE(fallbackRSUIContext, nullptr);
 
-    extensionSession_->GetSessionProperty()->SetParentPersistentId(HOST_WINDOW_ID);
+    extensionSession_->GetSessionProperty()->SetParentPersistentId(hostWindowId);
     extensionSession_->fallbackRSUIDirector_ = rsUIDirector;
 
     sptr<Session> session = extensionSession_;
@@ -202,7 +245,7 @@ HWTEST_F(ExtensionSessionTest, GetRSUIContextFromSurfaceNode, TestSize.Level1)
         GTEST_SKIP() << "Skip test when RS client multi-instance is disabled.";
     }
 
-    constexpr int32_t HOST_WINDOW_ID = 102;
+    constexpr int32_t hostWindowId = 102;
     auto hostRSUIDirector = RSUIDirector::Create(nullptr);
     ASSERT_NE(hostRSUIDirector, nullptr);
     auto hostRSUIContext = hostRSUIDirector->GetRSUIContext();
@@ -216,15 +259,15 @@ HWTEST_F(ExtensionSessionTest, GetRSUIContextFromSurfaceNode, TestSize.Level1)
     auto surfaceNode = RSSurfaceNode::Create(config, true, surfaceRSUIContext);
     ASSERT_NE(surfaceNode, nullptr);
 
-    RSUIContextContainer::SetRSUIContext(HOST_WINDOW_ID, hostRSUIContext);
-    extensionSession_->GetSessionProperty()->SetParentPersistentId(HOST_WINDOW_ID);
+    RSUIContextContainer::SetRSUIContext(hostWindowId, hostRSUIContext);
+    extensionSession_->GetSessionProperty()->SetParentPersistentId(hostWindowId);
     extensionSession_->surfaceNode_ = surfaceNode;
 
     sptr<Session> session = extensionSession_;
     EXPECT_EQ(session->GetRSUIContext(__func__), surfaceRSUIContext);
     EXPECT_EQ(extensionSession_->GetSurfaceNode(true), surfaceNode);
 
-    RSUIContextContainer::RemoveRSUIContext(HOST_WINDOW_ID);
+    RSUIContextContainer::RemoveRSUIContext(hostWindowId);
 }
 
 /**
@@ -1024,6 +1067,222 @@ HWTEST_F(ExtensionSessionTest, NotifyDumpInfo, TestSize.Level1)
     extensionSession_->sessionStage_ = nullptr;
     res = extensionSession_->NotifyDumpInfo(params, info);
     ASSERT_EQ(WSError::WS_ERROR_NULLPTR, res);
+}
+
+/**
+ * @tc.name: ExtensionSyncIpcPendingGuard
+ * @tc.desc: test pending guard for extension sync ipcs
+ * @tc.type: FUNC
+ */
+HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcPendingGuard, TestSize.Level1)
+{
+    extensionSession_->state_ = SessionState::STATE_CONNECT;
+    extensionSession_->sessionStage_ = mockSessionStage_;
+    extensionSession_->windowEventChannel_ = mockEventChannel_;
+
+    AAFwk::WantParams wantParams;
+    AAFwk::WantParams reWantParams;
+    extensionSession_->isTransferringComponentDataSync_.store(true);
+    EXPECT_CALL(*mockSessionStage_, NotifyTransferComponentDataSync).Times(0);
+    auto res = extensionSession_->TransferComponentDataSync(wantParams, reWantParams);
+    ASSERT_EQ(res, WSErrorCode::WS_ERROR_TRANSFER_DATA_FAILED);
+    ASSERT_TRUE(extensionSession_->isTransferringComponentDataSync_.load());
+    extensionSession_->isTransferringComponentDataSync_.store(false);
+
+    std::vector<std::string> params;
+    std::vector<std::string> info { "unchanged" };
+    extensionSession_->isTransferringAccessibilityDumpChildInfo_.store(true);
+    EXPECT_CALL(*mockEventChannel_, TransferAccessibilityDumpChildInfo).Times(0);
+    WSError ret = extensionSession_->TransferAccessibilityDumpChildInfo(params, info);
+    ASSERT_EQ(ret, WSError::WS_ERROR_IPC_FAILED);
+    ASSERT_EQ(info.size(), 1u);
+    ASSERT_EQ(info[0], "unchanged");
+    ASSERT_TRUE(extensionSession_->isTransferringAccessibilityDumpChildInfo_.load());
+    extensionSession_->isTransferringAccessibilityDumpChildInfo_.store(false);
+
+    extensionSession_->isTransferringDumpInfo_.store(true);
+    EXPECT_CALL(*mockSessionStage_, NotifyDumpInfo).Times(0);
+    ret = extensionSession_->NotifyDumpInfo(params, info);
+    ASSERT_EQ(ret, WSError::WS_ERROR_IPC_FAILED);
+    ASSERT_EQ(info.size(), 1u);
+    ASSERT_EQ(info[0], "unchanged");
+    ASSERT_TRUE(extensionSession_->isTransferringDumpInfo_.load());
+    extensionSession_->isTransferringDumpInfo_.store(false);
+}
+
+/**
+ * @tc.name: ExtensionSyncIpcResultPropagation
+ * @tc.desc: test result propagation, output assignment and flag cleanup for extension sync ipcs
+ * @tc.type: FUNC
+ */
+HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcResultPropagation, TestSize.Level1)
+{
+    extensionSession_->state_ = SessionState::STATE_CONNECT;
+    extensionSession_->windowEventChannel_ = mockEventChannel_;
+
+    AAFwk::WantParams wantParams;
+    AAFwk::WantParams reWantParams;
+    extensionSession_->sessionStage_ = nullptr;
+    auto res = extensionSession_->TransferComponentDataSync(wantParams, reWantParams);
+    ASSERT_EQ(res, WSErrorCode::WS_ERROR_TRANSFER_DATA_FAILED);
+
+    extensionSession_->sessionStage_ = mockSessionStage_;
+    EXPECT_CALL(*mockSessionStage_, NotifyTransferComponentDataSync)
+        .WillOnce(Return(WSErrorCode::WS_ERROR_NOT_REGISTER_SYNC_CALLBACK));
+    res = extensionSession_->TransferComponentDataSync(wantParams, reWantParams);
+    ASSERT_EQ(res, WSErrorCode::WS_ERROR_NOT_REGISTER_SYNC_CALLBACK);
+    ASSERT_FALSE(extensionSession_->isTransferringComponentDataSync_.load());
+
+    std::vector<std::string> params { "param" };
+    std::vector<std::string> info;
+    EXPECT_CALL(*mockEventChannel_, TransferAccessibilityDumpChildInfo)
+        .WillOnce([](const std::vector<std::string>&, std::vector<std::string>& out) {
+            out.emplace_back("childInfo");
+            return WSError::WS_OK;
+        });
+    WSError ret = extensionSession_->TransferAccessibilityDumpChildInfo(params, info);
+    ASSERT_EQ(ret, WSError::WS_OK);
+    ASSERT_EQ(info.size(), 1u);
+    ASSERT_EQ(info[0], "childInfo");
+    ASSERT_FALSE(extensionSession_->isTransferringAccessibilityDumpChildInfo_.load());
+
+    info.clear();
+    EXPECT_CALL(*mockSessionStage_, NotifyDumpInfo)
+        .WillOnce([](const std::vector<std::string>&, std::vector<std::string>& out) {
+            out.emplace_back("dumpInfo");
+            return WSError::WS_OK;
+        });
+    ret = extensionSession_->NotifyDumpInfo(params, info);
+    ASSERT_EQ(ret, WSError::WS_OK);
+    ASSERT_EQ(info.size(), 1u);
+    ASSERT_EQ(info[0], "dumpInfo");
+    ASSERT_FALSE(extensionSession_->isTransferringDumpInfo_.load());
+}
+
+/**
+ * @tc.name: ExtensionSyncIpcTimeoutForComponentDataSync
+ * @tc.desc: test timeout and expired session cleanup for component data sync
+ * @tc.type: FUNC
+ */
+HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcTimeoutForComponentDataSync, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "ExtensionSyncIpcTimeoutForComponentDataSync";
+    info.bundleName_ = "ExtensionSyncIpcTimeoutForComponentDataSync";
+    auto session = sptr<ExtensionSession>::MakeSptr(info);
+    ASSERT_NE(session, nullptr);
+    auto unblock = std::make_shared<std::promise<void>>();
+    auto unblockFuture = unblock->get_future().share();
+    auto stage = sptr<BlockingSessionStageForSyncIpc>::MakeSptr(unblockFuture);
+    ASSERT_NE(stage, nullptr);
+    session->state_ = SessionState::STATE_CONNECT;
+    session->sessionStage_ = stage;
+
+    AAFwk::WantParams wantParams;
+    AAFwk::WantParams reWantParams;
+    WSErrorCode ret = WSErrorCode::WS_OK;
+    std::thread thread([&ret, &session, &wantParams, &reWantParams]() {
+        ret = session->TransferComponentDataSync(wantParams, reWantParams);
+    });
+    thread.join();
+    ASSERT_EQ(ret, WSErrorCode::WS_ERROR_TRANSFER_DATA_FAILED);
+    ASSERT_FALSE(session->isTransferringComponentDataSync_.load());
+
+    wptr<BlockingSessionStageForSyncIpc> stageWeak = stage;
+    session->sessionStage_ = nullptr;
+    session = nullptr;
+    stage = nullptr;
+    unblock->set_value();
+    constexpr int32_t maxWaitTimes = 500;
+    for (int32_t i = 0; i < maxWaitTimes && stageWeak.promote() != nullptr; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    ASSERT_EQ(stageWeak.promote(), nullptr);
+}
+
+/**
+ * @tc.name: ExtensionSyncIpcTimeoutForDumpChildInfo
+ * @tc.desc: test timeout and expired session cleanup for dump child info
+ * @tc.type: FUNC
+ */
+HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcTimeoutForDumpChildInfo, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "ExtensionSyncIpcTimeoutForDumpChildInfo";
+    info.bundleName_ = "ExtensionSyncIpcTimeoutForDumpChildInfo";
+    auto session = sptr<ExtensionSession>::MakeSptr(info);
+    ASSERT_NE(session, nullptr);
+    auto unblock = std::make_shared<std::promise<void>>();
+    auto unblockFuture = unblock->get_future().share();
+    auto channel = sptr<BlockingWindowEventChannelForSyncIpc>::MakeSptr(unblockFuture);
+    ASSERT_NE(channel, nullptr);
+    session->windowEventChannel_ = channel;
+
+    std::vector<std::string> params;
+    std::vector<std::string> infoResult { "originalChildInfo" };
+    WSError ret = WSError::WS_OK;
+    std::thread thread([&ret, &session, &params, &infoResult]() {
+        ret = session->TransferAccessibilityDumpChildInfo(params, infoResult);
+    });
+    thread.join();
+    ASSERT_EQ(ret, WSError::WS_ERROR_IPC_FAILED);
+    ASSERT_EQ(infoResult.size(), 1u);
+    ASSERT_EQ(infoResult[0], "originalChildInfo");
+    ASSERT_FALSE(session->isTransferringAccessibilityDumpChildInfo_.load());
+
+    wptr<BlockingWindowEventChannelForSyncIpc> channelWeak = channel;
+    session->windowEventChannel_ = nullptr;
+    session = nullptr;
+    channel = nullptr;
+    unblock->set_value();
+    constexpr int32_t maxWaitTimes = 500;
+    for (int32_t i = 0; i < maxWaitTimes && channelWeak.promote() != nullptr; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    ASSERT_EQ(channelWeak.promote(), nullptr);
+}
+
+/**
+ * @tc.name: ExtensionSyncIpcTimeoutForDumpInfo
+ * @tc.desc: test timeout and expired session cleanup for dump info
+ * @tc.type: FUNC
+ */
+HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcTimeoutForDumpInfo, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "ExtensionSyncIpcTimeoutForDumpInfo";
+    info.bundleName_ = "ExtensionSyncIpcTimeoutForDumpInfo";
+    auto session = sptr<ExtensionSession>::MakeSptr(info);
+    ASSERT_NE(session, nullptr);
+    auto unblock = std::make_shared<std::promise<void>>();
+    auto unblockFuture = unblock->get_future().share();
+    auto stage = sptr<BlockingSessionStageForSyncIpc>::MakeSptr(unblockFuture);
+    ASSERT_NE(stage, nullptr);
+    session->state_ = SessionState::STATE_CONNECT;
+    session->sessionStage_ = stage;
+
+    std::vector<std::string> params;
+    std::vector<std::string> infoResult { "originalDumpInfo" };
+    WSError ret = WSError::WS_OK;
+    std::thread thread([&ret, &session, &params, &infoResult]() {
+        ret = session->NotifyDumpInfo(params, infoResult);
+    });
+    thread.join();
+    ASSERT_EQ(ret, WSError::WS_ERROR_IPC_FAILED);
+    ASSERT_EQ(infoResult.size(), 1u);
+    ASSERT_EQ(infoResult[0], "originalDumpInfo");
+    ASSERT_FALSE(session->isTransferringDumpInfo_.load());
+
+    wptr<BlockingSessionStageForSyncIpc> stageWeak = stage;
+    session->sessionStage_ = nullptr;
+    session = nullptr;
+    stage = nullptr;
+    unblock->set_value();
+    constexpr int32_t maxWaitTimes = 500;
+    for (int32_t i = 0; i < maxWaitTimes && stageWeak.promote() != nullptr; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    ASSERT_EQ(stageWeak.promote(), nullptr);
 }
 
 /**

@@ -366,6 +366,10 @@
             OHOS::Rosen::ScreenSessionGroup::RemoveChild*;
             OHOS::Rosen::ScreenSessionGroup::ScreenSessionGroup*;
             OHOS::Rosen::ScreenSession::GetScreenCapability*;
+            OHOS::Rosen::ScreenSession::SetWindowRecordConfig*;
+            OHOS::Rosen::ScreenSession::GetWindowRecordConfig*;
+            OHOS::Rosen::ScreenSession::ClearWindowRecordConfig*;
+            OHOS::Rosen::ScreenSession::HasWindowRecordConfig*;
         };
     local:
     *;

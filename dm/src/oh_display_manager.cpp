@@ -1125,6 +1125,7 @@ void OH_NativeDisplayManager_DestroyAllDisplays(NativeDisplayManager_DisplaysInf
         return;
     }
     if (allDisplays->displaysInfo == nullptr) {
+        TLOGE(WmsLogTag::DMS, "[DMNDK] displaysInfo is null.");
         DISPLAY_MANAGER_FREE_MEMORY(allDisplays);
         return;
     }

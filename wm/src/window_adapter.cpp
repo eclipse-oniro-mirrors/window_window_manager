@@ -165,6 +165,16 @@ WMError WindowAdapter::SetParentWindow(int32_t subWindowId, int32_t newParentWin
     return wmsProxy->SetParentWindow(subWindowId, newParentWindowId);
 }
 
+WMError WindowAdapter::BindWindowCrossProcess(int32_t subWindowId, int32_t newParentWindowId,
+    int32_t& subWindowLevel, bool& isPcAppInPad, bool& isPcAppInpadCompatibleMode)
+{
+    INIT_PROXY_CHECK_RETURN(WMError::WM_ERROR_SAMGR);
+    auto wmsProxy = GetWindowManagerServiceProxy();
+    CHECK_PROXY_RETURN_ERROR_IF_NULL(wmsProxy, WMError::WM_ERROR_SAMGR);
+    return wmsProxy->BindWindowCrossProcess(subWindowId, newParentWindowId, subWindowLevel,
+        isPcAppInPad, isPcAppInpadCompatibleMode);
+}
+
 WMError WindowAdapter::RequestFocus(uint32_t windowId)
 {
     INIT_PROXY_CHECK_RETURN(WMError::WM_ERROR_SAMGR);
@@ -375,19 +385,34 @@ WMError WindowAdapter::GetAllWindowLayoutInfo(DisplayId displayId, std::vector<s
 
 WMError WindowAdapter::GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos)
 {
+    std::string errMsg;
+    return GetAllMainWindowInfo(infos, errMsg);
+}
+
+WMError WindowAdapter::GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos, std::string& errMsg)
+{
+    errMsg.clear();
     INIT_PROXY_CHECK_RETURN(WMError::WM_ERROR_SAMGR);
     auto wmsProxy = GetWindowManagerServiceProxy();
     CHECK_PROXY_RETURN_ERROR_IF_NULL(wmsProxy, WMError::WM_ERROR_SAMGR);
-    return wmsProxy->GetAllMainWindowInfo(infos);
+    return wmsProxy->GetAllMainWindowInfo(infos, errMsg);
 }
 
 WMError WindowAdapter::GetMainWindowSnapshot(const std::vector<int32_t>& windowIds,
     const WindowSnapshotConfiguration& config, const sptr<IRemoteObject>& callback)
 {
+    std::string errMsg;
+    return GetMainWindowSnapshot(windowIds, config, callback, errMsg);
+}
+
+WMError WindowAdapter::GetMainWindowSnapshot(const std::vector<int32_t>& windowIds,
+    const WindowSnapshotConfiguration& config, const sptr<IRemoteObject>& callback, std::string& errMsg)
+{
+    errMsg.clear();
     INIT_PROXY_CHECK_RETURN(WMError::WM_ERROR_SAMGR);
     auto wmsProxy = GetWindowManagerServiceProxy();
     CHECK_PROXY_RETURN_ERROR_IF_NULL(wmsProxy, WMError::WM_ERROR_SAMGR);
-    return wmsProxy->GetMainWindowSnapshot(windowIds, config, callback);
+    return wmsProxy->GetMainWindowSnapshot(windowIds, config, callback, errMsg);
 }
 
 WMError WindowAdapter::SetWindowSnapshotSkip(int32_t windowId, bool isSkip)
@@ -1203,13 +1228,14 @@ void WindowAdapter::GetFocusWindowInfoByAbilityToken(FocusChangeInfo& focusInfo,
     wmsProxy->GetFocusWindowInfoByAbilityToken(focusInfo, abilityToken);
 }
 
-WMError WindowAdapter::UpdateSessionAvoidAreaListener(int32_t persistentId, bool haveListener)
+WMError WindowAdapter::UpdateSessionAvoidAreaListener(int32_t persistentId, bool haveListener,
+    AvoidAreaListenerType listenerType)
 {
     INIT_PROXY_CHECK_RETURN(WMError::WM_DO_NOTHING);
 
     auto wmsProxy = GetWindowManagerServiceProxy();
     CHECK_PROXY_RETURN_ERROR_IF_NULL(wmsProxy, WMError::WM_DO_NOTHING);
-    return static_cast<WMError>(wmsProxy->UpdateSessionAvoidAreaListener(persistentId, haveListener));
+    return static_cast<WMError>(wmsProxy->UpdateSessionAvoidAreaListener(persistentId, haveListener, listenerType));
 }
 
 WMError WindowAdapter::UpdateSessionTouchOutsideListener(int32_t& persistentId, bool haveListener)
@@ -1504,6 +1530,16 @@ WMError WindowAdapter::GetHostWindowRect(int32_t hostWindowId, Rect& rect, bool 
     auto wmsProxy = GetWindowManagerServiceProxy();
     CHECK_PROXY_RETURN_ERROR_IF_NULL(wmsProxy, WMError::WM_DO_NOTHING);
     return static_cast<WMError>(wmsProxy->GetHostWindowRect(hostWindowId, rect, useHookedSize));
+}
+
+WMError WindowAdapter::UpdateExtensionParent(const sptr<IRemoteObject>& token,
+    const UpdateExtensionParentParams& params, uint32_t& newSubWindowLevel)
+{
+    INIT_PROXY_CHECK_RETURN(WMError::WM_DO_NOTHING);
+
+    auto wmsProxy = GetWindowManagerServiceProxy();
+    CHECK_PROXY_RETURN_ERROR_IF_NULL(wmsProxy, WMError::WM_DO_NOTHING);
+    return static_cast<WMError>(wmsProxy->UpdateExtensionParent(token, params, newSubWindowLevel));
 }
 
 WMError WindowAdapter::GetHostGlobalScaledRect(int32_t hostWindowId, Rect& globalScaledRect, bool useHookedSize)
@@ -1925,6 +1961,48 @@ WMError WindowAdapter::UpdateOutline(const sptr<IRemoteObject>& remoteObject, co
     auto wmsProxy = GetWindowManagerServiceProxy();
     CHECK_PROXY_RETURN_ERROR_IF_NULL(wmsProxy, WMError::WM_ERROR_SAMGR);
     return wmsProxy->UpdateOutline(remoteObject, outlineParams);
+}
+
+WMError WindowAdapter::MoveById(int32_t windowId, int32_t posX, int32_t posY)
+{
+    INIT_PROXY_CHECK_RETURN(WMError::WM_ERROR_SAMGR);
+    auto wmsProxy = GetWindowManagerServiceProxy();
+    // The caller owns the target window, so no local ownership precheck here; the server
+    // enforces permission and parameter validation. A null proxy means the IPC channel is
+    // unavailable even though it was initialized, report it as an IPC failure.
+    CHECK_PROXY_RETURN_ERROR_IF_NULL(wmsProxy, WMError::WM_ERROR_IPC_FAILED);
+
+    auto ssmProxy = iface_cast<ISceneSessionManager>(wmsProxy->AsObject());
+    if (ssmProxy == nullptr) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "scene session manager proxy is null");
+        return WMError::WM_ERROR_IPC_FAILED;
+    }
+    WSErrorResult result = ssmProxy->MoveById(windowId, posX, posY);
+    WMError ret = static_cast<WMError>(result.errCode);
+    TLOGI(WmsLogTag::WMS_LAYOUT, "windowId: %{public}d, posX: %{public}d, posY: %{public}d, ret: %{public}d",
+        windowId, posX, posY, static_cast<int32_t>(ret));
+    return ret;
+}
+
+WMError WindowAdapter::ResizeById(int32_t windowId, int32_t width, int32_t height)
+{
+    INIT_PROXY_CHECK_RETURN(WMError::WM_ERROR_SAMGR);
+    auto wmsProxy = GetWindowManagerServiceProxy();
+    // The caller owns the target window, so no local ownership precheck here; the server
+    // enforces permission and parameter validation. A null proxy means the IPC channel is
+    // unavailable even though it was initialized, report it as an IPC failure.
+    CHECK_PROXY_RETURN_ERROR_IF_NULL(wmsProxy, WMError::WM_ERROR_IPC_FAILED);
+
+    auto ssmProxy = iface_cast<ISceneSessionManager>(wmsProxy->AsObject());
+    if (ssmProxy == nullptr) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "scene session manager proxy is null");
+        return WMError::WM_ERROR_IPC_FAILED;
+    }
+    WSErrorResult result = ssmProxy->ResizeById(windowId, width, height);
+    WMError ret = static_cast<WMError>(result.errCode);
+    TLOGI(WmsLogTag::WMS_LAYOUT, "windowId: %{public}d, width: %{public}d, height: %{public}d, ret: %{public}d",
+        windowId, width, height, static_cast<int32_t>(ret));
+    return ret;
 }
 } // namespace Rosen
 } // namespace OHOS

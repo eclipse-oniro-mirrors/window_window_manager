@@ -260,6 +260,7 @@ HWTEST_F(SceneSessionManagerAttributeTest, IsNeedNotifyScreenshotEvent, TestSize
     sceneSession->SetSessionState(SessionState::STATE_FOREGROUND);
     EXPECT_EQ(ssm_->IsNeedNotifyScreenshotEvent(subSession), true);
     subSession->property_->SetWindowType(WindowType::WINDOW_TYPE_DIALOG);
+    sceneSession->SetCallingPid(IPCSkeleton::GetCallingRealPid());
     EXPECT_NE(ssm_->UpdateSessionScreenshotListener(1100, false), WMError::WM_OK);
     EXPECT_EQ(ssm_->UpdateSessionScreenshotListener(sceneSession->GetPersistentId(), true), WMError::WM_OK);
     ssm_->OnScreenshot(0);
@@ -274,6 +275,20 @@ HWTEST_F(SceneSessionManagerAttributeTest, IsNeedNotifyScreenshotEvent, TestSize
     ssm_->screenshotListenerSessionSet_ = oldScreenshotListenerSessionSet;
     ssm_->sceneSessionMap_ = oldSceneSessionMap;
     ssm_->screenshotAppEventListenerSessionSet_ = oldScreenshotEventListenerSessionSet;
+}
+
+/**
+ * @tc.name: ClearSessionCachedRecords
+ * @tc.desc: test ClearSessionCachedRecords
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerAttributeTest, ClearSessionCachedRecords, TestSize.Level1)
+{
+    ASSERT_NE(nullptr, ssm_);
+    ssm_->ClearSessionCachedRecords(nullptr);
+    SessionInfo sessionInfo;
+    sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(sessionInfo, nullptr);
+    ssm_->ClearSessionCachedRecords(sceneSession);
 }
 
 /**

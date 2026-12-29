@@ -22,6 +22,7 @@
 #include <sstream>
 #include <cinttypes>
 #include <set>
+#include <map>
 
 #include "screen_edid_parse.h"
 #include "setting_observer.h"
@@ -148,6 +149,18 @@ public:
     static bool SetCustomResolution(uint32_t width, uint32_t height,
         const std::string& key = SETTING_CUSTOM_RESOLUTION_KEY);
     static bool SaveScreenCapability(const std::string& value);
+    static int32_t GetUserSetExtendDeviceDirection(const std::string& mainSerial,
+        const std::string& extendSerial);
+    static std::map<std::string, MultiScreenModeInfo> GetMultiScreenModeInfo(
+        const std::string& key = SETTING_MULTI_SCREEN_MODE_INFO_KEY);
+    static bool GetMultiScreenModeInfoPosition(MultiScreenPositionOptions& pos,
+        const std::string& inputString);
+    static bool ParseMultiScreenModeEntry(MultiScreenModeInfo& info,
+        const std::vector<std::string>& infoVector);
+    static bool ParseMultiScreenSerial(std::string& serialA, std::string& serialB,
+        const std::string& inputString);
+    static bool GetMultiScreenModeInfoMode(uint32_t& modeA, uint32_t& modeB,
+        const std::string& inputString);
 private:
     static const constexpr char* SETTING_DPI_KEY {"user_set_dpi_value"};
     static const constexpr char* SETTING_CAST_KEY {"huaweicast.data.privacy_projection_state"};
@@ -168,6 +181,10 @@ private:
     static const constexpr char* SETTING_OS_SWITCH_STATUS {"os_switch_status"};
     static const constexpr char* SETTING_CUSTOM_RESOLUTION_KEY {"user_set_custom_resolution"};
     static const constexpr char* SETTING_SCREEN_CAPABILITY_KEY {"user_set_screen_capability"};
+    static const constexpr char* SETTING_USER_SET_EXTEND_DEVICE_DIRECTION_KEY {
+        "settings.display.user_set_extend_device_direction"};
+    static const constexpr char* SETTING_MULTI_SCREEN_MODE_INFO_KEY {
+        "settings.display.user_set_multi_screen_mode_info"};
     static const constexpr uint32_t BASE_TEN = 10;
     static sptr<SettingObserver> dpiObserver_;
     static sptr<SettingObserver> offScreenRenderObserver_;

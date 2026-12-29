@@ -1138,6 +1138,7 @@ public:
      * @return WM_OK means get success, others means get failed.
      */
     WMError GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos) const;
+    WMError GetAllMainWindowInfo(std::vector<sptr<MainWindowInfo>>& infos, std::string& errMsg) const;
 
     /**
      * @brief Get main window snap shot.
@@ -1149,6 +1150,8 @@ public:
      */
     WMError GetMainWindowSnapshot(const std::vector<int32_t>& windowIds, const WindowSnapshotConfiguration& config,
         const sptr<IRemoteObject>& callback) const;
+    WMError GetMainWindowSnapshot(const std::vector<int32_t>& windowIds, const WindowSnapshotConfiguration& config,
+        const sptr<IRemoteObject>& callback, std::string& errMsg) const;
 
     /**
      * @brief Set skip flag of window snapshot.
@@ -1733,6 +1736,32 @@ public:
      * @return WM_OK means get success, others means get failed.
      */
     WMError GetFloatViewLimits(uint32_t templateType, FloatViewLimits& floatViewLimits) const;
+
+    /**
+     * @brief Move the target window to the target position. The target window must be a
+     * floating main window.
+     * @caller SA or system app
+     * @permission ohos.permission.CONTROL_DEVICE (SA calling is always allowed)
+     *
+     * @param windowId Window id of the window to be moved, must be greater than 0
+     * @param posX Target x coordinate of the window's top-left corner, in px
+     * @param posY Target y coordinate of the window's top-left corner, in px
+     * @return WM_OK means move success, others means failed.
+     */
+    WMError MoveById(int32_t windowId, int32_t posX, int32_t posY);
+
+    /**
+     * @brief Resize the target window to the specified absolute size. The target window
+     * must be a floating main window.
+     * @caller SA or system app
+     * @permission ohos.permission.CONTROL_DEVICE (SA calling is always allowed)
+     *
+     * @param windowId Window id of the window to be resized, must be greater than 0
+     * @param width New width of the window, in px, must be positive
+     * @param height New height of the window, in px, must be positive
+     * @return WM_OK means resize success, others means failed.
+     */
+    WMError ResizeById(int32_t windowId, int32_t width, int32_t height);
 
 private:
     /**

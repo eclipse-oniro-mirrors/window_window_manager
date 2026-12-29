@@ -39,6 +39,9 @@ public:
 
     bool IsNumber(std::string str);
     static bool IsConcurrentUser();
+    bool IsActivateTpCommand() const;
+    bool IsDeactivateTpCommand() const;
+    bool IsShowTpCommand() const;
     void ExecuteDumpCmd();
     void DumpEventTracker(EventTracker& tracker);
     void DumpFreezedPidList(std::set<int32_t> pidList);
@@ -47,6 +50,8 @@ public:
 private:
     void ShowHelpInfo();
     void ShowAllScreenInfo();
+    void ExecuteShowLabelCommand();
+    void ExecuteClearLabelCommand();
     void ShowClientScreenInfo();
     void ShowUserScreenRelation();
     void AppendSectionLine();
@@ -67,6 +72,9 @@ private:
     void DumpVisibleAreaDisplayInfoById(DisplayId id);
     void DumpScreenPropertyById(ScreenId id);
     void DumpDisplayUserRelation(DisplayId id);
+    void ExecuteActivateTpCommand();
+    void ExecuteDeactivateTpCommand();
+    void ExecuteShowTpCommand();
     void ExecuteInjectCmd();
     void ExecuteInjectCmd2();
     void ShowNotifyFoldStatusChangedInfo();
@@ -102,6 +110,7 @@ private:
     void SetSuperFoldHallValue(const int32_t hallVal);
     void SetSuperFoldPostureValue(const int32_t postureVal);
     void SetSuperFoldPostureAndPower(const int32_t postureVal);
+    void SetSuperFoldPowerValue(const int32_t postureVal);
     void SetSuperDisplayFoldStatus(const std::string& foldStatus, int32_t& errCode);
 private:
     const std::map<FoldStatus, std::string> statusMap_ = {

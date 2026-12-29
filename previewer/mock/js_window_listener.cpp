@@ -98,5 +98,26 @@ void JsWindowListener::OnAvoidAreaChanged(const AvoidArea avoidArea, AvoidAreaTy
         env_, std::make_unique<NapiAsyncTask>(callback, std::move(execute), std::move(complete)));
 }
 
+void JsWindowListener::OnAvoidAreaInsetsChanged()
+{
+    WLOGFD("avoidAreaInsetsChange");
+    std::unique_ptr<NapiAsyncTask::CompleteCallback> complete = std::make_unique<NapiAsyncTask::CompleteCallback>(
+        [self = weakRef_, eng = env_] (napi_env env,
+            NapiAsyncTask& task, int32_t status) {
+            auto thisListener = self.promote();
+            if (thisListener == nullptr || eng == nullptr) {
+                WLOGFE("This listener or eng is nullptr");
+                return;
+            }
+            thisListener->CallJsMethod(AVOID_AREA_INSETS_CHANGE_CB.c_str(), nullptr, 0);
+        }
+    );
+
+    napi_ref callback = nullptr;
+    std::unique_ptr<NapiAsyncTask::ExecuteCallback> execute = nullptr;
+    NapiAsyncTask::Schedule("JsWindowListener::OnAvoidAreaInsetsChanged",
+        env_, std::make_unique<NapiAsyncTask>(callback, std::move(execute), std::move(complete)));
+}
+
 } // namespace Rosen
 } // namespace OHOS

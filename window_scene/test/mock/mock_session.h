@@ -54,6 +54,7 @@ public:
     MOCK_METHOD1(RequestSessionBack, WSError(bool needMoveToBackground));
     MOCK_METHOD0(RaiseToAppTop, WSError(void));
     MOCK_METHOD3(GetAvoidAreaByType, AvoidArea(AvoidAreaType type, const WSRect& rect, int32_t apiVersion));
+    MOCK_METHOD1(GetAllAvoidAreas, WSError(std::map<AvoidAreaType, AvoidArea>& avoidAreas));
     MOCK_METHOD1(SetAspectRatio, WSError(float ratio));
     MOCK_METHOD1(ResetAspectRatio, WSError(float ratio));
     MOCK_METHOD1(OnNeedAvoid, WSError(bool status));
@@ -64,6 +65,8 @@ public:
     MOCK_METHOD1(SetDialogSessionBackGestureEnabled, WSError(bool isEnabled));
     MOCK_METHOD1(SetActive, WSError(bool active));
     MOCK_METHOD1(SyncSessionEvent, WSError(SessionEvent event));
+    MOCK_METHOD(WSError, StartMoveWindow, (), (override));
+    MOCK_METHOD(WMError, StartMovingWithOptions, (const StartMovingOptions& options), (override));
     MOCK_METHOD0(RemoveStartingWindow, WSError(void));
     MOCK_METHOD1(RemoveStartingWindow, WSError(std::string& errMsg));
     MOCK_METHOD1(GetGlobalMaximizeMode, WSError(MaximizeMode& mode));
@@ -74,6 +77,7 @@ public:
     MOCK_METHOD(WSError, ProcessPointDownSession, (int32_t x, int32_t y), (override));
     MOCK_METHOD1(UpdateFloatingBall, WMError(const FloatingBallTemplateInfo& fbTemplateInfo));
     MOCK_CONST_METHOD2(ConvertGlobalRectToRelative, WSRect(const WSRect& globalRect, DisplayId targetDisplayId));
+    void SetMockLayoutController(const sptr<LayoutController>& layoutController) { layoutController_ = layoutController; }
     MOCK_METHOD1(SetIsShowDecorInFreeMultiWindow, WSError(bool isShow));
     MOCK_METHOD(WSError, SetContentAspectRatio, (float ratio, bool isPersistent, bool needUpdateRect), (override));
     MOCK_METHOD1(GetGlobalScaledRect, WMError(Rect& globalScaledRect));

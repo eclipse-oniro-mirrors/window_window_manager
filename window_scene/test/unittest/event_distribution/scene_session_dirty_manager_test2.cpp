@@ -976,6 +976,35 @@ HWTEST_F(SceneSessionDirtyManagerTest2, UpdateWindowFlagsForWindowSeparation, Te
     manager_->UpdateWindowFlagsForWindowSeparation(session, windowInfo);
     EXPECT_NE(windowInfo.flags, 0);
 }
+
+/**
+ * @tc.name: UpdateWindowFlagsForPointerInterceptable
+ * @tc.desc: UpdateWindowFlagsForPointerInterceptable
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionDirtyManagerTest2, UpdateWindowFlagsForPointerInterceptable, TestSize.Level2)
+{
+    MMI::WindowInfo windowInfo;
+    manager_->UpdateWindowFlagsForPointerInterceptable(nullptr, windowInfo);
+    EXPECT_EQ(windowInfo.flags, 0);
+
+    SessionInfo info;
+    sptr<SceneSession> session = sptr<SceneSession>::MakeSptr(info, nullptr);
+    session->persistentId_ = 5;
+
+    // bit not set: pointer event can be intercepted, no skip-hook flag is added.
+    windowInfo.flags = 0;
+    session->SetSessionInfoAdvancedFeatureFlag(ADVANCED_FEATURE_BIT_SKIP_POINTER_EVENT_INTERCEPT, false);
+    manager_->UpdateWindowFlagsForPointerInterceptable(session, windowInfo);
+    EXPECT_EQ(windowInfo.flags, 0);
+
+    // bit set: the window skips pointer event interception, skip-hook flag is added.
+    windowInfo.flags = 0;
+    session->SetSessionInfoAdvancedFeatureFlag(ADVANCED_FEATURE_BIT_SKIP_POINTER_EVENT_INTERCEPT, true);
+    manager_->UpdateWindowFlagsForPointerInterceptable(session, windowInfo);
+    // mirror of FLAG_SKIP_HOOK.
+    EXPECT_EQ(windowInfo.flags, static_cast<int32_t>(1 << 14));
+}
 } // namespace
 } // namespace Rosen
 } // namespace OHOS

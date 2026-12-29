@@ -30,6 +30,7 @@ namespace OHOS {
 namespace {
 constexpr size_t DATA_MIN_SIZE = 2;
 constexpr size_t DATA_MAX_SIZE = 1024;
+constexpr size_t MAX_STRING_LENGTH = 64;
 }
 
 template<class T>
@@ -52,6 +53,17 @@ public:
     void OnFloatingBallStop() override {};
 
     void OnClickEvent() override {};
+};
+
+class MockFbDestroyListener : public IFbDestroyObserver {
+public:
+    MockFbDestroyListener() = default;
+    ~MockFbDestroyListener() override = default;
+
+    void OnDestroyEvent(const std::string& reason) override
+    {
+        (void)reason;
+    }
 };
 
 void CheckFbControllerFunctionsPart(sptr<FloatingBallController> controller, const uint8_t* data, size_t size)
@@ -96,7 +108,6 @@ bool DoSomethingInterestingWithMyAPI(const uint8_t* data, size_t size)
     }
 
     sptr<FbOption> option = sptr<FbOption>::MakeSptr();
-    
     std::string title = "";
     std::string content = "";
     option->SetTitle(title);
@@ -138,6 +149,81 @@ void FloatingBallManagerFuzzTest(const uint8_t* data, size_t size)
     FloatingBallManager::RemoveActiveController(controller);
 }
 
+void FloatingBallControllerStateFuzzTest(const sptr<FloatingBallController>& controller,
+    sptr<FbOption>& option, uint32_t windowId)
+{
+    controller->SetOption(option);
+    (void)controller->GetOption();
+    controller->SetBindState(true);
+    (void)controller->IsBind();
+    controller->SetBindWindowId(windowId);
+    controller->SetShowWhenCreate(true);
+    controller->SetShowWhenCreate(false);
+    controller->SetBindState(false);
+
+    (void)controller->SetInApplicationVisible(true);
+    (void)controller->SetInApplicationVisible(false);
+    (void)controller->UpdateFloatingBall(option);
+    sptr<FbOption> nullOption = nullptr;
+    (void)controller->UpdateFloatingBall(nullOption);
+    (void)controller->GetFloatingBallWindowInfo(windowId);
+    (void)controller->DestroyFloatingBallWindow("fuzz");
+    (void)controller->StopFloatingBallFromClientSingle();
+    (void)controller->StopFloatingBall("fuzz");
+    (void)controller->RestoreMainWindow(nullptr);
+}
+
+void FloatingBallControllerListenerFuzzTest(const sptr<FloatingBallController>& controller)
+{
+    auto destroyListener = sptr<MockFbDestroyListener>::MakeSptr();
+    (void)controller->RegisterFbDestroyObserver(destroyListener);
+    (void)controller->RegisterFbDestroyObserver(destroyListener);
+    (void)controller->RegisterFbDestroyObserver(nullptr);
+    controller->OnFloatingBallDestroy("fuzz");
+    (void)controller->UnRegisterFbDestroyObserver(destroyListener);
+    (void)controller->UnRegisterFbDestroyObserver(nullptr);
+    (void)controller->RegisterFbLifecycle(nullptr);
+    (void)controller->RegisterFbClickObserver(nullptr);
+    (void)controller->UnRegisterFbLifecycle(nullptr);
+    (void)controller->UnRegisterFbClickObserver(nullptr);
+}
+
+void FloatingBallControllerStartFuzzTest(const sptr<FloatingBallController>& controller,
+    sptr<FbOption>& option, const sptr<Window>& window)
+{
+    (void)controller->StartFloatingBallSingle(nullptr, true);
+    (void)controller->StartFloatingBall(option);
+    (void)controller->StartFloatingBallSingle(option, true);
+    (void)controller->StartFloatingBallSingle(option, false);
+
+    controller->UpdateMainWindow(nullptr);
+    controller->UpdateMainWindow(window);
+}
+
+void FloatingBallControllerBranchFuzzTest(const uint8_t* data, size_t size)
+{
+    if (data == nullptr || size < DATA_MIN_SIZE) {
+        return;
+    }
+    FuzzedDataProvider fdp(data, size);
+
+    sptr<Window> window = sptr<Window>::MakeSptr();
+    uint32_t windowId = fdp.ConsumeIntegral<uint32_t>();
+    sptr<FloatingBallController> controller = sptr<FloatingBallController>::MakeSptr(window, windowId, nullptr);
+    if (controller == nullptr) {
+        return;
+    }
+
+    sptr<FbOption> option = sptr<FbOption>::MakeSptr();
+    option->SetTemplate(fdp.ConsumeIntegral<uint32_t>());
+    option->SetTitle(fdp.ConsumeRandomLengthString(MAX_STRING_LENGTH));
+    option->SetContent(fdp.ConsumeRandomLengthString(MAX_STRING_LENGTH));
+
+    FloatingBallControllerStateFuzzTest(controller, option, windowId);
+    FloatingBallControllerListenerFuzzTest(controller);
+    FloatingBallControllerStartFuzzTest(controller, option, window);
+}
+
 } // namespace OHOS
 
 /* Fuzzer entry point */
@@ -146,5 +232,6 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     /* Run your code on data */
     OHOS::DoSomethingInterestingWithMyAPI(data, size);
     OHOS::FloatingBallManagerFuzzTest(data, size);
+    OHOS::FloatingBallControllerBranchFuzzTest(data, size);
     return 0;
 }

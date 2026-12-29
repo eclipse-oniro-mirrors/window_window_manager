@@ -25,7 +25,6 @@
 #include "fold_screen_state_internel.h"
 #include "common_test_utils.h"
 #include "iremote_object_mocker.h"
-#include "os_account_manager.h"
 #include "screen_session_manager_client.h"
 #include "../mock/mock_accesstoken_kit.h"
 #include "test_client.h"
@@ -51,9 +50,8 @@ std::string g_logMsg;
 void MyLogCallback(const LogType type, const LogLevel level, const unsigned int domain, const char *tag,
     const char *msg)
 {
-    g_logMsg = msg;
-}
-const bool IS_SUPPORT_PC_MODE = system::GetBoolParameter("const.window.support_window_pcmode_switch", false);
+        g_logMsg = msg;
+    }
 }
 class ScreenSessionManagerTest : public testing::Test {
 public:
@@ -233,7 +231,7 @@ HWTEST_F(ScreenSessionManagerTest, IsHook, TestSize.Level1)
     auto booltTest = ssm_->IsHook(-1);
     EXPECT_EQ(false, booltTest);
     uint32_t uid = getuid();
-    DMHookInfo dmHookInfo = createDefaultHookInfo();
+    DMHookInfo dmHookInfo = CreateDefaultHookInfo();
     booltTest = ssm_->IsHook(uid);
     EXPECT_EQ(true, booltTest);
 }
@@ -249,7 +247,7 @@ HWTEST_F(ScreenSessionManagerTest, HookRadius, TestSize.Level1)
         GTEST_SKIP();
     }
     uint32_t uid = getuid();
-    DMHookInfo dmHookInfo = createDefaultHookInfo();
+    DMHookInfo dmHookInfo = CreateDefaultHookInfo();
     ssm_->displayHookMap_[uid][0] = dmHookInfo;
     int radius = 1;
     ssm_->HookRadius(99, radius);
@@ -680,13 +678,13 @@ HWTEST_F(ScreenSessionManagerTest, InitVirtualScreen, TestSize.Level1)
     virtualOption.name_ = "InitVirtualScreen";
     sptr<ScreenSession> screenSession;
     VirtualScreenOption option;
-    ASSERT_NE(screenSession, ssm_->InitVirtualScreen(1, 2, option));
+    ASSERT_NE(screenSession, ssm_->InitVirtualScreen(1, 2, option, DEFAULT_SCREEN_ID));
     auto screenId = ssm_->CreateVirtualScreen(virtualOption, displayManagerAgent->AsObject());
     if (screenId != VIRTUAL_SCREEN_ID) {
         ASSERT_TRUE(screenId != VIRTUAL_SCREEN_ID);
     }
     screenSession =new  (std::nothrow) ScreenSession();
-    ASSERT_NE(screenSession, ssm_->InitVirtualScreen(1, 2, option));
+    ASSERT_NE(screenSession, ssm_->InitVirtualScreen(1, 2, option, DEFAULT_SCREEN_ID));
     ssm_->DestroyVirtualScreen(screenId);
 }
 
@@ -1145,14 +1143,14 @@ HWTEST_F(ScreenSessionManagerTest, CalculateStartWhenTransferState001, Function 
 {
     ScreenId mainScreenId = 1051;
     sptr<ScreenSession> staticSession = sptr<ScreenSession>::MakeSptr(mainScreenId, ScreenProperty(), 0);
-    DMRect staticScreenBounds = {{0, 0, 1920, 1080}, 0.0f, 0.0f};
+    RRect staticScreenBounds = RRect({0, 0, 1920, 1080}, 0.0f, 0.0f);
     ssm_->screenSessionMap_.insert(std::make_pair(mainScreenId, staticSession));
     staticSession->SetBounds(staticScreenBounds);
     staticSession->SetRSScreenId(mainScreenId);
     staticSession->SetStartPosition(0, 0);
     ScreenId dynamicScreenId = 1052;
     sptr<ScreenSession> dynamicSession = sptr<ScreenSession>::MakeSptr(dynamicScreenId, ScreenProperty(), 0);
-    DMRect dynamicScreenBounds = {{0, 0, 3296, 2472}, 0.0f, 0.0f};
+    RRect dynamicScreenBounds = RRect({0, 0, 3296, 2472}, 0.0f, 0.0f);
     ssm_->screenSessionMap_.insert(std::make_pair(dynamicScreenId, dynamicSession));
     dynamicSession->SetBounds(dynamicScreenBounds);
     dynamicSession->SetRSScreenId(dynamicScreenId);
@@ -1182,14 +1180,14 @@ HWTEST_F(ScreenSessionManagerTest, CalculateStartWhenTransferState002, Function 
 {
     ScreenId mainScreenId = 1051;
     sptr<ScreenSession> staticSession = sptr<ScreenSession>::MakeSptr(mainScreenId, ScreenProperty(), 0);
-    DMRect staticScreenBounds = {{0, 0, 1920, 1080}, 0.0f, 0.0f};
+    RRect staticScreenBounds = RRect({0, 0, 1920, 1080}, 0.0f, 0.0f);
     ssm_->screenSessionMap_.insert(std::make_pair(mainScreenId, staticSession));
     staticSession->SetBounds(staticScreenBounds);
     staticSession->SetRSScreenId(mainScreenId);
     staticSession->SetStartPosition(0, 0);
     ScreenId dynamicScreenId = 1052;
     sptr<ScreenSession> dynamicSession = sptr<ScreenSession>::MakeSptr(dynamicScreenId, ScreenProperty(), 0);
-    DMRect dynamicScreenBounds = {{0, 0, 3296, 2472}, 0.0f, 0.0f};
+    RRect dynamicScreenBounds = RRect({0, 0, 3296, 2472}, 0.0f, 0.0f);
     ssm_->screenSessionMap_.insert(std::make_pair(dynamicScreenId, dynamicSession));
     dynamicSession->SetBounds(dynamicScreenBounds);
     dynamicSession->SetRSScreenId(dynamicScreenId);
@@ -1219,14 +1217,14 @@ HWTEST_F(ScreenSessionManagerTest, CalculateStartWhenTransferState003, Function 
 {
     ScreenId mainScreenId = 1051;
     sptr<ScreenSession> staticSession = sptr<ScreenSession>::MakeSptr(mainScreenId, ScreenProperty(), 0);
-    DMRect staticScreenBounds = {{0, 0, 1920, 1080}, 0.0f, 0.0f};
+    RRect staticScreenBounds = RRect({0, 0, 1920, 1080}, 0.0f, 0.0f);
     ssm_->screenSessionMap_.insert(std::make_pair(mainScreenId, staticSession));
     staticSession->SetBounds(staticScreenBounds);
     staticSession->SetRSScreenId(mainScreenId);
     staticSession->SetStartPosition(0, 0);
     ScreenId dynamicScreenId = 1052;
     sptr<ScreenSession> dynamicSession = sptr<ScreenSession>::MakeSptr(dynamicScreenId, ScreenProperty(), 0);
-    DMRect dynamicScreenBounds = {{0, 0, 3296, 2472}, 0.0f, 0.0f};
+    RRect dynamicScreenBounds = RRect({0, 0, 3296, 2472}, 0.0f, 0.0f);
     ssm_->screenSessionMap_.insert(std::make_pair(dynamicScreenId, dynamicSession));
     dynamicSession->SetBounds(dynamicScreenBounds);
     dynamicSession->SetRSScreenId(dynamicScreenId);

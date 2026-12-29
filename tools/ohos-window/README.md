@@ -27,7 +27,10 @@ tools/ohos-window/
 | 子命令 | 作用 | 可选参数 | 所需权限 |
 |--------|------|----------|----------|
 | `restore-window` | 将指定主窗口恢复到前台 | `--windowId`、`--help` | `ohos.permission.CONTROL_DEVICE` |
+| `move-window` | 将指定主窗口移动到指定位置 | `--windowId`、`--posX`、`--posY`、`--help` | `ohos.permission.CONTROL_DEVICE` |
+| `resize-window` | 将指定主窗口调整到指定尺寸 | `--windowId`、`--width`、`--height`、`--help` | `ohos.permission.CONTROL_DEVICE` |
 | `list-windows` | 查询窗口信息 | `--windowId`、`--displayId`、`--filter`、`--type`、`--help` | `ohos.permission.CONTROL_DEVICE` |
+| `screenshot` | 屏幕/窗口截图（全屏/指定矩形区域/全屏排除指定窗口） | `--displayId`、`--outputPath`、`--rect`、`--excludeWindowIds`、`--windowId`、`--format`、`--help` | `ohos.permission.CUSTOM_SCREEN_CAPTURE` |
 | `--help` / `help` | 显示帮助信息 | 无 | 无 |
 
 ### restore-window 子命令参数说明
@@ -50,6 +53,25 @@ tools/ohos-window/
 | `--help` | flag | 显示 list-windows 子命令帮助信息 |
 
 > **注意**：`--filter` 与 `--type` 均可多次指定，以累加过滤条件与返回信息类别。
+
+### screenshot 子命令参数说明
+
+| 参数 | 类型 | 说明 |
+|------|------|------|
+| `--displayId <id>` | integer | 待截图的 displayId（缺省为默认屏） |
+| `--outputPath <path>` | string | 输出文件路径（缺省自动生成带时间戳文件名，位于 `/data/storage/el2/base/temp` 下）；指定时写入任意有权限访问的路径 |
+| `--rect <x,y,width,height>` | string | 仅截取屏幕指定矩形区域 |
+| `--excludeWindowIds <id1,id2,...>` | string（逗号分隔） | 全屏截图时排除指定 windowId（windowId 语义），仅支持全屏，不可与 `--rect` 组合 |
+| `--windowId <id>` | integer | 截图窗口的ID，不能与`--displayId`/`--rect`/`--excludeWindowIds`一起使用，不支持对后台和隐私窗口截图 |
+| `--format <jpeg\|png>` | string | 图片格式，支持jpeg和png，默认jpeg |
+| `--help` | flag | 显示 screenshot 子命令帮助信息 |
+
+> **注意**：
+> - 该子命令的能力对齐系统能力 `@ohos.screenshot`：全屏截图、区域截图（`screenRect`）、排除窗口截图（`blackWindowIds`）。
+> - 不带任何参数时默认全屏截图，走老接口 `GetScreenshot`（服务端 foundation 内置实现），**所有设备类型（phone/PC 等）均支持**。
+> - `--rect` 区域截图走 `GetScreenshotwithConfig`（老接口 `GetScreenshot` + 本地裁剪），**所有设备类型均支持**。
+> - `--excludeWindowIds` 走 `GetScreenCapture`（blackWindowIdList_，windowId 语义），其服务端实现仅存在于部分设备类型（如 phone）的镜像中，**在 PC 等设备上会返回失败**。
+> - `--excludeWindowIds` 与 `--rect` 互斥。
 
 ## Claw 规范遵循情况
 
@@ -105,6 +127,7 @@ ohos-window 定义了以下错误码，在命令执行失败时通过 JSON 输�
 | `ERR_DEVICE_NOT_SUPPORT` | 设备不支持 |
 | `ERR_IPC_FAILED` | IPC 通信或服务连接失败 |
 | `ERR_INVALID_OPERATION` | 当前状态不允许该操作 |
+| `ERR_WINDOW_NOT_FOUND` | 指定 windowId 的窗口不存在或已销毁 |
 
 ## 使用示例
 

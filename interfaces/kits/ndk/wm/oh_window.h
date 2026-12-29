@@ -290,7 +290,7 @@ int32_t OH_WindowManager_InjectTouchEvent(
  * @param infoList Indicates the pointer to a main window info list.
  * @param mainWindowInfoSize The size of main window info list.
  * @return Returns the status code of the execution.
- *         {@link WS_OK} the function call is successful.
+ *         {@link OK} the function call is successful.
  *         {@link WINDOW_MANAGER_ERRORCODE_NO_PERMISSION} permission verification failed.
  *         {@link WINDOW_MANAGER_ERRORCODE_DEVICE_NOT_SUPPORTED} capability not supported.
  *         {@link WINDOW_MANAGER_ERRORCODE_SYSTEM_ABNORMAL} the window manager service works abnormally.
@@ -326,7 +326,7 @@ typedef void (*OH_WindowManager_WindowSnapshotCallback)(const OH_PixelmapNative*
  * @param config Configuration for getting snapshot.
  * @param callback Snapshot callback object.
  * @return Returns the status code of the execution.
- *         {@link WS_OK} the function call is successful.
+ *         {@link OK} the function call is successful.
  *         {@link WINDOW_MANAGER_ERRORCODE_NO_PERMISSION} permission verification failed.
  *         {@link WINDOW_MANAGER_ERRORCODE_DEVICE_NOT_SUPPORTED} capability not supported.
  *         {@link WINDOW_MANAGER_ERRORCODE_SYSTEM_ABNORMAL} the window manager service works abnormally.

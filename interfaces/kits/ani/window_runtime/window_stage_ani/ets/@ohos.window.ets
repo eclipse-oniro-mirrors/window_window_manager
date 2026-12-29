@@ -338,12 +338,38 @@ namespace window {
     bottomRect: Rect;
   }
 
+  /**
+   * Describes the avoid area insets of a window.
+   *
+   * The avoid area insets indicate the distances that window content needs to avoid from the four edges of the window.
+   * They can be directly used to adjust the padding of window content for an immersive layout.
+   *
+   * The keyboard avoid area is not included.
+   *
+   * @syscap SystemCapability.Window.SessionManager
+   * @stagemodelonly
+   * @since 26.1.0 dynamic&static
+   */
+  export interface AvoidAreaInsets {
+    left: int;
+    top: int;
+    right: int;
+    bottom: int;
+  }
+
   export class AvoidAreaInternal implements AvoidArea {
     visible: boolean;
     leftRect: Rect;
     topRect: Rect;
     rightRect: Rect;
     bottomRect: Rect;
+  }
+
+  export class AvoidAreaInsetsInternal implements AvoidAreaInsets {
+    left: int;
+    top: int;
+    right: int;
+    bottom: int;
   }
 
   export interface UIEnvAvoidAreaVP {
@@ -1793,6 +1819,7 @@ export interface WindowCreateParams {
     minimizeOnStart?: boolean;
     excludeFromDock?: boolean;
     excludeFromRecent?: boolean;
+    positionZ?: WindowPosition;
 }
 
 export class WindowCreateParamsInternal implements WindowCreateParams {
@@ -1803,6 +1830,17 @@ export class WindowCreateParamsInternal implements WindowCreateParams {
     minimizeOnStart?: boolean;
     excludeFromDock?: boolean;
     excludeFromRecent?: boolean;
+    positionZ?: WindowPosition;
+}
+
+export interface WindowShowParams {
+    windowFocused?: boolean;
+    raiseTop?: boolean;
+}
+
+export class WindowShowParamsInternal implements WindowShowParams {
+    windowFocused?: boolean;
+    raiseTop?: boolean;
 }
 
 /**
@@ -2348,6 +2386,18 @@ export interface SubWindowOptions {
    * @since 26.0.0 dynamic&static
    */
   zLevelAboveParentLoosened?: boolean;
+
+  /**
+   * Whether bind the dock icon and the hover thumbnail preview.
+   * If true, the current window will display its icon and hover thumbnail preview on the dock.
+   *
+   * @default false
+   * @type { ?boolean }
+   * @syscap SystemCapability.Window.SessionManager
+   * @stagemodelonly
+   * @since 26.1.0 dynamic&static
+   */
+  bindDock?: boolean;
 }
 
 /**
@@ -2399,7 +2449,16 @@ export enum WindowPostureMode {
  	 * @stagemodelonly
  	 * @since 26.0.0 dynamic&static
  	 */
- 	DESKTOP_MODE = 0
+ 	DESKTOP_MODE = 0,
+ 	/**
+ 	 * Tent mode. When the device is folded in tent posture (upside-down V shape) and
+ 	 * the window is fullscreen and in foreground.
+ 	 *
+ 	 * @syscap SystemCapability.Window.SessionManager
+ 	 * @stagemodelonly
+ 	 * @since 26.1.0 dynamic&static
+ 	 */
+ 	TENT_MODE = 1
 }
 
 /**
@@ -2619,6 +2678,8 @@ export class ExtConfigSubWindowOptions implements SubWindowOptions {
   maximizeSupported?: boolean;
   zLevel?: int;
   outlineEnabled?: boolean;
+  zLevelAboveParentLoosened?: boolean;
+  bindDock?: boolean;
 
   set title(value: string) {
     this.setTitle(this.nativeObj, value);
@@ -3191,6 +3252,7 @@ export class WindowInternal implements Window {
     private native clearWindowMaskSync(nativeObj: long): void;
     private native getUIContextSync(nativeObj: long): UIContext;
     private native getWindowAvoidAreaSync(nativeObj: long, type: int): AvoidArea;
+    private native getAvoidAreaInsetsSync(nativeObj: long): AvoidAreaInsets;
     private native setWindowBrightness(nativeObj: long, brightness: double): void;
     private native getWindowColorSpace(nativeObj: long): int;
     private native setWakeUpScreen(nativeObj: long, wakeUp: boolean): void;
@@ -3222,6 +3284,7 @@ export class WindowInternal implements Window {
     private native isReceiveDragEventEnabled(nativeObj: long): boolean;
     private native setSeparationTouchEnabled(nativeObj: long, enabled: boolean): void;
     private native isSeparationTouchEnabled(nativeObj: long): boolean;
+    private native setPointerInterceptable(nativeObj: long, isInterceptable: boolean): void;
     private native requestFocusSync(nativeObj: long, isFocused: boolean): void;
     private native setSubWindowModal(nativeObj: long, isModal: boolean): void;
     private native setSubWindowModalType(nativeObj: long, isModal: boolean, modalityType: int): void;
@@ -3237,6 +3300,7 @@ export class WindowInternal implements Window {
     private native showWithAnimationSync(nativeObj: long): void;
     private native getParentWindow(nativeObj: long): Window;
     private native setParentWindow(nativeObj: long, windowId: int): void;
+    private native bindWindowCrossProcess(nativeObj: long, windowId: int): void;
     private native setContentAspectRatio(
       nativeObj: long, ratio: double, isPersistent: boolean, needUpdateRect: boolean): void;
     private native attachLayoutToParentWindow(
@@ -4074,6 +4138,18 @@ export class WindowInternal implements Window {
       this.offSync(this.nativeObj, 'avoidAreaChange', callback);
     }
 
+    public getAvoidAreaInsets(): AvoidAreaInsets {
+      return this.getAvoidAreaInsetsSync(this.nativeObj);
+    }
+
+    public onAvoidAreaInsetsChange(callback: Callback<void>): void {
+      this.onSync(this.nativeObj, 'avoidAreaInsetsChange', callback);
+    }
+
+    public offAvoidAreaInsetsChange(callback?: Callback<void>): void {
+      this.offSync(this.nativeObj, 'avoidAreaInsetsChange', callback);
+    }
+
     public onDisplayIdChange(callback: Callback<long>): void {
       this.onSync(this.nativeObj, 'displayIdChange', callback);
     }
@@ -4541,6 +4617,18 @@ export class WindowInternal implements Window {
       return this.isReceiveDragEventEnabled(this.nativeObj);
     }
 
+    public setPointerInterceptable(isInterceptable: boolean): Promise<void> {
+      return new Promise<void>((resolve: (value: undefined) => void, reject: (error: BusinessError) => void): void => {
+        taskpool.execute((): void => {
+          this.setPointerInterceptable(this.nativeObj, isInterceptable);
+        }).then((ret: Any): void => {
+          resolve(undefined);
+        }).catch((err: Any): void => {
+          reject(err as BusinessError);
+        });
+      });
+    }
+
     public setSeparationTouchEnabled(enabled: boolean): Promise<void> {
       return new Promise<void>((resolve: (value: undefined) => void, reject: (error: BusinessError) => void): void => {
         taskpool.execute((): void => {
@@ -4995,6 +5083,18 @@ export class WindowInternal implements Window {
       return new Promise<void>((resolve: (value: undefined) => void, reject: (error: BusinessError) => void): void => {
         taskpool.execute((): void => {
           this.setParentWindow(this.nativeObj, windowId);
+        }).then((ret: Any) => {
+          resolve(undefined);
+        }).catch((err: Any) => {
+          reject(err as BusinessError);
+        });
+      });
+    }
+
+    public bindWindowCrossProcess(windowId: int): Promise<void> {
+      return new Promise<void>((resolve: (value: undefined) => void, reject: (error: BusinessError) => void): void => {
+        taskpool.execute((): void => {
+          this.bindWindowCrossProcess(this.nativeObj, windowId);
         }).then((ret: Any) => {
           resolve(undefined);
         }).catch((err: Any) => {
@@ -5637,6 +5737,9 @@ export interface Window {
     loadContentByName(name: string, callback: AsyncCallback<void>): void;
     onAvoidAreaChange(callback: Callback<AvoidAreaOptions>): void;
     offAvoidAreaChange(callback?: Callback<AvoidAreaOptions>): void;
+    getAvoidAreaInsets(): AvoidAreaInsets;
+    onAvoidAreaInsetsChange(callback: Callback<void>): void;
+    offAvoidAreaInsetsChange(callback?: Callback<void>): void;
     onDisplayIdChange(callback: Callback<long>): void;
     offDisplayIdChange(callback?: Callback<long>): void;
     onWindowVisibilityChange(callback: Callback<boolean>): void;
@@ -5697,6 +5800,7 @@ export interface Window {
     isReceiveDragEventEnabled(): boolean;
     setSeparationTouchEnabled(enabled: boolean): Promise<void>;
     isSeparationTouchEnabled(): boolean;
+    setPointerInterceptable(isInterceptable: boolean): Promise<void>;
     requestFocus(isFocused: boolean): Promise<void>;
     setSubWindowModal(isModal: boolean): Promise<void>;
     setSubWindowModal(isModal: boolean, modalityType: ModalityType): Promise<void>;
@@ -5713,6 +5817,7 @@ export interface Window {
     showWithAnimation(): Promise<void>;
     getParentWindow(): Window;
     setParentWindow(windowId: int): Promise<void>;
+    bindWindowCrossProcess(windowId: int): Promise<void>;
     bindDialogTarget(token: rpc.RemoteObject, deathCallback: Callback<void>): Promise<void>;
     bindDialogTarget(token: rpc.RemoteObject, deathCallback: Callback<void>,
       callback: AsyncCallback<void>): void;
@@ -6464,6 +6569,11 @@ function runSystemBarTintChangeCallback(cb: object, tint: object): void {
 function runAvoidAreaChangeCallback(cb: object, area: object, type: int): void {
   const func = cb as (data: AvoidAreaOptions) => void;
   func({type: AvoidAreaType.fromValue(type), area: area as AvoidArea});
+}
+
+function runAvoidAreaInsetsChangeCallback(cb: object): void {
+  const func = cb as () => void;
+  func();
 }
 
 function runOrientationResultCallback(promiseId: int, result: int): void {

@@ -1056,10 +1056,24 @@ HWTEST_F(SceneSessionTest3, IsDirtyDragWindow, TestSize.Level1)
     sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
     sceneSession->dirtyFlags_ = 0;
 
-    auto res = sceneSession->IsDirtyDragWindow();
-    EXPECT_EQ(res,
-              sceneSession->dirtyFlags_ & static_cast<uint32_t>(SessionUIDirtyFlag::DRAG_RECT) ||
-                  sceneSession->isDragging_);
+    const WSRect rect = {0, 0, 100, 100};
+    sceneSession->UpdateRectForDrag(rect, SizeChangeReason::DRAG, false);
+    EXPECT_TRUE(sceneSession->IsDirtyDragWindow());
+    sceneSession->ResetDirtyFlags();
+    EXPECT_FALSE(sceneSession->IsDirtyDragWindow());
+
+    sceneSession->UpdateRectForDrag(rect, SizeChangeReason::DRAG, true);
+    sceneSession->ResetDirtyFlags();
+    EXPECT_TRUE(sceneSession->IsDirtyDragWindow());
+
+    sceneSession->UpdateRectForDrag(rect, SizeChangeReason::DRAG, false);
+    EXPECT_TRUE(sceneSession->IsDirtyDragWindow());
+    sceneSession->ResetDirtyFlags();
+    EXPECT_FALSE(sceneSession->IsDirtyDragWindow());
+
+    sceneSession->UpdateRectForDrag(rect, SizeChangeReason::DRAG, true);
+    sceneSession->ResetDirtyDragFlags();
+    EXPECT_FALSE(sceneSession->IsDirtyDragWindow());
 }
 
 /**
@@ -1607,6 +1621,71 @@ HWTEST_F(SceneSessionTest3, NotifyClientToUpdateLSState, TestSize.Level1)
 
     res = sceneSession->NotifyClientToUpdateLSState(false);
     EXPECT_EQ(WSError::WS_OK, res);
+}
+
+/**
+ * @tc.name: OnSessionEvent_ModifyExcludeFromDock_ReplayAfterRegister
+ * @tc.desc: EVENT_MODIFY_EXCLUDE_FROM_DOCK is cached when callback is null and replayed after registration
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest3, OnSessionEvent_ModifyExcludeFromDock_ReplayAfterRegister, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "OnSessionEvent_ModifyExcludeFromDock_ReplayAfterRegister";
+    info.bundleName_ = "OnSessionEvent_ModifyExcludeFromDock_ReplayAfterRegister";
+    sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    ASSERT_NE(sceneSession, nullptr);
+    EXPECT_EQ(sceneSession->onSessionEvent_, nullptr);
+
+    SessionEventParam param;
+    param.isExcludeFromDockInner = true;
+    auto ret = sceneSession->OnSessionEvent(SessionEvent::EVENT_MODIFY_EXCLUDE_FROM_DOCK, param);
+    usleep(SLEEP_TIME_US);
+    EXPECT_EQ(ret, WSError::WS_OK);
+    ASSERT_TRUE(sceneSession->needNotifyIsExcludeFromDockInner_);
+
+    int32_t capturedEventId = -1;
+    bool capturedIsExcludeFromDockInner = false;
+    sceneSession->RegisterSessionEventCallback(
+        [&capturedEventId, &capturedIsExcludeFromDockInner](int32_t eventId, const SessionEventParam& eventParam) {
+            capturedEventId = eventId;
+            capturedIsExcludeFromDockInner = eventParam.isExcludeFromDockInner;
+        });
+    usleep(SLEEP_TIME_US);
+
+    EXPECT_EQ(capturedEventId, 301);
+    EXPECT_TRUE(capturedIsExcludeFromDockInner);
+    EXPECT_FALSE(sceneSession->needNotifyIsExcludeFromDockInner_);
+}
+
+/**
+ * @tc.name: OnSessionEvent_OtherEvent_NoReplayAfterRegister
+ * @tc.desc: Non EXCLUDE event is not cached and not replayed after callback registration
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest3, OnSessionEvent_OtherEvent_NoReplayAfterRegister, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "OnSessionEvent_OtherEvent_NoReplayAfterRegister";
+    info.bundleName_ = "OnSessionEvent_OtherEvent_NoReplayAfterRegister";
+    sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    ASSERT_NE(sceneSession, nullptr);
+    EXPECT_EQ(sceneSession->onSessionEvent_, nullptr);
+
+    auto ret = sceneSession->OnSessionEvent(SessionEvent::EVENT_END_MOVE);
+    usleep(SLEEP_TIME_US);
+    EXPECT_EQ(ret, WSError::WS_OK);
+    EXPECT_FALSE(sceneSession->needNotifyIsExcludeFromDockInner_);
+
+    int32_t capturedEventId = -1;
+    sceneSession->RegisterSessionEventCallback(
+        [&capturedEventId](int32_t eventId, const SessionEventParam& eventParam) {
+            capturedEventId = eventId;
+        });
+    usleep(SLEEP_TIME_US);
+
+    EXPECT_EQ(capturedEventId, -1);
+    EXPECT_FALSE(sceneSession->needNotifyIsExcludeFromDockInner_);
 }
 } // namespace
 } // namespace Rosen

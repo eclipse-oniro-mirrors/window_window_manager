@@ -56,6 +56,8 @@ public:
     MOCK_METHOD(void, OnSensorRotationChange,
         (float sensorRotation, ScreenId screenId, bool isSwitchUser), (override));
     MOCK_METHOD(void, OnScreenOrientationChange, (float screenOrientation, ScreenId screenId), (override));
+    MOCK_METHOD(void, OnScreenOrientationChangeWithOptions,
+        (float screenOrientation, const OrientationOptions& options, ScreenId screenId), (override));
     MOCK_METHOD(void, OnScreenRotationLockedChange, (bool isLocked, ScreenId screenId), (override));
     MOCK_METHOD(void, OnScreenExtendChange, (ScreenId mainScreenId, ScreenId extendScreenId), (override));
     MOCK_METHOD(void, OnHoverStatusChange, (int32_t hoverStatus, bool needRotate, ScreenId screenId), (override));
@@ -5360,12 +5362,12 @@ HWTEST_F(ScreenSessionTest, CheckAndNotifyPropertyChange, TestSize.Level1)
     g_errLog.clear();
 
     session->isNeedNotify = true;
-    session.SetIsInternal(false);
+    session->SetIsInternal(false);
     session->CheckAndNotifyPropertyChange();
     EXPECT_FALSE(g_errLog.find("It's need notify") != std::string::npos);
     g_errLog.clear();
 
-    session.SetIsInternal(true);
+    session->SetIsInternal(true);
     session->CheckAndNotifyPropertyChange();
     EXPECT_TRUE(g_errLog.find("It's need notify") != std::string::npos);
     g_errLog.clear();
@@ -5676,7 +5678,7 @@ HWTEST_F(ScreenSessionTest, GetScreenCapability, TestSize.Level1)
         ScreenSessionReason::CREATE_SESSION_FOR_REAL);
     ASSERT_NE(screenSession, nullptr);
     ScreenCapability capability;
-    DMError ret = screenSession->GetScreenCapability(capability);
+    screenSession->GetScreenCapability(capability);
     ASSERT_EQ(capability.phyWidth_, 0);
     ASSERT_EQ(capability.phyHeight_, 0);
 }

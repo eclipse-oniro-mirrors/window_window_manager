@@ -116,6 +116,35 @@ std::optional<Rect> ReadRect(MessageParcel& data)
     }
     return rect;
 }
+
+int CheckCommonEventParameters(MessageParcel& data, int32_t& command, std::vector<int32_t>& parameters)
+{
+    if (!data.ReadInt32(command)) {
+        TLOGE(WmsLogTag::WMS_EVENT, "Read size failed");
+        return ERR_INVALID_DATA;
+    }
+
+    int32_t length = 0;
+    if (!data.ReadInt32(length)) {
+        TLOGE(WmsLogTag::WMS_EVENT, "Read size failed");
+        return ERR_INVALID_DATA;
+    }
+    if (length > COMMON_EVENT_COMMAND_MAX_LENGTH || length < 0) {
+        TLOGE(WmsLogTag::WMS_EVENT, "Out of range.");
+        return ERR_INVALID_DATA;
+    }
+    parameters.emplace_back(length);
+
+    int32_t info = 0;
+    for (int i = 0; i < length; ++i) {
+        if (!data.ReadInt32(info)) {
+            TLOGE(WmsLogTag::WMS_EVENT, "Read size failed");
+            return ERR_INVALID_DATA;
+        }
+        parameters.emplace_back(info);
+    }
+    return ERR_NONE;
+}
 } // namespace
 
 int SessionStub::OnRemoteRequest(uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption& option)
@@ -325,6 +354,8 @@ int SessionStub::ProcessRemoteRequest(uint32_t code, MessageParcel& data, Messag
             return HandleChangeKeyboardEffectOption(data, reply);
         case static_cast<uint32_t>(SessionInterfaceCode::TRANS_ID_SET_WINDOW_CORNER_RADIUS):
             return HandleSetWindowCornerRadius(data, reply);
+        case static_cast<uint32_t>(SessionInterfaceCode::TRANS_ID_START_MOVE_WINDOW):
+            return HandleStartMoveWindow(data, reply);
         case static_cast<uint32_t>(SessionInterfaceCode::TRANS_ID_START_MOVING_WITH_OPTIONS):
             return HandleStartMovingWithOptions(data, reply);
         case static_cast<uint32_t>(SessionInterfaceCode::TRANS_ID_START_MOVING_WITH_COORDINATE):
@@ -546,6 +577,13 @@ int WriteCombinedCompatibleConfig(MessageParcel& reply, sptr<WindowSessionProper
     return ERR_NONE;
 }
 
+void WriteSplitRatios(MessageParcel& reply, sptr<WindowSessionProperty> property)
+{
+    auto [wideSplitRatio, squareSplitRatio] = property->GetSplitRatios();
+    reply.WriteFloat(wideSplitRatio);
+    reply.WriteFloat(squareSplitRatio);
+}
+
 int SessionStub::HandleConnect(MessageParcel& data, MessageParcel& reply)
 {
     TLOGD(WmsLogTag::WMS_LIFE, "In");
@@ -650,6 +688,7 @@ int SessionStub::HandleConnect(MessageParcel& data, MessageParcel& reply)
         reply.WriteBool(property->GetForceSplitEnable());
         HookWindowInfo hookWindowInfo = property->GetHookWindowInfo();
         reply.WriteParcelable(&hookWindowInfo);
+        WriteSplitRatios(reply, property);
         reply.WriteParcelable(property->GetCompatibleModeProperty());
         reply.WriteBool(property->GetUseControlState());
         reply.WriteString(property->GetAncoRealBundleName());
@@ -987,6 +1026,18 @@ int SessionStub::HandleChangeSessionVisibilityWithStatusBar(MessageParcel& data,
     if (!data.ReadBool(visible)) {
         TLOGE(WmsLogTag::WMS_LIFE, "Read visible failed.");
         return ERR_INVALID_DATA;
+    }
+    bool hasShowParams = false;
+    if (!data.ReadBool(hasShowParams)) {
+        TLOGE(WmsLogTag::WMS_LIFE, "Read hasShowParams failed.");
+        return ERR_INVALID_DATA;
+    }
+    if (hasShowParams) {
+        abilitySessionInfo->showParams.reset(data.ReadParcelable<WindowShowParams>());
+        if (abilitySessionInfo->showParams == nullptr) {
+            TLOGE(WmsLogTag::WMS_LIFE, "Read showParams failed.");
+            return ERR_INVALID_DATA;
+        }
     }
     WSError errCode = ChangeSessionVisibilityWithStatusBar(abilitySessionInfo, visible);
     reply.WriteUint32(static_cast<uint32_t>(errCode));
@@ -2585,6 +2636,16 @@ int SessionStub::HandleStartMovingWithOptions(MessageParcel& data, MessageParcel
     return ERR_NONE;
 }
 
+int SessionStub::HandleStartMoveWindow(MessageParcel& data, MessageParcel& reply)
+{
+    WSError errCode = StartMoveWindow();
+    if (!reply.WriteInt32(static_cast<int32_t>(errCode))) {
+        TLOGE(WmsLogTag::WMS_LAYOUT, "Failed to write errCode.");
+        return IPC_STUB_WRITE_PARCEL_ERR;
+    }
+    return ERR_NONE;
+}
+
 int SessionStub::HandleStartMovingWithCoordinate(MessageParcel& data, MessageParcel& reply)
 {
     int32_t offsetX;
@@ -3029,30 +3090,9 @@ int SessionStub::HandleRestartApp(MessageParcel& data, MessageParcel& reply)
 int SessionStub::HandleSendCommonEvent(MessageParcel& data, MessageParcel& reply)
 {
     int32_t command = 0;
-    if (!data.ReadInt32(command)) {
-        TLOGE(WmsLogTag::WMS_EVENT, "Read size failed");
-        return ERR_INVALID_DATA;
-    }
-
     std::vector<int32_t> parameters;
-    int32_t length = 0;
-    if (!data.ReadInt32(length)) {
-        TLOGE(WmsLogTag::WMS_EVENT, "Read size failed");
+    if (CheckCommonEventParameters(data, command, parameters) != ERR_NONE) {
         return ERR_INVALID_DATA;
-    }
-    if (length > COMMON_EVENT_COMMAND_MAX_LENGTH || length < 0) {
-        TLOGE(WmsLogTag::WMS_EVENT, "Out of range.");
-        return ERR_INVALID_DATA;
-    }
-    parameters.emplace_back(length);
-
-    int32_t info = 0;
-    for (int i = 0; i < length; i++) {
-        if (!data.ReadInt32(info)) {
-            TLOGE(WmsLogTag::WMS_EVENT, "Read size failed");
-            return ERR_INVALID_DATA;
-        }
-        parameters.emplace_back(info);
     }
 
     WMError ret = WMError::WM_ERROR_DEVICE_NOT_SUPPORT;
@@ -3068,6 +3108,9 @@ int SessionStub::HandleSendCommonEvent(MessageParcel& data, MessageParcel& reply
             break;
         case static_cast<uint32_t>(CommonEventCommand::SET_WINDOW_SEPARATION_TOUCH_ENABLED):
             ret = SetSeparationTouchEnabled(parameters);
+            break;
+        case static_cast<uint32_t>(CommonEventCommand::SET_POINTER_EVENT_INTERCEPTABLE):
+            ret = SetPointerInterceptable(parameters);
             break;
         default:
             ret = WMError::WM_ERROR_DEVICE_NOT_SUPPORT;

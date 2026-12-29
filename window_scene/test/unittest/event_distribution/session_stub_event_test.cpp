@@ -34,6 +34,7 @@ public:
     static void TearDownTestCase();
     void SetUp() override;
     void TearDown() override;
+    int SendCommonEvent(const std::vector<int32_t>& int32Caches);
     sptr<SessionStub> stub_;
 };
 
@@ -53,6 +54,16 @@ void SessionStubEventTest::SetUp()
 
 void SessionStubEventTest::TearDown()
 {
+}
+
+int SessionStubEventTest::SendCommonEvent(const std::vector<int32_t>& int32Caches)
+{
+    for (const auto value : int32Caches) {
+        MockMessageParcel::AddInt32Cache(value);
+    }
+    MessageParcel data;
+    MessageParcel reply;
+    return stub_->HandleSendCommonEvent(data, reply);
 }
 
 namespace {
@@ -83,71 +94,46 @@ HWTEST_F(SessionStubEventTest, ProcessRemoteRequest, TestSize.Level1)
  */
 HWTEST_F(SessionStubEventTest, HandleSendCommonEvent, TestSize.Level1)
 {
-    MessageParcel data;
-    MessageParcel reply;
-    
     // Failed to obtain the command.
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetReadInt32ErrorFlag(true);
-    int res = stub_->HandleSendCommonEvent(data, reply);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
+    EXPECT_EQ(SendCommonEvent({}), ERR_INVALID_DATA);
 
     // Failed to obtain the length.
-    MockMessageParcel::AddInt32Cache(static_cast<uint32_t>(CommonEventCommand::LOCK_CURSOR));
-    res = stub_->HandleSendCommonEvent(data, reply);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
+    EXPECT_EQ(SendCommonEvent({static_cast<int32_t>(CommonEventCommand::LOCK_CURSOR)}), ERR_INVALID_DATA);
 
     // Failed to obtain parameters.
-    MockMessageParcel::AddInt32Cache(static_cast<uint32_t>(CommonEventCommand::LOCK_CURSOR));
-    MockMessageParcel::AddInt32Cache(LOCK_CURSOR_LENGTH);
-    res = stub_->HandleSendCommonEvent(data, reply);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
+    EXPECT_EQ(SendCommonEvent({static_cast<int32_t>(CommonEventCommand::LOCK_CURSOR), LOCK_CURSOR_LENGTH}),
+        ERR_INVALID_DATA);
 
     // Failed to lock cursor.
     MockMessageParcel::SetWriteUint32ErrorFlag(true);
-    MockMessageParcel::AddInt32Cache(static_cast<uint32_t>(CommonEventCommand::LOCK_CURSOR));
-    MockMessageParcel::AddInt32Cache(LOCK_CURSOR_LENGTH);
-    MockMessageParcel::AddInt32Cache(1);
-    MockMessageParcel::AddInt32Cache(1);
-    res = stub_->HandleSendCommonEvent(data, reply);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
+    EXPECT_EQ(SendCommonEvent({static_cast<int32_t>(CommonEventCommand::LOCK_CURSOR), LOCK_CURSOR_LENGTH, 1, 1}),
+        ERR_INVALID_DATA);
 
     // out of range (<0)
-    MockMessageParcel::SetWriteUint32ErrorFlag(true);
-    MockMessageParcel::AddInt32Cache(static_cast<uint32_t>(CommonEventCommand::LOCK_CURSOR));
-    MockMessageParcel::AddInt32Cache(-1);
-    res = stub_->HandleSendCommonEvent(data, reply);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
+    EXPECT_EQ(SendCommonEvent({static_cast<int32_t>(CommonEventCommand::LOCK_CURSOR), -1}), ERR_INVALID_DATA);
 
     // out of range (>max)
-    MockMessageParcel::SetWriteUint32ErrorFlag(true);
-    MockMessageParcel::AddInt32Cache(static_cast<uint32_t>(CommonEventCommand::LOCK_CURSOR));
-    MockMessageParcel::AddInt32Cache(COMMON_EVENT_COMMAND_MAX_LENGTH + 1);
-    res = stub_->HandleSendCommonEvent(data, reply);
-    EXPECT_EQ(res, ERR_INVALID_DATA);
+    EXPECT_EQ(SendCommonEvent({static_cast<int32_t>(CommonEventCommand::LOCK_CURSOR),
+        COMMON_EVENT_COMMAND_MAX_LENGTH + 1}), ERR_INVALID_DATA);
 
     // lock cursor.
     MockMessageParcel::ClearAllErrorFlag();
     MockMessageParcel::SetReadInt32ErrorFlag(true);
-    MockMessageParcel::AddInt32Cache(static_cast<uint32_t>(CommonEventCommand::LOCK_CURSOR));
-    MockMessageParcel::AddInt32Cache(LOCK_CURSOR_LENGTH);
-    MockMessageParcel::AddInt32Cache(1);
-    MockMessageParcel::AddInt32Cache(1);
-    res = stub_->HandleSendCommonEvent(data, reply);
-    EXPECT_EQ(res, ERR_NONE);
+    EXPECT_EQ(SendCommonEvent({static_cast<int32_t>(CommonEventCommand::LOCK_CURSOR), LOCK_CURSOR_LENGTH, 1, 1}),
+        ERR_NONE);
 
     // unlock cursor.
-    MockMessageParcel::AddInt32Cache(static_cast<uint32_t>(CommonEventCommand::UNLOCK_CURSOR));
-    MockMessageParcel::AddInt32Cache(UNLOCK_CURSOR_LENGTH);
-    MockMessageParcel::AddInt32Cache(1);
-    res = stub_->HandleSendCommonEvent(data, reply);
-    EXPECT_EQ(res, ERR_NONE);
+    EXPECT_EQ(SendCommonEvent({static_cast<int32_t>(CommonEventCommand::UNLOCK_CURSOR), UNLOCK_CURSOR_LENGTH, 1}),
+        ERR_NONE);
+
+    // set pointer interceptable.
+    EXPECT_EQ(SendCommonEvent({static_cast<int32_t>(CommonEventCommand::SET_POINTER_EVENT_INTERCEPTABLE),
+        SET_POINTER_EVENT_INTERCEPTABLE_LENGTH, 1, 1}), ERR_NONE);
 
     // Perform default behavior.
-    MockMessageParcel::AddInt32Cache(10000);
-    MockMessageParcel::AddInt32Cache(0);
-    res = stub_->HandleSendCommonEvent(data, reply);
-    EXPECT_EQ(res, ERR_NONE);
+    EXPECT_EQ(SendCommonEvent({10000, 0}), ERR_NONE);
     MockMessageParcel::ClearAllErrorFlag();
 }
 

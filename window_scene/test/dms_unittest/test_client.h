@@ -61,7 +61,7 @@ public:
         ExtendScreenConnectStatus extendScreenConnectStatus) override {}
     bool OnExtendDisplayNodeChange(ScreenId mainScreenId, ScreenId extendScreenId) override { return true; };
     bool OnCreateScreenSessionOnly(ScreenId screenId, ScreenId rsId,
-        const std::string& name, bool isExtend) override { return true; };
+        const std::string& name, sptr<IRemoteObject> renderSession, bool isExtend) override { return true; };
     bool OnMainDisplayNodeChange(ScreenId mainScreenId, ScreenId extendScreenId,
         ScreenId extendRSId) override { return true; };
     void SetScreenCombination(ScreenId mainScreenId, ScreenId extendScreenId,
@@ -75,6 +75,12 @@ public:
     void SetDisplayNodeRSScreenId(ScreenId screenId, ScreenId rsScreenId) override {};
     void OnTransRSEvent(const sptr<RSEventDataBase>& param) override {};
     void OnScreenClosedStateChange(ScreenClosedState screenClosedState) override {};
+    WSError OnRegisterSessionSurfaceListenerChanged(const sptr<ISessionSurfaceListener>& listener,
+        const std::vector<int32_t>& persistentIdList) override { return WSError::WS_OK; }
+    WSError OnUnregisterSessionSurfaceListenerChanged(const sptr<ISessionSurfaceListener>& listener) override
+    {
+        return WSError::WS_OK;
+    }
     sptr<IRemoteObject> testPtr;
 };
 }

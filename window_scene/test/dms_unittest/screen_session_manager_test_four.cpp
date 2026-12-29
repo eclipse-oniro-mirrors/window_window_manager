@@ -25,7 +25,6 @@
 #include "fold_screen_state_internel.h"
 #include "common_test_utils.h"
 #include "iremote_object_mocker.h"
-#include "os_account_manager.h"
 #include "screen_session_manager_client.h"
 #include "../mock/mock_accesstoken_kit.h"
 #include "test_client.h"
@@ -952,16 +951,16 @@ HWTEST_F(ScreenSessionManagerTest, SetMultiScreenDefaultRelativePosition, Functi
 HWTEST_F(ScreenSessionManagerTest, ConvertEdidToString, Function | SmallTest | Level3)
 {
     ASSERT_NE(ssm_, nullptr);
-    struct BaseEdid edid = {
-        .manufacturerName_ = "abc",
-        .productCode_ = 101,
-        .serialNumber_ = 1401,
-        .weekOfManufactureOrModelYearFlag_ = 1,
-        .yearOfManufactureOrModelYear_ = 2025,
+    BaseEdid edid = {
+        .manufacturerName = "abc",
+        .productCode = 101,
+        .serialNumber = 1401,
+        .weekOfManufactureOrModelYearFlag = 1,
+        .yearOfManufactureOrModelYear = 2025,
     };
-    std::string edidInfo = edid.manufacturerName_ + std::to_string(edid.productCode_)
-        + std::to_string(edid.serialNumber_) + std::to_string(edid.weekOfManufactureOrModelYearFlag_)
-        + std::to_string(edid.yearOfManufactureOrModelYear_);
+    std::string edidInfo = edid.manufacturerName + std::to_string(edid.productCode)
+        + std::to_string(edid.serialNumber) + std::to_string(edid.weekOfManufactureOrModelYearFlag)
+        + std::to_string(edid.yearOfManufactureOrModelYear);
     std::hash<std::string> hasher;
     std::size_t hashValue = hasher(edidInfo);
     std::ostringstream oss;

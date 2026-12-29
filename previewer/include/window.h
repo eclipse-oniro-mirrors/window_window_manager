@@ -87,6 +87,15 @@ class IAvoidAreaChangedListener : virtual public RefBase {
 public:
     virtual void OnAvoidAreaChanged(const AvoidArea avoidArea, AvoidAreaType type) {}
 };
+
+/**
+ * @brief Listener for avoid area insets changes (excluding keyboard).
+ *        The callback is a void signal; caller should invoke getAvoidAreaInsets() to obtain latest insets.
+ */
+class IAvoidAreaInsetsChangedListener : virtual public RefBase {
+public:
+    virtual void OnAvoidAreaInsetsChanged() {}
+};
 class IWindowDragListener : virtual public RefBase {
 };
 class IDisplayMoveListener : virtual public RefBase {
@@ -126,6 +135,10 @@ class IWindowVisibilityChangedListener : virtual public RefBase {
 class IWindowHoverStateChangeListener : virtual public RefBase {
 public:
     virtual void OnWindowHoverStateChange(bool hoverState) {}
+};
+class IWindowTentModeChangeListener : virtual public RefBase {
+public:
+    virtual void OnWindowTentModeChange(bool isInTentMode) {}
 };
 
 using WindowVisibilityListenerSptr = sptr<IWindowVisibilityChangedListener>;
@@ -268,6 +281,7 @@ public:
     }
 
     virtual WMError SetWindowType(WindowType type) = 0;
+    virtual WMError SetWindowType(WindowType type, std::string& errMsg) = 0;
     virtual WMError SetFollowScreenChange(bool isFollowScreenChange) { return WMError::WM_ERROR_DEVICE_NOT_SUPPORT; }
     virtual WMError SetAlpha(float alpha) = 0;
     virtual WMError SetTransform(const Transform& trans) = 0;
@@ -279,6 +293,36 @@ public:
     virtual WMError GetAvoidAreaByType(AvoidAreaType type, AvoidArea& avoidArea) = 0;
     virtual WMError GetAvoidAreaByTypeIgnoringVisibility(AvoidAreaType type, AvoidArea& avoidArea,
         const Rect& rect = Rect::EMPTY_RECT) { return WMError::WM_ERROR_DEVICE_NOT_SUPPORT; }
+    /**
+     * @brief Get aggregated avoid area insets of the window (excluding keyboard).
+     *
+     * @param insets Output aggregated insets.
+     * @return WM_OK means get success, others means get failed.
+     */
+    virtual WMError GetAvoidAreaInsets(AvoidAreaInsets& insets) { return WMError::WM_OK; }
+
+    /**
+     * @brief Register avoid area insets change listener.
+     *
+     * @param listener IAvoidAreaInsetsChangedListener.
+     * @return WM_OK means register success, others means register failed.
+     */
+    virtual WMError RegisterAvoidAreaInsetsChangeListener(const sptr<IAvoidAreaInsetsChangedListener>& listener)
+    {
+        return WMError::WM_OK;
+    }
+
+    /**
+     * @brief Unregister avoid area insets change listener.
+     *
+     * @param listener IAvoidAreaInsetsChangedListener.
+     * @return WM_OK means unregister success, others means unregister failed.
+     */
+    virtual WMError UnregisterAvoidAreaInsetsChangeListener(const sptr<IAvoidAreaInsetsChangedListener>& listener)
+    {
+        return WMError::WM_OK;
+    }
+
     virtual WMError SetAvoidAreaOption(uint32_t avoidAreaOption) { return WMError::WM_OK; }
     virtual WMError GetAvoidAreaOption(uint32_t& avoidAreaOption) { return WMError::WM_OK; }
     virtual WMError UpdateSystemBarProperties(
@@ -308,8 +352,12 @@ public:
     virtual WMError Destroy() = 0;
     virtual void SetShowWithOptions(bool showWithOptions) {}
     virtual bool IsShowWithOptions() const { return false; }
-    virtual WMError Show(uint32_t reason = 0, bool withAnimation = false, bool withFocus = true) = 0;
-    virtual WMError Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach) = 0;
+    virtual WMError Show(uint32_t reason = 0, bool withAnimation = false, bool withFocus = true,
+        int32_t requestId = INVALID_REQUEST_ID, int32_t scbRequestId = INVALID_REQUEST_ID) = 0;
+    virtual WMError Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
+        int32_t requestId = INVALID_REQUEST_ID, int32_t scbRequestId = INVALID_REQUEST_ID) = 0;
+    virtual WMError Show(uint32_t reason, bool withAnimation, bool withFocus, bool waitAttach,
+        int32_t requestId, int32_t scbRequestId, std::string& errMsg) = 0;
     virtual WMError Hide(uint32_t reason = 0, bool withAnimation = false, bool isFromInnerkits = true) = 0;
     virtual WMError Hide(uint32_t reason, bool withAnimation, bool isFromInnerkits, bool waitDetach) = 0;
     virtual WMError MoveTo(int32_t x, int32_t y, bool isMoveToGlobal = false,
@@ -520,6 +568,20 @@ public:
     {
         return WMError::WM_OK;
     }
+    virtual bool GetWindowTentState()
+    {
+        return false;
+    }
+    virtual WMError RegisterWindowTentModeChangeListener(
+        const sptr<IWindowTentModeChangeListener>& listener)
+    {
+        return WMError::WM_OK;
+    }
+    virtual WMError UnregisterWindowTentModeChangeListener(
+        const sptr<IWindowTentModeChangeListener>& listener)
+    {
+        return WMError::WM_OK;
+    }
     virtual void SetUserRequestedOrientation(Orientation orientation) = 0;
     virtual Orientation GetRequestedOrientation() = 0;
     virtual WMError ConvertOrientationAndRotation(const RotationInfoType from, const RotationInfoType to,
@@ -561,6 +623,11 @@ public:
     }
 
     virtual WMError Restore() { return WMError::WM_ERROR_DEVICE_NOT_SUPPORT; }
+    virtual WMError Restore(std::string& errMsg)
+    {
+        errMsg.clear();
+        return Restore();
+    }
     virtual WMError RestoreMainWindow(const std::shared_ptr<AAFwk::WantParams>& wantParams)
     {
         return WMError::WM_ERROR_DEVICE_NOT_SUPPORT;
@@ -1295,6 +1362,22 @@ public:
     }
 
     /**
+     * @brief Bind a sub window to a cross process parent window.
+     *
+     * Only sub windows are supported, independent sub windows and UIExtension sub windows
+     * are not, the new parent window must be a main window created by the same bundle in
+     * another process.
+     *
+     * @param newParentWindowId new parent window id in another process.
+     * @param errMsg error message when bind parent window failed.
+     * @return WM_OK means bind parent window success, others means failed.
+     */
+    virtual WMError BindWindowCrossProcess(int32_t newParentWindowId, std::string& errMsg)
+    {
+        return WMError::WM_ERROR_DEVICE_NOT_SUPPORT;
+    }
+
+    /**
      * @brief Get the parent window of a sub window.
      *
      * @param parentWindow parent window.
@@ -1532,6 +1615,19 @@ public:
      * @brief Destroy window ui content
      */
     virtual void ReleaseUIContent() {}
+
+    /**
+     * @brief Set whether the window allows its pointer events to be intercepted.
+     *
+     * @param isInterceptable - Whether the window allows pointer event interception.
+     *        True (default): - means the window's pointer events can be intercepted.
+     *        False: - means the window's pointer events can't be intercepted.
+     * @return Returns the status code of the execution.
+     */
+    virtual WMError SetPointerInterceptable(bool isInterceptable)
+    {
+        return WMError::WM_ERROR_DEVICE_NOT_SUPPORT;
+    }
 };
 }
 }

@@ -207,15 +207,17 @@ ani_status AniWindowUtils::GetStdString(ani_env *env, ani_string ani_str, std::s
 
 ani_status AniWindowUtils::GetStdStringVector(ani_env* env, ani_object ary, std::vector<std::string>& result)
 {
-    ani_double length;
-    ani_status ret = env->Object_GetPropertyByName_Double(ary, "length", &length);
+    ani_size length = 0;
+    ani_status ret = env->Array_GetLength(reinterpret_cast<ani_array>(ary), &length);
     if (ret != ANI_OK) {
+        TLOGE(WmsLogTag::DEFAULT, "[ANI] get array length failed, ret: %{public}d", static_cast<int32_t>(ret));
         return ret;
     }
-    for (int32_t i = 0; i< static_cast<int32_t>(length); i++) {
-        ani_ref stringRef;
-        ret = env->Object_CallMethodByName_Ref(ary, "$_get", "i:Y", &stringRef, ani_int(i));
+    for (ani_size i = 0; i< length; i++) {
+        ani_ref stringRef = nullptr;
+        ret = env->Array_Get(reinterpret_cast<ani_array>(ary), i, &stringRef);
         if (ret != ANI_OK) {
+            TLOGE(WmsLogTag::DEFAULT, "[ANI] get array element failed, ret: %{public}d", static_cast<int32_t>(ret));
             return ret;
         }
         std::string str;
@@ -1140,6 +1142,38 @@ ani_object AniWindowUtils::CreateAniAvoidArea(ani_env* env, const AvoidArea& avo
     CallAniMethodVoid(env, aniAvoidArea, aniClass, Builder::BuildSetterName("bottomRect").c_str(), nullptr,
         CreateAniRect(env, avoidArea.bottomRect_));
     return aniAvoidArea;
+}
+
+ani_object AniWindowUtils::CreateAniAvoidAreaInsets(ani_env* env, const AvoidAreaInsets& insets)
+{
+    TLOGI(WmsLogTag::DEFAULT, "[ANI]");
+    ani_class aniClass;
+    ani_status ret = env->FindClass("@ohos.window.window.AvoidAreaInsetsInternal", &aniClass);
+    if (ret != ANI_OK) {
+        TLOGE(WmsLogTag::DEFAULT, "[ANI] class not found");
+        return AniWindowUtils::CreateAniUndefined(env);
+    }
+    ani_method aniCtor;
+    ret = env->Class_FindMethod(aniClass, "<ctor>", nullptr, &aniCtor);
+    if (ret != ANI_OK) {
+        TLOGE(WmsLogTag::DEFAULT, "[ANI] ctor not found");
+        return AniWindowUtils::CreateAniUndefined(env);
+    }
+    ani_object aniInsets;
+    ret = env->Object_New(aniClass, aniCtor, &aniInsets);
+    if (ret != ANI_OK) {
+        TLOGE(WmsLogTag::DEFAULT, "[ANI] fail to new obj");
+        return AniWindowUtils::CreateAniUndefined(env);
+    }
+    CallAniMethodVoid(env, aniInsets, aniClass, "<set>left", nullptr,
+        static_cast<ani_int>(insets.left_));
+    CallAniMethodVoid(env, aniInsets, aniClass, Builder::BuildSetterName("top").c_str(), nullptr,
+        static_cast<ani_int>(insets.top_));
+    CallAniMethodVoid(env, aniInsets, aniClass, Builder::BuildSetterName("right").c_str(), nullptr,
+        static_cast<ani_int>(insets.right_));
+    CallAniMethodVoid(env, aniInsets, aniClass, Builder::BuildSetterName("bottom").c_str(), nullptr,
+        static_cast<ani_int>(insets.bottom_));
+    return aniInsets;
 }
 
 ani_object AniWindowUtils::CreateAniTitleButtonRect(ani_env* env, const TitleButtonRect& rect)
@@ -2871,6 +2905,36 @@ ani_object AniWindowUtils::CreateOptionalInt(ani_env *env, ani_int value)
     return obj;
 }
 
+void AniWindowUtils::ParseSubWindowFeatureParams(ani_env *env, ani_object aniObject,
+    const sptr<WindowOption>& windowOption)
+{
+    // optional feature, fall back to default on parse failure
+    bool maximizeSupported = false;
+    if (GetPropertyBoolObject(env, "maximizeSupported", aniObject, maximizeSupported) != ANI_OK) {
+        TLOGE(WmsLogTag::WMS_SUB, "maximizeSupported parse failed, use default false");
+    }
+    bool outlineEnabled = false;
+    if (GetPropertyBoolObject(env, "outlineEnabled", aniObject, outlineEnabled) != ANI_OK) {
+        TLOGE(WmsLogTag::WMS_SUB, "outlineEnabled parse failed, use default false");
+    }
+    bool zLevelAboveParentLoosened = false;
+    if (GetPropertyBoolObject(env, "zLevelAboveParentLoosened", aniObject, zLevelAboveParentLoosened) != ANI_OK) {
+        TLOGE(WmsLogTag::WMS_SUB, "zLevelAboveParentLoosened parse failed, use default false");
+    }
+    bool bindDock = false;
+    if (GetPropertyBoolObject(env, "bindDock", aniObject, bindDock) != ANI_OK) {
+        TLOGE(WmsLogTag::WMS_SUB, "bindDock parse failed, use default false");
+    }
+    if (bindDock && !zLevelAboveParentLoosened) {
+        TLOGW(WmsLogTag::WMS_SUB, "bindDock is set but zLevelAboveParentLoosened is false, bindDock takes no effect");
+    }
+
+    windowOption->SetSubWindowMaximizeSupported(maximizeSupported);
+    windowOption->SetSubWindowOutlineEnabled(outlineEnabled);
+    windowOption->SetZLevelAboveParentLoosened(zLevelAboveParentLoosened);
+    windowOption->SetBindDock(bindDock);
+}
+
 bool AniWindowUtils::ParseSubWindowOptions(ani_env *env, ani_object aniObject, const sptr<WindowOption>& windowOption)
 {
     if (aniObject == nullptr || windowOption == nullptr) {
@@ -2896,26 +2960,14 @@ bool AniWindowUtils::ParseSubWindowOptions(ani_env *env, ani_object aniObject, c
         TLOGE(WmsLogTag::WMS_SUB, "Failed to get property decorEnabled");
         return false;
     }
-    // optional
-    bool maximizeSupported = false;
-    if (GetPropertyBoolObject(env, "maximizeSupported", aniObject, maximizeSupported) != ANI_OK) {
-        TLOGI(WmsLogTag::WMS_SUB, "Failed to get property maximizeSupported");
-    }
-    bool outlineEnabled = false;
-    if (GetPropertyBoolObject(env, "outlineEnabled", aniObject, outlineEnabled) != ANI_OK) {
-        TLOGI(WmsLogTag::WMS_SUB, "Failed to get property outlineEnabled");
-    }
-    bool zLevelAboveParentLoosened = false;
-    if (GetPropertyBoolObject(env, "zLevelAboveParentLoosened", aniObject, zLevelAboveParentLoosened) != ANI_OK) {
-        TLOGI(WmsLogTag::WMS_SUB, "Failed to get property zLevelAboveParentLoosened");
-    }
     windowOption->SetSubWindowTitle(title);
     windowOption->SetSubWindowDecorEnable(decorEnabled);
-    windowOption->SetSubWindowMaximizeSupported(maximizeSupported);
-    windowOption->SetSubWindowOutlineEnabled(outlineEnabled);
-    windowOption->SetZLevelAboveParentLoosened(zLevelAboveParentLoosened);
+    ParseSubWindowFeatureParams(env, aniObject, windowOption);
     if (!ParseRectParam(env, aniObject, windowOption)) {
         return false;
+    }
+    if (windowOption->IsSubWindowZLevelAboveParentLoosened()) {
+        return true;
     }
     if (!ParseModalityParam(env, aniObject, windowOption)) {
         return false;

@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (c) 2023 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -50,6 +50,38 @@ public:
     std::shared_ptr<MockVsyncStation> mockVsyncStation_;
 };
 
+// Configuration updates affect new controllers, while existing instances retain their snapshot.
+HWTEST_F(MoveDragControllerTest, MoveDragConfigSnapshot, TestSize.Level1)
+{
+    auto original = sptr<MoveDragController>::MakeSptr(session_);
+    MoveDragConfig originalConfig;
+    originalConfig.moveResampleConfig = original->moveResampleConfig_;
+    originalConfig.movingEventThrottleIntervalUs = original->movingEventThrottleIntervalUs_;
+    MoveResampleConfig config;
+    config.enable = true;
+    config.minFps = 60;
+    config.maxFps = 120;
+    config.pointerTypes = { MMI::PointerEvent::SOURCE_TYPE_MOUSE };
+    config.secondaryPhaseEnable = true;
+    config.secondaryPhaseLeadTimeMs = 3;
+    MoveDragConfig dragConfig;
+    dragConfig.moveResampleConfig = config;
+    dragConfig.movingEventThrottleIntervalUs = 8000;
+    MoveDragController::SetMoveDragConfig(dragConfig);
+    auto first = sptr<MoveDragController>::MakeSptr(session_);
+    EXPECT_EQ(first->moveResampleConfig_.ToString(), config.ToString());
+    EXPECT_EQ(first->movingEventThrottleIntervalUs_, 8000u);
+
+    MoveResampleConfig defaults;
+    MoveDragController::SetMoveDragConfig(MoveDragConfig {});
+    auto second = sptr<MoveDragController>::MakeSptr(session_);
+    EXPECT_EQ(second->moveResampleConfig_.ToString(), defaults.ToString());
+    EXPECT_EQ(second->movingEventThrottleIntervalUs_, 0u);
+    EXPECT_EQ(first->moveResampleConfig_.ToString(), config.ToString());
+    EXPECT_EQ(first->movingEventThrottleIntervalUs_, 8000u);
+    MoveDragController::SetMoveDragConfig(originalConfig);
+}
+
 void MoveDragControllerTest::SetUpTestCase() {}
 
 void MoveDragControllerTest::TearDownTestCase() {}
@@ -77,27 +109,11 @@ void MoveDragControllerTest::TearDown()
 
 namespace {
 /**
- * @tc.name: SetStartMoveFlag
- * @tc.desc: test function : SetStartMoveFlag
+ * @tc.name: TestStartMoveFlag
+ * @tc.desc: test function : SetStartMoveFlag & GetStartMoveFlag
  * @tc.type: FUNC
  */
-HWTEST_F(MoveDragControllerTest, SetStartMoveFlag, TestSize.Level0)
-{
-    moveDragController->hasPointDown_ = false;
-    moveDragController->SetStartMoveFlag(true);
-    ASSERT_FALSE(moveDragController->isStartMove_);
-    moveDragController->hasPointDown_ = true;
-    moveDragController->SetStartMoveFlag(true);
-    ASSERT_TRUE(moveDragController->isStartMove_);
-    moveDragController->hasPointDown_ = false;
-}
-
-/**
- * @tc.name: GetStartMoveFlag
- * @tc.desc: test function : GetStartMoveFlag
- * @tc.type: FUNC
- */
-HWTEST_F(MoveDragControllerTest, GetStartMoveFlag, TestSize.Level0)
+HWTEST_F(MoveDragControllerTest, TestStartMoveFlag, TestSize.Level0)
 {
     auto preIsStartMove = moveDragController->isStartMove_;
     auto preHasPointDown = moveDragController->hasPointDown_;
@@ -283,86 +299,6 @@ HWTEST_F(MoveDragControllerTest, UpdateGravityWhenDrag, TestSize.Level0)
         modifier = surfaceNode->GetModifierByType(ModifierNG::RSModifierType::CLIP_TO_FRAME);
         ASSERT_NE(modifier, nullptr);
     }
-}
-
-/**
- * @tc.name: CalcMoveInputBarRect
- * @tc.desc: test function : CalcMoveInputBarRect
- * @tc.type: FUNC
- */
-HWTEST_F(MoveDragControllerTest, CalcMoveInputBarRect, TestSize.Level1)
-{
-    moveDragController->InitMoveDragProperty();
-    moveDragController->SetMoveAvailableArea({ 0, 75, 3120, 1980 });
-    moveDragController->SetMoveInputBarStartDisplayId(1);
-    WSRect originalRect = { 10, 20, 336, 146 };
-
-    std::shared_ptr<MMI::PointerEvent> pointerEvent = MMI::PointerEvent::Create();
-    pointerEvent->SetTargetDisplayId(1);
-    pointerEvent->SetPointerId(1);
-    pointerEvent->SetSourceType(MMI::PointerEvent::SOURCE_TYPE_MOUSE);
-    MMI::PointerEvent::PointerItem pointerItem;
-    pointerItem.SetPointerId(1);
-    pointerItem.SetOriginPointerId(1);
-    pointerItem.SetDisplayX(100);
-    pointerItem.SetDisplayY(200);
-    pointerEvent->AddPointerItem(pointerItem);
-    int32_t pointerPosX = 10;
-    int32_t pointerPosY = 30;
-    int32_t pointerWindowX = 10;
-    int32_t pointerWindowY = 10;
-    moveDragController->SetOriginalMoveDragPos(pointerItem.GetOriginPointerId(),
-                                               pointerEvent->GetSourceType(),
-                                               pointerPosX,
-                                               pointerPosY,
-                                               pointerWindowX,
-                                               pointerWindowY,
-                                               originalRect);
-    moveDragController->CalcMoveInputBarRect(pointerEvent, originalRect, SizeChangeReason::DRAG_MOVE);
-
-    ASSERT_EQ(90, moveDragController->moveDragProperty_.targetRect_.posX_);
-    ASSERT_EQ(190, moveDragController->moveDragProperty_.targetRect_.posY_);
-}
-
-/**
- * @tc.name: AdjustTargetPositionByAvailableArea
- * @tc.desc: test function : AdjustTargetPositionByAvailableArea
- * @tc.type: FUNC
- */
-HWTEST_F(MoveDragControllerTest, AdjustTargetPositionByAvailableArea, TestSize.Level1)
-{
-    DMRect moveAvailableArea = { 0, 75, 3120, 1980 };
-    WSRect originalRect = { 10, 20, 336, 146 };
-    moveDragController->moveAvailableArea_ = moveAvailableArea;
-    moveDragController->moveDragProperty_.originalRect_ = originalRect;
-
-    int32_t x;
-    int32_t y;
-
-    x = 50, y = 100;
-    moveDragController->AdjustTargetPositionByAvailableArea(x, y);
-    EXPECT_EQ(x, 50);
-    EXPECT_EQ(y, 100);
-
-    x = -10, y = 100;
-    moveDragController->AdjustTargetPositionByAvailableArea(x, y);
-    EXPECT_EQ(x, 0);
-    EXPECT_EQ(y, 100);
-
-    x = 3200, y = 200;
-    moveDragController->AdjustTargetPositionByAvailableArea(x, y);
-    EXPECT_EQ(x, 2784);
-    EXPECT_EQ(y, 200);
-
-    x = 100, y = 60;
-    moveDragController->AdjustTargetPositionByAvailableArea(x, y);
-    EXPECT_EQ(x, 100);
-    EXPECT_EQ(y, 75);
-
-    x = 100, y = 1980;
-    moveDragController->AdjustTargetPositionByAvailableArea(x, y);
-    EXPECT_EQ(x, 100);
-    EXPECT_EQ(y, 1909);
 }
 
 /**
@@ -753,6 +689,136 @@ HWTEST_F(MoveDragControllerTest, FixTranslateByLimits01, TestSize.Level1)
 }
 
 /**
+ * @tc.name: FixTranslateByLimitsDpiScale001
+ * @tc.desc: DpiForceScale enabled and scale valid, bounds are scaled before clamp
+ * @tc.type: FUNC
+ */
+HWTEST_F(MoveDragControllerTest, FixTranslateByLimitsDpiScale001, TestSize.Level1)
+{
+    ASSERT_NE(session_, nullptr);
+    ASSERT_NE(moveDragController, nullptr);
+    session_->SetIsDpiForceScale(true);
+    session_->SetDpiForceScale(2.0f);
+    EXPECT_TRUE(session_->GetIsDpiForceScale());
+    EXPECT_EQ(session_->GetDpiForceScale(), 2.0f);
+
+    moveDragController->minTranX_ = -100;
+    moveDragController->maxTranX_ = 50;
+    moveDragController->minTranY_ = -30;
+    moveDragController->maxTranY_ = 70;
+
+    // scaled bounds: X [-200, 100], Y [-60, 140]
+    int32_t tranX = 200;
+    int32_t tranY = 200;
+    moveDragController->FixTranslateByLimits(tranX, tranY);
+    EXPECT_EQ(tranX, 100); // clamped by scaled maxTranX (50 * 2)
+    EXPECT_EQ(tranY, 140); // clamped by scaled maxTranY (70 * 2)
+
+    tranX = -300;
+    tranY = -100;
+    moveDragController->FixTranslateByLimits(tranX, tranY);
+    EXPECT_EQ(tranX, -200); // clamped by scaled minTranX (-100 * 2)
+    EXPECT_EQ(tranY, -60);  // clamped by scaled minTranY (-30 * 2)
+
+    // value inside scaled limits is unchanged
+    tranX = 0;
+    tranY = 0;
+    moveDragController->FixTranslateByLimits(tranX, tranY);
+    EXPECT_EQ(tranX, 0);
+    EXPECT_EQ(tranY, 0);
+
+    session_->SetIsDpiForceScale(false);
+    session_->SetDpiForceScale(1.0f);
+}
+
+/**
+ * @tc.name: FixTranslateByLimitsDpiScale002
+ * @tc.desc: DpiForceScale enabled, INT32_MAX/INT32_MIN bounds are not scaled
+ * @tc.type: FUNC
+ */
+HWTEST_F(MoveDragControllerTest, FixTranslateByLimitsDpiScale002, TestSize.Level1)
+{
+    ASSERT_NE(session_, nullptr);
+    ASSERT_NE(moveDragController, nullptr);
+    session_->SetIsDpiForceScale(true);
+    session_->SetDpiForceScale(2.0f);
+
+    // mix of sentinel bounds and normal bounds
+    moveDragController->minTranX_ = INT32_MIN; // sentinel, not scaled
+    moveDragController->maxTranX_ = INT32_MAX; // sentinel, not scaled
+    moveDragController->minTranY_ = -30;       // normal, scaled to -60
+    moveDragController->maxTranY_ = INT32_MAX; // sentinel, not scaled
+
+    int32_t tranX = INT32_MAX;
+    int32_t tranY = INT32_MIN;
+    moveDragController->FixTranslateByLimits(tranX, tranY);
+    EXPECT_EQ(tranX, INT32_MAX); // unscaled sentinel max keeps tranX unclamped
+    EXPECT_EQ(tranY, -60);       // tranY clamped by scaled minTranY (-30 * 2)
+
+    tranX = INT32_MIN;
+    moveDragController->FixTranslateByLimits(tranX, tranY);
+    EXPECT_EQ(tranX, INT32_MIN); // unscaled sentinel min keeps tranX unclamped
+
+    moveDragController->minTranY_ = INT32_MIN; // sentinel, not scaled
+    moveDragController->maxTranY_ = 70;       // normal, scaled to 140
+    tranY = 200;
+    moveDragController->FixTranslateByLimits(tranX, tranY);
+    EXPECT_EQ(tranY, 140); // clamped by scaled maxTranY (70 * 2)
+
+    session_->SetIsDpiForceScale(false);
+    session_->SetDpiForceScale(1.0f);
+}
+
+/**
+ * @tc.name: FixTranslateByLimitsDpiScale003
+ * @tc.desc: DpiForceScale disabled or scale invalid, original limits are used without scaling
+ * @tc.type: FUNC
+ */
+HWTEST_F(MoveDragControllerTest, FixTranslateByLimitsDpiScale003, TestSize.Level1)
+{
+    ASSERT_NE(session_, nullptr);
+    ASSERT_NE(moveDragController, nullptr);
+    moveDragController->minTranX_ = -100;
+    moveDragController->maxTranX_ = 50;
+    moveDragController->minTranY_ = -30;
+    moveDragController->maxTranY_ = 70;
+
+    // flag off: scale value is ignored, original bounds clamp
+    session_->SetIsDpiForceScale(false);
+    session_->SetDpiForceScale(2.0f);
+    int32_t tranX = 200;
+    int32_t tranY = 200;
+    moveDragController->FixTranslateByLimits(tranX, tranY);
+    EXPECT_EQ(tranX, 50);  // clamped by unscaled maxTranX
+    EXPECT_EQ(tranY, 70);  // clamped by unscaled maxTranY
+    tranX = -300;
+    tranY = -100;
+    moveDragController->FixTranslateByLimits(tranX, tranY);
+    EXPECT_EQ(tranX, -100); // clamped by unscaled minTranX
+    EXPECT_EQ(tranY, -30);  // clamped by unscaled minTranY
+
+    // flag on but scale == 1.0f: no scaling, original bounds clamp
+    session_->SetIsDpiForceScale(true);
+    session_->SetDpiForceScale(1.0f);
+    tranX = 200;
+    tranY = -100;
+    moveDragController->FixTranslateByLimits(tranX, tranY);
+    EXPECT_EQ(tranX, 50);
+    EXPECT_EQ(tranY, -30);
+
+    // flag on but scale <= 0: no scaling, original bounds clamp
+    session_->SetDpiForceScale(0.0f);
+    tranX = -300;
+    tranY = 200;
+    moveDragController->FixTranslateByLimits(tranX, tranY);
+    EXPECT_EQ(tranX, -100);
+    EXPECT_EQ(tranY, 70);
+
+    session_->SetIsDpiForceScale(false);
+    session_->SetDpiForceScale(1.0f);
+}
+
+/**
  * @tc.name: InitMainAxis01
  * @tc.desc: test function : InitMainAxis01
  * @tc.type: FUNC
@@ -776,23 +842,6 @@ HWTEST_F(MoveDragControllerTest, InitMainAxis01, TestSize.Level1)
     moveDragController->InitMainAxis(type, tranX, tranY);
     tranY = 1;
     moveDragController->InitMainAxis(type, tranX, tranY);
-}
-
-/**
- * @tc.name: ConvertXYByAspectRatio01
- * @tc.desc: test function : ConvertXYByAspectRatio01
- * @tc.type: FUNC
- */
-HWTEST_F(MoveDragControllerTest, ConvertXYByAspectRatio01, TestSize.Level1)
-{
-    float aspectRatio = 1.0f;
-    int32_t tx = 100;
-    int32_t ty = 100;
-    moveDragController->mainMoveAxis_ = MoveDragController::AxisType::X_AXIS;
-    ASSERT_TRUE((moveDragController != nullptr));
-    moveDragController->ConvertXYByAspectRatio(tx, ty, aspectRatio);
-    moveDragController->mainMoveAxis_ = MoveDragController::AxisType::Y_AXIS;
-    moveDragController->ConvertXYByAspectRatio(tx, ty, aspectRatio);
 }
 
 /**
@@ -842,12 +891,14 @@ HWTEST_F(MoveDragControllerTest, TestConsumeMoveEventWithEarlyReturns, TestSize.
     EXPECT_FALSE(moveDragController->ConsumeMoveEvent(nullptr));
 
     // Case 2: Start drag flag is true
+    pointerEvent->SetSourceType(MMI::PointerEvent::SOURCE_TYPE_TOUCHSCREEN);
     moveDragController->SetStartDragFlag(true);
     EXPECT_FALSE(moveDragController->ConsumeMoveEvent(pointerEvent));
     moveDragController->SetStartDragFlag(false);
 
     // Case 3: Failed to get pointer item
     std::shared_ptr<MMI::PointerEvent> noItemEvent = MMI::PointerEvent::Create();
+    noItemEvent->SetSourceType(MMI::PointerEvent::SOURCE_TYPE_TOUCHSCREEN);
     noItemEvent->SetPointerId(pointerId);
     EXPECT_FALSE(moveDragController->ConsumeMoveEvent(noItemEvent));
 
@@ -1050,41 +1101,40 @@ HWTEST_F(MoveDragControllerTest, ProcessWindowDragHotAreaFunc, TestSize.Level1)
 HWTEST_F(MoveDragControllerTest, ConsumeDragEvent, TestSize.Level1)
 {
     std::shared_ptr<MMI::PointerEvent> pointerEvent = MMI::PointerEvent::Create();
+    ASSERT_NE(nullptr, pointerEvent);
+    pointerEvent->SetSourceType(MMI::PointerEvent::SOURCE_TYPE_MOUSE);
+    pointerEvent->SetButtonId(MMI::PointerEvent::MOUSE_BUTTON_LEFT);
     moveDragController->moveDragProperty_.pointerId_ = pointerEvent->GetPointerId();
     moveDragController->moveDragProperty_.pointerType_ = pointerEvent->GetSourceType();
-    if (SceneBoardJudgement::IsSceneBoardEnabled()) {
-        ASSERT_NE(nullptr, pointerEvent);
-        ASSERT_EQ(false, moveDragController->ConsumeDragEvent(nullptr));
-        ASSERT_EQ(false, moveDragController->ConsumeDragEvent(pointerEvent));
-        moveDragController->SetStartMoveFlag(true);
-        ASSERT_EQ(false, moveDragController->ConsumeDragEvent(pointerEvent));
-        moveDragController->SetStartMoveFlag(false);
-        pointerEvent->SetPointerAction(static_cast<int32_t>(MMI::PointerEvent::POINTER_ACTION_DOWN));
-        ASSERT_EQ(false, moveDragController->ConsumeDragEvent(pointerEvent));
-        MMI::PointerEvent::PointerItem pointerItem;
-        pointerItem.SetPointerId(0);
-        pointerItem.SetOriginPointerId(0);
-        pointerItem.SetWindowX(0);
-        pointerItem.SetWindowY(0);
-        pointerEvent->AddPointerItem(pointerItem);
-        pointerEvent->SetPointerId(0);
-        pointerEvent->SetPointerAction(static_cast<int32_t>(MMI::PointerEvent::POINTER_ACTION_DOWN));
-        ASSERT_EQ(true, moveDragController->ConsumeDragEvent(pointerEvent));
-        pointerEvent->SetSourceType(MMI::PointerEvent::SOURCE_TYPE_MOUSE);
-        pointerEvent->SetButtonId(MMI::PointerEvent::MOUSE_BUTTON_RIGHT);
-        ASSERT_EQ(false, moveDragController->ConsumeDragEvent(pointerEvent));
-        pointerEvent->SetPointerAction(static_cast<int32_t>(MMI::PointerEvent::POINTER_ACTION_MOVE));
-        ASSERT_EQ(true, moveDragController->ConsumeDragEvent(pointerEvent));
-        pointerEvent->SetPointerAction(static_cast<int32_t>(MMI::PointerEvent::POINTER_ACTION_UP));
-        ASSERT_EQ(true, moveDragController->ConsumeDragEvent(pointerEvent));
-        pointerEvent->SetPointerAction(static_cast<int32_t>(MMI::PointerEvent::POINTER_ACTION_UNKNOWN));
-        ASSERT_EQ(false, moveDragController->ConsumeDragEvent(pointerEvent));
-        moveDragController->moveDragProperty_.pointerId_ = pointerItem.GetOriginPointerId() + 1;
-        ASSERT_EQ(false, moveDragController->ConsumeDragEvent(pointerEvent));
-        moveDragController->moveDragProperty_.pointerId_ = pointerItem.GetOriginPointerId();
-        moveDragController->moveDragProperty_.pointerType_ = pointerEvent->GetSourceType() + 1;
-        ASSERT_EQ(false, moveDragController->ConsumeDragEvent(pointerEvent));
-    }
+    ASSERT_EQ(false, moveDragController->ConsumeDragEvent(nullptr));
+    ASSERT_EQ(false, moveDragController->ConsumeDragEvent(pointerEvent));
+    moveDragController->SetStartMoveFlag(true);
+    ASSERT_EQ(false, moveDragController->ConsumeDragEvent(pointerEvent));
+    moveDragController->SetStartMoveFlag(false);
+    pointerEvent->SetPointerAction(static_cast<int32_t>(MMI::PointerEvent::POINTER_ACTION_DOWN));
+    ASSERT_EQ(false, moveDragController->ConsumeDragEvent(pointerEvent));
+    MMI::PointerEvent::PointerItem pointerItem;
+    pointerItem.SetPointerId(0);
+    pointerItem.SetOriginPointerId(0);
+    pointerItem.SetWindowX(0);
+    pointerItem.SetWindowY(0);
+    pointerEvent->AddPointerItem(pointerItem);
+    pointerEvent->SetPointerId(0);
+    pointerEvent->SetPointerAction(static_cast<int32_t>(MMI::PointerEvent::POINTER_ACTION_DOWN));
+    ASSERT_EQ(true, moveDragController->ConsumeDragEvent(pointerEvent));
+    pointerEvent->SetButtonId(MMI::PointerEvent::MOUSE_BUTTON_RIGHT);
+    ASSERT_EQ(false, moveDragController->ConsumeDragEvent(pointerEvent));
+    pointerEvent->SetPointerAction(static_cast<int32_t>(MMI::PointerEvent::POINTER_ACTION_MOVE));
+    ASSERT_EQ(true, moveDragController->ConsumeDragEvent(pointerEvent));
+    pointerEvent->SetPointerAction(static_cast<int32_t>(MMI::PointerEvent::POINTER_ACTION_UP));
+    ASSERT_EQ(true, moveDragController->ConsumeDragEvent(pointerEvent));
+    pointerEvent->SetPointerAction(static_cast<int32_t>(MMI::PointerEvent::POINTER_ACTION_UNKNOWN));
+    ASSERT_EQ(false, moveDragController->ConsumeDragEvent(pointerEvent));
+    moveDragController->moveDragProperty_.pointerId_ = -1;
+    ASSERT_EQ(false, moveDragController->ConsumeDragEvent(pointerEvent));
+    moveDragController->moveDragProperty_.pointerId_ = pointerItem.GetOriginPointerId();
+    moveDragController->moveDragProperty_.pointerType_ = MMI::PointerEvent::SOURCE_TYPE_UNKNOWN;
+    ASSERT_EQ(false, moveDragController->ConsumeDragEvent(pointerEvent));
 }
 
 /**
@@ -1097,6 +1147,8 @@ HWTEST_F(MoveDragControllerTest, ConsumeDragEvent2, TestSize.Level1)
     std::shared_ptr<MMI::PointerEvent> pointerEvent = MMI::PointerEvent::Create();
     if (SceneBoardJudgement::IsSceneBoardEnabled()) {
         ASSERT_NE(nullptr, pointerEvent);
+        pointerEvent->SetSourceType(MMI::PointerEvent::SOURCE_TYPE_MOUSE);
+        pointerEvent->SetButtonId(MMI::PointerEvent::MOUSE_BUTTON_LEFT);
         WSRect originalRect = { 100, 100, 1000, 1000 };
         session_->SetSessionRect(originalRect);
         session_->SetSessionGlobalRect(originalRect);
@@ -1116,7 +1168,6 @@ HWTEST_F(MoveDragControllerTest, ConsumeDragEvent2, TestSize.Level1)
         pointerEvent->SetPointerId(0);
         pointerEvent->SetPointerAction(static_cast<int32_t>(MMI::PointerEvent::POINTER_ACTION_DOWN));
         ASSERT_EQ(true, moveDragController->ConsumeDragEvent(pointerEvent));
-        pointerEvent->SetSourceType(MMI::PointerEvent::SOURCE_TYPE_MOUSE);
         moveDragController->moveDragProperty_.pointerId_ = pointerItem.GetOriginPointerId();
         moveDragController->moveDragProperty_.pointerType_ = pointerEvent->GetSourceType();
         pointerEvent->SetButtonId(MMI::PointerEvent::MOUSE_BUTTON_RIGHT);
@@ -1312,6 +1363,7 @@ HWTEST_F(MoveDragControllerTest, IsValidDragEvent, TestSize.Level1)
     auto pointerEvent = MMI::PointerEvent::Create();
     pointerEvent->SetPointerId(pointerId);
     pointerEvent->AddPointerItem(pointerItem);
+    pointerEvent->SetSourceType(MMI::PointerEvent::SOURCE_TYPE_TOUCHSCREEN);
     auto result = moveDragController->IsValidDragEvent(nullptr);
     EXPECT_EQ(result, false);
     result = moveDragController->IsValidDragEvent(pointerEvent);
@@ -1334,6 +1386,38 @@ HWTEST_F(MoveDragControllerTest, IsValidDragEvent, TestSize.Level1)
     result = moveDragController->IsValidDragEvent(pointerEvent);
     EXPECT_EQ(result, true);
     moveDragController->moveDragProperty_ = preMoveDragProperty;
+}
+
+/**
+ * @tc.name: ValidateMoveAndDragEventSourceTypes
+ * @tc.desc: Verify both validators accept only mouse, touchscreen and touchpad events.
+ * @tc.type: FUNC
+ */
+HWTEST_F(MoveDragControllerTest, ValidateMoveAndDragEventSourceTypes, TestSize.Level1)
+{
+    using PointerEvent = MMI::PointerEvent;
+    auto event = PointerEvent::Create();
+    ASSERT_NE(event, nullptr);
+    constexpr int32_t pointerId = 0;
+    PointerEvent::PointerItem item;
+    item.SetPointerId(pointerId);
+    item.SetOriginPointerId(pointerId);
+    event->SetPointerId(pointerId);
+    event->AddPointerItem(item);
+    event->SetPointerAction(PointerEvent::POINTER_ACTION_DOWN);
+    event->SetButtonId(PointerEvent::MOUSE_BUTTON_LEFT);
+
+    for (auto sourceType : { PointerEvent::SOURCE_TYPE_MOUSE,
+                             PointerEvent::SOURCE_TYPE_TOUCHSCREEN,
+                             PointerEvent::SOURCE_TYPE_TOUCHPAD }) {
+        SCOPED_TRACE(sourceType);
+        event->SetSourceType(sourceType);
+        EXPECT_TRUE(moveDragController->IsValidDragEvent(event));
+        EXPECT_TRUE(moveDragController->IsValidMoveEvent(event));
+    }
+    event->SetSourceType(PointerEvent::SOURCE_TYPE_UNKNOWN);
+    EXPECT_FALSE(moveDragController->IsValidDragEvent(event));
+    EXPECT_FALSE(moveDragController->IsValidMoveEvent(event));
 }
 
 /**
@@ -1761,63 +1845,6 @@ HWTEST_F(MoveDragControllerTest, GetTargetRectByDisplayId, TestSize.Level1)
 }
 
 /**
- * @tc.name: UpdateMoveAvailableArea
- * @tc.desc: test function : UpdateMoveAvailableArea
- * @tc.type: FUNC
- */
-HWTEST_F(MoveDragControllerTest, UpdateMoveAvailableArea, TestSize.Level1)
-{
-    moveDragController->UpdateMoveAvailableArea(-1);
-    EXPECT_EQ(moveDragController->moveAvailableArea_.posX_, 0);
-    SessionOption option = {
-        .rsId_ = 0,
-        .isExtend_ = false,
-        .screenId_ = 0,
-    };
-    ScreenEvent screenEvent = ScreenEvent::CONNECTED;
-    ScreenSessionManagerClient::GetInstance().OnScreenConnectionChanged(option, screenEvent);
-    moveDragController->UpdateMoveAvailableArea(0);
-    EXPECT_EQ(moveDragController->moveAvailableArea_.posX_, 0);
-}
-
-/**
- * @tc.name: SetCurrentScreenProperty
- * @tc.desc: test function : SetCurrentScreenProperty
- * @tc.type: FUNC
- */
-HWTEST_F(MoveDragControllerTest, SetCurrentScreenProperty, TestSize.Level1)
-{
-    SessionOption option = {
-        .rsId_ = 0,
-        .isExtend_ = false,
-        .screenId_ = 0,
-    };
-    ScreenEvent screenEvent = ScreenEvent::CONNECTED;
-    ScreenSessionManagerClient::GetInstance().OnScreenConnectionChanged(option, screenEvent);
-    moveDragController->SetCurrentScreenProperty(-1);
-    EXPECT_EQ(moveDragController->screenSizeProperty_.currentDisplayStartX, 0);
-    moveDragController->SetCurrentScreenProperty(0);
-    EXPECT_EQ(moveDragController->screenSizeProperty_.currentDisplayStartX, 0);
-}
-
-/**
- * @tc.name: GetResizeAnchorGravity
- * @tc.desc: GetResizeAnchorGravity
- * @tc.type: FUNC
- */
-HWTEST_F(MoveDragControllerTest, GetResizeAnchorGravity01, TestSize.Level1)
-{
-    SessionInfo info;
-    sptr<SceneSession> followSession = sptr<SceneSession>::MakeSptr(info, nullptr);
-
-    sptr<MoveDragController> followedController =
-        sptr<MoveDragController>::MakeSptr(wptr(followSession));
-
-    followedController->resizeAreaType_ = AreaType::TOP;
-    EXPECT_EQ(Gravity::BOTTOM_LEFT, followedController->GetResizeAnchorGravity());
-}
-
-/**
  * @tc.name: TestUpdateTargetRectOnDragEvent
  * @tc.desc: Verify normal flows of UpdateTargetRectOnDragEvent
  * @tc.type: FUNC
@@ -2197,12 +2224,47 @@ HWTEST_F(MoveDragControllerTest, TestComputeOffsetFromStart, TestSize.Level1)
 }
 
 /**
+ * @tc.name: ProcessMoveRectUpdateInitializesInputMethodMoveFromKeyboardPanel
+ * @tc.desc: The first input method move uses the panel size and the pointer position relative to the parent.
+ * @tc.type: FUNC
+ */
+HWTEST_F(MoveDragControllerTest, ProcessMoveRectUpdateInitializesInputMethodMoveFromKeyboardPanel, TestSize.Level1)
+{
+    session_->GetSessionProperty()->SetWindowType(WindowType::WINDOW_TYPE_INPUT_METHOD_FLOAT);
+    session_->SetSessionRect({ 0, 0, 800, 400 });
+    SessionInfo info;
+    session_->keyboardPanelSession_ = sptr<SceneSession>::MakeSptr(info, nullptr);
+    session_->keyboardPanelSession_->SetSessionRect({ 40, 50, 320, 120 });
+    auto controller = sptr<MoveDragController>::MakeSptr(wptr(session_));
+    controller->parentRect_ = { 10, 20, 800, 600 };
+    auto event = MMI::PointerEvent::Create();
+    ASSERT_NE(event, nullptr);
+    event->SetPointerId(1);
+    event->SetSourceType(MMI::PointerEvent::SOURCE_TYPE_TOUCHSCREEN);
+    MMI::PointerEvent::PointerItem item;
+    item.SetPointerId(1);
+    item.SetDisplayX(150);
+    item.SetDisplayY(240);
+    item.SetWindowX(30);
+    item.SetWindowY(40);
+    event->AddPointerItem(item);
+
+    controller->ProcessMoveRectUpdate(event, SizeChangeReason::DRAG_MOVE);
+
+    const WSRect expectedRect = { 110, 180, 320, 120 };
+    EXPECT_EQ(controller->moveDragProperty_.originalRect_, expectedRect);
+}
+
+/**
  * @tc.name: TestShouldOpenMoveResampleAllBranches
  * @tc.desc: Verify all decision branches of ShouldOpenMoveResample
  * @tc.type: FUNC
  */
 HWTEST_F(MoveDragControllerTest, TestShouldOpenMoveResampleAllBranches, TestSize.Level1)
 {
+    // Input method windows follow the same enable switch and pointer allow-list.
+    moveDragController->winType_ = WindowType::WINDOW_TYPE_INPUT_METHOD_FLOAT;
+    moveDragController->moveResampleConfig_.pointerTypes = { MMI::PointerEvent::SOURCE_TYPE_TOUCHSCREEN };
     // Case 1: Global enable switch disabled
     moveDragController->moveResampleConfig_.enable = false;
     EXPECT_FALSE(moveDragController->ShouldOpenMoveResample(MMI::PointerEvent::SOURCE_TYPE_TOUCHSCREEN));
@@ -2210,17 +2272,10 @@ HWTEST_F(MoveDragControllerTest, TestShouldOpenMoveResampleAllBranches, TestSize
 
     // Case 2: Pointer type is not in allow-list
     moveDragController->moveResampleConfig_.pointerTypes = { MMI::PointerEvent::SOURCE_TYPE_TOUCHSCREEN };
+    EXPECT_TRUE(moveDragController->ShouldOpenMoveResample(MMI::PointerEvent::SOURCE_TYPE_TOUCHSCREEN));
     EXPECT_FALSE(moveDragController->ShouldOpenMoveResample(MMI::PointerEvent::SOURCE_TYPE_MOUSE));
 
-    // Case 3: Input window does not support move resample
-    moveDragController->winType_ = WindowType::WINDOW_TYPE_INPUT_METHOD_FLOAT;
-    EXPECT_FALSE(moveDragController->ShouldOpenMoveResample(MMI::PointerEvent::SOURCE_TYPE_TOUCHSCREEN));
-
-    // Case 7: Touchscreen is in allow-list
-    moveDragController->winType_ = WindowType::APP_WINDOW_BASE;
-    EXPECT_TRUE(moveDragController->ShouldOpenMoveResample(MMI::PointerEvent::SOURCE_TYPE_TOUCHSCREEN));
-
-    // Case 8: Mouse is in allow-list
+    // Case 3: Mouse is in allow-list
     moveDragController->moveResampleConfig_.pointerTypes = { MMI::PointerEvent::SOURCE_TYPE_MOUSE };
     EXPECT_TRUE(moveDragController->ShouldOpenMoveResample(MMI::PointerEvent::SOURCE_TYPE_MOUSE));
     EXPECT_FALSE(moveDragController->ShouldOpenMoveResample(MMI::PointerEvent::SOURCE_TYPE_TOUCHSCREEN));
@@ -2364,12 +2419,26 @@ HWTEST_F(MoveDragControllerTest, TestUpdateTargetRectOnMoveEvent, TestSize.Level
 }
 
 /**
- * @tc.name: TestUpdateTargetRectOnMoveEnd
- * @tc.desc: Verify move end uses raw offset or last resampled offset
+ * @tc.name: TestUpdateTargetRectOnMoveEndWithoutSample
+ * @tc.desc: Verify move end uses actual pointer offset when no sample exists
  * @tc.type: FUNC
  */
-HWTEST_F(MoveDragControllerTest, TestUpdateTargetRectOnMoveEnd, TestSize.Level1)
+HWTEST_F(MoveDragControllerTest, TestUpdateTargetRectOnMoveEndWithoutSample, TestSize.Level1)
 {
+    ScreenSessionManagerClient::GetInstance().screenSessionMap_.clear();
+    auto screenSession = sptr<ScreenSession>::MakeSptr();
+    ScreenProperty prop;
+    prop.SetStartX(0);
+    prop.SetStartY(0);
+    screenSession->SetScreenProperty(prop);
+    ScreenSessionManagerClient::GetInstance().screenSessionMap_[0] = screenSession;
+    moveDragController->supportCrossDisplay_ = true;
+    moveDragController->moveDragProperty_.originalPointerPosX_ = 50;
+    moveDragController->moveDragProperty_.originalPointerPosY_ = 80;
+    moveDragController->moveDragProperty_.scaleX_ = 1.0f;
+    moveDragController->moveDragProperty_.scaleY_ = 1.0f;
+    moveDragController->moveDragProperty_.originalRect_ = { 100, 200, 300, 400 };
+    moveDragController->moveResampler_.Reset();
     auto pointerEvent = MMI::PointerEvent::Create();
     MMI::PointerEvent::PointerItem pointerItem;
     pointerItem.SetPointerId(1);
@@ -2380,6 +2449,19 @@ HWTEST_F(MoveDragControllerTest, TestUpdateTargetRectOnMoveEnd, TestSize.Level1)
     pointerEvent->AddPointerItem(pointerItem);
     pointerEvent->SetTargetDisplayId(0);
 
+    const auto state = moveDragController->UpdateTargetRectOnMoveEnd(pointerEvent);
+    EXPECT_EQ(state, TargetRectUpdateMode::UPDATED_IMMEDIATELY);
+    EXPECT_EQ(moveDragController->moveDragProperty_.targetRect_.posX_, 150);
+    EXPECT_EQ(moveDragController->moveDragProperty_.targetRect_.posY_, 320);
+}
+
+/**
+ * @tc.name: TestUpdateTargetRectOnMoveEndAtThreshold
+ * @tc.desc: Verify touch move end uses actual position when deviation is at threshold
+ * @tc.type: FUNC
+ */
+HWTEST_F(MoveDragControllerTest, TestUpdateTargetRectOnMoveEndAtThreshold, TestSize.Level1)
+{
     ScreenSessionManagerClient::GetInstance().screenSessionMap_.clear();
     auto screenSession = sptr<ScreenSession>::MakeSptr();
     ScreenProperty prop;
@@ -2387,31 +2469,133 @@ HWTEST_F(MoveDragControllerTest, TestUpdateTargetRectOnMoveEnd, TestSize.Level1)
     prop.SetStartY(0);
     screenSession->SetScreenProperty(prop);
     ScreenSessionManagerClient::GetInstance().screenSessionMap_[0] = screenSession;
-
     moveDragController->supportCrossDisplay_ = true;
-    moveDragController->startDisplayOffsetX_ = 0;
-    moveDragController->startDisplayOffsetY_ = 0;
     moveDragController->moveDragProperty_.originalPointerPosX_ = 50;
     moveDragController->moveDragProperty_.originalPointerPosY_ = 80;
     moveDragController->moveDragProperty_.scaleX_ = 1.0f;
     moveDragController->moveDragProperty_.scaleY_ = 1.0f;
     moveDragController->moveDragProperty_.originalRect_ = { 100, 200, 300, 400 };
     moveDragController->moveResampler_.Reset();
-
-    auto state = moveDragController->UpdateTargetRectOnMoveEnd(pointerEvent);
-    EXPECT_EQ(state, TargetRectUpdateMode::UPDATED_IMMEDIATELY);
-    EXPECT_EQ(moveDragController->moveDragProperty_.targetRect_.posX_, 150);
-    EXPECT_EQ(moveDragController->moveDragProperty_.targetRect_.posY_, 320);
-
     moveDragController->moveResampler_.startupInitialized_ = true;
+    moveDragController->moveDragProperty_.pointerType_ = MMI::PointerEvent::SOURCE_TYPE_TOUCHSCREEN;
     moveDragController->moveResampler_.startupPhase_ = false;
     moveDragController->moveResampler_.PushEvent(1000, 10, 20);
     moveDragController->moveResampler_.ResampleAt(2000);
+    auto pointerEvent = MMI::PointerEvent::Create();
+    MMI::PointerEvent::PointerItem pointerItem;
+    pointerItem.SetPointerId(1);
+    pointerItem.SetOriginPointerId(1);
+    pointerItem.SetDisplayX(100);
+    pointerItem.SetDisplayY(200);
+    pointerEvent->SetPointerId(1);
+    pointerEvent->AddPointerItem(pointerItem);
+    pointerEvent->SetTargetDisplayId(0);
+    const auto sample = moveDragController->moveResampler_.GetLastResampledEvent();
+    ASSERT_TRUE(sample.has_value());
 
-    state = moveDragController->UpdateTargetRectOnMoveEnd(pointerEvent);
+    pointerItem.SetDisplayX(50 + sample->posX + 10);
+    pointerItem.SetDisplayY(80 + sample->posY - 10);
+    pointerEvent->UpdatePointerItem(1, pointerItem);
+    const auto state = moveDragController->UpdateTargetRectOnMoveEnd(pointerEvent);
     EXPECT_EQ(state, TargetRectUpdateMode::UPDATED_IMMEDIATELY);
-    EXPECT_EQ(moveDragController->moveDragProperty_.targetRect_.posX_, 110);
-    EXPECT_EQ(moveDragController->moveDragProperty_.targetRect_.posY_, 220);
+    EXPECT_EQ(moveDragController->moveDragProperty_.targetRect_.posX_, 100 + sample->posX + 10);
+    EXPECT_EQ(moveDragController->moveDragProperty_.targetRect_.posY_, 200 + sample->posY - 10);
+}
+
+/**
+ * @tc.name: TestUpdateTargetRectOnMoveEndBeyondThreshold
+ * @tc.desc: Verify touch move end uses resampled position when either deviation exceeds threshold
+ * @tc.type: FUNC
+ */
+HWTEST_F(MoveDragControllerTest, TestUpdateTargetRectOnMoveEndBeyondThreshold, TestSize.Level1)
+{
+    ScreenSessionManagerClient::GetInstance().screenSessionMap_.clear();
+    auto screenSession = sptr<ScreenSession>::MakeSptr();
+    ScreenProperty prop;
+    prop.SetStartX(0);
+    prop.SetStartY(0);
+    screenSession->SetScreenProperty(prop);
+    ScreenSessionManagerClient::GetInstance().screenSessionMap_[0] = screenSession;
+    moveDragController->supportCrossDisplay_ = true;
+    moveDragController->moveDragProperty_.originalPointerPosX_ = 50;
+    moveDragController->moveDragProperty_.originalPointerPosY_ = 80;
+    moveDragController->moveDragProperty_.scaleX_ = 1.0f;
+    moveDragController->moveDragProperty_.scaleY_ = 1.0f;
+    moveDragController->moveDragProperty_.originalRect_ = { 100, 200, 300, 400 };
+    moveDragController->moveResampler_.Reset();
+    moveDragController->moveResampler_.startupInitialized_ = true;
+    moveDragController->moveDragProperty_.pointerType_ = MMI::PointerEvent::SOURCE_TYPE_TOUCHSCREEN;
+    moveDragController->moveResampler_.startupPhase_ = false;
+    moveDragController->moveResampler_.PushEvent(1000, 10, 20);
+    moveDragController->moveResampler_.ResampleAt(2000);
+    auto pointerEvent = MMI::PointerEvent::Create();
+    MMI::PointerEvent::PointerItem pointerItem;
+    pointerItem.SetPointerId(1);
+    pointerItem.SetOriginPointerId(1);
+    pointerItem.SetDisplayX(100);
+    pointerItem.SetDisplayY(200);
+    pointerEvent->SetPointerId(1);
+    pointerEvent->AddPointerItem(pointerItem);
+    pointerEvent->SetTargetDisplayId(0);
+    const auto sample = moveDragController->moveResampler_.GetLastResampledEvent();
+    ASSERT_TRUE(sample.has_value());
+
+    pointerItem.SetDisplayX(50 + sample->posX + 11);
+    pointerItem.SetDisplayY(80 + sample->posY);
+    pointerEvent->UpdatePointerItem(1, pointerItem);
+    const auto state = moveDragController->UpdateTargetRectOnMoveEnd(pointerEvent);
+    EXPECT_EQ(state, TargetRectUpdateMode::UPDATED_IMMEDIATELY);
+    EXPECT_EQ(moveDragController->moveDragProperty_.targetRect_.posX_, 100 + sample->posX);
+    EXPECT_EQ(moveDragController->moveDragProperty_.targetRect_.posY_, 200 + sample->posY);
+}
+
+/**
+ * @tc.name: TestUpdateTargetRectOnMoveEndForNonTouch
+ * @tc.desc: Verify non-touch move end uses resampled position
+ * @tc.type: FUNC
+ */
+HWTEST_F(MoveDragControllerTest, TestUpdateTargetRectOnMoveEndForNonTouch, TestSize.Level1)
+{
+    ScreenSessionManagerClient::GetInstance().screenSessionMap_.clear();
+    auto screenSession = sptr<ScreenSession>::MakeSptr();
+    ScreenProperty prop;
+    prop.SetStartX(0);
+    prop.SetStartY(0);
+    screenSession->SetScreenProperty(prop);
+    ScreenSessionManagerClient::GetInstance().screenSessionMap_[0] = screenSession;
+    moveDragController->supportCrossDisplay_ = true;
+    moveDragController->moveDragProperty_.originalPointerPosX_ = 50;
+    moveDragController->moveDragProperty_.originalPointerPosY_ = 80;
+    moveDragController->moveDragProperty_.scaleX_ = 1.0f;
+    moveDragController->moveDragProperty_.scaleY_ = 1.0f;
+    moveDragController->moveDragProperty_.originalRect_ = { 100, 200, 300, 400 };
+    moveDragController->moveResampler_.Reset();
+    moveDragController->moveResampler_.startupInitialized_ = true;
+    moveDragController->moveDragProperty_.pointerType_ = MMI::PointerEvent::SOURCE_TYPE_TOUCHSCREEN;
+    moveDragController->moveResampler_.startupPhase_ = false;
+    moveDragController->moveResampler_.PushEvent(1000, 10, 20);
+    moveDragController->moveResampler_.ResampleAt(2000);
+    auto pointerEvent = MMI::PointerEvent::Create();
+    MMI::PointerEvent::PointerItem pointerItem;
+    pointerItem.SetPointerId(1);
+    pointerItem.SetOriginPointerId(1);
+    pointerItem.SetDisplayX(100);
+    pointerItem.SetDisplayY(200);
+    pointerEvent->SetPointerId(1);
+    pointerEvent->AddPointerItem(pointerItem);
+    pointerEvent->SetTargetDisplayId(0);
+    pointerEvent->SetSourceType(MMI::PointerEvent::SOURCE_TYPE_MOUSE);
+    const auto sample = moveDragController->moveResampler_.GetLastResampledEvent();
+    ASSERT_TRUE(sample.has_value());
+    moveDragController->moveDragProperty_.pointerType_ = MMI::PointerEvent::SOURCE_TYPE_MOUSE;
+    pointerItem.SetDisplayX(100 + sample->posX + 11);
+    pointerItem.SetDisplayY(200 + sample->posY + 11);
+    pointerEvent->UpdatePointerItem(1, pointerItem);
+
+    const auto state = moveDragController->UpdateTargetRectOnMoveEnd(pointerEvent);
+    EXPECT_EQ(state, TargetRectUpdateMode::UPDATED_IMMEDIATELY);
+    EXPECT_EQ(moveDragController->moveDragProperty_.targetRect_.posX_, 100 + sample->posX);
+    EXPECT_EQ(moveDragController->moveDragProperty_.targetRect_.posY_, 200 + sample->posY);
 }
 
 /**
@@ -2822,6 +3006,64 @@ HWTEST_F(MoveDragControllerTest, TestGetScreenAvailableRectWithoutDisplay, TestS
 }
 
 /**
+ * @tc.name: GetScreenAvailableRectAdjustsForStatusBar
+ * @tc.desc: Verify status bar correction is included in the controller's available-area calculation
+ * @tc.type: FUNC
+ */
+HWTEST_F(MoveDragControllerTest, GetScreenAvailableRectAdjustsForStatusBar, TestSize.Level1)
+{
+    constexpr DisplayId displayId = DISPLAY_ID_INVALID;
+    SessionInfo info;
+    sptr<SceneSession::SpecificSessionCallback> callback =
+        sptr<SceneSession::SpecificSessionCallback>::MakeSptr();
+    sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, callback);
+    sptr<SceneSession> statusBar = sptr<SceneSession>::MakeSptr(info, nullptr);
+    statusBar->SetSessionRect({ 0, 0, 1000, 80 });
+    statusBar->isVisible_ = true;
+    callback->onGetSceneSessionVectorByTypeAndDisplayId_ =
+        [statusBar](WindowType type, DisplayId id) -> std::vector<sptr<SceneSession>> {
+        return type == WindowType::WINDOW_TYPE_STATUS_BAR && id == displayId ?
+            std::vector<sptr<SceneSession>> { statusBar } : std::vector<sptr<SceneSession>> {};
+    };
+    SystemSessionConfig config;
+    config.windowUIType_ = WindowUIType::PHONE_WINDOW;
+    sceneSession->SetSystemConfig(config);
+    sceneSession->GetSessionProperty()->SetWindowType(WindowType::WINDOW_TYPE_INPUT_METHOD_STATUS_BAR);
+    sptr<MoveDragController> controller = sptr<MoveDragController>::MakeSptr(wptr(sceneSession));
+    ScreenProperty screenProperty;
+    screenProperty.SetBounds(RRect({ 0, 0, 1000, 800 }, 0.0f, 0.0f));
+    screenProperty.SetAvailableArea({ 0, 20, 1000, 700 });
+
+    const WSRect availableRect = controller->GetScreenAvailableRect(displayId, screenProperty);
+
+    EXPECT_EQ(availableRect.posY_, 80);
+    EXPECT_EQ(availableRect.height_, 640);
+
+    screenProperty.SetAvailableArea({ 0, 120, 1000, 600 });
+    const WSRect insetRect = controller->GetScreenAvailableRect(displayId, screenProperty);
+    EXPECT_EQ(insetRect.posY_, 120);
+    EXPECT_EQ(insetRect.height_, 600);
+
+    screenProperty.SetAvailableArea({ 0, 20, 1000, 40 });
+    const WSRect coveredRect = controller->GetScreenAvailableRect(displayId, screenProperty);
+    EXPECT_EQ(coveredRect.posY_, 80);
+    EXPECT_EQ(coveredRect.height_, 0);
+
+    screenProperty.SetStartX(30);
+    screenProperty.SetStartY(100);
+    screenProperty.SetAvailableArea({ 5, 20, 900, 700 });
+    config.windowUIType_ = WindowUIType::PAD_WINDOW;
+    sceneSession->SetSystemConfig(config);
+    const WSRect expectedPadRect = { 35, 180, 900, 640 };
+    EXPECT_EQ(controller->GetScreenAvailableRect(displayId, screenProperty), expectedPadRect);
+
+    config.windowUIType_ = WindowUIType::PC_WINDOW;
+    sceneSession->SetSystemConfig(config);
+    const WSRect expectedPcRect = { 35, 120, 900, 700 };
+    EXPECT_EQ(controller->GetScreenAvailableRect(displayId, screenProperty), expectedPcRect);
+}
+
+/**
  * @tc.name: TestGetScreenAvailableRectWithoutExpandedArea
  * @tc.desc: Verify half-folded screen falls back when expanded area is unavailable
  * @tc.type: FUNC
@@ -2848,6 +3090,12 @@ HWTEST_F(MoveDragControllerTest, TestGetScreenAvailableRectWithoutExpandedArea, 
 
     const WSRect expectedAvailableRect = { 15, 26, 250, 150 };
     EXPECT_EQ(moveDragController->globalAvailableScreenRectMap_[screenId], expectedAvailableRect);
+
+    const auto originalWindowType = moveDragController->winType_;
+    EXPECT_TRUE(moveDragController->ShouldUseExpandedAvailableArea(screenId));
+    moveDragController->winType_ = WindowType::WINDOW_TYPE_INPUT_METHOD_STATUS_BAR;
+    EXPECT_FALSE(moveDragController->ShouldUseExpandedAvailableArea(screenId));
+    moveDragController->winType_ = originalWindowType;
 
     foldManager.UpdateFoldScreenStatus(originalDisplayId,
                                        originalFoldStatus,

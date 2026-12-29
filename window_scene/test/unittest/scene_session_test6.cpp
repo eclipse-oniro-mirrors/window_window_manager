@@ -1794,35 +1794,31 @@ HWTEST_F(SceneSessionTest6, NotifyRemovePrelaunchStartingWindow, TestSize.Level1
 }
 
 /**
- * @tc.name: GetMoveRectForWindowDrag_Test
- * @tc.desc: GetMoveRectForWindowDrag_Test
+ * @tc.name: GetMoveRectForWindowDrag
+ * @tc.desc: Input method floating windows use the keyboard panel as their moving geometry
  * @tc.type: FUNC
  */
 HWTEST_F(SceneSessionTest6, GetMoveRectForWindowDrag, TestSize.Level0)
 {
     SessionInfo info;
-    // Case 1: sessionProperty is null
     sptr<SceneSession> session = sptr<SceneSession>::MakeSptr(info, nullptr);
-    session->property_ = nullptr;
-    WSRect rect1 = session->GetMoveRectForWindowDrag();
-    EXPECT_EQ(rect1, session->GetGlobalOrWinRect());
+    session->GetSessionProperty()->SetWindowType(WindowType::WINDOW_TYPE_INPUT_METHOD_FLOAT);
+    session->keyboardPanelSession_ = sptr<SceneSession>::MakeSptr(info, nullptr);
+    const WSRect panelRect = { 10, 20, 300, 200 };
+    session->keyboardPanelSession_->SetSessionRect(panelRect);
 
-    // Case 2: Window type is WINDOW_TYPE_INPUT_METHOD_FLOAT and keyboardPanelSession_ is not null
+    EXPECT_EQ(session->GetMoveRectForWindowDrag(), panelRect);
+
+    session->GetSessionProperty()->SetWindowType(WindowType::WINDOW_TYPE_FLOAT);
+    EXPECT_EQ(session->GetMoveRectForWindowDrag(), session->GetGlobalOrWinRect());
+
+    session->property_ = nullptr;
+    EXPECT_EQ(session->GetMoveRectForWindowDrag(), session->GetGlobalOrWinRect());
+
     session->property_ = sptr<WindowSessionProperty>::MakeSptr();
     session->property_->SetWindowType(WindowType::WINDOW_TYPE_INPUT_METHOD_FLOAT);
-    session->keyboardPanelSession_ = sptr<SceneSession>::MakeSptr(info, nullptr);
-    WSRect rect2 = session->GetMoveRectForWindowDrag();
-    EXPECT_EQ(rect2, session->keyboardPanelSession_->GetSessionRect());
-
-    // Case 3: Window type is WINDOW_TYPE_INPUT_METHOD_FLOAT and keyboardPanelSession_ is null
     session->keyboardPanelSession_ = nullptr;
-    WSRect rect3 = session->GetMoveRectForWindowDrag();
-    EXPECT_EQ(rect3, session->GetGlobalOrWinRect());
-
-    // Case 4: Window type is not WINDOW_TYPE_INPUT_METHOD_FLOAT
-    session->property_->SetWindowType(WindowType::WINDOW_TYPE_FLOAT);
-    WSRect rect4 = session->GetMoveRectForWindowDrag();
-    EXPECT_EQ(rect4, session->GetGlobalOrWinRect());
+    EXPECT_EQ(session->GetMoveRectForWindowDrag(), session->GetGlobalOrWinRect());
 }
 
 /**
@@ -2490,6 +2486,32 @@ HWTEST_F(SceneSessionTest6, NotifyDpiForceScaleToClient02, Function | SmallTest 
 }
 
 /**
+ * @tc.name: NotifyDpiForceScaleToClient03
+ * @tc.desc: Test start density recorded from current screen density on first sync
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest6, NotifyDpiForceScaleToClient03, Function | SmallTest | Level1)
+{
+    auto display = DisplayManager::GetInstance().GetDefaultDisplay();
+    ASSERT_NE(display, nullptr);
+    float currDensity = display->GetVirtualPixelRatio();
+    ASSERT_GT(currDensity, 0.0f);
+
+    SessionInfo info;
+    sptr<SceneSession> session = sptr<SceneSession>::MakeSptr(info, nullptr);
+    auto sessionStageMocker = sptr<SessionStageMocker>::MakeSptr();
+    session->sessionStage_ = sessionStageMocker;
+    session->SetDpiForceScale(1.5f);
+    session->SetIsDpiForceScale(true);
+    // windowStartDensity defaults to 0.0f, valid display -> recorded as screen density
+    session->property_->SetDisplayId(display->GetId());
+    EXPECT_CALL(*sessionStageMocker, UpdateDpiForceScaleChange(1.5f, true, currDensity)).Times(1);
+    session->NotifyDpiForceScaleToClient();
+    // recorded with current screen density and passed to client as windowStartDensity
+    EXPECT_FLOAT_EQ(session->GetWindowStartDensity(), currDensity);
+}
+
+/**
  * @tc.name: NotifyDpiForceScaleToTs01
  * @tc.desc: Test NotifyDpiForceScaleToTs no-op when func not set
  * @tc.type: FUNC
@@ -2543,7 +2565,7 @@ HWTEST_F(SceneSessionTest6, UpdateDpiForceScale01, Function | SmallTest | Level1
     sptr<SceneSession> session = sptr<SceneSession>::MakeSptr(info, nullptr);
     // isDpiForceScale_ defaults to false -> early return, dpiForceScale_ unchanged
     float before = session->GetDpiForceScale();
-    session->UpdateDpiForceScale();
+    session->UpdateDpiForceScale(1.0f, 1.0f, 0.05f);
     EXPECT_FLOAT_EQ(session->GetDpiForceScale(), before);
 }
 
@@ -2559,7 +2581,7 @@ HWTEST_F(SceneSessionTest6, UpdateDpiForceScale02, Function | SmallTest | Level1
     session->SetIsDpiForceScale(true);
     // property_ is set by SceneSession constructor; force nullptr to hit early return
     session->property_ = nullptr;
-    session->UpdateDpiForceScale();
+    session->UpdateDpiForceScale(1.0f, 1.0f, 0.05f);
     EXPECT_FLOAT_EQ(session->GetDpiForceScale(), 1.0f);
 }
 
@@ -2574,13 +2596,13 @@ HWTEST_F(SceneSessionTest6, UpdateDpiForceScale03, Function | SmallTest | Level1
     sptr<SceneSession> session = sptr<SceneSession>::MakeSptr(info, nullptr);
     session->SetIsDpiForceScale(true);
     session->SetWindowStartDensity(0.0f); // non-positive -> early return
-    session->UpdateDpiForceScale();
+    session->UpdateDpiForceScale(1.0f, 1.0f, 0.05f);
     EXPECT_FLOAT_EQ(session->GetDpiForceScale(), 1.0f);
 
     // windowStartDensity positive, but screen density 0 (invalid display) -> still skip
     session->SetWindowStartDensity(2.0f);
     session->property_->SetDisplayId(static_cast<DisplayId>(999999)); // no such display
-    session->UpdateDpiForceScale();
+    session->UpdateDpiForceScale(1.0f, 1.0f, 0.05f);
     EXPECT_FLOAT_EQ(session->GetDpiForceScale(), 1.0f);
 }
 
@@ -2596,11 +2618,60 @@ HWTEST_F(SceneSessionTest6, UpdateDpiForceScale04, Function | SmallTest | Level1
     session->SetIsDpiForceScale(true);
     session->SetWindowStartDensity(2.0f);
     // GetScreenDensityById returns 0.0 (invalid display) -> currScreenDensity=0, skip
-    // Note: the round+clamp main path (currScreenDensity > 0) cannot be unit-tested
-    // here because DisplayManager::GetDisplayById is a non-mockable singleton.
     session->property_->SetDisplayId(static_cast<DisplayId>(999999));
-    session->UpdateDpiForceScale();
+    session->UpdateDpiForceScale(1.0f, 1.0f, 0.05f);
     EXPECT_FLOAT_EQ(session->GetDpiForceScale(), 1.0f);
+}
+
+/**
+ * @tc.name: UpdateDpiForceScale05
+ * @tc.desc: Test UpdateDpiForceScale skips when dpiScaleStep is non-positive
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest6, UpdateDpiForceScale05, Function | SmallTest | Level1)
+{
+    auto display = DisplayManager::GetInstance().GetDefaultDisplay();
+    ASSERT_NE(display, nullptr);
+    float currDensity = display->GetVirtualPixelRatio();
+    ASSERT_GT(currDensity, 0.0f);
+
+    SessionInfo info;
+    sptr<SceneSession> session = sptr<SceneSession>::MakeSptr(info, nullptr);
+    session->SetIsDpiForceScale(true);
+    session->property_->SetDisplayId(display->GetId());
+    session->SetWindowStartDensity(currDensity);
+    session->SetDpiForceScale(1.25f);
+    // densities are positive, but dpiScaleStep == 0.0f -> skip recalculation
+    session->UpdateDpiForceScale(0.5f, 2.0f, 0.0f);
+    EXPECT_FLOAT_EQ(session->GetDpiForceScale(), 1.25f);
+
+    // negative dpiScaleStep -> still skip recalculation
+    session->UpdateDpiForceScale(0.5f, 2.0f, -0.05f);
+    EXPECT_FLOAT_EQ(session->GetDpiForceScale(), 1.25f);
+}
+
+/**
+ * @tc.name: UpdateDpiForceScale06
+ * @tc.desc: Test UpdateDpiForceScale recalculates and clamps when dpiScaleStep is positive
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionTest6, UpdateDpiForceScale06, Function | SmallTest | Level1)
+{
+    auto display = DisplayManager::GetInstance().GetDefaultDisplay();
+    ASSERT_NE(display, nullptr);
+    float currDensity = display->GetVirtualPixelRatio();
+    ASSERT_GT(currDensity, 0.0f);
+
+    SessionInfo info;
+    sptr<SceneSession> session = sptr<SceneSession>::MakeSptr(info, nullptr);
+    session->SetIsDpiForceScale(true);
+    session->property_->SetDisplayId(display->GetId());
+    // ratio = currDensity / windowStartDensity = 2.0, which exceeds maxDpiScale
+    session->SetWindowStartDensity(currDensity / 2.0f);
+    session->SetDpiForceScale(1.0f);
+    // positive step -> recalculate, round up to step and clamp to [0.5, 1.5]
+    session->UpdateDpiForceScale(0.5f, 1.5f, 0.05f);
+    EXPECT_FLOAT_EQ(session->GetDpiForceScale(), 1.5f);
 }
 
 /**

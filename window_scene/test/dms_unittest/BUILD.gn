@@ -64,6 +64,7 @@ group("unittest") {
       ":ws_screen_setting_helper_test",
       ":ws_screen_session_manager_lite_test",
       ":ws_screen_state_machine_test",
+      ":ws_tracepoint_test",
       ":ws_screen_session_manager_client_proxy_test",
       ":ws_session_display_power_controller_test",
     ]
@@ -614,7 +615,12 @@ ohos_unittest("ws_screen_session_manager_proxy_test") {
 ohos_unittest("ws_screen_session_manager_proxy_ut_test") {
   module_out_path = module_out_path
 
-  sources = [ "screen_session_manager_proxy_ut_test.cpp" ]
+  sources = [
+    "../mock/mock_message_parcel.cpp",
+    "screen_session_manager_proxy_ut_test.cpp",
+  ]
+
+  include_dirs = [ "../mock" ]
 
   deps = [
     ":ws_unittest_common",
@@ -695,6 +701,7 @@ ohos_unittest("ws_screen_session_manager_test_two") {
 
   sources = [
     "${window_base_path}/window_scene/test/mock/mock_accesstoken_kit.cpp",
+    "${window_base_path}/window_scene/test/mock/mock_session_permission.cpp",
     "screen_session_manager_test_two.cpp"
   ]
 
@@ -1365,6 +1372,21 @@ ohos_unittest("ws_screen_session_dumper_test") {
   external_deps += [ "init:libbegetutil" ]
 }
 
+ohos_unittest("ws_tracepoint_test") {
+  module_out_path = module_out_path
+
+  sources = [
+    "../../screen_session_manager/src/tracepoint/tracepoint.cpp",
+    "tracepoint_test.cpp",
+  ]
+
+  include_dirs = [ "${window_base_path}/window_scene/screen_session_manager/include" ]
+
+  deps = [ ":ws_unittest_common" ]
+
+  external_deps = test_external_deps
+}
+
 ohos_unittest("ws_screen_session_manager_adapter_test") {
   module_out_path = module_out_path
 
@@ -1638,9 +1660,23 @@ if (window_manager_fold_ability) {
 
     sources = [ "super_fold_state_manager_test.cpp" ]
 
-    deps = [ ":ws_unittest_common" ]
+    deps = [
+      ":ws_unittest_common",
+      "${window_base_path}/window_scene/interfaces/innerkits:libwsutils",
+    ]
 
     external_deps = test_external_deps
+    external_deps += [
+      "init:libbegetutil",
+      "sensor:sensor_interface_native",
+    ]
+
+    defines = []
+    if (defined(global_parts_info) &&
+        defined(global_parts_info.sensors_sensor)) {
+      external_deps += [ "sensor:sensor_interface_native" ]
+      defines += [ "SENSOR_ENABLE" ]
+    }
   }
 
   ohos_unittest("ws_super_fold_sensor_manager_test") {
@@ -1866,6 +1902,7 @@ config("ws_unittest_common_public_config") {
     "${window_base_path}/dmserver/include",
     "${window_base_path}/interfaces/innerkits/dm",
     "${window_base_path}/interfaces/innerkits/wm",
+    "${window_base_path}/interfaces/innerkits/edidparse",
     "${window_base_path}/window_scene/screen_session_manager_client/include",
     "${window_base_path}/window_scene/screen_session_manager/infra/include/fold_screen",
     "${window_base_path}/window_scene/screen_session_manager/infra/include/common",

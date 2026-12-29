@@ -660,11 +660,6 @@ void MainSession::RegisterPageEnableCallback(PageEnableCallback&& callback)
     pageEnableCallback_ = std::move(callback);
 }
 
-void MainSession::RegisterSetSelectModeCallback(SetSelectModeCallback&& callback)
-{
-    setSelectModeCallback_ = std::move(callback);
-}
-
 void MainSession::RegisterSplitRatioChangeCallback(SplitRatioChangeCallback&& callback)
 {
     splitRatioChangeCallback_ = std::move(callback);
@@ -680,12 +675,14 @@ WMError MainSession::NotifySplitRatioChanged(float newRatio)
     TLOGI(WmsLogTag::WMS_COMPAT, "windowId: %{public}d, update hook window info ratio "
         "to %{public}f", persistentId_, newRatio);
     property->SetWidthHookRatio(newRatio);
-    
+    property->SetLastDragRatio(property->GetSelectMode(), newRatio);
+
     if (!splitRatioChangeCallback_) {
         TLOGE(WmsLogTag::WMS_COMPAT, "id: %{public}d, split ratio change callback is null", persistentId_);
         return WMError::WM_ERROR_NULLPTR;
     }
-    splitRatioChangeCallback_(newRatio);
+    auto [wideRatio, squareRatio] = property->GetSplitRatios();
+    splitRatioChangeCallback_(wideRatio, squareRatio);
     return WMError::WM_OK;
 }
 
@@ -818,16 +815,12 @@ WSError MainSession::SetForceSplitEnable(bool isForceSplitEnabled, bool needUpda
             TLOGE(WmsLogTag::WMS_COMPAT, "session is null");
             return;
         }
-        if (!session->setSelectModeCallback_) {
-            TLOGE(WmsLogTag::WMS_COMPAT, "setSelectModeCallback_ is nullptr");
-            return;
-        }
-        session->setSelectModeCallback_(selectMode);
         auto property = session->GetSessionProperty();
         if (property == nullptr) {
             TLOGE(WmsLogTag::WMS_COMPAT, "id: %{public}d property is nullptr", session->persistentId_);
             return;
         }
+        property->SetSelectMode(selectMode);
         property->SetForceSplitEnable(isForceSplitEnabled);
         if (!session->sessionStage_) {
             TLOGE(WmsLogTag::WMS_COMPAT, "sessionStage_ is nullptr!");

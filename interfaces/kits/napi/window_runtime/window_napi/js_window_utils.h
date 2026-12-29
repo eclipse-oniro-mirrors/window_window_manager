@@ -92,8 +92,7 @@ enum class ApiWindowType : uint32_t {
     TYPE_FLOAT_NAVIGATION,
     TYPE_DYNAMIC,
     TYPE_MUTISCREEN_COLLABORATION,
-    TYPE_FB,
-    TYPE_FV,
+    TYPE_ACCESSIBILITY_CALL_HELPER,
     TYPE_MAIN = 32,
     TYPE_END
 };
@@ -266,6 +265,8 @@ std::unique_ptr<WsNapiAsyncTask> CreateEmptyWsNapiAsyncTask(napi_env env, napi_v
         const SystemBarRegionTints& tints);
     napi_value ConvertAvoidAreaToJsValue(napi_env env, const AvoidArea& avoidArea,
         AvoidAreaType type, bool useActualVisibility = false);
+    napi_value ConvertAvoidAreaInsetsToJsValue(napi_env env, uint32_t left, uint32_t top,
+        uint32_t right, uint32_t bottom);
     bool CheckCallingPermission(std::string permission);
     bool ParseSystemWindowTypeForApiWindowType(int32_t apiWindowType, WindowType& windowType);
     napi_value WindowTypeInit(napi_env env);

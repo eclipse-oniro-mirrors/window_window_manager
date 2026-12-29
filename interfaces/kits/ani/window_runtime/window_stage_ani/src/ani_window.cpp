@@ -1678,6 +1678,39 @@ bool AniWindow::OnIsSeparationTouchEnabled(ani_env* env)
     return windowToken_->IsSeparationTouchEnabled();
 }
 
+void AniWindow::SetPointerInterceptable(ani_env* env, ani_object obj, ani_long nativeObj, ani_boolean isInterceptable)
+{
+    TLOGI(WmsLogTag::WMS_EVENT, "[ANI]");
+    AniWindow* aniWindow = reinterpret_cast<AniWindow*>(nativeObj);
+    if (aniWindow == nullptr) {
+        TLOGE(WmsLogTag::WMS_EVENT, "[ANI] aniWindow is nullptr");
+        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.setPointerInterceptable",
+            WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
+        AniWindowUtils::AniThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
+        return;
+    }
+    aniWindow->OnSetPointerInterceptable(env, isInterceptable);
+}
+
+void AniWindow::OnSetPointerInterceptable(ani_env* env, ani_boolean isInterceptable)
+{
+    TLOGI(WmsLogTag::WMS_EVENT, "[ANI]");
+    auto window = GetWindow();
+    if (window == nullptr) {
+        TLOGE(WmsLogTag::WMS_EVENT, "[ANI] window is nullptr");
+        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.setPointerInterceptable",
+            WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
+        AniWindowUtils::AniThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
+        return;
+    }
+
+    WmErrorCode ret = AniWindowUtils::ToErrorCode(window->SetPointerInterceptable(isInterceptable));
+    if (ret != WmErrorCode::WM_OK) {
+        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.setPointerInterceptable", ret);
+        AniWindowUtils::AniThrowError(env, ret, "SetPointerInterceptable failed.");
+    }
+}
+
 void AniWindow::RaiseMainWindowAboveTarget(ani_env* env, ani_object obj, ani_long nativeObj, ani_int windowId)
 {
     AniWindow* aniWindow = reinterpret_cast<AniWindow*>(nativeObj);
@@ -2418,7 +2451,8 @@ void AniWindow::OnClearWindowMask(ani_env* env)
     if (!WindowHelper::IsSubWindow(window->GetType()) && !WindowHelper::IsAppFloatingWindow(window->GetType())) {
         HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.clearWindowMask",
             WmErrorCode::WM_ERROR_INVALID_CALLING);
-        AniWindowUtils::AniThrowError(env, WmErrorCode::WM_ERROR_INVALID_CALLING, "Invalid window type");
+        AniWindowUtils::AniThrowError(env, WmErrorCode::WM_ERROR_INVALID_CALLING,
+            "[window][clearWindowMask]msg: Only subwindows and float windows are supported");
         return;
     }
     WmErrorCode ret = AniWindowUtils::ToErrorCode(window->ClearWindowMask());
@@ -2495,6 +2529,32 @@ ani_object AniWindow::OnGetUIContext(ani_env* env)
         return AniWindowUtils::AniThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
     }
     return uicontent->GetUIAniContext();
+}
+
+ani_object AniWindow::GetAvoidAreaInsets(ani_env* env, ani_object obj, ani_long nativeObj)
+{
+    TLOGI(WmsLogTag::WMS_IMMS, "[ANI]");
+    AniWindow* aniWindow = reinterpret_cast<AniWindow*>(nativeObj);
+    return aniWindow != nullptr ? aniWindow->OnGetAvoidAreaInsets(env) : nullptr;
+}
+
+ani_object AniWindow::OnGetAvoidAreaInsets(ani_env* env)
+{
+    TLOGI(WmsLogTag::WMS_IMMS, "[ANI]");
+    auto window = GetWindow();
+    if (!window) {
+        TLOGE(WmsLogTag::WMS_IMMS, "[ANI] window is nullptr");
+        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.getAvoidAreaInsets", WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
+        return AniWindowUtils::AniThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY);
+    }
+    AvoidAreaInsets insets;
+    WmErrorCode ret = WM_JS_TO_ERROR_CODE_MAP.at(window->GetAvoidAreaInsets(insets));
+    if (ret != WmErrorCode::WM_OK) {
+        TLOGE(WmsLogTag::WMS_IMMS, "[ANI] get failed, ret: %{public}d", ret);
+        HISTOGRAM_ENUMERATION_ERROR_CODE("ArkUI.window.getAvoidAreaInsets", ret);
+        return AniWindowUtils::AniThrowError(env, ret);
+    }
+    return AniWindowUtils::CreateAniAvoidAreaInsets(env, insets);
 }
 
 ani_object AniWindow::GetWindowAvoidArea(ani_env* env, ani_object obj, ani_long nativeObj, ani_int type)
@@ -2843,6 +2903,16 @@ void AniWindow::OnUnregisterWindowCallback(ani_env* env, ani_string type, ani_re
     TLOGI(WmsLogTag::DEFAULT, "[ANI] type:%{public}s", cbType.c_str());
     std::string errMsgPrefix = "[window][off('" + cbType + "')]msg: ";
     std::string errMsg;
+    if (cbType == AVOID_AREA_INSETS_CHANGE_CB) {
+        ani_boolean isNull = ANI_FALSE;
+        env->Reference_IsNull(callback, &isNull);
+        if (isNull == ANI_TRUE) {
+            TLOGE(WmsLogTag::WMS_IMMS, "[ANI] Callback is null");
+            AniWindowUtils::AniThrowError(env, WmErrorCode::WM_ERROR_INVALID_PARAM,
+                errMsgPrefix + "Callback is null.");
+            return;
+        }
+    }
     WmErrorCode ret = registerManager_->UnregisterListener(window, cbType, CaseType::CASE_WINDOW, env, callback,
         errMsg);
     if (ret != WmErrorCode::WM_OK) {
@@ -3737,6 +3807,30 @@ void AniWindow::SetParentWindow(ani_env* env, ani_int windowId)
         TLOGI(WmsLogTag::WMS_SUB, "[ANI] windowId: %{public}u set parent window id: %{public}u end",
             windowToken_->GetWindowId(), newParentWindowId);
     }
+}
+
+void AniWindow::BindWindowCrossProcess(ani_env* env, ani_int windowId)
+{
+    if (windowToken_ == nullptr) {
+        TLOGE(WmsLogTag::WMS_SUB, "[ANI] WindowToken_ is nullptr");
+        AniWindowUtils::AniThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
+            "[window][bindWindowCrossProcess]msg: The window is not created or destroyed.");
+        return;
+    }
+    int32_t newParentWindowId = static_cast<int32_t>(windowId);
+    std::string errMsg;
+    WMError ret = windowToken_->BindWindowCrossProcess(newParentWindowId, errMsg);
+    if (ret != WMError::WM_OK) {
+        WmErrorCode wmErrorCode = WM_JS_TO_ERROR_CODE_MAP.at(ret);
+        TLOGE(WmsLogTag::WMS_SUB, "[ANI] Bind cross process parent window failed, err: %{public}d",
+            static_cast<int32_t>(ret));
+        AniWindowUtils::AniThrowError(env, wmErrorCode,
+            "[window][bindWindowCrossProcess]msg: " +
+            (errMsg.empty() ? "Bind parent window failed." : errMsg));
+        return;
+    }
+    TLOGI(WmsLogTag::WMS_SUB, "[ANI] windowId: %{public}u bind cross process parent window id: %{public}u end",
+        windowToken_->GetWindowId(), newParentWindowId);
 }
 
 ani_object AniWindow::GetTransitionController(ani_env* env, ani_object obj, ani_long nativeObj)
@@ -5235,8 +5329,8 @@ void AniWindow::HideWindowFunction(ani_env* env, WmErrorCode errCode)
         return;
     }
     WmErrorCode ret = WM_JS_TO_ERROR_CODE_MAP.at(windowToken_->Hide(0, false, false, true));
-    TLOGI(WmsLogTag::WMS_LIFE, "[ANI] end, window [%{public}u] ret=%{public}d",
-        windowToken_->GetWindowId(), ret);
+    TLOGI(WmsLogTag::WMS_LIFE, "[ANI] id:%{public}u|ret:%{public}d",
+        windowToken_->GetWindowId(), static_cast<int32_t>(ret));
     if (ret != WmErrorCode::WM_OK) {
         AniWindowUtils::AniThrowError(env, ret);
     }
@@ -6269,6 +6363,8 @@ bool AniWindow::OnIsInWindowPostureMode(ani_env* env, ani_enum_item mode)
     bool result = false;
     if (enumMode == WindowPostureMode::DESKTOP_MODE) {
         result = windowToken_->GetWindowHoverState();
+    } else if (enumMode == WindowPostureMode::TENT_MODE) {
+        result = windowToken_->GetWindowTentState();
     } else {
         TLOGE(WmsLogTag::WMS_ATTRIBUTE, "[ANI] postureMode %{public}u failed", postureMode);
         AniWindowUtils::AniThrowError(env, WmErrorCode::WM_ERROR_ILLEGAL_PARAM);
@@ -7766,6 +7862,20 @@ static void SetParentWindow(ani_env* env, ani_object obj, ani_long nativeObj, an
     aniWindow->SetParentWindow(env, windowId);
 }
 
+static void BindWindowCrossProcess(ani_env* env, ani_object obj, ani_long nativeObj, ani_int windowId)
+{
+    using namespace OHOS::Rosen;
+    TLOGI(WmsLogTag::WMS_SUB, "[ANI] start");
+    AniWindow* aniWindow = reinterpret_cast<AniWindow*>(nativeObj);
+    if (aniWindow == nullptr || aniWindow->GetWindow() == nullptr) {
+        TLOGE(WmsLogTag::WMS_SUB, "[ANI] windowToken is nullptr");
+        AniWindowUtils::AniThrowError(env, WmErrorCode::WM_ERROR_STATE_ABNORMALLY,
+            "[window][bindWindowCrossProcess]msg: window is nullptr");
+        return;
+    }
+    aniWindow->BindWindowCrossProcess(env, windowId);
+}
+
 static void WindowSetAspectRatio(ani_env* env, ani_object obj, ani_long nativeObj, ani_double ratio)
 {
     using namespace OHOS::Rosen;
@@ -8087,6 +8197,8 @@ ani_status OHOS::Rosen::ANI_Window_Constructor(ani_vm *vm, uint32_t *result)
             reinterpret_cast<void *>(AniWindow::GetWindowAvoidArea)},
         ani_native_function {"getWindowAvoidAreaIgnoringVisibilitySync", "li:C{@ohos.window.window.AvoidArea}",
             reinterpret_cast<void *>(AniWindow::GetWindowAvoidAreaIgnoringVisibility)},
+        ani_native_function {"getAvoidAreaInsetsSync", "l:C{@ohos.window.window.AvoidAreaInsets}",
+            reinterpret_cast<void *>(AniWindow::GetAvoidAreaInsets)},
         ani_native_function {"setWaterMarkFlagSync", "lz:",
             reinterpret_cast<void *>(AniWindow::SetWaterMarkFlag)},
         ani_native_function {"raiseMainWindowAboveTargetSync", "li:",
@@ -8117,6 +8229,8 @@ ani_status OHOS::Rosen::ANI_Window_Constructor(ani_vm *vm, uint32_t *result)
             reinterpret_cast<void *>(AniWindow::SetSeparationTouchEnabled)},
         ani_native_function {"isSeparationTouchEnabled", "l:z",
             reinterpret_cast<void *>(AniWindow::IsSeparationTouchEnabled)},
+        ani_native_function {"setPointerInterceptable", "lz:",
+            reinterpret_cast<void *>(AniWindow::SetPointerInterceptable)},
         ani_native_function {"requestFocusSync", "lz:",
             reinterpret_cast<void *>(AniWindow::RequestFocus)},
         ani_native_function {"setSubWindowModal", "lz:",
@@ -8185,6 +8299,8 @@ ani_status OHOS::Rosen::ANI_Window_Constructor(ani_vm *vm, uint32_t *result)
             reinterpret_cast<void *>(GetParentWindow)},
         ani_native_function {"setParentWindow", "li:",
             reinterpret_cast<void *>(SetParentWindow)},
+        ani_native_function {"bindWindowCrossProcess", "li:",
+            reinterpret_cast<void *>(BindWindowCrossProcess)},
         ani_native_function {"bindDialogTargetWithRemoteObjectSync", nullptr,
             reinterpret_cast<void *>(AniWindow::BindDialogTarget)},
         ani_native_function {"bindDialogTargetWithRequestInfoSync", nullptr,

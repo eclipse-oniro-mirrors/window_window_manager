@@ -62,6 +62,8 @@ public:
 
     void SetVirtualScreenMuteStatus(bool virtualScreenMuteStatus) {}
 
+    void SetWindowRecordConfig(const RSWindowRecordConfig& config) {}
+
     bool Marshalling(Parcel& parcel) const
     {
         return true;

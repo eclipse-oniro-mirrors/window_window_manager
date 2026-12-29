@@ -577,18 +577,39 @@ DMError ScreenManager::MakeMirror(ScreenId mainScreenId, std::vector<ScreenId> m
 DMError ScreenManager::MakeMirrorForRecord(const std::vector<ScreenId>& mainScreenIds,
     std::vector<ScreenId>& mirrorScreenIds, ScreenId& screenGroupId)
 {
+    return MakeMirrorForRecordInner(mainScreenIds, mirrorScreenIds, screenGroupId, RotationOption());
+}
+
+DMError ScreenManager::MakeMirrorForRecord(const std::vector<ScreenId>& mainScreenIds,
+    std::vector<ScreenId>& mirrorScreenIds, ScreenId& screenGroupId, Rotation rotation)
+{
+    if (static_cast<uint32_t>(rotation) > static_cast<uint32_t>(Rotation::ROTATION_270)) {
+        TLOGW(WmsLogTag::DMS, "Make mirror failed. Invalid rotation:%{public}u", static_cast<uint32_t>(rotation));
+        return DMError::DM_ERROR_INVALID_PARAM;
+    }
+    return MakeMirrorForRecordInner(mainScreenIds, mirrorScreenIds, screenGroupId, {rotation, true});
+}
+
+DMError ScreenManager::MakeMirrorForRecordInner(const std::vector<ScreenId>& mainScreenIds,
+    std::vector<ScreenId>& mirrorScreenIds, ScreenId& screenGroupId, const RotationOption& rotationOption)
+{
     std::string mainScreenIdsStr = "";
     if (StringUtil::VectorToString(mainScreenIds, mainScreenIdsStr)) {
-        TLOGI(WmsLogTag::DMS, "Make mirror for screens: %{public}s", mainScreenIdsStr.c_str());
+        if (rotationOption.needSetRotation_) {
+            TLOGI(WmsLogTag::DMS, "Make mirror for screens: %{public}s rotation %{public}u", mainScreenIdsStr.c_str(),
+                static_cast<uint32_t>(rotationOption.rotation_));
+        } else {
+            TLOGI(WmsLogTag::DMS, "Make mirror for screens: %{public}s", mainScreenIdsStr.c_str());
+        }
     }
     if (mirrorScreenIds.size() > MAX_SCREEN_SIZE) {
-        TLOGW(WmsLogTag::DMS, "Make Mirror failed. MirrorScreenId size bigger than %{public}u.", MAX_SCREEN_SIZE);
+        TLOGW(WmsLogTag::DMS, "Make mirror failed. MirrorScreenId size bigger than %{public}u.", MAX_SCREEN_SIZE);
         return DMError::DM_ERROR_INVALID_PARAM;
     }
     DMError ret = SingletonContainer::Get<ScreenManagerAdapter>().MakeMirrorForRecord(mainScreenIds, mirrorScreenIds,
-        screenGroupId);
+        screenGroupId, rotationOption);
     if (screenGroupId == SCREEN_ID_INVALID) {
-        TLOGE(WmsLogTag::DMS, "create mirror failed");
+        TLOGE(WmsLogTag::DMS, "Create mirror failed");
     }
     return ret;
 }
@@ -624,7 +645,8 @@ DMError ScreenManager::MakeMirror(ScreenId mainScreenId, std::vector<ScreenId> m
 DMError ScreenManager::MakeMirror(ScreenId mainScreenId, std::vector<ScreenId> mirrorScreenId,
     ScreenId& screenGroupId, Rotation rotation)
 {
-    TLOGI(WmsLogTag::DMS, "Make mirror for screen: %{public}" PRIu64"", mainScreenId);
+    TLOGI(WmsLogTag::DMS, "Make mirror for screen: %{public}" PRIu64" rotation %{public}u", mainScreenId,
+        static_cast<uint32_t>(rotation));
     if (mirrorScreenId.size() > MAX_SCREEN_SIZE) {
         TLOGW(WmsLogTag::DMS, "Make mirror failed. MirrorScreenId size bigger than %{public}u.", MAX_SCREEN_SIZE);
         return DMError::DM_ERROR_INVALID_PARAM;
@@ -1006,5 +1028,22 @@ DMError ScreenManager::SetScreenPrivacyWindowTagSwitch(ScreenId screenId,
 {
     return SingletonContainer::Get<ScreenManagerAdapter>().SetScreenPrivacyWindowTagSwitch(screenId,
         privacyWindowTag, enable);
+}
+
+DMError ScreenManager::MakeWindowMirror(ScreenId mainId, const std::vector<ScreenId>& screenIds,
+    const WindowMirrorOption& option)
+{
+    return SingletonContainer::Get<ScreenManagerAdapter>().MakeWindowMirror(mainId, screenIds, option);
+}
+
+DMError ScreenManager::StopWindowMirror(const std::vector<ScreenId>& mirrorScreenIds)
+{
+    return SingletonContainer::Get<ScreenManagerAdapter>().StopWindowMirror(mirrorScreenIds);
+}
+
+DMError ScreenManager::UpdateWindowMirror(ScreenId mainId, const std::vector<ScreenId>& screenIds,
+    const WindowMirrorOption& option)
+{
+    return SingletonContainer::Get<ScreenManagerAdapter>().UpdateWindowMirror(mainId, screenIds, option);
 }
 } // namespace OHOS::Rosen

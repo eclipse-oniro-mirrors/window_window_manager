@@ -92,6 +92,13 @@ void ScreenManagerTest::TearDown()
 }
 
 namespace {
+std::string g_logMsg;
+void MyLogCallback(const LogType type, const LogLevel level, const unsigned int domain, const char* tag,
+    const char* msg)
+{
+    g_logMsg = msg;
+}
+
 /**
  * @tc.name: CreateAndDestroy01
  * @tc.desc: CreateVirtualScreen with invalid option and return invalid screen id
@@ -632,7 +639,7 @@ HWTEST_F(ScreenManagerTest, MakeMirror_002, TestSize.Level1)
     for (uint32_t i = 0; i < 33; ++i) {
         mirrorScreenId.emplace_back(i);
     }
-    DMError ret2 = ScreenManager::GetInstance().MakeMirror(1, mirrorScreenId, ScreenGroupId, Rotation::ROTATION_0);
+    DMError ret2 = ScreenManager::GetInstance().MakeMirror(1, mirrorScreenId, screenGroupId, Rotation::ROTATION_0);
     ASSERT_EQ(ret2, DMError::DM_ERROR_INVALID_PARAM);
 }
 
@@ -705,10 +712,10 @@ HWTEST_F(ScreenManagerTest, SetScreenSkipProtectedWindow, TestSize.Level1)
 HWTEST_F(ScreenManagerTest, MakeMirrorForRecord01, TestSize.Level1)
 {
     std::vector<ScreenId> mainScreenIds = {1};
-    std::vector<ScreenId> miirrorScreenId(MAX_SCREEN_SIZE + 1);
+    std::vector<ScreenId> mirrorScreenIds(MAX_SCREEN_SIZE + 1);
     ScreenId screenGroupId;
 
-    DMError result = ScreenManager::GetInstance().MakeMirrorForRecord(mainScreenIds, miirrorScreenId, screenGroupId);
+    DMError result = ScreenManager::GetInstance().MakeMirrorForRecord(mainScreenIds, mirrorScreenIds, screenGroupId);
 
     EXPECT_EQ(result, DMError::DM_ERROR_INVALID_PARAM);
 }
@@ -716,16 +723,16 @@ HWTEST_F(ScreenManagerTest, MakeMirrorForRecord01, TestSize.Level1)
 /**
  * @tc.name: MakeMirrorForRecord02
  * @tc.desc: Test MakeMirrorForRecord function when mirrorScreenId size
-     does not exceed MAX_SCREEN_SIZE and screenGroupId is valid.
+ * does not exceed MAX_SCREEN_SIZE and screenGroupId is valid.
  * @tc.type: FUNC
  */
 HWTEST_F(ScreenManagerTest, MakeMirrorForRecord02, TestSize.Level1)
 {
     std::vector<ScreenId> mainScreenIds = {1};
-    std::vector<ScreenId> miirrorScreenId(MAX_SCREEN_SIZE - 1);
+    std::vector<ScreenId> mirrorScreenIds(MAX_SCREEN_SIZE - 1);
     ScreenId screenGroupId = 2;
 
-    DMError result = ScreenManager::GetInstance().MakeMirrorForRecord(mainScreenIds, miirrorScreenId, screenGroupId);
+    DMError result = ScreenManager::GetInstance().MakeMirrorForRecord(mainScreenIds, mirrorScreenIds, screenGroupId);
 
     EXPECT_NE(result, DMError::DM_OK);
 }
@@ -733,18 +740,71 @@ HWTEST_F(ScreenManagerTest, MakeMirrorForRecord02, TestSize.Level1)
 /**
  * @tc.name: MakeMirrorForRecord03
  * @tc.desc: Test MakeMirrorForRecord function when mirrorScreenId size
-     does not exceed MAX_SCREEN_SIZE but screenGroupId is invalid.
+ * does not exceed MAX_SCREEN_SIZE but screenGroupId is invalid.
  * @tc.type: FUNC
  */
 HWTEST_F(ScreenManagerTest, MakeMirrorForRecord03, TestSize.Level1)
 {
     std::vector<ScreenId> mainScreenIds = {1};
-    std::vector<ScreenId> miirrorScreenId(MAX_SCREEN_SIZE - 1);
+    std::vector<ScreenId> mirrorScreenIds(MAX_SCREEN_SIZE - 1);
     ScreenId screenGroupId = SCREEN_ID_INVALID;
 
-    DMError result = ScreenManager::GetInstance().MakeMirrorForRecord(mainScreenIds, miirrorScreenId, screenGroupId);
+    DMError result = ScreenManager::GetInstance().MakeMirrorForRecord(mainScreenIds, mirrorScreenIds, screenGroupId);
 
     EXPECT_NE(result, DMError::DM_OK);
+}
+
+/**
+ * @tc.name: MakeMirrorForRecord04
+ * @tc.desc: Test MakeMirrorForRecord with rotation when mirrorScreenId size exceeds MAX_SCREEN_SIZE.
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenManagerTest, MakeMirrorForRecord04, TestSize.Level1)
+{
+    std::vector<ScreenId> mainScreenIds = {1};
+    std::vector<ScreenId> mirrorScreenIds(MAX_SCREEN_SIZE + 1);
+    ScreenId screenGroupId;
+
+    DMError result = ScreenManager::GetInstance().MakeMirrorForRecord(mainScreenIds, mirrorScreenIds, screenGroupId,
+        Rotation::ROTATION_90);
+
+    EXPECT_EQ(result, DMError::DM_ERROR_INVALID_PARAM);
+}
+
+/**
+ * @tc.name: MakeMirrorForRecord05
+ * @tc.desc: Test MakeMirrorForRecord with rotation when mirrorScreenId size
+ * does not exceed MAX_SCREEN_SIZE and screenGroupId is valid.
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenManagerTest, MakeMirrorForRecord05, TestSize.Level1)
+{
+    std::vector<ScreenId> mainScreenIds = {1};
+    std::vector<ScreenId> mirrorScreenIds(MAX_SCREEN_SIZE - 1);
+    ScreenId screenGroupId = 2;
+
+    DMError result = ScreenManager::GetInstance().MakeMirrorForRecord(mainScreenIds, mirrorScreenIds, screenGroupId,
+        Rotation::ROTATION_90);
+
+    EXPECT_NE(result, DMError::DM_OK);
+}
+
+/**
+ * @tc.name: MakeMirrorForRecord06
+ * @tc.desc: Test MakeMirrorForRecord with invalid rotation.
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenManagerTest, MakeMirrorForRecord06, TestSize.Level1)
+{
+    std::vector<ScreenId> mainScreenIds = {1};
+    std::vector<ScreenId> mirrorScreenIds(1);
+    ScreenId screenGroupId;
+
+    Rotation invalidRotation = static_cast<Rotation>(static_cast<uint32_t>(Rotation::ROTATION_270) + 1);
+    DMError result = ScreenManager::GetInstance().MakeMirrorForRecord(mainScreenIds, mirrorScreenIds, screenGroupId,
+        invalidRotation);
+
+    EXPECT_EQ(result, DMError::DM_ERROR_INVALID_PARAM);
 }
 
 /**
@@ -757,7 +817,7 @@ HWTEST_F(ScreenManagerTest, SetScreenPrivacyWindowTagSwitch, TestSize.Level1)
     ScreenId mainScreenId = 1;
     std::vector<std::string> privacyWindowTag{"test1", "test2"};
     DMError res = ScreenManager::GetInstance().SetScreenPrivacyWindowTagSwitch(mainScreenId, privacyWindowTag, true);
-    EXPECT_NE(result, DMError::DM_OK);
+    EXPECT_NE(res, DMError::DM_OK);
 }
 
 /**

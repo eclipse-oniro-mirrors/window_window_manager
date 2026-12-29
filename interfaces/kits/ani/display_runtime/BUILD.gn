@@ -46,6 +46,7 @@ ohos_shared_library("displayani_kit") {
   }
   sources = [
     "display_ani/src/ani_err_utils.cpp",
+    "display_ani/src/ani_secondary_display_controller.cpp",
     "display_ani/src/display_ani.cpp",
     "display_ani/src/display_ani_listener.cpp",
     "display_ani/src/display_ani_manager.cpp",
@@ -77,6 +78,7 @@ ohos_shared_library("displayani_kit") {
     "graphic_surface:surface",
     "hilog:libhilog",
     "hitrace:hitrace_meter",
+    "init:libbegetutil",
     "ipc:ipc_single",
     "runtime_core:ani",
     "napi:ace_napi",

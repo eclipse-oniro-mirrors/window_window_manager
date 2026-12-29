@@ -24,6 +24,7 @@
 #include <sstream>
 #include <string>
 
+#include <securec.h>
 #include <iremote_broker.h>
 #include <want.h>
 #include "pixel_map.h"
@@ -71,6 +72,7 @@ constexpr uint32_t ADVANCED_FEATURE_BIT_LOCK_CURSOR = 0x00;
 constexpr uint32_t ADVANCED_FEATURE_BIT_CURSOR_FOLLOW_MOVEMENT = 0x01;
 constexpr uint32_t ADVANCED_FEATURE_BIT_WINDOW_SEPARATION_TOUCH_ENABLED = 0x02;
 constexpr uint32_t ADVANCED_FEATURE_BIT_RECEIVE_DRAG_EVENT = 0x03;
+constexpr uint32_t ADVANCED_FEATURE_BIT_SKIP_POINTER_EVENT_INTERCEPT = 0x04;
 
 constexpr int32_t DECIMAL_BASE = 10;
 
@@ -484,6 +486,7 @@ struct SessionInfo {
     int32_t callerPersistentId_ = INVALID_SESSION_ID;
     std::string callerBundleName_ = "";
     std::string callerAbilityName_ = "";
+    std::string hostWindowBundleName = ""; // bundleName of UIExtension host window when UIExtension is the caller
     uint32_t callState_ = 0;
     uint32_t callingTokenId_ = 0;
     int32_t callerTypeForAnco = 0;
@@ -638,6 +641,11 @@ struct SessionInfo {
     }
 
     std::shared_ptr<WindowCreateParams> windowCreateParams = nullptr;
+
+    // show params delivered by showAbility, valid for the show triggered by it
+    std::shared_ptr<WindowShowParams> showParams = nullptr;
+    
+    std::shared_ptr<int32_t> positionZ = nullptr;
 };
 
 struct RequestTaskInfo {
@@ -727,6 +735,7 @@ enum class SessionEvent : uint32_t {
     EVENT_NOTIFY_WINDOW_STAGE_CREATE_FINISHED,
     EVENT_CLEAR_GAME_PRELAUNCH_FLAG,
     EVENT_CREATE_WINDOW_WHEN_DRAGGING = 300,
+    EVENT_MODIFY_EXCLUDE_FROM_DOCK,
     EVENT_END
 };
 
@@ -1411,9 +1420,60 @@ struct SingleHandBackgroundLayoutConfig {
 };
 
 struct DeviceScreenConfig {
-    std::string rotationPolicy_ = "11"; // default use phone policy
-    std::string defaultRotationPolicy_ = "1"; // default unspecified policy
-    bool isRightPowerButton_ = true;
+    std::string rotationPolicy_;
+    std::string defaultRotationPolicy_;
+    bool isRightPowerButton_;
+
+    void Initial()
+    {
+        if (memset_s(this, sizeof(DeviceScreenConfig), 0, sizeof(DeviceScreenConfig)) != EOK) {
+            rotationPolicy_.clear();
+            defaultRotationPolicy_.clear();
+            isRightPowerButton_ = false;
+        }
+    }
+
+    DeviceScreenConfig()
+    {
+        Initial();
+        rotationPolicy_ = "11"; // default use phone policy
+        defaultRotationPolicy_ = "1"; // default unspecified policy
+        isRightPowerButton_ = true;
+    }
+    DeviceScreenConfig(const DeviceScreenConfig& other)
+    {
+        Initial();
+        rotationPolicy_ = other.rotationPolicy_;
+        defaultRotationPolicy_ = other.defaultRotationPolicy_;
+        isRightPowerButton_ = other.isRightPowerButton_;
+    }
+    DeviceScreenConfig(DeviceScreenConfig&& other) noexcept
+    {
+        Initial();
+        rotationPolicy_ = std::move(other.rotationPolicy_);
+        defaultRotationPolicy_ = std::move(other.defaultRotationPolicy_);
+        isRightPowerButton_ = other.isRightPowerButton_;
+    }
+    ~DeviceScreenConfig() = default;
+
+    DeviceScreenConfig& operator=(const DeviceScreenConfig& other)
+    {
+        if (this != &other) {
+            rotationPolicy_ = other.rotationPolicy_;
+            defaultRotationPolicy_ = other.defaultRotationPolicy_;
+            isRightPowerButton_ = other.isRightPowerButton_;
+        }
+        return *this;
+    }
+    DeviceScreenConfig& operator=(DeviceScreenConfig&& other) noexcept
+    {
+        if (this != &other) {
+            rotationPolicy_ = std::move(other.rotationPolicy_);
+            defaultRotationPolicy_ = std::move(other.defaultRotationPolicy_);
+            isRightPowerButton_ = other.isRightPowerButton_;
+        }
+        return *this;
+    }
 };
 
 struct SceneAnimationConfig : public Parcelable {
@@ -1507,6 +1567,7 @@ struct SessionEventParam {
     int32_t windowGlobalPosY_ = 0;
     uint32_t titleButtonEventType_ = 0;
     SnapshotAnimationConfig snapshotAnimationConfig_;
+    bool isExcludeFromDockInner = false;
 
     // --- Start moving options ---
     bool needFocused = true;
@@ -1518,6 +1579,14 @@ struct BackgroundParams {
     int32_t persistentId = INVALID_SESSION_ID;
     bool shouldBackToCaller = true;
     AAFwk::WantParams wantParams {};
+};
+
+struct UpdateExtensionParentParams {
+    int32_t newHostWindowId = 0;
+    int64_t startModalExtensionTimeStamp = 0;
+    bool isConstrainedModal = false;
+    uint32_t extensionWindowFlags;
+    std::vector<int32_t> subWindowIds;
 };
 
 struct TransferSessionInfo {
@@ -1872,6 +1941,11 @@ struct RogWindowConfig {
             << " xhdpiAppList size: " << xhdpiAppList.size();
         return oss.str();
     }
+};
+
+struct SessionsExcludeParam {
+    int32_t persistentId = INVALID_SESSION_ID;
+    bool isExcludeFromDockInner = false;
 };
 } // namespace OHOS::Rosen
 #endif // OHOS_ROSEN_WINDOW_SCENE_WS_COMMON_H

@@ -208,6 +208,7 @@ ohos_static_library("scene_session_static") {
     "ipc:ipc_single",
     "samgr:samgr_proxy",
     "zlib:shared_libz",
+    "hicollie:libhicollie",
   ]
   if (!(host_os == "linux" && host_cpu == "arm64")) {
     external_deps += [ "preferences:native_preferences" ]
@@ -361,6 +362,7 @@ ohos_shared_library("scene_session") {
     "zlib:shared_libz",
     "egl:libEGL",
     "opengles:libGLES",
+    "hicollie:libhicollie",
   ]
 
   if (!(host_os == "linux" && host_cpu == "arm64")) {

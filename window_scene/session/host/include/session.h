@@ -266,6 +266,8 @@ public:
     virtual void NotifyCrossProcessChildrenLifecycle(ParentLifeCycleEvent event) {}
     virtual PreWindowProperty PreCalcWindowProperty() { return PreWindowProperty(); }
     bool IsSubWindowZLevelAboveParentLoosened() const;
+    bool IsSubWindowBindDock() const;
+    std::string GetSubWindowTitle() const;
     bool IsLoosenedWithFreeMultiMode() const;
 
     /*
@@ -331,6 +333,7 @@ public:
                                              std::optional<WSRect> updateRect,
                                              std::shared_ptr<RSTransaction> rsTransaction) { return WSError::WS_OK; }
 
+    std::atomic<bool> isTransferringBackPressed_ { false };
     WSError TransferBackPressedEventForConsumed(bool& isConsumed);
     WSError TransferKeyEventForConsumed(const std::shared_ptr<MMI::KeyEvent>& keyEvent, bool& isConsumed,
         bool isPreImeEvent = false);
@@ -376,6 +379,7 @@ public:
         // Skip blur processing for SceneBoard UI animation snapshots.
         // Only for SceneBoard UI animation, cannot use with privacy window.
         bool disableBlur = false;
+        bool ignorePersistence = false;
     };
 
     std::shared_ptr<Media::PixelMap> GetSnapshot() const;
@@ -388,7 +392,7 @@ public:
      * @return PixelMap of this window.
      */
     std::shared_ptr<Media::PixelMap> Snapshot() const;
-    std::shared_ptr<Media::PixelMap> Snapshot(const SnapshotOptions& options) const;
+    virtual std::shared_ptr<Media::PixelMap> Snapshot(const SnapshotOptions& options) const;
     virtual bool CheckAndGetRogScale(float& scale) const { return false; }
     void ResetSnapshot();
     void RenameSnapshotFromOldPersistentId(int32_t oldPersistentId);
@@ -398,7 +402,7 @@ public:
     void SaveStartWindow(const std::shared_ptr<Media::PixelMap>& pixelMap, const std::string& saveStartWindowKey);
     bool CropSnapshotPixelMap(const std::shared_ptr<Media::PixelMap>& pixelMap, const WSRect& rect,
         float scaleValue) const;
-    bool CheckSurfaceNodeForSnapshot(std::shared_ptr<RSSurfaceNode> surfaceNode) const;
+    bool CheckSurfaceNodeForSnapshot(std::shared_ptr<RSSurfaceNode> surfaceNode, bool ignorePersistence = false) const;
     bool GetNeedUseBlurSnapshot() const;
     void UpdateAppLockSnapshot(ControlAppType type, ControlInfo controlInfo);
     virtual bool GetIsPrivacyMode() const { return false; };
@@ -465,6 +469,8 @@ public:
     void SetSessionInfoAffinity(std::string affinity);
     void GetCloseAbilityWantAndClean(AAFwk::Want& outWant);
     void SetSessionInfo(const SessionInfo& info);
+    void SetSessionInfoPositionZ(const std::shared_ptr<int32_t>& positionZ);
+    bool ConsumeStartToBottomPositionZ();
     void SetSessionInfoWindowInputType(uint32_t windowInputType);
     void SetSessionInfoExpandInputFlag(uint32_t expandInputFlag);
     uint32_t GetSessionInfoExpandInputFlag() const;
@@ -593,6 +599,7 @@ public:
     virtual WSError ProcessBackEvent(); // send back event to session_stage
 
     sptr<ScenePersistence> GetScenePersistence() const;
+    void InitScenePersistenceForBindDock();
     void SetParentSession(const sptr<Session>& session);
     sptr<Session> GetParentSession() const;
     void BindDialogToParentSession(const sptr<Session>& session);
@@ -746,6 +753,8 @@ public:
     uint32_t GetUINodeId() const;
     virtual void SetFloatingScale(float floatingScale);
     float GetFloatingScale() const;
+    void SetEnableVisibleNotificationForPurgeable(bool enable);
+    bool GetEnableVisibleNotificationForPurgeable() const;
     virtual void SetScale(float scaleX, float scaleY, float pivotX, float pivotY);
     void SetIgnoreRotateScale(float ignoreRotateScaleX, float ignoreRotateScaleY);
     float GetScaleX() const;
@@ -969,6 +978,8 @@ public:
     float GetSurfaceNodeAlpha() const { return property_->GetSurfaceNodeAlpha(); }
 
     std::atomic<bool> isSkipSelfWhenShowOnVirtualScreen_ { false };
+    std::unordered_set<std::string> privacyWindowTags = {};
+    std::mutex privacyWindowTagsMutex;
 
     /*
      * Window Pattern
@@ -1260,6 +1271,7 @@ protected:
     bool isTerminating_ = false;
     SceneAnimationConfig sceneAnimationConfig_;
     float floatingScale_ = 1.0f;
+    std::atomic<bool> enableVisibleNotificationForPurgeable_ { false };
     bool scbKeepKeyboardFlag_ = false;
     mutable std::shared_mutex dialogVecMutex_;
     std::vector<sptr<Session>> dialogVec_;

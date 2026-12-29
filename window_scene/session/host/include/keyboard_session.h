@@ -96,13 +96,15 @@ private:
     WSRect GetPanelRect() const;
 
     void SetCallingSessionId(uint32_t callingSessionId) override;
+    void SyncCastVisibilityForCallingSession(const sptr<SceneSession>& callingSession);
     void UseFocusIdIfCallingSessionIdInvalid(uint32_t callingSessionId);
     void NotifyKeyboardPanelInfoChange(WSRect rect, bool isKeyboardPanelShow);
     bool CheckIfNeedRaiseCallingSession(sptr<SceneSession> callingSession, bool isCallingSessionFloating);
     WSError AdjustKeyboardLayout(const KeyboardLayoutParams& params) override;
     std::shared_ptr<RSTransaction> GetRSTransaction();
     std::string GetSessionScreenName();
-    void NotifySystemKeyboardAvoidChange(SystemKeyboardAvoidChangeReason reason);
+    void NotifySystemKeyboardAvoidChange(SystemKeyboardAvoidChangeReason reason,
+        DisplayId displayId = DISPLAY_ID_INVALID);
     void NotifyRootSceneOccupiedAreaChange(const sptr<OccupiedAreaChangeInfo>& info, const sptr<AvoidArea>& avoidArea);
     bool IsNeedRaiseSubWindow(const sptr<SceneSession>& callingSession, const WSRect& callingSessionRect);
     void PostKeyboardAnimationSyncTimeoutTask();

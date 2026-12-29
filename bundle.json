@@ -100,7 +100,8 @@
           "egl",
           "opengles",
           "node",
-          "libuv"
+          "libuv",
+          "compatibility_config_center"
         ],
         "third_party": [
         ]

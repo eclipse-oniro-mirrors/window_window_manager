@@ -70,7 +70,6 @@ group("unittest") {
       ":wm_window_manager_lite_test",
       ":wm_window_manager_test",
       ":wm_all_users_window_manager_test",
-      ":wm_all_users_window_manager_lite_test",
       ":wm_window_manager_agent_lite_test",
       ":wm_window_scene_effect_test",
       ":wm_window_scene_session_impl_compatible_mode_test",
@@ -89,6 +88,7 @@ group("unittest") {
       ":wm_window_session_impl_test3",
       ":wm_window_session_impl_test4",
       ":wm_window_session_impl_test5",
+      ":wm_window_session_impl_test6",
       ":wm_window_test",
       "animation:wm_window_scene_session_impl_animation_test",
       "attribute:wm_window_scene_session_impl_attribute_test",
@@ -138,25 +138,6 @@ ohos_unittest("wm_all_users_window_manager_test") {
 
   deps = [
     ":wm_unittest_common",
-    "${window_base_path}/window_scene/interfaces/innerkits:libwsutils",
-  ]
-
-  external_deps = test_external_deps
-}
-
-ohos_unittest("wm_all_users_window_manager_lite_test") {
-  module_out_path = module_out_path
-
-  include_dirs = [
-    "${window_base_path}/wm/src",
-    "${window_base_path}/interfaces/innerkits/wm",
-  ]
-
-  sources = [ "all_users_window_manager_lite_test.cpp" ]
-
-  deps = [
-    ":wm_unittest_common",
-    "${window_base_path}/wm:libwm_lite",
     "${window_base_path}/window_scene/interfaces/innerkits:libwsutils",
   ]
 
@@ -389,6 +370,19 @@ ohos_unittest("wm_window_session_impl_test5") {
   external_deps = test_external_deps
 }
 
+ohos_unittest("wm_window_session_impl_test6") {
+  module_out_path = module_out_path
+
+  sources = [ "window_session_impl_test6.cpp" ]
+
+  deps = [
+    ":wm_unittest_common",
+    "${window_base_path}/window_scene/interfaces/innerkits:libwsutils",
+  ]
+
+  external_deps = test_external_deps
+}
+
 ohos_unittest("wm_compatible_mode_window_session_impl_test") {
   module_out_path = module_out_path
 
@@ -443,6 +437,8 @@ ohos_unittest("wm_input_transfer_station_test") {
   module_out_path = module_out_path
 
   sources = [ "input_transfer_station_test.cpp" ]
+
+  ldflags = [ "-Wl,--wrap=_ZN4OHOS5Rosen10SysCapUtil13GetBundleNameEv" ]
 
   deps = [ ":wm_unittest_common" ]
 
@@ -1019,10 +1015,13 @@ config("wm_unittest_common_public_config") {
     "${window_base_path}/window_scene/test/mock",
     "${window_base_path}/window_scene/session/host/include/zidl",
     "${window_base_path}/window_scene/session_manager/include",
+    "${window_base_path}/window_scene/session_manager_service/include",
     "${window_base_path}/window_scene/screen_session_manager/include",
     "${window_base_path}/window_scene/screen_session_manager/include/zidl",
     "${window_base_path}/window_scene/screen_session_manager_client/include",
     "${dmserver_gen_path}",
+    "${wmserver_gen_path}",
+    "${window_base_path}/wmserver/include/zidl",
   ]
 }
 

@@ -163,11 +163,12 @@ private:
     void ProcessSessionLockStateChangeRegister();
     void ProcessSessionUpdateFollowScreenChange();
     void OnSessionLockStateChange(bool isLockedState);
-    sptr<SceneSession> GenSceneSession(SessionInfo& info, bool needAddRequestInfo = false);
-    void ReuseSession(sptr<SceneSession>& sceneSession, SessionInfo& info);
+    sptr<SceneSession> GenSceneSession(SessionInfo& info, bool needAddRequestInfo, bool& isNewSession);
+    void ReuseSession(sptr<SceneSession>& sceneSession, SessionInfo& info, bool& isNewSession);
     void AddRequestTaskInfo(sptr<SceneSession> sceneSession, int32_t requestId, bool needAddRequestInfo);
     void PendingSessionActivation(SessionInfo& info);
-    void PendingSessionActivationInner(std::shared_ptr<SessionInfo> sessionInfo);
+    void PendingSessionActivationInner(std::shared_ptr<SessionInfo> sessionInfo, bool isNewSession,
+        const sptr<SceneSession>& sceneSession);
     void BatchPendingSessionsActivation(const std::vector<std::shared_ptr<SessionInfo>>& sessionInfos,
         const std::vector<std::shared_ptr<PendingSessionActivationConfig>>& configs);
     void BatchPendingSessionsActivationInner(const std::vector<std::shared_ptr<SessionInfo>>& sessionInfos,
@@ -189,6 +190,8 @@ private:
     static napi_value ActivateDragBySystem(napi_env env, napi_callback_info info);
     static napi_value RegisterCallback(napi_env env, napi_callback_info info);
     static napi_value UpdateNativeVisibility(napi_env env, napi_callback_info info);
+    static napi_value SetEnableVisibleNotificationForPurgeable(napi_env env, napi_callback_info info);
+    static napi_value ReleaseGpuMemory(napi_env env, napi_callback_info info);
     static napi_value ClearAllModifiers(napi_env env, napi_callback_info info);
     static napi_value UpdatePropertyWhenTriggerMode(napi_env env, napi_callback_info info);
     static napi_value SetShowRecent(napi_env env, napi_callback_info info);
@@ -321,6 +324,8 @@ private:
     napi_value OnActivateDragBySystem(napi_env env, napi_callback_info info);
     napi_value OnRegisterCallback(napi_env env, napi_callback_info info);
     napi_value OnUpdateNativeVisibility(napi_env env, napi_callback_info info);
+    napi_value OnSetEnableVisibleNotificationForPurgeable(napi_env env, napi_callback_info info);
+    napi_value OnReleaseGpuMemory(napi_env env, napi_callback_info info);
     napi_value OnClearAllModifiers(napi_env env, napi_callback_info info);
     napi_value OnUpdatePropertyWhenTriggerMode(napi_env env, napi_callback_info info);
     napi_value OnSetShowRecent(napi_env env, napi_callback_info info);
@@ -658,7 +663,7 @@ private:
     void ProcessCompatibleModeChangeRegister();
     void OnCompatibleModeChange(CompatibleStyleMode mode);
     void ProcessSplitRatioChangeRegister();
-    void OnSplitRatioChange(float newRatio);
+    void OnSplitRatioChange(float wideRatio, float squareRatio);
 
     bool HandleCloseKeyboardSyncTransactionKeyboardBaseInfo(napi_env env,
         napi_value argv[], int index, KeyboardBaseInfo& keyboardBaseInfo);

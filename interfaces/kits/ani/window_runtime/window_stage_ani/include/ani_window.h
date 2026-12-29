@@ -81,6 +81,7 @@ public:
     static ani_boolean IsReceiveDragEventEnabled(ani_env* env, ani_object obj, ani_long nativeObj);
     static void SetSeparationTouchEnabled(ani_env* env, ani_object obj, ani_long nativeObj, ani_boolean enabled);
     static ani_boolean IsSeparationTouchEnabled(ani_env* env, ani_object obj, ani_long nativeObj);
+    static void SetPointerInterceptable(ani_env* env, ani_object obj, ani_long nativeObj, ani_boolean isInterceptable);
     static void RequestFocus(ani_env* env, ani_object obj, ani_long nativeObj, ani_boolean isFocused);
     static void SetSubWindowModal(ani_env* env, ani_object obj, ani_long nativeObj, ani_boolean isModal);
     static void SetSubWindowModalType(ani_env* env, ani_object obj, ani_long nativeObj, ani_boolean isModal,
@@ -100,6 +101,7 @@ public:
     static void SetTouchableAreas(ani_env* env, ani_object obj, ani_long nativeObj, ani_array rects);
     static ani_object GetUIContext(ani_env* env, ani_object obj, ani_long nativeObj);
     static ani_object GetWindowAvoidArea(ani_env* env, ani_object obj, ani_long nativeObj, ani_int type);
+    static ani_object GetAvoidAreaInsets(ani_env* env, ani_object obj, ani_long nativeObj);
     static ani_object GetWindowAvoidAreaIgnoringVisibility(ani_env* env, ani_object obj,
         ani_long nativeObj, ani_int type);
     static void RegisterWindowCallback(ani_env* env, ani_object obj, ani_long nativeObj, ani_string type,
@@ -202,6 +204,7 @@ public:
     void SetWindowTitleButtonVisible(ani_env* env, ani_object visibleParam);
     ani_ref GetParentWindow(ani_env* env);
     void SetParentWindow(ani_env* env, ani_int windowId);
+    void BindWindowCrossProcess(ani_env* env, ani_int windowId);
     void SetWindowTopmost(ani_env* env, ani_boolean isWindowTopmost);
     void Restore(ani_env* env);
 
@@ -307,6 +310,7 @@ private:
     bool OnIsReceiveDragEventEnabled(ani_env* env);
     void OnSetSeparationTouchEnabled(ani_env* env, ani_boolean enabled);
     bool OnIsSeparationTouchEnabled(ani_env* env);
+    void OnSetPointerInterceptable(ani_env* env, ani_boolean isInterceptable);
     void OnRequestFocus(ani_env* env, ani_boolean isFocused);
     void OnSetSubWindowModal(ani_env* env, ani_boolean isModal);
     void OnSetSubWindowModalType(ani_env* env, ani_boolean isModal, ani_int modalityType);
@@ -330,6 +334,7 @@ private:
     ani_boolean OnGetWindowDecorVisible(ani_env* env);
     ani_object OnGetUIContext(ani_env* env);
     ani_object OnGetWindowAvoidArea(ani_env* env, ani_int type);
+    ani_object OnGetAvoidAreaInsets(ani_env* env);
     ani_object OnGetWindowAvoidAreaIgnoringVisibility(ani_env* env, ani_int type);
     void OnRegisterWindowCallback(ani_env* env, ani_string type, ani_ref callback, ani_long timeout);
     void OnUnregisterWindowCallback(ani_env* env, ani_string type, ani_ref callback);

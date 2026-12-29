@@ -440,7 +440,7 @@ HWTEST_F(WindowSessionImplLayoutTest, NotifyParentWindowStatusChange_Test_Undefi
     auto window = GetTestWindowImpl("NotifyWindowStatusDidChange");
     auto listeners = GetListenerList<IParentWindowStatusChangeListener, MockParentWindowStatusChangeListener>();
     EXPECT_NE(listeners.size(), 0);
-    window->parentWindowStatusChangelisteners_.insert({ window->GetPersistentId(), listeners });
+    window->parentWindowStatusChangeListeners_.insert({ window->GetPersistentId(), listeners });
     window->lastStatusWhenNotifyParentStatusChange_.store(WindowStatus::WINDOW_STATUS_FULLSCREEN);
     window->NotifyParentWindowStatusChange(WindowMode::WINDOW_MODE_UNDEFINED, MaximizeMode::MODE_FULL_FILL, true);
     EXPECT_EQ(window->lastStatusWhenNotifyParentStatusChange_, WindowStatus::WINDOW_STATUS_UNDEFINED);

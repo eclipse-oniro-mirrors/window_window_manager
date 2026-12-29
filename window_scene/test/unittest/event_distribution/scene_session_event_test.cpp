@@ -31,6 +31,7 @@ public:
     static void TearDownTestCase();
     void SetUp() override;
     void TearDown() override;
+    void ExpectSkipPointerInterceptFlag(const std::vector<sptr<SceneSession>>& sessions, bool expected);
 private:
     static constexpr uint32_t WAIT_SYNC_IN_NS = 200000;
 };
@@ -42,6 +43,16 @@ void SceneSessionEventTest::TearDownTestCase() {}
 void SceneSessionEventTest::SetUp() {}
 
 void SceneSessionEventTest::TearDown() {}
+
+void SceneSessionEventTest::ExpectSkipPointerInterceptFlag(
+    const std::vector<sptr<SceneSession>>& sessions, bool expected)
+{
+    for (const auto& session : sessions) {
+        ASSERT_NE(nullptr, session);
+        EXPECT_EQ(expected,
+            session->GetSessionInfoAdvancedFeatureFlag(ADVANCED_FEATURE_BIT_SKIP_POINTER_EVENT_INTERCEPT));
+    }
+}
 
 namespace {
 /**
@@ -253,6 +264,238 @@ HWTEST_F(SceneSessionEventTest, SetSeparationTouchEnabled, TestSize.Level1)
     sceneSession->persistentId_ = 1;
     ret = sceneSession->SetSeparationTouchEnabled(parameters);
     EXPECT_EQ(ret, WMError::WM_OK);
+}
+
+/**
+ * @tc.name: SetPointerInterceptable
+ * @tc.desc: SetPointerInterceptable
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionEventTest, SetPointerInterceptable, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "SetPointerInterceptable";
+    info.bundleName_ = "SetPointerInterceptable";
+    sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    std::vector<int32_t> parameters;
+
+    // The caller is not a system caller.
+    MockAccesstokenKit::MockIsSACalling(false);
+    MockAccesstokenKit::MockIsSystemApp(false);
+    auto ret = sceneSession->SetPointerInterceptable(parameters);
+    EXPECT_EQ(ret, WMError::WM_ERROR_NOT_SYSTEM_APP);
+    MockAccesstokenKit::ChangeMockStateToInit();
+
+    // Test CheckParameters: The format is incorrect(size<1).
+    ret = sceneSession->SetPointerInterceptable(parameters);
+    EXPECT_EQ(ret, WMError::WM_ERROR_ILLEGAL_PARAM);
+
+    // Test CheckParameters: The format is incorrect(length error).
+    parameters.emplace_back(SET_POINTER_EVENT_INTERCEPTABLE_LENGTH + 1);
+    ret = sceneSession->SetPointerInterceptable(parameters);
+    EXPECT_EQ(ret, WMError::WM_ERROR_ILLEGAL_PARAM);
+
+    // Test CheckParameters: The format is incorrect(size error).
+    parameters.clear();
+    parameters.emplace_back(SET_POINTER_EVENT_INTERCEPTABLE_LENGTH);
+    ret = sceneSession->SetPointerInterceptable(parameters);
+    EXPECT_EQ(ret, WMError::WM_ERROR_ILLEGAL_PARAM);
+
+    // Test: The windowId does not match.
+    parameters.clear();
+    parameters.emplace_back(SET_POINTER_EVENT_INTERCEPTABLE_LENGTH);
+    parameters.emplace_back(2);
+    parameters.emplace_back(1);
+    sceneSession->persistentId_ = 1;
+    ret = sceneSession->SetPointerInterceptable(parameters);
+    EXPECT_EQ(ret, WMError::WM_ERROR_INVALID_SESSION);
+
+    // test normal process: pointer event can be intercepted.
+    parameters.clear();
+    parameters.emplace_back(SET_POINTER_EVENT_INTERCEPTABLE_LENGTH);
+    parameters.emplace_back(1);
+    parameters.emplace_back(1);
+    sceneSession->persistentId_ = 1;
+    ret = sceneSession->SetPointerInterceptable(parameters);
+    EXPECT_EQ(ret, WMError::WM_OK);
+    EXPECT_FALSE(sceneSession->GetSessionInfoAdvancedFeatureFlag(
+        ADVANCED_FEATURE_BIT_SKIP_POINTER_EVENT_INTERCEPT));
+
+    // test normal process: pointer event can not be intercepted.
+    parameters.clear();
+    parameters.emplace_back(SET_POINTER_EVENT_INTERCEPTABLE_LENGTH);
+    parameters.emplace_back(1);
+    parameters.emplace_back(0);
+    ret = sceneSession->SetPointerInterceptable(parameters);
+    EXPECT_EQ(ret, WMError::WM_OK);
+    EXPECT_TRUE(sceneSession->GetSessionInfoAdvancedFeatureFlag(
+        ADVANCED_FEATURE_BIT_SKIP_POINTER_EVENT_INTERCEPT));
+}
+
+/**
+ * @tc.name: SetPointerInterceptableSyncToSubSessions
+ * @tc.desc: SetPointerInterceptable syncs the flag to sub windows and dialogs
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionEventTest, SetPointerInterceptableSyncToSubSessions, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "SetPointerInterceptableSyncToSubSessions";
+    info.bundleName_ = "SetPointerInterceptableSyncToSubSessions";
+    sptr<SceneSession::SpecificSessionCallback> specificSessionCb =
+        sptr<SceneSession::SpecificSessionCallback>::MakeSptr();
+    sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, specificSessionCb);
+    sptr<SceneSession> subSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    sptr<SceneSession> dialogSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    sptr<SceneSession> dialogSubSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    sceneSession->persistentId_ = 1;
+    subSession->persistentId_ = 2;
+    dialogSession->persistentId_ = 3;
+    dialogSubSession->persistentId_ = 4;
+    subSession->SetParentSession(sceneSession);
+    dialogSession->SetParentSession(sceneSession);
+    dialogSubSession->SetParentSession(dialogSession);
+    sceneSession->AddSubSession(subSession);
+    dialogSession->AddSubSession(dialogSubSession);
+    sceneSession->BindDialogToParentSession(dialogSession);
+    specificSessionCb->onGetSceneSessionByIdCallback_ = [&dialogSession](int32_t sessionId) -> sptr<SceneSession> {
+        if (dialogSession != nullptr && dialogSession->GetPersistentId() == sessionId) {
+            return dialogSession;
+        }
+        return nullptr;
+    };
+    std::vector<sptr<SceneSession>> sessions = { sceneSession, subSession, dialogSession, dialogSubSession };
+
+    // test normal process: pointer event can not be intercepted, the sub sessions follow the parent.
+    std::vector<int32_t> parameters;
+    parameters.emplace_back(SET_POINTER_EVENT_INTERCEPTABLE_LENGTH);
+    parameters.emplace_back(1);
+    parameters.emplace_back(0);
+    auto ret = sceneSession->SetPointerInterceptable(parameters);
+    EXPECT_EQ(ret, WMError::WM_OK);
+    ExpectSkipPointerInterceptFlag(sessions, true);
+
+    // test normal process: pointer event can be intercepted, the sub sessions follow the parent as well.
+    parameters.clear();
+    parameters.emplace_back(SET_POINTER_EVENT_INTERCEPTABLE_LENGTH);
+    parameters.emplace_back(1);
+    parameters.emplace_back(1);
+    ret = sceneSession->SetPointerInterceptable(parameters);
+    EXPECT_EQ(ret, WMError::WM_OK);
+    ExpectSkipPointerInterceptFlag(sessions, false);
+}
+
+/**
+ * @tc.name: SetPointerInterceptableSyncToToastSession
+ * @tc.desc: SetPointerInterceptable syncs the flag to toast windows
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionEventTest, SetPointerInterceptableSyncToToastSession, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "SetPointerInterceptableSyncToToastSession";
+    info.bundleName_ = "SetPointerInterceptableSyncToToastSession";
+    sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    sptr<SceneSession> toastSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    sceneSession->persistentId_ = 1;
+    toastSession->persistentId_ = 2;
+    toastSession->SetParentSession(sceneSession);
+    sceneSession->AddToastSession(toastSession);
+    std::vector<sptr<SceneSession>> sessions = { sceneSession, toastSession };
+
+    // test normal process: pointer event can not be intercepted, the toast follows the parent.
+    std::vector<int32_t> parameters;
+    parameters.emplace_back(SET_POINTER_EVENT_INTERCEPTABLE_LENGTH);
+    parameters.emplace_back(1);
+    parameters.emplace_back(0);
+    auto ret = sceneSession->SetPointerInterceptable(parameters);
+    EXPECT_EQ(ret, WMError::WM_OK);
+    ExpectSkipPointerInterceptFlag(sessions, true);
+
+    // test normal process: pointer event can be intercepted, the toast follows the parent as well.
+    parameters.clear();
+    parameters.emplace_back(SET_POINTER_EVENT_INTERCEPTABLE_LENGTH);
+    parameters.emplace_back(1);
+    parameters.emplace_back(1);
+    ret = sceneSession->SetPointerInterceptable(parameters);
+    EXPECT_EQ(ret, WMError::WM_OK);
+    ExpectSkipPointerInterceptFlag(sessions, false);
+}
+
+/**
+ * @tc.name: SetPointerInterceptableInheritedByLaterSubSession
+ * @tc.desc: A later sub session inherits the flag on attach, and takes the new parent's flag on reparent
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionEventTest, SetPointerInterceptableInheritedByLaterSubSession, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "SetPointerInterceptableInheritedByLaterSubSession";
+    info.bundleName_ = "SetPointerInterceptableInheritedByLaterSubSession";
+    sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    sceneSession->persistentId_ = 1;
+    std::vector<int32_t> parameters;
+    parameters.emplace_back(SET_POINTER_EVENT_INTERCEPTABLE_LENGTH);
+    parameters.emplace_back(1);
+    parameters.emplace_back(0);
+    auto ret = sceneSession->SetPointerInterceptable(parameters);
+    EXPECT_EQ(ret, WMError::WM_OK);
+    EXPECT_TRUE(sceneSession->GetSessionInfoAdvancedFeatureFlag(
+        ADVANCED_FEATURE_BIT_SKIP_POINTER_EVENT_INTERCEPT));
+
+    // The child window is created later, it inherits the flag when it attaches to the parent.
+    sptr<SceneSession> subSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    subSession->persistentId_ = 2;
+    EXPECT_FALSE(subSession->GetSessionInfoAdvancedFeatureFlag(
+        ADVANCED_FEATURE_BIT_SKIP_POINTER_EVENT_INTERCEPT));
+    subSession->SetParentSession(sceneSession);
+    EXPECT_TRUE(subSession->GetSessionInfoAdvancedFeatureFlag(
+        ADVANCED_FEATURE_BIT_SKIP_POINTER_EVENT_INTERCEPT));
+
+    // Reparenting replaces the flag with the one of the new parent instead of keeping the old value.
+    sptr<SceneSession> newParentSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    newParentSession->persistentId_ = 3;
+    subSession->SetParentSession(newParentSession);
+    EXPECT_FALSE(subSession->GetSessionInfoAdvancedFeatureFlag(
+        ADVANCED_FEATURE_BIT_SKIP_POINTER_EVENT_INTERCEPT));
+}
+
+/**
+ * @tc.name: SetPointerInterceptableWithInvalidSubSessions
+ * @tc.desc: SetPointerInterceptable skips null sub/toast sessions and a dialog that can not be found
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionEventTest, SetPointerInterceptableWithInvalidSubSessions, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "SetPointerInterceptableWithInvalidSubSessions";
+    info.bundleName_ = "SetPointerInterceptableWithInvalidSubSessions";
+    sptr<SceneSession> sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    sptr<SceneSession> subSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    sptr<SceneSession> dialogSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    sceneSession->persistentId_ = 1;
+    subSession->persistentId_ = 2;
+    dialogSession->persistentId_ = 3;
+    sceneSession->AddSubSession(subSession);
+    sceneSession->BindDialogToParentSession(dialogSession);
+    // Cover the defensive branches: a null sub session, a null toast session,
+    // and a dialog that the parent can not look up.
+    sceneSession->subSession_.push_back(nullptr);
+    sceneSession->dialogVec_.push_back(nullptr);
+    sceneSession->toastSession_.push_back(nullptr);
+
+    std::vector<int32_t> parameters;
+    parameters.emplace_back(SET_POINTER_EVENT_INTERCEPTABLE_LENGTH);
+    parameters.emplace_back(1);
+    parameters.emplace_back(0);
+    auto ret = sceneSession->SetPointerInterceptable(parameters);
+    EXPECT_EQ(ret, WMError::WM_OK);
+    EXPECT_TRUE(sceneSession->GetSessionInfoAdvancedFeatureFlag(
+        ADVANCED_FEATURE_BIT_SKIP_POINTER_EVENT_INTERCEPT));
+    EXPECT_TRUE(subSession->GetSessionInfoAdvancedFeatureFlag(
+        ADVANCED_FEATURE_BIT_SKIP_POINTER_EVENT_INTERCEPT));
+    EXPECT_TRUE(dialogSession->GetSessionInfoAdvancedFeatureFlag(
+        ADVANCED_FEATURE_BIT_SKIP_POINTER_EVENT_INTERCEPT));
 }
 
 /**

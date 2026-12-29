@@ -133,6 +133,16 @@ public:
         virtual void OnFoldAngleChanged([[maybe_unused]]std::vector<float> foldAngles) {}
     };
 
+    class ISecondaryDisplayAvailableListener : public virtual RefBase {
+    public:
+        /**
+         * @brief Notify listeners when secondary screen availability changed.
+         *
+         * @param isAvailable Secondary screen availability.
+         */
+        virtual void OnSecondaryDisplayAvailable([[maybe_unused]]bool isAvailable) {}
+    };
+
     class ICaptureStatusListener : public virtual RefBase {
     public:
         /**
@@ -173,6 +183,16 @@ public:
         virtual void OnScreenMagneticStateChanged([[maybe_unused]]bool isMagneticState) {}
     };
 
+    class ITentModeChangeListener : public virtual RefBase {
+    public:
+        /**
+         * @brief Notify listeners when device tent mode changed.
+         *
+         * @param tentMode TentMode.
+         */
+        virtual void OnTentModeChanged([[maybe_unused]]TentMode tentMode) {}
+    };
+
     class IBrightnessInfoListener : public virtual RefBase {
     public:
         /**
@@ -202,12 +222,74 @@ public:
         virtual void OnAvailableAreaChangedByDisplayId(const DMRect& area, DisplayId displayId) {}
     };
 
+    class SecondaryDisplayController : public RefBase {
+    public:
+        SecondaryDisplayController();
+        ~SecondaryDisplayController() override;
+
+        /**
+         * @brief Query whether the secondary display is currently available for the caller.
+         *
+         * @return True means the secondary display is available.
+         */
+        bool IsSecondaryDisplayAvailable();
+
+        /**
+         * @brief Register a listener for the event of secondary display availability changed.
+         *
+         * @param listener ISecondaryDisplayAvailableListener.
+         * @return DM_OK means register success, others means register failed.
+         */
+        DMError RegisterSecondaryDisplayAvailableListener(sptr<ISecondaryDisplayAvailableListener> listener);
+
+        /**
+         * @brief Unregister an existed listener for the event of secondary display
+         * availability changed.
+         *
+         * @param listener ISecondaryDisplayAvailableListener.
+         * @return DM_OK means unregister success, others means unregister failed.
+         */
+        DMError UnregisterSecondaryDisplayAvailableListener(sptr<ISecondaryDisplayAvailableListener> listener);
+
+        /**
+         * @brief Start the secondary display.
+         *
+         * @return DM_OK means start success, others means start failed.
+         */
+        DMError StartSecondaryDisplay();
+
+        /**
+         * @brief Stop the secondary display.
+         *
+         * @return DM_OK means stop success, others means stop failed.
+         */
+        DMError StopSecondaryDisplay();
+        void OnRemoteDied();
+    private:
+        class DisplayManagerSecondaryDisplayAgent;
+        void NotifySecondaryDisplayAvailable(bool isAvailable);
+        std::recursive_mutex secondaryMutex_;
+        std::set<sptr<ISecondaryDisplayAvailableListener>> secondaryDisplayAvailableListeners_;
+        sptr<DisplayManagerSecondaryDisplayAgent> secondaryDisplayAvailableListenerAgent_;
+    };
+
     /**
      * @brief Obtain all displays.
      *
      * @return All displays.
      */
     std::vector<sptr<Display>> GetAllDisplays(int32_t userId = CONCURRENT_USER_ID_DEFAULT);
+
+    /**
+     * @brief Obtain all displays filtered by the given options.
+     *
+     * @param listenerOptions when DisplayListenerOptions::modes is not empty, only displays whose
+     *        source mode is contained in modes are returned; otherwise all displays are returned.
+     * @param userId user id.
+     * @return Displays matching the options.
+     */
+    std::vector<sptr<Display>> GetAllDisplays(const DisplayListenerOptions& listenerOptions,
+        int32_t userId = CONCURRENT_USER_ID_DEFAULT);
 
     /**
      * @brief Obtain the id of the default display.
@@ -489,6 +571,19 @@ public:
     DMError RegisterDisplayListener(sptr<IDisplayListener> listener);
 
     /**
+     * @brief Register a display listener, with event options.
+     * The options are cached in the client process and bound to the registered listener: when a
+     * filtered mode list is provided, the listener is notified (in DisplayManagerListener's
+     * OnDisplayCreate / OnDisplayDestroy / OnDisplayChange callbacks) only if the current display
+     * source mode is contained in DisplayListenerOptions::modes.
+     *
+     * @param listener IDisplayListener.
+     * @param listenerOptions DisplayListenerOptions cached per listener.
+     * @return DM_OK means register success, others means register failed.
+     */
+    DMError RegisterDisplayListener(sptr<IDisplayListener> listener, const DisplayListenerOptions& listenerOptions);
+
+    /**
      * @brief Unregister an existed display listener.
      *
      * @param listener IDisplayListener.
@@ -594,6 +689,22 @@ public:
     DMError UnregisterFoldStatusListener(sptr<IFoldStatusListener> listener);
 
     /**
+     * @brief Register a listener for the event of device tent mode changed.
+     *
+     * @param listener ITentModeChangeListener.
+     * @return DM_OK means register success, others means register failed.
+     */
+    DMError RegisterTentModeListener(sptr<ITentModeChangeListener> listener);
+
+    /**
+     * @brief Unregister an existed listener for the event of device tent mode changed.
+     *
+     * @param listener ITentModeChangeListener.
+     * @return DM_OK means unregister success, others means unregister failed.
+     */
+    DMError UnregisterTentModeListener(sptr<ITentModeChangeListener> listener);
+
+    /**
      * @brief Register a listener for the event of screen fold angle changed.
      *
      * @param listener IFoldAngleListener.
@@ -608,6 +719,14 @@ public:
      * @return DM_OK means unregister success, others means unregister failed.
      */
     DMError UnregisterFoldAngleListener(sptr<IFoldAngleListener> listener);
+
+    /**
+     * @brief Create a controller for the secondary display feature. The controller provides
+     * availability query/listener and start/stop of the secondary display.
+     *
+     * @return The controller instance, nullptr means creation failed.
+     */
+    sptr<SecondaryDisplayController> CreateSecondaryDisplayController();
 
     /**
      * @brief Register a listener for the event of screen capture status changed.
@@ -769,6 +888,13 @@ public:
     FoldStatus GetFoldStatus();
 
     /**
+     * @brief Get the current tent mode status of the device.
+     *
+     * @return current tent mode status of the device, UNKNOWN means not supported or tent mode undetected.
+     */
+    TentMode GetTentModeStatus();
+
+    /**
      * @brief Get the display mode of the foldable device.
      *
      * @return display mode of the foldable device.
@@ -919,6 +1045,14 @@ public:
      * @param DM_OK means set exemption is success.
     */
     DMError SetVirtualScreenSecurityExemption(ScreenId screenId, uint32_t pid, std::vector<uint64_t>& windowIdList);
+    
+    /**
+     * @brief set virtual screen security exemption
+     *
+     * @param DM_OK means set exemption is success.
+    */
+    DMError SetVirtualScreenSecurityExemptionAll(ScreenId screenId, uint32_t pid, std::vector<uint64_t>& windowIdList,
+        bool exemptAll = false);
 
     constexpr static int32_t MAX_RESOLUTION_SIZE_SCREENSHOT = 3840; // max resolution, 4K
 
@@ -1087,6 +1221,24 @@ public:
     DMError SetSupportsInput(DisplayId displayId, bool supportsInput);
 
     /**
+     * @brief Update render params of rs io plugin, which will be transferred to render service.
+     *
+     * @param displayId DisplayId.
+     * @param params Render param byte stream.
+     * @return DM_OK means the update operation succeeds.
+     */
+    DMError RSIOPluginRenderParamUpdate(DisplayId displayId, const std::vector<uint8_t>& params);
+    
+    /**
+     * @brief Set skip color space conversion of display, only support scene board.
+     *
+     * @param displayId DisplayId.
+     * @param isSkipColorSpaceConversion True means skip color space conversion.
+     * @return DM_OK means the set operation succeeds, others means set failed.
+     */
+    DMError SetSkipColorSpaceConversion(DisplayId displayId, bool isSkipColorSpaceConversion);
+
+    /**
      * @brief Get bundleName of display
      *
      * @param displayId
@@ -1118,6 +1270,8 @@ private:
     class Impl;
     std::recursive_mutex mutex_;
     sptr<Impl> pImpl_;
+    std::mutex secondaryDisplayMutex_;
+    sptr<SecondaryDisplayController> secondaryDisplayController_ = nullptr;
 };
 } // namespace OHOS::Rosen
 

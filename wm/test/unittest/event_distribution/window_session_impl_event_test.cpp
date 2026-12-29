@@ -98,6 +98,40 @@ HWTEST_F(WindowSessionImplEventTest, SetTouchable, TestSize.Level1)
 }
 
 /**
+ * @tc.name: SetTouchableRollback
+ * @tc.desc: UpdateProperty failed, test SetTouchable rollback local property
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionImplEventTest, SetTouchableRollback, TestSize.Level1)
+{
+    sptr<WindowOption> option = sptr<WindowOption>::MakeSptr();
+    option->SetWindowName("SetTouchableRollback");
+    sptr<WindowSessionImpl> window = sptr<WindowSessionImpl>::MakeSptr(option);
+
+    SessionInfo sessionInfo = { "RollbackTestBundle", "RollbackTestModule", "RollbackTestAbility" };
+    sptr<SessionMocker> session = new (std::nothrow) SessionMocker(sessionInfo);
+    ASSERT_NE(nullptr, session);
+    ASSERT_EQ(WMError::WM_OK, window->Create(nullptr, session));
+    window->hostSession_ = session;
+    window->property_->SetPersistentId(1);
+    ASSERT_FALSE(window->IsWindowSessionInvalid());
+    ASSERT_TRUE(window->GetTouchable());
+
+    // update property failed, local touchable should be rolled back
+    EXPECT_CALL(*session, UpdateSessionPropertyByAction(_, _))
+        .WillOnce(Return(WMError::WM_ERROR_IPC_FAILED));
+    ASSERT_EQ(WMError::WM_ERROR_IPC_FAILED, window->SetTouchable(false));
+    ASSERT_TRUE(window->GetTouchable());
+
+    // update property success, touchable takes effect
+    EXPECT_CALL(*session, UpdateSessionPropertyByAction(_, _)).WillOnce(Return(WMError::WM_OK));
+    ASSERT_EQ(WMError::WM_OK, window->SetTouchable(false));
+    ASSERT_FALSE(window->GetTouchable());
+
+    ASSERT_EQ(WMError::WM_OK, window->Destroy());
+}
+
+/**
  * @tc.name: GetTouchable
  * @tc.desc: GetTouchable
  * @tc.type: FUNC

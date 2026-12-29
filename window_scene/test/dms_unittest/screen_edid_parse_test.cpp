@@ -85,7 +85,7 @@ HWTEST_F(ScreenEdidParseTest, GetEdidCheckCode_DataValid, TestSize.Level1)
  */
 HWTEST_F(ScreenEdidParseTest, GetEdid_RSFailed, TestSize.Level1)
 {
-    struct BaseEdid edid;
+    BaseEdid edid;
     bool result = GetEdid(-1, edid);
     EXPECT_FALSE(result);
 }

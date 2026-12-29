@@ -67,6 +67,8 @@ public:
 
     SuperFoldStatus GetCurrentStatus();
 
+    void ResetSuperFoldStatus();
+
     bool GetSystemKeyboardStatus();
 
     FoldStatus MatchSuperFoldStatusToFoldStatus(SuperFoldStatus superFoldStatus);
