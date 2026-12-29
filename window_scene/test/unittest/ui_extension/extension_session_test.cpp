@@ -1070,49 +1070,8 @@ HWTEST_F(ExtensionSessionTest, NotifyDumpInfo, TestSize.Level1)
 }
 
 /**
- * @tc.name: ExtensionSyncIpcPendingGuard
- * @tc.desc: test pending guard for extension sync ipcs
- * @tc.type: FUNC
- */
-HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcPendingGuard, TestSize.Level1)
-{
-    extensionSession_->state_ = SessionState::STATE_CONNECT;
-    extensionSession_->sessionStage_ = mockSessionStage_;
-    extensionSession_->windowEventChannel_ = mockEventChannel_;
-
-    AAFwk::WantParams wantParams;
-    AAFwk::WantParams reWantParams;
-    extensionSession_->isTransferringComponentDataSync_.store(true);
-    EXPECT_CALL(*mockSessionStage_, NotifyTransferComponentDataSync).Times(0);
-    auto res = extensionSession_->TransferComponentDataSync(wantParams, reWantParams);
-    ASSERT_EQ(res, WSErrorCode::WS_ERROR_TRANSFER_DATA_FAILED);
-    ASSERT_TRUE(extensionSession_->isTransferringComponentDataSync_.load());
-    extensionSession_->isTransferringComponentDataSync_.store(false);
-
-    std::vector<std::string> params;
-    std::vector<std::string> info { "unchanged" };
-    extensionSession_->isTransferringAccessibilityDumpChildInfo_.store(true);
-    EXPECT_CALL(*mockEventChannel_, TransferAccessibilityDumpChildInfo).Times(0);
-    WSError ret = extensionSession_->TransferAccessibilityDumpChildInfo(params, info);
-    ASSERT_EQ(ret, WSError::WS_ERROR_IPC_FAILED);
-    ASSERT_EQ(info.size(), 1u);
-    ASSERT_EQ(info[0], "unchanged");
-    ASSERT_TRUE(extensionSession_->isTransferringAccessibilityDumpChildInfo_.load());
-    extensionSession_->isTransferringAccessibilityDumpChildInfo_.store(false);
-
-    extensionSession_->isTransferringDumpInfo_.store(true);
-    EXPECT_CALL(*mockSessionStage_, NotifyDumpInfo).Times(0);
-    ret = extensionSession_->NotifyDumpInfo(params, info);
-    ASSERT_EQ(ret, WSError::WS_ERROR_IPC_FAILED);
-    ASSERT_EQ(info.size(), 1u);
-    ASSERT_EQ(info[0], "unchanged");
-    ASSERT_TRUE(extensionSession_->isTransferringDumpInfo_.load());
-    extensionSession_->isTransferringDumpInfo_.store(false);
-}
-
-/**
  * @tc.name: ExtensionSyncIpcResultPropagation
- * @tc.desc: test result propagation, output assignment and flag cleanup for extension sync ipcs
+ * @tc.desc: test result propagation and output assignment for extension sync ipcs
  * @tc.type: FUNC
  */
 HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcResultPropagation, TestSize.Level1)
@@ -1131,7 +1090,6 @@ HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcResultPropagation, TestSize.Level
         .WillOnce(Return(WSErrorCode::WS_ERROR_NOT_REGISTER_SYNC_CALLBACK));
     res = extensionSession_->TransferComponentDataSync(wantParams, reWantParams);
     ASSERT_EQ(res, WSErrorCode::WS_ERROR_NOT_REGISTER_SYNC_CALLBACK);
-    ASSERT_FALSE(extensionSession_->isTransferringComponentDataSync_.load());
 
     std::vector<std::string> params { "param" };
     std::vector<std::string> info;
@@ -1144,7 +1102,6 @@ HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcResultPropagation, TestSize.Level
     ASSERT_EQ(ret, WSError::WS_OK);
     ASSERT_EQ(info.size(), 1u);
     ASSERT_EQ(info[0], "childInfo");
-    ASSERT_FALSE(extensionSession_->isTransferringAccessibilityDumpChildInfo_.load());
 
     info.clear();
     EXPECT_CALL(*mockSessionStage_, NotifyDumpInfo)
@@ -1156,7 +1113,6 @@ HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcResultPropagation, TestSize.Level
     ASSERT_EQ(ret, WSError::WS_OK);
     ASSERT_EQ(info.size(), 1u);
     ASSERT_EQ(info[0], "dumpInfo");
-    ASSERT_FALSE(extensionSession_->isTransferringDumpInfo_.load());
 }
 
 /**
@@ -1186,7 +1142,6 @@ HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcTimeoutForComponentDataSync, Test
     });
     thread.join();
     ASSERT_EQ(ret, WSErrorCode::WS_ERROR_TRANSFER_DATA_FAILED);
-    ASSERT_FALSE(session->isTransferringComponentDataSync_.load());
 
     wptr<BlockingSessionStageForSyncIpc> stageWeak = stage;
     session->sessionStage_ = nullptr;
@@ -1228,7 +1183,6 @@ HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcTimeoutForDumpChildInfo, TestSize
     ASSERT_EQ(ret, WSError::WS_ERROR_IPC_FAILED);
     ASSERT_EQ(infoResult.size(), 1u);
     ASSERT_EQ(infoResult[0], "originalChildInfo");
-    ASSERT_FALSE(session->isTransferringAccessibilityDumpChildInfo_.load());
 
     wptr<BlockingWindowEventChannelForSyncIpc> channelWeak = channel;
     session->windowEventChannel_ = nullptr;
@@ -1271,7 +1225,6 @@ HWTEST_F(ExtensionSessionTest, ExtensionSyncIpcTimeoutForDumpInfo, TestSize.Leve
     ASSERT_EQ(ret, WSError::WS_ERROR_IPC_FAILED);
     ASSERT_EQ(infoResult.size(), 1u);
     ASSERT_EQ(infoResult[0], "originalDumpInfo");
-    ASSERT_FALSE(session->isTransferringDumpInfo_.load());
 
     wptr<BlockingSessionStageForSyncIpc> stageWeak = stage;
     session->sessionStage_ = nullptr;
