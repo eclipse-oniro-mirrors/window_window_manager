@@ -135,27 +135,58 @@ HWTEST_F(ScreenSessionManagerProxyTest, SetVirtualScreenBlackList, TestSize.Leve
 }
 
 /**
- * @tc.name: SetVirtualScreenBlackListWithSurfaceList
- * @tc.desc: SetVirtualScreenBlackList with surfaceIdList and typeBlackList
+ * @tc.name: SetVirtualScreenBlackList02
+ * @tc.desc: SetVirtualScreenBlackList with only two params
  * @tc.type: FUNC
  */
-HWTEST_F(ScreenSessionManagerProxyTest, SetVirtualScreenBlackListWithSurfaceList, TestSize.Level1)
+HWTEST_F(ScreenSessionManagerProxyTest, SetVirtualScreenBlackList02, TestSize.Level1)
 {
-    ScreenId id = 1001;
-    std::vector<uint64_t> windowIdList{10, 20, 30};
-    std::vector<uint64_t> surfaceIdList{40, 50};
-    std::vector<uint8_t> typeBlackList{1};
-
     g_logMsg.clear();
     LOG_SetCallback(MyLogCallback);
-    std::function<void()> func = [&]()
-    {
-        screenSessionManagerProxy->SetVirtualScreenBlackList(id, windowIdList, surfaceIdList, typeBlackList);
-    };
-    func();
-    EXPECT_TRUE(g_logMsg.find("failed") == std::string::npos &&
-        g_logMsg.find("remote is null") == std::string::npos);
+    ScreenId id = 1001;
+    std::vector<uint64_t> windowIdList{10, 20, 30};
+
+    // remote == nullptr
+    auto proxy = sptr<ScreenSessionManagerProxy>::MakeSptr(nullptr);
+    proxy->SetVirtualScreenBlackList(id, windowIdList);
+    EXPECT_TRUE(g_logMsg.find("Remote is nullptr") != std::string::npos);
+
+    // WriteInterfaceToken failed
+    sptr<MockIRemoteObject> remoteMocker = sptr<MockIRemoteObject>::MakeSptr();
+    proxy = sptr<ScreenSessionManagerProxy>::MakeSptr(remoteMocker);
+    MockMessageParcel::ClearAllErrorFlag();
+    MockMessageParcel::SetWriteInterfaceTokenErrorFlag(true);
+    ASSERT_NE(proxy, nullptr);
+    proxy->SetVirtualScreenBlackList(id, windowIdList);
+    EXPECT_TRUE(g_logMsg.find("WriteInterfaceToken failed") != std::string::npos);
+
+    // Write screenId failed
     g_logMsg.clear();
+    MockMessageParcel::ClearAllErrorFlag();
+    MockMessageParcel::SetWriteUint64ErrorFlag(true);
+    proxy->SetVirtualScreenBlackList(id, windowIdList);
+    EXPECT_TRUE(g_logMsg.find("Write screenId failed") != std::string::npos);
+
+    // Write windowIdList failed
+    g_logMsg.clear();
+    MockMessageParcel::ClearAllErrorFlag();
+    MockMessageParcel::SetWriteUint64VectorErrorFlag(true);
+    proxy->SetVirtualScreenBlackList(id, windowIdList);
+    EXPECT_TRUE(g_logMsg.find("Write windowIdList failed") != std::string::npos);
+
+    // SendRequest failed
+    g_logMsg.clear();
+    MockMessageParcel::ClearAllErrorFlag();
+    remoteMocker->SetRequestResult(ERR_INVALID_DATA);
+    proxy->SetVirtualScreenBlackList(id, windowIdList);
+    EXPECT_TRUE(g_logMsg.find("SendRequest failed") != std::string::npos);
+    remoteMocker->SetRequestResult(ERR_NONE);
+
+    // Pass all
+    g_logMsg.clear();
+    MockMessageParcel::ClearAllErrorFlag();
+    proxy->SetVirtualScreenBlackList(id, windowIdList);
+    EXPECT_TRUE(g_logMsg.find("failed") == std::string::npos);
     LOG_SetCallback(nullptr);
 }
 

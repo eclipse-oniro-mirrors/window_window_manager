@@ -46,9 +46,7 @@ const std::map<DmErrorCode, std::string> snapShotErrCodeMap = {
     { DmErrorCode::DM_ERROR_DEVICE_NOT_SUPPORT, "Capability not supported." },
     { DmErrorCode::DM_ERROR_INVALID_SCREEN, "Invalid display or screen." },
     { DmErrorCode::DM_ERROR_SYSTEM_INNORMAL, "This display manager service works abnormally." },
-    { DmErrorCode::DM_ERROR_ILLEGAL_PARAM, "Parameter error." },
-    { DmErrorCode::DM_ERROR_INVALID_PARAM,
-      "Parameter error. Possible causes: 1. Incorrect parameter types; 2. Parameter verification failed." },
+    { DmErrorCode::DM_ERROR_ILLEGAL_PARAM, "Parameter error." }
 };
 }
 namespace save {
