@@ -4161,8 +4161,13 @@ WMError WindowSessionImpl::SetTouchable(bool isTouchable)
     if (IsWindowSessionInvalid()) {
         return WMError::WM_ERROR_INVALID_WINDOW;
     }
+    auto oldTouchable = property_->GetTouchable();
     property_->SetTouchable(isTouchable);
-    return UpdateProperty(WSPropertyChangeAction::ACTION_UPDATE_TOUCHABLE);
+    WMError err = UpdateProperty(WSPropertyChangeAction::ACTION_UPDATE_TOUCHABLE);
+    if (err != WMError::WM_OK) {
+        property_->SetTouchable(oldTouchable);
+    }
+    return err;
 }
 
 bool WindowSessionImpl::IsSuperMultiFoldOuterScreen() const

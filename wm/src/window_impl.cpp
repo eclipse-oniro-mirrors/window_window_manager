@@ -430,9 +430,14 @@ WMError WindowImpl::SetTouchable(bool isTouchable)
     if (!IsWindowValid()) {
         return WMError::WM_ERROR_INVALID_WINDOW;
     }
+    auto oldTouchable = property_->GetTouchable();
     property_->SetTouchable(isTouchable);
     if (state_ == WindowState::STATE_SHOWN) {
-        return UpdateProperty(PropertyChangeAction::ACTION_UPDATE_TOUCHABLE);
+        WMError err = UpdateProperty(PropertyChangeAction::ACTION_UPDATE_TOUCHABLE);
+        if (err != WMError::WM_OK) {
+            property_->SetTouchable(oldTouchable);
+            return err;
+        }
     }
     return WMError::WM_OK;
 }
