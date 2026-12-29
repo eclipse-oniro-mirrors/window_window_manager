@@ -16,8 +16,12 @@
 #include "session/host/include/extension_session.h"
 
 #include <cmath>
+#include <utility>
 #include "ipc_skeleton.h"
+#include "xcollie/xcollie.h"
+#include "xcollie/xcollie_define.h"
 
+#include "ffrt_queue_helper.h"
 #include "rs_adapter.h"
 #include "sys_cap_util.h"
 #include "ui_extension/host_data_handler.h"
@@ -34,6 +38,13 @@ constexpr uint32_t PID_MASK = (1 << PID_LENGTH) - 1;
 constexpr uint32_t PERSISTENTID_LENGTH = 12;
 constexpr uint32_t PERSISTENTID_MASK = (1 << PERSISTENTID_LENGTH) - 1;
 constexpr const char* WINDOW_START_DENSITY_KEY = "ohos.extra.param.key.windowStartDensity";
+constexpr uint64_t EXTENSION_SYNC_IPC_TIMEOUT = 4000;
+
+std::shared_ptr<FfrtQueueHelper> GetExtensionSyncIpcFfrtQueueHelper()
+{
+    static std::shared_ptr<FfrtQueueHelper> helper = std::make_shared<FfrtQueueHelper>();
+    return helper;
+}
 
 void TryUpdateExtensionPersistentId(int32_t& persistentId)
 {
@@ -68,6 +79,53 @@ void RemoveExtensionPersistentId(int32_t persistentId)
     g_extensionPersistentIdSet.erase(persistentId);
 }
 } // namespace
+
+template <typename Ret, typename Task>
+ExtensionSession::SyncIpcStatus ExtensionSession::SubmitExtensionSyncIpc(const char* taskName,
+    std::atomic<bool> ExtensionSession::* transferringFlag, Ret& retCode, Task&& task)
+{
+    bool expected = false;
+    if (!(this->*transferringFlag).compare_exchange_strong(expected, true)) {
+        TLOGE(WmsLogTag::WMS_UIEXT, "previous %{public}s is still pending, persistentId:%{public}d",
+            taskName, GetPersistentId());
+        return SyncIpcStatus::ALREADY_PENDING;
+    }
+
+    auto queueHelper = GetExtensionSyncIpcFfrtQueueHelper();
+    if (!queueHelper) {
+        (this->*transferringFlag).store(false);
+        TLOGE(WmsLogTag::WMS_UIEXT, "extension sync ipc ffrtQueueHelper is null");
+        return SyncIpcStatus::QUEUE_NULL;
+    }
+
+    auto retCodePtr = std::make_shared<Ret>(retCode);
+    int32_t persistentId = GetPersistentId();
+    bool isTimeout = queueHelper->SubmitTaskAndWait(
+        [task = std::forward<Task>(task), retCodePtr, transferringFlag, persistentId, taskName,
+            weakThis = wptr(this)]() mutable {
+            std::string timerName =
+                std::string("WMS:ExtensionSession:") + taskName + ":" + std::to_string(persistentId);
+            int timerId = HiviewDFX::XCollie::GetInstance().SetTimer(timerName,
+                static_cast<unsigned int>(EXTENSION_SYNC_IPC_TIMEOUT / 1000),
+                nullptr, nullptr, HiviewDFX::XCOLLIE_FLAG_LOG);
+
+            *retCodePtr = task();
+
+            HiviewDFX::XCollie::GetInstance().CancelTimer(timerId);
+            if (auto session = weakThis.promote()) {
+                (session.GetRefPtr()->*transferringFlag).store(false);
+            }
+        },
+        EXTENSION_SYNC_IPC_TIMEOUT, taskName);
+    if (isTimeout) {
+        (this->*transferringFlag).store(false);
+        TLOGE(WmsLogTag::WMS_UIEXT, "%{public}s timeout, persistentId:%{public}d", taskName, persistentId);
+        return SyncIpcStatus::TIMEOUT;
+    }
+
+    retCode = *retCodePtr;
+    return SyncIpcStatus::OK;
+}
 
 bool IsExtensionSessionInvalid(int32_t persistentId)
 {
@@ -448,7 +506,25 @@ WSErrorCode ExtensionSession::TransferComponentDataSync(const AAFwk::WantParams&
     if (!IsSessionValid()) {
         return WSErrorCode::WS_ERROR_TRANSFER_DATA_FAILED;
     }
-    return sessionStage_->NotifyTransferComponentDataSync(wantParams, reWantParams);
+    sptr<ISessionStage> sessionStage = sessionStage_;
+    if (!sessionStage) {
+        TLOGE(WmsLogTag::WMS_UIEXT, "sessionStage_ is null");
+        return WSErrorCode::WS_ERROR_TRANSFER_DATA_FAILED;
+    }
+
+    auto reWantParamsTemp = std::make_shared<AAFwk::WantParams>();
+    WSErrorCode retCode = WSErrorCode::WS_ERROR_TRANSFER_DATA_FAILED;
+    auto status = SubmitExtensionSyncIpc("TransferComponentDataSync",
+        &ExtensionSession::isTransferringComponentDataSync_, retCode,
+        [sessionStage, wantParams, reWantParamsTemp]() {
+            return sessionStage->NotifyTransferComponentDataSync(wantParams, *reWantParamsTemp);
+        });
+    if (status != SyncIpcStatus::OK) {
+        return WSErrorCode::WS_ERROR_TRANSFER_DATA_FAILED;
+    }
+
+    reWantParams = *reWantParamsTemp;
+    return retCode;
 }
 
 void ExtensionSession::NotifySyncOn()
@@ -626,11 +702,25 @@ WSError ExtensionSession::TransferAccessibilityChildTreeUnregister()
 WSError ExtensionSession::TransferAccessibilityDumpChildInfo(
     const std::vector<std::string>& params, std::vector<std::string>& info)
 {
-    if (!windowEventChannel_) {
+    sptr<IWindowEventChannel> eventChannel = windowEventChannel_;
+    if (!eventChannel) {
         TLOGE(WmsLogTag::WMS_UIEXT, "windowEventChannel_ is null");
         return WSError::WS_ERROR_NULLPTR;
     }
-    return windowEventChannel_->TransferAccessibilityDumpChildInfo(params, info);
+
+    auto infoTemp = std::make_shared<std::vector<std::string>>();
+    WSError retCode = WSError::WS_OK;
+    auto status = SubmitExtensionSyncIpc("TransferAccessibilityDumpChildInfo",
+        &ExtensionSession::isTransferringAccessibilityDumpChildInfo_, retCode,
+        [eventChannel, params, infoTemp]() {
+            return eventChannel->TransferAccessibilityDumpChildInfo(params, *infoTemp);
+        });
+    if (status != SyncIpcStatus::OK) {
+        return status == SyncIpcStatus::QUEUE_NULL ? WSError::WS_ERROR_NULLPTR : WSError::WS_ERROR_IPC_FAILED;
+    }
+
+    info = *infoTemp;
+    return retCode;
 }
 
 WSError ExtensionSession::UpdateAvoidArea(const sptr<AvoidArea>& avoidArea, AvoidAreaType type)
@@ -687,11 +777,25 @@ WSError ExtensionSession::NotifyDumpInfo(const std::vector<std::string>& params,
     if (!IsSessionValid()) {
         return WSError::WS_ERROR_INVALID_SESSION;
     }
-    if (!sessionStage_) {
+    sptr<ISessionStage> sessionStage = sessionStage_;
+    if (!sessionStage) {
         TLOGE(WmsLogTag::WMS_UIEXT, "session stage is null");
         return WSError::WS_ERROR_NULLPTR;
     }
-    return sessionStage_->NotifyDumpInfo(params, info);
+
+    auto infoTemp = std::make_shared<std::vector<std::string>>();
+    WSError retCode = WSError::WS_OK;
+    auto status = SubmitExtensionSyncIpc("NotifyDumpInfo",
+        &ExtensionSession::isTransferringDumpInfo_, retCode,
+        [sessionStage, params, infoTemp]() {
+            return sessionStage->NotifyDumpInfo(params, *infoTemp);
+        });
+    if (status != SyncIpcStatus::OK) {
+        return status == SyncIpcStatus::QUEUE_NULL ? WSError::WS_ERROR_NULLPTR : WSError::WS_ERROR_IPC_FAILED;
+    }
+
+    info = *infoTemp;
+    return retCode;
 }
 
 int32_t ExtensionSession::GetStatusBarHeight()
