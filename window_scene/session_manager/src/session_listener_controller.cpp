@@ -785,7 +785,7 @@ void SessionListenerController::OnSessionSurfaceListenerDied(const wptr<IRemoteO
 }
 
 void GetSurfaceNodeIds(const sptr<SceneSession>& sceneSession,
-    std::vector<uint64_t>& surfaceNodeIds)
+    std::vector<uint64_t>& surfaceNodeIds, bool sortByZOrder = false)
 {
     if (sceneSession == nullptr) {
         return;
@@ -794,15 +794,27 @@ void GetSurfaceNodeIds(const sptr<SceneSession>& sceneSession,
     if (parentSurfaceNode != nullptr) {
         surfaceNodeIds.push_back(parentSurfaceNode->GetId());
     }
-    
+
+    std::vector<std::pair<uint32_t, uint64_t>> zOrderToNodeId;
     for (const auto& subSession : sceneSession->GetSubSession()) {
         if (subSession == nullptr) {
             continue;
         }
         auto surfaceNode = subSession->GetSurfaceNode();
         if (surfaceNode != nullptr) {
-            surfaceNodeIds.push_back(surfaceNode->GetId());
+            zOrderToNodeId.emplace_back(subSession->GetZOrder(), surfaceNode->GetId());
         }
+    }
+
+    if (sortByZOrder) {
+        std::sort(zOrderToNodeId.begin(), zOrderToNodeId.end(),
+            [](const std::pair<uint32_t, uint64_t>& left, const std::pair<uint32_t, uint64_t>& right) {
+                return left.first < right.first;
+            });
+    }
+    surfaceNodeIds.reserve(zOrderToNodeId.size() + 1);
+    for (const auto& item : zOrderToNodeId) {
+        surfaceNodeIds.push_back(item.second);
     }
 }
 
@@ -836,7 +848,7 @@ bool ConstructSurfacePayload (SessionSurfaceEvent event, const sptr<SceneSession
 }
 
 void SessionListenerController::NotifySessionSurfaceEvent(SessionSurfaceEvent event,
-    const sptr<SceneSession>& sceneSession, const std::vector<uint64_t>& newSurfaceNodeIdsList)
+    const sptr<SceneSession>& sceneSession)
 {
     if (surfaceListenerMapById_.empty()) {
         return;
@@ -848,7 +860,9 @@ void SessionListenerController::NotifySessionSurfaceEvent(SessionSurfaceEvent ev
     ISessionSurfaceListener::SurfaceEventPayload payload;
     if (event == SessionSurfaceEvent::LAYER_CHANGE) {
         payload.targetPersistentId_ = sceneSession->GetPersistentId();
-        payload.surfaceNodeIds_ = newSurfaceNodeIdsList;
+        std::vector<uint64_t> surfaceNodeIds;
+        GetSurfaceNodeIds(sceneSession, surfaceNodeIds, true);
+        payload.surfaceNodeIds_ = surfaceNodeIds;
     } else if (!ConstructSurfacePayload(event, sceneSession, payload)) {
         TLOGE(WmsLogTag::WMS_LIFE, "Construct surfacePayload fail!");
         return;

@@ -98,8 +98,7 @@ public:
 
     WMError UnregisterSessionSurfaceListener(const sptr<ISessionSurfaceListener>& listener);
 
-    void NotifySessionSurfaceEvent(SessionSurfaceEvent event,
-        const sptr<SceneSession>& sceneSession, const std::vector<uint64_t>& surfaceNodeIdsList = {});
+    void NotifySessionSurfaceEvent(SessionSurfaceEvent event, const sptr<SceneSession>& sceneSession);
 
 private:
     void OnListenerDied(const wptr<IRemoteObject>& remote);

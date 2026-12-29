@@ -338,6 +338,69 @@ HWTEST_F(SceneSessionManagerSupplementTest, RequestSceneSessionActivationInnerTe
 }
 
 /**
+ * @tc.name: RequestSceneSessionActivationInnerGamePrelaunchSkipFocus
+ * @tc.desc: Game prelaunch main session must not request focus during activation even if FocusedOnShow
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerSupplementTest, RequestSceneSessionActivationInnerGamePrelaunchSkipFocus,
+    TestSize.Level1)
+{
+    SessionInfo sessionInfo;
+    sessionInfo.bundleName_ = "GamePrelaunchSkipFocus";
+    sessionInfo.abilityName_ = "GamePrelaunchSkipFocus";
+    sessionInfo.isGamePrelaunch_ = true;
+    // NOTIFY_START_FAILED makes activation return right after the focus block.
+    sessionInfo.ancoSceneState = AncoSceneState::NOTIFY_START_FAILED;
+    sptr<SceneSession> sceneSession = ssm_->CreateSceneSession(sessionInfo, nullptr);
+    ASSERT_NE(nullptr, sceneSession);
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(property, nullptr);
+    property->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    sceneSession->SetSessionProperty(property);
+    sceneSession->SetFocusedOnShow(true);
+    sceneSession->SetScbCoreEnabled(true);
+    sceneSession->isVisible_ = false;
+    sceneSession->ResetPostProcessFocusState();
+
+    auto ret = ssm_->RequestSceneSessionActivationInner(sceneSession, true);
+    EXPECT_EQ(ret, WSError::WS_ERROR_PRE_HANDLE_COLLABORATOR_FAILED);
+    // Game prelaunch window is not visible yet, activation must not grab focus.
+    EXPECT_FALSE(sceneSession->GetPostProcessFocusState().enabled_);
+}
+
+/**
+ * @tc.name: RequestSceneSessionActivationInnerNonGamePrelaunchRequestsFocus
+ * @tc.desc: Non-game-prelaunch main session with FocusedOnShow requests focus during activation
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerSupplementTest, RequestSceneSessionActivationInnerNonGamePrelaunchRequestsFocus,
+    TestSize.Level1)
+{
+    SessionInfo sessionInfo;
+    sessionInfo.bundleName_ = "NonGamePrelaunchFocus";
+    sessionInfo.abilityName_ = "NonGamePrelaunchFocus";
+    sessionInfo.isGamePrelaunch_ = false;
+    sessionInfo.ancoSceneState = AncoSceneState::NOTIFY_START_FAILED;
+    sptr<SceneSession> sceneSession = ssm_->CreateSceneSession(sessionInfo, nullptr);
+    ASSERT_NE(nullptr, sceneSession);
+    sptr<WindowSessionProperty> property = sptr<WindowSessionProperty>::MakeSptr();
+    ASSERT_NE(property, nullptr);
+    property->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    sceneSession->SetSessionProperty(property);
+    sceneSession->SetFocusedOnShow(true);
+    sceneSession->SetScbCoreEnabled(true);
+    // Not visible foreground -> SetPostProcessFocusState path (no immediate focus request).
+    sceneSession->isVisible_ = false;
+    sceneSession->ResetPostProcessFocusState();
+
+    auto ret = ssm_->RequestSceneSessionActivationInner(sceneSession, true);
+    EXPECT_EQ(ret, WSError::WS_ERROR_PRE_HANDLE_COLLABORATOR_FAILED);
+    const auto& focusState = sceneSession->GetPostProcessFocusState();
+    EXPECT_TRUE(focusState.enabled_);
+    EXPECT_EQ(focusState.reason_, FocusChangeReason::SCB_START_APP);
+}
+
+/**
  * @tc.name: RequestSceneSessionActivationInnerAppIndexBelowReserved
  * @tc.desc: appIndex below reserved range should take phone-in-PC foreground path
  * @tc.type: FUNC

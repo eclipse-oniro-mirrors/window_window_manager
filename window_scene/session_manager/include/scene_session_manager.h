@@ -806,6 +806,9 @@ public:
      * Window ZOrder: PC
      */
     void RefreshPcZOrderList(uint32_t startZOrder, std::vector<int32_t>&& persistentIds);
+    bool RefreshSingleSessionZOrder(size_t index, int32_t persistentId, uint32_t startZOrder,
+        std::set<int32_t>& zOrderChangedMainSessionIds);
+    void NotifyZOrderChangedMainSessions(const std::set<int32_t>& zOrderChangedMainSessionIds);
 
     /*
      * Window Rotation
