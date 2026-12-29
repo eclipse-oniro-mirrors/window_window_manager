@@ -2536,7 +2536,7 @@ void ScreenSessionManager::SetMultiScreenDefaultRelativePosition()
 void ScreenSessionManager::GetAndMergeEdidInfo(sptr<ScreenSession> screenSession)
 {
     ScreenId rsScreenId = screenSession->GetRSScreenId();
-    struct BaseEdid edid;
+    BaseEdid edid;
     if (!GetEdid(rsScreenId, edid)) {
         TLOGNFE(WmsLogTag::DMS, "get EDID failed.");
         return;
@@ -2544,25 +2544,25 @@ void ScreenSessionManager::GetAndMergeEdidInfo(sptr<ScreenSession> screenSession
     std::string serialNumber = ConvertEdidToString(edid);
     screenSession->SetSerialNumber(serialNumber);
     if (g_isPcDevice) {
-        if (!edid.displayProductName_.empty()) {
-            screenSession->SetName(edid.displayProductName_);
+        if (!edid.displayProductName.empty()) {
+            screenSession->SetName(edid.displayProductName);
         } else {
             std::string productCodeStr;
             std::string connector = "-";
             std::ostringstream oss;
-            oss << std::hex << std::uppercase << std::setw(PRODUCT_CODE_SIZE) << std::setfill('0') << edid.productCode_;
+            oss << std::hex << std::uppercase << std::setw(PRODUCT_CODE_SIZE) << std::setfill('0') << edid.productCode;
             productCodeStr = oss.str();
-            screenSession->SetName(edid.manufacturerName_ + connector + productCodeStr);
+            screenSession->SetName(edid.manufacturerName + connector + productCodeStr);
         }
     }
 }
 
-std::string ScreenSessionManager::ConvertEdidToString(const struct BaseEdid edid)
+std::string ScreenSessionManager::ConvertEdidToString(const BaseEdid& edid)
 {
     TLOGNFI(WmsLogTag::DMS, "edidInfo enter");
-    std::string edidInfo = edid.manufacturerName_ + std::to_string(edid.productCode_)
-        + std::to_string(edid.serialNumber_) + std::to_string(edid.weekOfManufactureOrModelYearFlag_)
-        + std::to_string(edid.yearOfManufactureOrModelYear_);
+    std::string edidInfo = edid.manufacturerName + std::to_string(edid.productCode)
+        + std::to_string(edid.serialNumber) + std::to_string(edid.weekOfManufactureOrModelYearFlag)
+        + std::to_string(edid.yearOfManufactureOrModelYear);
     std::hash<std::string> hasher;
     std::size_t hashValue = hasher(edidInfo);
     std::ostringstream oss;
@@ -14690,9 +14690,9 @@ void ScreenSessionManager::SetScreenNameWhenSwitchMode(const sptr<ScreenSession>
     std::string screenName = "UNKNOWN";
     if (isSwitchToPcMode) {
         ScreenId rsScreenId = screenIdManager_.ConvertToRsScreenId(screenSession->GetScreenId());
-        struct BaseEdid edid;
+        BaseEdid edid;
         if (GetEdid(rsScreenId, edid)) {
-            screenName = edid.displayProductName_;
+            screenName = edid.displayProductName;
         } else {
             screenName = SCREEN_NAME_EXTEND;
         }
@@ -19988,10 +19988,10 @@ DMError ScreenSessionManager::GetScreenCapability(ScreenId screenId, ScreenCapab
         return DMError::DM_ERROR_INVALID_PARAM;
     }
  
-    struct BaseEdid edid;
+    BaseEdid edid;
     ScreenId rsScreenId = screenIdManager_.ConvertToRsScreenId(screenSession->GetScreenId());
     if (GetEdid(rsScreenId, edid)) {
-        capability.colorBitDepth_ = edid.bitsPerPrimaryColor_;
+        capability.colorBitDepth_ = edid.bitsPerPrimaryColor;
     } else {
         TLOGW(WmsLogTag::DMS, "GetEdid failed, bpc remains 0.");
     }

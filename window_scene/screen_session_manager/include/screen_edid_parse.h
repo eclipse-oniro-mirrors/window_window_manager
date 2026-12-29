@@ -25,6 +25,7 @@
 #include <dlfcn.h>
 #include <unistd.h>
 
+#include "edidparse.h"
 #include "window_manager_hilog.h"
 #include "dm_common.h"
 #include "transaction/rs_interfaces.h"
@@ -52,33 +53,18 @@ struct MultiScreenModeInfo {
     std::map<std::string, ScreenModeDetail> screenDetails;
 };
 
-struct BaseEdid {
-    std::string modelName_;
-    std::string manufacturerName_;
-    std::string displayProductName_;
-    std::string asciiText_;
-    std::string displayProductSerialNumber_;
-    uint8_t edidMinor_;
-    uint8_t weekOfManufactureOrModelYearFlag_;
-    uint16_t yearOfManufactureOrModelYear_;
-    uint16_t productCode_;
-    uint32_t serialNumber_;
-    int32_t hScreenSize_;  // Horizontal Screen Size in cm.
-    int32_t vScreenSize_;
-    uint8_t bitsPerPrimaryColor_;
-    uint8_t videoInputType_;
-    uint8_t gamma_;
-    uint8_t feature_;
-    uint8_t colorCharacteristics_[10];
-    uint8_t extensionFlag_;
-    uint8_t checkSum_;
-};
+// BaseEdid is defined by the edid parse plugin (edidparse.h). The caller must use exactly
+// the same C++ type as the plugin: ParseBaseEdid is loaded with dlsym and invoked through
+// a function pointer, and the cross-DSO CFI check compares the type registered by the
+// plugin with the type of the call-site function pointer. A duplicated struct with only
+// an identical layout is a different type and makes that check trap.
+using BaseEdid = ::BaseEdid;
 
-using ParseEdidFunc = int32_t (*)(const uint8_t*, const uint32_t, struct BaseEdid*);
+using ParseEdidFunc = int32_t (*)(const uint8_t*, const uint32_t, BaseEdid*);
 
 bool LoadEdidPlugin(void);
 void UnloadEdidPlugin(void);
-bool GetEdid(ScreenId rsScreenId, struct BaseEdid& edid);
+bool GetEdid(ScreenId rsScreenId, BaseEdid& edid);
 int32_t GetEdidCheckCode(const std::vector<uint8_t>& edidData);
 }
 }
