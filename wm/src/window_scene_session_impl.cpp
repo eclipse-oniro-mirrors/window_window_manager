@@ -1007,6 +1007,10 @@ WMError WindowSceneSessionImpl::SetParentWindowInner(int32_t oldParentWindowId,
     if (!IsLoosenedWithPcOrFreeMultiMode() && state_ == WindowState::STATE_SHOWN &&
         newParentWindow->GetWindowState() == WindowState::STATE_HIDDEN) {
         UpdateSubWindowStateAndNotify(newParentWindowId, WindowState::STATE_HIDDEN);
+    } else if (!IsLoosenedWithPcOrFreeMultiMode() && state_ == WindowState::STATE_HIDDEN &&
+        requestState_ == WindowState::STATE_SHOWN &&
+        newParentWindow->GetWindowState() == WindowState::STATE_SHOWN) {
+        UpdateSubWindowStateAndNotify(newParentWindowId, WindowState::STATE_SHOWN);
     }
     return WMError::WM_OK;
 }

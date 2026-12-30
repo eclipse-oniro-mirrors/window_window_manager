@@ -2051,6 +2051,45 @@ HWTEST_F(WindowSceneSessionImplTest5, SetParentWindowInner, TestSize.Level1)
 }
 
 /**
+ * @tc.name: SetParentWindowInner02
+ * @tc.desc: re-parent a non-loosened sub window hidden with requestState shown to a shown parent,
+ *           the sub window should be shown
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSceneSessionImplTest5, SetParentWindowInner02, TestSize.Level1)
+{
+    sptr<WindowOption> subWindowOption = sptr<WindowOption>::MakeSptr();
+    subWindowOption->SetWindowName("SetParentWindowInner02_subWindow");
+    sptr<WindowSceneSessionImpl> subWindow = sptr<WindowSceneSessionImpl>::MakeSptr(subWindowOption);
+    subWindow->property_->SetPersistentId(2);
+    subWindow->property_->SetParentPersistentId(1);
+    SessionInfo sessionInfo = { "CreateTestBundle", "CreateTestModule", "CreateTestAbility" };
+    sptr<SessionMocker> subSession = sptr<SessionMocker>::MakeSptr(sessionInfo);
+    subWindow->hostSession_ = subSession;
+    subWindow->windowSystemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
+    subWindow->state_ = WindowState::STATE_HIDDEN;
+    subWindow->requestState_ = WindowState::STATE_SHOWN;
+
+    sptr<WindowOption> parentOption = sptr<WindowOption>::MakeSptr();
+    parentOption->SetWindowName("SetParentWindowInner02_parentWindow");
+    parentOption->SetWindowType(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    sptr<WindowSceneSessionImpl> parentWindow = sptr<WindowSceneSessionImpl>::MakeSptr(parentOption);
+    parentWindow->property_->SetPersistentId(3);
+    sptr<SessionMocker> parentSession = sptr<SessionMocker>::MakeSptr(sessionInfo);
+    parentWindow->hostSession_ = parentSession;
+    parentWindow->windowSystemConfig_.windowUIType_ = WindowUIType::PC_WINDOW;
+    parentWindow->state_ = WindowState::STATE_SHOWN;
+
+    WindowAdapterMocker mocker;
+    EXPECT_CALL(mocker.Mock(), SetParentWindow(_, _)).WillRepeatedly(Return(WMError::WM_OK));
+    WindowSceneSessionImpl::subWindowSessionMap_.clear();
+    EXPECT_EQ(WMError::WM_OK, subWindow->SetParentWindowInner(1, parentWindow));
+    EXPECT_EQ(subWindow->state_, WindowState::STATE_SHOWN);
+    EXPECT_EQ(WMError::WM_OK, subWindow->Destroy(true));
+    EXPECT_EQ(WMError::WM_OK, parentWindow->Destroy(true));
+}
+
+/**
  * @tc.name: SetSubWindowModal01
  * @tc.desc: SetSubWindowModal
  * @tc.type: FUNC
