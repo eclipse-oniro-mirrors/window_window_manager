@@ -3959,8 +3959,7 @@ KeyFramePolicy SceneSessionManager::GetAppKeyFramePolicy(const std::string& bund
     return KeyFramePolicy();
 }
 
-sptr<SceneSession> SceneSessionManager::GetSceneSessionBySessionInfo(const SessionInfo& sessionInfo,
-    bool allowAncoReuse)
+sptr<SceneSession> SceneSessionManager::GetSceneSessionBySessionInfo(const SessionInfo& sessionInfo)
 {
     if (sessionInfo.isPersistentRecover_) {
         TLOGI(WmsLogTag::WMS_LIFE, "session id: %{public}d is persistent recover.", sessionInfo.persistentId_);
@@ -3975,7 +3974,7 @@ sptr<SceneSession> SceneSessionManager::GetSceneSessionBySessionInfo(const Sessi
         }
     }
 
-    if (!allowAncoReuse && WindowHelper::IsMainWindow(static_cast<WindowType>(sessionInfo.windowType_)) &&
+    if (WindowHelper::IsMainWindow(static_cast<WindowType>(sessionInfo.windowType_)) &&
         (sessionInfo.isAncoApplication_ || CheckCollaboratorType(sessionInfo.collaboratorType_))) {
         TLOGI(WmsLogTag::WMS_LIFE, "ancoApplication not reuse session by sceneInfo defaultly.");
         return nullptr;
@@ -3997,10 +3996,9 @@ sptr<SceneSession> SceneSessionManager::GetSceneSessionBySessionInfo(const Sessi
                 sessionInfo.persistentId_);
             return nullptr;
         }
-        if (isSingleStart || (allowAncoReuse && sceneSession != nullptr)) {
-            TLOGI(WmsLogTag::WMS_LIFE, "get exist singleton session persistentId: %{public}d, "
-                "allowAncoReuse: %{public}d",
-                sessionInfo.persistentId_, allowAncoReuse);
+        if (isSingleStart) {
+            TLOGI(WmsLogTag::WMS_LIFE, "get exist singleton session persistentId: %{public}d",
+                sessionInfo.persistentId_);
             return sceneSession;
         }
     }
@@ -4086,9 +4084,8 @@ sptr<SceneSession> SceneSessionManager::RequestSceneSession(const SessionInfo& s
         }
         LOCK_GUARD_EXPR(SCENE_GUARD, InitSceneSession(sceneSession, sessionInfo, property));
         if (CheckCollaboratorType(sceneSession->GetCollaboratorType()) && !sessionInfo.isSkipAncoNotifyPreStart) {
-            if (GetSceneSessionBySessionInfo(sessionInfo, true) == nullptr) {
-                TLOGND(WmsLogTag::WMS_LIFE, "%{public}s: anco session not found, id: %{public}d",
-                    where, sceneSession->GetPersistentId());
+            if (GetSceneSessionByBundleName(sessionInfo.bundleName_).empty()) {
+                PostPreHandleCollaboratorForColdStart(sceneSession);
             } else {
                 TLOGNI(WmsLogTag::WMS_LIFE, "%{public}s: ancoSceneState: %{public}d",
                     where, sceneSession->GetSessionInfo().ancoSceneState);
@@ -4130,6 +4127,40 @@ sptr<SceneSession> SceneSessionManager::RequestSceneSession(const SessionInfo& s
         return sceneSession;
     };
     return taskScheduler_->PostSyncTask(task, "RequestSceneSession:PID" + std::to_string(sessionInfo.persistentId_));
+}
+
+void SceneSessionManager::PostPreHandleCollaboratorForColdStart(const sptr<SceneSession>& sceneSession)
+{
+    if (sceneSession == nullptr) {
+        TLOGE(WmsLogTag::WMS_LIFE, "sceneSession is nullptr");
+        return;
+    }
+    TLOGNI(WmsLogTag::WMS_LIFE, "%{public}s: anco cold start, post preHandle to business thread, id: %{public}d",
+        __func__, sceneSession->GetPersistentId());
+    auto handler = taskScheduler_->GetEventHandler();
+    if (handler == nullptr) {
+        TLOGNE(WmsLogTag::WMS_LIFE, "event handler is nullptr, id: %{public}d",
+            sceneSession->GetPersistentId());
+        return;
+    }
+    handler->PostTask([this, weakSession = wptr(sceneSession), where = __func__] {
+        auto session = weakSession.promote();
+        if (session == nullptr) {
+            TLOGNE(WmsLogTag::WMS_LIFE, "%{public}s: session is nullptr", where);
+            return;
+        }
+        int32_t persistentId = session->GetPersistentId();
+        if (session->GetSessionInfo().ancoSceneState >= AncoSceneState::NOTIFY_CREATE) {
+            TLOGNI(WmsLogTag::WMS_LIFE, "%{public}s: preHandle already handled, state: %{public}d",
+                where, session->GetSessionInfo().ancoSceneState);
+            return;
+        }
+        if (!PreHandleCollaborator(session, persistentId)) {
+            TLOGE(WmsLogTag::WMS_LIFE, "%{public}s: PreHandleCollaborator failed, id: %{public}d",
+                where, persistentId);
+            session->SetSessionInfoAncoSceneState(AncoSceneState::NOTIFY_START_FAILED);
+        }
+    }, "RequestSceneSession:PreHandleCollaborator", 0, AppExecFwk::EventQueue::Priority::IMMEDIATE);
 }
 
 void SceneSessionManager::InitSceneSession(sptr<SceneSession>& sceneSession, const SessionInfo& sessionInfo,
