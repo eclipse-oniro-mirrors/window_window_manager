@@ -576,6 +576,10 @@ sptr<SceneSession> CreateBindCrossProcessSession(const std::string& name, int32_
     info.abilityName_ = name;
     info.bundleName_ = name;
     sptr<SceneSession> session = sptr<SceneSession>::MakeSptr(info, nullptr);
+    // the server side tree logic uses Session::GetPersistentId(), the constructor
+    // allocates a global unique id, align it with the test map key so the sessions
+    // created here behave like sessions registered with the intended ids
+    session->persistentId_ = persistentId;
     session->property_->SetPersistentId(persistentId);
     session->property_->SetWindowType(type);
     session->SetCallingPid(callingPid);
@@ -845,7 +849,6 @@ HWTEST_F(SceneSessionManagerTest11, BindWindowCrossProcessParentIdentity, TestSi
     ssm_->sceneSessionMap_.clear();
     ASSERT_NE(ssm_, nullptr);
     int32_t subWindowId = 1;
-    int32_t newParentWindowId = 3;
     int32_t callerPid = IPCSkeleton::GetCallingPid();
     auto subSession = CreateBindCrossProcessSession("BindWindowCrossProcessParentIdentity",
         subWindowId, WindowType::WINDOW_TYPE_APP_SUB_WINDOW, callerPid);
@@ -855,36 +858,41 @@ HWTEST_F(SceneSessionManagerTest11, BindWindowCrossProcessParentIdentity, TestSi
         2, WindowType::WINDOW_TYPE_DIALOG, callerPid);
     ssm_->sceneSessionMap_.insert({ 2, oldParentSession });
     subSession->SetParentSession(oldParentSession);
-    auto newParentSession = CreateBindCrossProcessSession("BindWindowCrossProcessParentIdentity",
-        newParentWindowId, WindowType::WINDOW_TYPE_APP_MAIN_WINDOW, callerPid + 1);
-    ssm_->sceneSessionMap_.insert({ newParentWindowId, newParentSession });
+    // SetSessionInfo only merges a subset of the session info fields and keeps the bundle
+    // name, so the bundle variations below use dedicated sessions instead
+    int32_t otherBundleParentWindowId = 3;
+    auto otherBundleParent = CreateBindCrossProcessSession("BindWindowCrossProcessOtherBundle",
+        otherBundleParentWindowId, WindowType::WINDOW_TYPE_APP_MAIN_WINDOW, callerPid + 1);
+    ssm_->sceneSessionMap_.insert({ otherBundleParentWindowId, otherBundleParent });
+    int32_t sameBundleParentWindowId = 6;
+    auto sameBundleParent = CreateBindCrossProcessSession("BindWindowCrossProcessParentIdentity",
+        sameBundleParentWindowId, WindowType::WINDOW_TYPE_APP_MAIN_WINDOW, callerPid + 1);
+    ssm_->sceneSessionMap_.insert({ sameBundleParentWindowId, sameBundleParent });
     int32_t subWindowLevel = 0;
     bool isPcAppInPad = false;
     bool isPcAppInpadCompatibleMode = false;
     // the new parent must belong to the same bundle
-    SessionInfo otherBundleInfo;
-    otherBundleInfo.abilityName_ = "BindWindowCrossProcessOtherBundle";
-    otherBundleInfo.bundleName_ = "BindWindowCrossProcessOtherBundle";
-    newParentSession->SetSessionInfo(otherBundleInfo);
-    auto res = ssm_->BindWindowCrossProcess(subWindowId, newParentWindowId, subWindowLevel,
+    auto res = ssm_->BindWindowCrossProcess(subWindowId, otherBundleParentWindowId, subWindowLevel,
         isPcAppInPad, isPcAppInpadCompatibleMode);
     EXPECT_EQ(res, WMError::WM_ERROR_INVALID_PARENT);
     // the new parent must exist
-    newParentSession->SetSessionInfo(subSession->GetSessionInfo());
     res = ssm_->BindWindowCrossProcess(subWindowId, 888, subWindowLevel,
         isPcAppInPad, isPcAppInpadCompatibleMode);
     EXPECT_EQ(res, WMError::WM_ERROR_INVALID_PARENT);
     // the new parent must not be a descendant of the sub window: binding must not create a cycle
-    newParentSession->property_->SetParentPersistentId(subWindowId);
-    res = ssm_->BindWindowCrossProcess(subWindowId, newParentWindowId, subWindowLevel,
+    sameBundleParent->property_->SetParentPersistentId(subWindowId);
+    res = ssm_->BindWindowCrossProcess(subWindowId, sameBundleParentWindowId, subWindowLevel,
         isPcAppInPad, isPcAppInpadCompatibleMode);
     EXPECT_EQ(res, WMError::WM_ERROR_INVALID_PARENT);
-    newParentSession->property_->SetParentPersistentId(-1);
+    sameBundleParent->property_->SetParentPersistentId(-1);
     // a sub window without bundle name can not bind cross process
-    SessionInfo emptyBundleInfo;
-    emptyBundleInfo.abilityName_ = "BindWindowCrossProcessEmptyBundle";
-    subSession->SetSessionInfo(emptyBundleInfo);
-    res = ssm_->BindWindowCrossProcess(subWindowId, newParentWindowId, subWindowLevel,
+    int32_t emptyBundleSubWindowId = 7;
+    auto emptyBundleSub = CreateBindCrossProcessSession("",
+        emptyBundleSubWindowId, WindowType::WINDOW_TYPE_APP_SUB_WINDOW, callerPid);
+    emptyBundleSub->property_->SetParentPersistentId(2);
+    ssm_->sceneSessionMap_.insert({ emptyBundleSubWindowId, emptyBundleSub });
+    emptyBundleSub->SetParentSession(oldParentSession);
+    res = ssm_->BindWindowCrossProcess(emptyBundleSubWindowId, sameBundleParentWindowId, subWindowLevel,
         isPcAppInPad, isPcAppInpadCompatibleMode);
     EXPECT_EQ(res, WMError::WM_ERROR_INVALID_PARENT);
     ssm_->sceneSessionMap_.clear();
