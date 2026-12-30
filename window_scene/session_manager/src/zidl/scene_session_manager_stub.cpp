@@ -1371,12 +1371,12 @@ int SceneSessionManagerStub::HandleNotifyDumpInfoResult(MessageParcel& data, Mes
     for (uint64_t i = 0; i < vectorSize; i++) {
         uint64_t curSize = data.ReadUint64();
         if (curSize > MAX_DUMP_INFO_SIZE) {
-            TLOGE(WmsLogTag::DEFAULT, "Info size is too big!");
+            TLOGE(WmsLogTag::DEFAULT, "Info size is too big! infoSize: %{public}" PRIu64, curSize);
             return ERR_INVALID_DATA;
         }
         totalSize += curSize;
         if (totalSize > MAX_TOTAL_DUMP_INFO_SIZE) {
-            TLOGE(WmsLogTag::DEFAULT, "Total info size is too big!");
+            TLOGE(WmsLogTag::DEFAULT, "Total info size is too big! totalSize: %{public}" PRIu64, totalSize);
             return ERR_INVALID_DATA;
         }
         std::string curInfo = "";
@@ -1386,7 +1386,8 @@ int SceneSessionManagerStub::HandleNotifyDumpInfoResult(MessageParcel& data, Mes
             curInfo = (infoPtr) ? std::string(infoPtr, curSize) : "";
         }
         info.emplace_back(curInfo);
-        TLOGD(WmsLogTag::DEFAULT, "InfoResult count: %{public}" PRIu64 ", infoSize: %{public}" PRIu64, i, curSize);
+        TLOGD(WmsLogTag::DEFAULT, "InfoResult count: %{public}" PRIu64 ", infoSize: %{public}" PRIu64
+            ", totalSize: %{public}" PRIu64, i, curSize, totalSize);
     }
     NotifyDumpInfoResult(info);
     return ERR_NONE;
