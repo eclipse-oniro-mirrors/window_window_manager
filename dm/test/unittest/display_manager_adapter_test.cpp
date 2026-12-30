@@ -866,6 +866,85 @@ HWTEST_F(DisplayManagerAdapterTest, SetScreenSkipProtectedWindow, TestSize.Level
 }
 
 /**
+ * @tc.name: SetVirtualScreenBlackList01
+ * @tc.desc: ScreenManagerAdapter SetVirtualScreenBlackList test
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerAdapterTest, SetVirtualScreenBlackList01, TestSize.Level1)
+{
+    ScreenId screenId = 1001;
+    std::vector<uint64_t> windowIdList{ 10, 20, 30 };
+    SingletonContainer::Get<ScreenManagerAdapter>().SetVirtualScreenBlackList(screenId, windowIdList);
+}
+
+/**
+ * @tc.name: SetVirtualScreenBlackList02
+ * @tc.desc: ScreenManagerAdapter SetVirtualScreenBlackList test with null proxy
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerAdapterTest, SetVirtualScreenBlackList02, TestSize.Level1)
+{
+    if (!SceneBoardJudgement::IsSceneBoardEnabled()) {
+        return;
+    }
+    ScreenId screenId = 1001;
+    std::vector<uint64_t> windowIdList{ 10, 20, 30 };
+    sptr<IScreenSessionManager> screenSessionManagerServiceProxyTmp =
+        SingletonContainer::Get<ScreenManagerAdapter>().screenSessionManagerServiceProxy_;
+    SingletonContainer::Get<ScreenManagerAdapter>().screenSessionManagerServiceProxy_ = nullptr;
+    SingletonContainer::Get<ScreenManagerAdapter>().SetVirtualScreenBlackList(screenId, windowIdList);
+    SingletonContainer::Get<ScreenManagerAdapter>().screenSessionManagerServiceProxy_ =
+        screenSessionManagerServiceProxyTmp;
+}
+
+/**
+ * @tc.name: SetVirtualScreenBlackList03
+ * @tc.desc: DisplayManagerAdapter SetVirtualScreenBlackList test
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerAdapterTest, SetVirtualScreenBlackList03, TestSize.Level1)
+{
+    ScreenId screenId = 1001;
+    std::vector<uint64_t> windowIdList{ 10, 20, 30 };
+    SingletonContainer::Get<DisplayManagerAdapter>().SetVirtualScreenBlackList(screenId, windowIdList);
+}
+
+/**
+ * @tc.name: SetVirtualScreenBlackList04
+ * @tc.desc: DisplayManagerAdapter SetVirtualScreenBlackList with surfaceIdList and typeBlackList
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerAdapterTest, SetVirtualScreenBlackList04, TestSize.Level1)
+{
+    ScreenId screenId = 1001;
+    std::vector<uint64_t> windowIdList{ 10, 20, 30 };
+    std::vector<uint64_t> surfaceIdList{ 40, 50 };
+    std::vector<uint8_t> typeBlackList{ 1 };
+    SingletonContainer::Get<DisplayManagerAdapter>().SetVirtualScreenBlackList(screenId, windowIdList,
+        surfaceIdList, typeBlackList);
+}
+
+/**
+ * @tc.name: SetVirtualScreenBlackList05
+ * @tc.desc: DisplayManagerAdapter SetVirtualScreenBlackList test with null proxy
+ * @tc.type: FUNC
+ */
+HWTEST_F(DisplayManagerAdapterTest, SetVirtualScreenBlackList05, TestSize.Level1)
+{
+    if (!SceneBoardJudgement::IsSceneBoardEnabled()) {
+        return;
+    }
+    ScreenId screenId = 1001;
+    std::vector<uint64_t> windowIdList{ 10, 20, 30 };
+    sptr<IScreenSessionManager> screenSessionManagerServiceProxyTmp =
+        SingletonContainer::Get<DisplayManagerAdapter>().screenSessionManagerServiceProxy_;
+    SingletonContainer::Get<DisplayManagerAdapter>().screenSessionManagerServiceProxy_ = nullptr;
+    SingletonContainer::Get<DisplayManagerAdapter>().SetVirtualScreenBlackList(screenId, windowIdList);
+    SingletonContainer::Get<DisplayManagerAdapter>().screenSessionManagerServiceProxy_ =
+        screenSessionManagerServiceProxyTmp;
+}
+
+/**
  * @tc.name: GetDisplayCapability
  * @tc.desc: GetDisplayCapability test success
  * @tc.type: FUNC

@@ -16206,6 +16206,40 @@ void ScreenSessionManager::SetVirtualScreenBlackList(ScreenId screenId, std::vec
     clientProxy->OnSetSurfaceNodeIdsChanged(rsScreenId, surfaceNodeIdsToRS);
 }
 
+void ScreenSessionManager::SetVirtualScreenBlackList(ScreenId screenId, std::vector<uint64_t>& windowIdList)
+{
+    if (!SessionPermission::IsSystemCalling() && !SessionPermission::IsStartByHdcd()) {
+        TLOGNFE(WmsLogTag::DMS, "permission denied!");
+        return;
+    }
+    TLOGNFW(WmsLogTag::DMS, "screenId: %{public}" PRIu64, screenId);
+    ScreenId rsScreenId = SCREEN_ID_INVALID;
+    if (!ConvertScreenIdToRsScreenId(screenId, rsScreenId)) {
+        TLOGNFE(WmsLogTag::DMS, "No corresponding rsId");
+        return;
+    }
+    auto clientProxy = GetClientProxy();
+    if (!clientProxy) {
+        TLOGNFE(WmsLogTag::DMS, "clientProxy_ is nullptr");
+        return;
+    }
+    if (windowIdList.empty()) {
+        TLOGNFI(WmsLogTag::DMS, "WindowIdList is empty");
+        std::vector<uint64_t> surfaceNodeIdsToRS;
+        clientProxy->OnSetSurfaceNodeIdsChanged(rsScreenId, surfaceNodeIdsToRS);
+        return;
+    }
+    std::vector<uint64_t> surfaceNodeIdsToRS;
+    clientProxy->OnGetSurfaceNodeIdsFromMissionIdsChanged(windowIdList, surfaceNodeIdsToRS);
+    std::ostringstream oss;
+    oss << "surfaceNodeIdsToRS[" << rsScreenId << "]: ";
+    for (auto val : surfaceNodeIdsToRS) {
+        oss << val << " ";
+    }
+    TLOGNFW(WmsLogTag::DMS, "%{public}s", oss.str().c_str());
+    clientProxy->OnSetSurfaceNodeIdsChanged(rsScreenId, surfaceNodeIdsToRS);
+}
+
 void ScreenSessionManager::SetVirtualDisplayMuteFlag(ScreenId screenId, bool muteFlag)
 {
     if (!SessionPermission::IsSystemCalling() && !SessionPermission::IsStartByHdcd()) {

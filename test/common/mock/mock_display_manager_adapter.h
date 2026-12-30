@@ -110,6 +110,7 @@ public:
     MOCK_METHOD2(GetScreenColorSpace, DMError(ScreenId screenId, GraphicCM_ColorSpaceType& colorSpace));
     MOCK_METHOD2(SetScreenColorSpace, DMError(ScreenId screenId, GraphicCM_ColorSpaceType colorSpace));
     MOCK_METHOD2(SetVirtualPixelRatio, DMError(ScreenId screenId, float virtualPixelRatio));
+    MOCK_METHOD2(SetVirtualScreenBlackList, void(ScreenId screenId, std::vector<uint64_t>& windowIdList));
 };
 } // namespace Rosen
 } // namespace OHOS

@@ -569,6 +569,32 @@ HWTEST_F(ScreenSessionManagerTest, SetVirtualScreenBlackList02, TestSize.Level1)
 }
 
 /**
+ * @tc.name: SetVirtualScreenBlackList03
+ * @tc.desc: SetVirtualScreenBlackList with surfaceIdList and typeBlackList
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerTest, SetVirtualScreenBlackList03, TestSize.Level1)
+{
+    sptr<IDisplayManagerAgent> displayManagerAgent = new(std::nothrow) DisplayManagerAgentDefault();
+    EXPECT_NE(displayManagerAgent, nullptr);
+
+    DisplayManagerAgentType type = DisplayManagerAgentType::SCREEN_EVENT_LISTENER;
+    EXPECT_EQ(DMError::DM_OK, ssm_->RegisterDisplayManagerAgent(displayManagerAgent, type));
+
+    VirtualScreenOption virtualOption;
+    virtualOption.name_ = "createVirtualOption";
+    auto screenId = ssm_->CreateVirtualScreen(virtualOption, displayManagerAgent->AsObject());
+    if (screenId != VIRTUAL_SCREEN_ID) {
+        ASSERT_TRUE(screenId != VIRTUAL_SCREEN_ID);
+    }
+    std::vector<uint64_t> windowId = {10, 20, 30};
+    std::vector<uint64_t> surfaceId = {40, 50};
+    std::vector<uint8_t> typeBlackList = {1};
+    ssm_->SetVirtualScreenBlackList(screenId, windowId, surfaceId, typeBlackList);
+    ssm_->DestroyVirtualScreen(screenId);
+}
+
+/**
  * @tc.name: SetVirtualDisplayMuteFlag
  * @tc.desc: SetVirtualDisplayMuteFlag test
  * @tc.type: FUNC

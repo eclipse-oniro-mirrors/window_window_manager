@@ -840,6 +840,11 @@ DMError ScreenManager::SetVirtualScreenFlag(ScreenId screenId, VirtualScreenFlag
     return SingletonContainer::Get<ScreenManagerAdapter>().SetVirtualScreenFlag(screenId, screenFlag);
 }
 
+void ScreenManager::SetVirtualScreenBlackList(ScreenId screenId, std::vector<uint64_t>& windowIdList)
+{
+    SingletonContainer::Get<ScreenManagerAdapter>().SetVirtualScreenBlackList(screenId, windowIdList);
+}
+
 DMError ScreenManager::SetVirtualScreenRefreshRate(ScreenId screenId, uint32_t refreshInterval)
 {
     return SingletonContainer::Get<ScreenManagerAdapter>().SetVirtualScreenRefreshRate(screenId, refreshInterval);

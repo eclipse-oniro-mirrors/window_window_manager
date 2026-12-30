@@ -1142,6 +1142,42 @@ HWTEST_F(ScreenManagerTest, RemoveVirtualScreenSurface03, TestSize.Level1)
     ASSERT_EQ(DMError::DM_ERROR_INVALID_PARAM, removeRes);
     ASSERT_EQ(DMError::DM_ERROR_INVALID_PARAM, destroyRes);
 }
+
+/**
+ * @tc.name: SetVirtualScreenBlackList01
+ * @tc.desc: SetVirtualScreenBlackList with window id list
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenManagerTest, SetVirtualScreenBlackList01, TestSize.Level1)
+{
+    std::vector<uint64_t> windowIdList = { 1, 2, 3 };
+    ScreenManager::GetInstance().SetVirtualScreenBlackList(testVirtualScreenId_, windowIdList);
+}
+
+/**
+ * @tc.name: SetVirtualScreenBlackList02
+ * @tc.desc: SetVirtualScreenBlackList delegate to adapter
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenManagerTest, SetVirtualScreenBlackList02, TestSize.Level1)
+{
+    std::unique_ptr<Mocker> m = std::make_unique<Mocker>();
+    EXPECT_CALL(m->Mock(), SetVirtualScreenBlackList(testVirtualScreenId_, _)).Times(1);
+    std::vector<uint64_t> windowIdList = { 1, 2, 3 };
+    ScreenManager::GetInstance().SetVirtualScreenBlackList(testVirtualScreenId_, windowIdList);
+}
+
+/**
+ * @tc.name: SetVirtualScreenBlackList03
+ * @tc.desc: SetVirtualScreenBlackList with empty window id list and invalid screen id
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenManagerTest, SetVirtualScreenBlackList03, TestSize.Level1)
+{
+    std::vector<uint64_t> emptyWindowIdList;
+    ScreenManager::GetInstance().SetVirtualScreenBlackList(SCREEN_ID_INVALID, emptyWindowIdList);
+    ScreenManager::GetInstance().SetVirtualScreenBlackList(testVirtualScreenId_, emptyWindowIdList);
+}
 } // namespace
 } // namespace Rosen
 } // namespace OHOS

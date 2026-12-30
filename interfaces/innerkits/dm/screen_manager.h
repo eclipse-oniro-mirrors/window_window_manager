@@ -532,6 +532,14 @@ public:
     DMError SetVirtualScreenFlag(ScreenId screenId, VirtualScreenFlag screenFlag);
 
     /**
+     * @brief Set virtual screen black list to RS.
+     *
+     * @param screenId virtual screen id.
+     * @param windowIdList The windowId list to shield on cast screen.
+     */
+    void SetVirtualScreenBlackList(ScreenId screenId, std::vector<uint64_t>& windowIdList);
+
+    /**
      * @brief Set virtual screen refresh rate with a refresh interval relative to the main screen.
      *
      * @param screenId virtual screen id.
