@@ -22069,7 +22069,7 @@ WMError SceneSessionManager::SetStartWindowBackgroundColor(
         TLOGE(WmsLogTag::WMS_PATTERN, "calling uid mismatch, target uid %{public}d, calling uid %{public}d",
             uid, callingUid);
         errMsg = "invalid calling uid";
-        return WMError::WM_ERROR_INVALID_CALLING;
+        return WMError::WM_ERROR_ILLEGAL_PARAM;
     }
     if (!bundleMgr_) {
         TLOGE(WmsLogTag::WMS_PATTERN, "bundleMgr is nullptr");

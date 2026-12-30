@@ -173,7 +173,7 @@ HWTEST_F(SceneSessionManagerPatternTest, SetStartWindowBackgroundColorUidMismatc
 
     auto res = ssm_->SetStartWindowBackgroundColor("mName", "aName", 0xffffffff, mismatchUid, errMsg);
 
-    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_CALLING);
+    EXPECT_EQ(res, WMError::WM_ERROR_ILLEGAL_PARAM);
     EXPECT_EQ(errMsg, "invalid calling uid");
     EXPECT_EQ(ssm_->startingWindowColorFromAppMap_.size(), 1u);
     auto iter = ssm_->startingWindowColorFromAppMap_.find("existingBundle");
@@ -195,7 +195,7 @@ HWTEST_F(SceneSessionManagerPatternTest, SetStartWindowBackgroundColorUidMismatc
 
     auto res = ssm_->SetStartWindowBackgroundColor("mName", "aName", 0xffffffff, mismatchUid);
 
-    EXPECT_EQ(res, WMError::WM_ERROR_INVALID_CALLING);
+    EXPECT_EQ(res, WMError::WM_ERROR_ILLEGAL_PARAM);
     EXPECT_EQ(ssm_->startingWindowColorFromAppMap_.size(), 0u);
 }
 
