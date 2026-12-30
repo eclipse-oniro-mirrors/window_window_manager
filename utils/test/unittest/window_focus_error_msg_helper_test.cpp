@@ -472,12 +472,11 @@ HWTEST_F(WindowFocusErrorMsgHelperTest, GetErrorMsgInvalidWindowAndSession, Test
 
 HWTEST_F(WindowFocusErrorMsgHelperTest, GetErrorMsgAllApiTypesNoMatch, TestSize.Level1)
 {
-    // This mapped error has no API-specific message for any of the three calls.
-    constexpr WMError error = WMError::WM_ERROR_REPEAT_OPERATION;
+    constexpr auto unknownError = static_cast<WMError>(-999);
     for (auto apiType : { WindowFocusApiType::SET_FOCUSABLE, WindowFocusApiType::SET_SUB_WINDOW_MODAL,
         WindowFocusApiType::RAISE_TO_APP_TOP }) {
-        const auto msg = WindowFocusErrorMsgHelper::GetErrorMsg(apiType, error);
-        EXPECT_NE(std::string::npos, msg.find("failed")) << msg;
+        const auto msg = WindowFocusErrorMsgHelper::GetErrorMsg(apiType, unknownError);
+        EXPECT_NE(std::string::npos, msg.find("failed")) << "apiType=" << static_cast<uint32_t>(apiType) << ", " << msg;
     }
 }
 } // namespace
