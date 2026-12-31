@@ -15,14 +15,10 @@
 
 #include "move_drag_bounds_applier.h"
 
-#include <cmath>
-
-#include <transaction/rs_sync_transaction_controller.h>
 #include <ui/rs_surface_node.h>
 
 #include "rs_adapter.h"
 #include "scene_session.h"
-#include "session_helper.h"
 #include "window_manager_hilog.h"
 
 namespace OHOS::Rosen {
@@ -30,17 +26,15 @@ MoveDragBoundsApplier::MoveDragBoundsApplier(wptr<SceneSession> session) : sessi
 
 void MoveDragBoundsApplier::Apply(const WSRect& rect, bool isGlobal, bool needFlush)
 {
-    // Submit through shadow nodes when the current move-drag frame must be
-    // rendered immediately. Directly flushing the original node may also commit
-    // unrelated pending SurfaceNode changes recorded in the current transaction.
-    // Shadow nodes isolate the bounds/frame update from those pending changes.
+    // Use shadow nodes for immediate rendering to avoid flushing unrelated
+    // pending SurfaceNode changes in the current transaction.
     if (needFlush) {
         ApplyToShadowNode(rect, isGlobal);
     }
 
-    // Always stage the same bounds on original nodes for the normal transaction
-    // path, so later ArkUI relayout or RS commits do not overwrite the immediate
-    // shadow-node result with stale geometry.
+    // Always update original nodes to preserve the onBoundsChanged callback
+    // behavior and keep the normal transaction state consistent, preventing
+    // subsequent commits from overwriting the shadow-node result with stale bounds.
     ApplyToOriginalNode(rect, isGlobal);
 }
 
@@ -82,17 +76,6 @@ std::shared_ptr<RSSurfaceNode> MoveDragBoundsApplier::GetShadowSurfaceNode()
         TLOGE(WmsLogTag::WMS_LAYOUT, "Failed to create shadow surface node, fallback to surfaceNode");
         return surfaceNode;
     }
-
-    if (!GetLeashWinShadowSurfaceNode()) {
-        // Without a leash shadow node, the surface shadow is the move-drag target.
-        shadowSurfaceNode_->SetBoundsChangedCallback(
-            [weakThis = weak_from_this(),
-             rsUIContext = shadowSurfaceNode_->GetRSUIContext()](const Vector4f& bounds) {
-                if (auto applier = weakThis.lock()) {
-                    applier->OnBoundsChanged(rsUIContext, bounds);
-                }
-            });
-    }
     return shadowSurfaceNode_;
 }
 
@@ -125,40 +108,7 @@ std::shared_ptr<RSSurfaceNode> MoveDragBoundsApplier::GetLeashWinShadowSurfaceNo
         TLOGE(WmsLogTag::WMS_LAYOUT, "Failed to create shadow surface node, fallback to leashWinSurfaceNode");
         return leashWinSurfaceNode;
     }
-
-    // A leash shadow owns positioned window bounds, so it is the move-drag target when available.
-    leashWinShadowSurfaceNode_->SetBoundsChangedCallback(
-        [weakThis = weak_from_this(),
-         rsUIContext = leashWinShadowSurfaceNode_->GetRSUIContext()](const Vector4f& bounds) {
-            if (auto applier = weakThis.lock()) {
-                applier->OnBoundsChanged(rsUIContext, bounds);
-            }
-        });
     return leashWinShadowSurfaceNode_;
-}
-
-void MoveDragBoundsApplier::OnBoundsChanged(
-    std::shared_ptr<RSUIContext> rsUIContext, const Vector4f& bounds)
-{
-    auto session = session_.promote();
-    if (!session) {
-        TLOGE(WmsLogTag::WMS_LAYOUT, "session is null");
-        return;
-    }
-    session->SetBounds({ bounds.x_, bounds.y_, bounds.z_, bounds.w_ });
-    WSRect rect;
-    rect.posX_ = std::round(bounds.x_ + session->GetOffsetX());
-    rect.posY_ = std::round(bounds.y_ + session->GetOffsetY());
-    rect.width_ = std::round(bounds.z_);
-    rect.height_ = std::round(bounds.w_);
-    auto transaction = session->GetSessionRect() != rect ?
-        RSSyncTransactionAdapter::GetRSTransaction(rsUIContext) : nullptr;
-    auto ret = session->UpdateRect(rect, SizeChangeReason::UNDEFINED, __func__, transaction);
-    if (ret != WSError::WS_OK) {
-        TLOGE(WmsLogTag::WMS_LAYOUT,
-            "Failed to update rect for move drag shadow surface node, id: %{public}d, error: %{public}d",
-            session->GetPersistentId(), static_cast<int32_t>(ret));
-    }
 }
 
 void MoveDragBoundsApplier::ApplyToOriginalNode(const WSRect& rect, bool isGlobal)
