@@ -204,6 +204,88 @@ HWTEST_F(WindowSessionTest4, SetShowRecent004, TestSize.Level1)
 }
 
 /**
+ * @tc.name: SetShowRecent005
+ * @tc.desc: Restore attach state for all sub sessions when leaving recents.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionTest4, SetShowRecent005, TestSize.Level1)
+{
+    SessionInfo mainInfo;
+    mainInfo.windowType_ = static_cast<uint32_t>(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    auto mainSession = sptr<SceneSession>::MakeSptr(mainInfo, nullptr);
+    ASSERT_NE(mainSession, nullptr);
+
+    SessionInfo subInfo;
+    subInfo.windowType_ = static_cast<uint32_t>(WindowType::WINDOW_TYPE_APP_SUB_WINDOW);
+    auto subSession1 = sptr<SceneSession>::MakeSptr(subInfo, nullptr);
+    auto subSession2 = sptr<SceneSession>::MakeSptr(subInfo, nullptr);
+    ASSERT_NE(subSession1, nullptr);
+    ASSERT_NE(subSession2, nullptr);
+    mainSession->subSession_.push_back(nullptr);
+    ASSERT_TRUE(mainSession->AddSubSession(subSession1));
+    ASSERT_TRUE(mainSession->AddSubSession(subSession2));
+
+    mainSession->showRecent_ = true;
+    mainSession->isAttach_ = true;
+    mainSession->isClientAttach_ = false;
+    subSession1->isAttach_ = false;
+    subSession2->isAttach_ = false;
+
+    mainSession->SetShowRecent(false);
+
+    EXPECT_TRUE(subSession1->GetAttachState());
+    EXPECT_TRUE(subSession2->GetAttachState());
+
+    mainSession->showRecent_ = true;
+    mainSession->isAttach_ = false;
+    mainSession->isClientAttach_ = true;
+
+    mainSession->SetShowRecent(false);
+
+    EXPECT_FALSE(subSession1->GetAttachState());
+    EXPECT_FALSE(subSession2->GetAttachState());
+}
+
+/**
+ * @tc.name: SetShowRecent006
+ * @tc.desc: Restore attach state when the session has no sub sessions.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionTest4, SetShowRecent006, TestSize.Level1)
+{
+    session_->showRecent_ = true;
+    session_->isAttach_ = true;
+    session_->isClientAttach_ = false;
+
+    session_->SetShowRecent(false);
+
+    EXPECT_TRUE(session_->GetAttachState());
+    EXPECT_FALSE(session_->GetShowRecent());
+}
+
+/**
+ * @tc.name: SetShowRecent007
+ * @tc.desc: Restore attach state when the scene session has no sub sessions.
+ * @tc.type: FUNC
+ */
+HWTEST_F(WindowSessionTest4, SetShowRecent007, TestSize.Level1)
+{
+    SessionInfo info;
+    info.windowType_ = static_cast<uint32_t>(WindowType::WINDOW_TYPE_APP_MAIN_WINDOW);
+    auto sceneSession = sptr<SceneSession>::MakeSptr(info, nullptr);
+    ASSERT_NE(sceneSession, nullptr);
+    ASSERT_TRUE(sceneSession->GetSubSession().empty());
+    sceneSession->showRecent_ = true;
+    sceneSession->isAttach_ = true;
+    sceneSession->isClientAttach_ = false;
+
+    sceneSession->SetShowRecent(false);
+
+    EXPECT_TRUE(sceneSession->GetAttachState());
+    EXPECT_FALSE(sceneSession->GetShowRecent());
+}
+
+/**
  * @tc.name: CreateDetectStateTask001
  * @tc.desc: Create detection task when there are no pre_existing tasks.
  * @tc.type: FUNC

@@ -1206,6 +1206,7 @@ public:
     float GetCoordinateScaleFactor() const override;
 
 protected:
+    void SetSubSessionsAttachState(bool isAttach) override;
     void NotifyIsCustomAnimationPlaying(bool isPlaying);
     std::string GetRatioPreferenceKey();
 

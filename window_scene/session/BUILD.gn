@@ -161,7 +161,10 @@ ohos_static_library("scene_session_static") {
 
   public_configs = [ ":session_public_config" ]
 
-  configs = [ "${window_base_path}/wmserver:libidl_config" ]
+  configs = [
+    "${window_base_path}/wmserver:libidl_config",
+    "${window_base_path}/resources/config/build:coverage_flags",
+  ]
 
   deps = [
     "${window_base_path}/dm:libdm",

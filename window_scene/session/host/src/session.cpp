@@ -5696,6 +5696,7 @@ void Session::SetShowRecent(bool showRecent)
     }
     if (wasShowRecent && !showRecent_ && isAttach != isClientAttach_) {
         SetAttachState(isAttach, GetWindowMode());
+        SetSubSessionsAttachState(isAttach);
     }
 }
 

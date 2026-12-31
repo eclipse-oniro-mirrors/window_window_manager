@@ -1075,6 +1075,7 @@ protected:
     void NotifySessionStateChange(const SessionState& state);
     void UpdateSessionTouchable(bool touchable);
     virtual WSError UpdateActiveStatus(bool isActive) { return WSError::WS_OK; }
+    virtual void SetSubSessionsAttachState(bool isAttach) {}
 
     /*
      * Gesture Back
