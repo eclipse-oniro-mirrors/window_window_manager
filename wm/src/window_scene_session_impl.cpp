@@ -3015,6 +3015,9 @@ WMError WindowSceneSessionImpl::DestroyHookWindow()
         TLOGE(WmsLogTag::WMS_LIFE, "session invalid, id: %{public}d", GetPersistentId());
         return WMError::WM_ERROR_INVALID_WINDOW;
     }
+    if (notifyNativeFunc_ != nullptr) {
+        notifyNativeFunc_(GetWindowName());
+    }
     {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
         state_ = WindowState::STATE_DESTROYED;

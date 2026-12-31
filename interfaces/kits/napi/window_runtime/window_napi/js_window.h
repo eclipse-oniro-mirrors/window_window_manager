@@ -16,6 +16,8 @@
 #ifndef OHOS_JS_WINDOW_H
 #define OHOS_JS_WINDOW_H
 
+#include <atomic>
+
 #include "js_runtime_utils.h"
 
 #ifndef WINDOW_PREVIEW
@@ -318,6 +320,8 @@ private:
     void DestroyAsyncTask(napi_env env, const DestroyWindowContext& context);
     void DestroyWindowAsyncTask(napi_env env, const DestroyWindowContext& context);
     void ResolveDestroyedWindow(napi_env env, const DestroyWindowContext& context);
+    void NotifyJsWindowDestroyed(napi_env env, const std::string& windowName,
+        std::shared_ptr<NativeReference> jsWindowRef, bool isOwnerThread);
     napi_value OnHide(napi_env env, napi_callback_info info);
     napi_value OnHideWithAnimation(napi_env env, napi_callback_info info);
 
@@ -537,7 +541,7 @@ private:
     std::unique_ptr<JsWindowRegisterManager> registerManager_ = nullptr;
     std::shared_ptr<NativeReference> jsTransControllerObj_ = nullptr;
     napi_env env_;
-    bool isDestroyed_ = false;
+    std::atomic<bool> isDestroyed_{false};
     void SetWindowToken(const sptr<Window>& windowToken)
     {
         std::unique_lock<std::shared_mutex> lock(windowTokenMtx_);

@@ -93,6 +93,53 @@ static bool IsVirtualDisplay(DisplayId displayId)
 
 static thread_local std::map<std::string, std::shared_ptr<NativeReference>> g_jsWindowMap;
 static std::mutex g_mutex;
+
+static void RemoveJsWindowRef(const std::string& windowName)
+{
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_jsWindowMap.erase(windowName);
+    TLOGNI(WmsLogTag::WMS_LIFE, "Remove window %{public}s", windowName.c_str());
+}
+
+void JsWindow::NotifyJsWindowDestroyed(napi_env env, const std::string& windowName,
+    std::shared_ptr<NativeReference> jsWindowRef, bool isOwnerThread)
+{
+    auto task = [env, windowName, jsWindowRef, isOwnerThread]() mutable {
+        if (jsWindowRef == nullptr) {
+            jsWindowRef = FindJsWindowObject(windowName);
+            if (jsWindowRef == nullptr) {
+                TLOGE(WmsLogTag::WMS_LIFE, "Can not find window %{public}s ", windowName.c_str());
+                return;
+            }
+        }
+        napi_value obj = jsWindowRef->GetNapiValue();
+        if (obj == nullptr) {
+            return;
+        }
+        if (!isOwnerThread) {
+            // Do not let an old task destroy a new window with the same name.
+            JsWindow* jsWindow = nullptr;
+            if (napi_unwrap(env, obj, reinterpret_cast<void**>(&jsWindow)) != napi_ok ||
+                jsWindow == nullptr || !jsWindow->isDestroyed_) {
+                return;
+            }
+            RemoveJsWindowRef(windowName);
+        }
+        napi_value jsIsDestroyed = nullptr;
+        if (napi_get_boolean(env, true, &jsIsDestroyed) != napi_ok) {
+            TLOGE(WmsLogTag::WMS_LIFE, "Failed to create destroyed flag");
+            return;
+        }
+        napi_status status = napi_set_named_property(env, obj, "isDestroyed", jsIsDestroyed);
+        if (status != napi_ok) {
+            TLOGE(WmsLogTag::WMS_LIFE, "Failed to set isDestroyed, status=%{public}d", status);
+        }
+    };
+    if (napi_send_event(env, task, napi_eprio_high, "NotifyWindowDestroyed") != napi_status::napi_ok) {
+        TLOGE(WmsLogTag::WMS_LIFE, "napi send event failed when notify destroyed");
+    }
+}
+
 static int g_ctorCnt = 0;
 static int g_dtorCnt = 0;
 static int g_finalizerCnt = 0;
@@ -103,17 +150,25 @@ JsWindow::JsWindow(const sptr<Window>& window, napi_env env)
     : windowToken_(window), registerManager_(std::make_unique<JsWindowRegisterManager>()), env_(env)
 {
     NotifyNativeWinDestroyFunc func = [this](const std::string& windowName) {
-        {
-            std::lock_guard<std::mutex> lock(g_mutex);
-            if (windowName.empty() || g_jsWindowMap.count(windowName) == 0) {
+        SetWindowToken(nullptr);
+        isDestroyed_ = true;
+
+        napi_env env = env_;
+        if (env == nullptr || windowName.empty()) {
+            return;
+        }
+        auto engine = reinterpret_cast<NativeEngine*>(env);
+        bool isOwnerThread = engine->GetSysTid() == NativeEngine::GetCurSysTid();
+        std::shared_ptr<NativeReference> jsWindowRef;
+        if (isOwnerThread) {
+            jsWindowRef = FindJsWindowObject(windowName);
+            if (jsWindowRef == nullptr) {
                 TLOGE(WmsLogTag::WMS_LIFE, "Can not find window %{public}s ", windowName.c_str());
                 return;
             }
-            g_jsWindowMap.erase(windowName);
-            TLOGNI(WmsLogTag::WMS_LIFE, "Remove window %{public}s", windowName.c_str());
+            RemoveJsWindowRef(windowName);
         }
-        SetWindowToken(nullptr);
-        isDestroyed_ = true;
+        NotifyJsWindowDestroyed(env, windowName, jsWindowRef, isOwnerThread);
         TLOGNI(WmsLogTag::WMS_LIFE, "Destroy window %{public}s in js window", windowName.c_str());
     };
     NotifyOrientationExecutionResultFunc orientationExecutionResultFunc = [this](
