@@ -1649,6 +1649,9 @@ void ScreenSessionManager::RegisterFirstFrameCommitCallback()
     TLOGNFI(WmsLogTag::DMS, "[UL_FOLD]start");
     auto callback = [=](uint64_t screenId, int64_t rsFirstFrameTime) {
         ReportFoldDisplayTime(screenId, rsFirstFrameTime);
+        if (foldScreenController_ != nullptr) {
+            foldScreenController_->NotifyFirstFrameCommit(screenId, rsFirstFrameTime);
+        }
     };
     RSInterfaces::GetInstance().RegisterFirstFrameCommitCallback(DmUtils::wrap_callback(callback));
 #endif
@@ -7580,9 +7583,6 @@ bool ScreenSessionManager::GetPowerStatus(ScreenPowerState state, PowerStateChan
 void ScreenSessionManager::ExitCoordination(const std::string& reason)
 {
 #ifdef FOLD_ABILITY_ENABLE
-    if (GetFoldDisplayMode() != FoldDisplayMode::COORDINATION) {
-        return;
-    }
     if (foldScreenController_ != nullptr) {
         TLOGNFI(WmsLogTag::DMS, "[UL_POWER] reason:%{public}s", reason.c_str());
         foldScreenController_->ExitCoordination();
@@ -15339,6 +15339,47 @@ std::shared_ptr<RSDisplayNode> ScreenSessionManager::GetDisplayNode(ScreenId scr
     return screenSession->GetDisplayNode();
 }
 
+sptr<ScreenSession> ScreenSessionManager::CreateScreenSessionForAnim(ScreenId screenId)
+{
+    TLOGW(WmsLogTag::DMS, "[DMS_ANIM], create screen session for anim, Id: %{public}" PRIu64, screenId);
+    auto screenSession = GetScreenSession(SCREEN_ID_FULL);
+    if (screenSession == nullptr) {
+        TLOGE(WmsLogTag::DMS, "[DMS_ANIM]screenSession is null, screenId: %{public}" PRIu64, screenId);
+        return nullptr;
+    }
+    auto iter = phyScreenPropMap_.find(screenId);
+    if (iter == phyScreenPropMap_.end()) {
+        TLOGNFI(WmsLogTag::DMS, "[DMS_ANIM]error,id:%{public}" PRIu64, screenId);
+        return nullptr;
+    }
+ 
+    ScreenId defScreenId = GetDefaultScreenId();
+    ScreenSessionConfig config = {
+        .screenId = screenId,
+        .rsId = screenId,
+        .defaultScreenId = defScreenId,
+        .name = "SubScreen",
+        .property = iter->second,
+        .renderSession = screenSession->GetRenderSession(),
+    };
+ 
+    sptr<ScreenSession> tmpScreen = new ScreenSession(config, ScreenSessionReason::CREATE_SESSION_FOR_REAL);
+    auto rsUIDirector = tmpScreen->GetRSUIDirector();
+    if (rsUIDirector != nullptr) {
+        rsUIDirector->SetUITaskRunner([this](const std::function<void()>& task, uint32_t delay) {
+            if (taskScheduler_ != nullptr) {
+                auto taskCopy = task;
+                taskScheduler_->PostAsyncTask(std::move(taskCopy), "FoldAnimRSCallback", delay);
+            }
+        }, 0, true);
+        TLOGI(WmsLogTag::DMS, "[DMS_ANIM] anim RSUIDirector task runner set, screenId: %{public}" PRIu64,
+            screenId);
+    } else {
+        TLOGW(WmsLogTag::DMS, "[DMS_ANIM] anim RSUIDirector is null, screenId: %{public}" PRIu64, screenId);
+    }
+    return tmpScreen;
+}
+
 ScreenCombination ScreenSessionManager::GetScreenCombination(ScreenId screenId)
 {
     DmsXcollie dmsXcollie("DMS:GetScreenCombination", XCOLLIE_TIMEOUT_10S);
@@ -16682,6 +16723,16 @@ void ScreenSessionManager::SetClientProxy(const sptr<IScreenSessionManagerClient
 {
     std::lock_guard<std::mutex> lock(clientProxyMutex_);
     clientProxy_ = client;
+}
+
+bool ScreenSessionManager::CanAnimateScreenFold()
+{
+    auto clientProxy = GetClientProxy();
+    if (!clientProxy) {
+        TLOGNFE(WmsLogTag::DMS, "clientProxy_ is null");
+        return false;
+    }
+    return clientProxy->CanAnimateScreenFold();
 }
 
 DMError ScreenSessionManager::SetMultiScreenMode(ScreenId mainScreenId, ScreenId secondaryScreenId,

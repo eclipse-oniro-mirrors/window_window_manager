@@ -80,6 +80,7 @@ public:
     WSError OnRegisterSessionSurfaceListenerChanged(const sptr<ISessionSurfaceListener>& listener,
         const std::vector<int32_t>& persistentIdList) override;
     WSError OnUnregisterSessionSurfaceListenerChanged(const sptr<ISessionSurfaceListener>& listener) override;
+    bool CanAnimateScreenFold() override;
 private:
     static inline BrokerDelegator<ScreenSessionManagerClientProxy> delegator_;
     bool ScreenConnectWriteParam(const SessionOption& SessionOption, ScreenEvent screenEvent, MessageParcel& data);

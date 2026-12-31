@@ -25,6 +25,9 @@
 #include "product_config.h"
 #include "fold_screen_state_internel.h"
 #include "product_ext_wrapper.h"
+#include "screen_session_manager.h"
+#include "fold_screen_animation.h"
+
 namespace OHOS::Rosen::DMS {
 namespace {
 constexpr float DUAL_INVALID_ANGLE_VALUE = -1.0F;
@@ -319,7 +322,7 @@ void ScreenSensorMgr::HandlePostureData(const SensorEvent* const event)
     if (!checkCurrentPostureAndHall()) {
         return;
     }
-
+    FoldScreenAnimation::GetInstance().NotifyFoldAngleChanged(angle_);
     SensorFoldStateMgr::GetInstance().HandleSensorEvent(GetSensorStatus(DmsSensorType::SENSOR_TYPE_POSTURE));
     NotifyFoldAngleChanged();
 }

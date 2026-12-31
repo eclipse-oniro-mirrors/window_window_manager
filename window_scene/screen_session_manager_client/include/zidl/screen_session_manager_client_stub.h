@@ -77,6 +77,7 @@ private:
     int HandleOnSetDisplayNodeRSScreenId(MessageParcel& data, MessageParcel& reply);
     int HandleTransRSEvent(MessageParcel& data, MessageParcel& reply);
     int HandleScreenClosedStateChange(MessageParcel& data, MessageParcel& reply);
+    int HandleCanAnimateScreenFold(MessageParcel& data, MessageParcel& reply);
     sptr<RSEventDataBase> ReadRSEventFromParcel(MessageParcel& data);
     sptr<RSEventDataBase> CreateEventByType(const RSExposedEventType& type);
     int HandleRegisterSessionSurfaceListener(MessageParcel& data, MessageParcel& reply);

@@ -57,6 +57,11 @@ public:
     virtual void OnScreenClosedStateChange(const ScreenClosedState screenClosedState) = 0;
 };
 
+class ICanAnimateScreenFoldListener {
+public:
+    virtual bool CanAnimateScreenFold() = 0;
+};
+
 class ITransRSEventListener : virtual public RefBase {
 public:
     virtual void OnTransRSEvent(const sptr<RSEventDataBase>& param) = 0;
@@ -167,6 +172,8 @@ public:
     WSError OnRegisterSessionSurfaceListenerChanged(const sptr<ISessionSurfaceListener>& listener,
         const std::vector<int32_t>& persistentIdList) override;
     WSError OnUnregisterSessionSurfaceListenerChanged(const sptr<ISessionSurfaceListener>& listener) override;
+    void RegisterCanAnimateScreenFoldListener(ICanAnimateScreenFoldListener* listener);
+    bool CanAnimateScreenFold() override;
 
     /*
      * RS Client Multi Instance
@@ -237,6 +244,7 @@ private:
     std::atomic<TentMode> tentMode_ = TentMode::UNKNOWN;
     IScreenClosedStateListener* screenClosedStateListener_;
     std::atomic<ScreenClosedState> screenClosedState_ = ScreenClosedState::UNKNOWN;
+    ICanAnimateScreenFoldListener* canAnimateScreenFoldListener_ = nullptr;
     sptr<IScreenConnectionChangeListener> screenConnectionChangeListener_;
     sptr<IDisplayChangeListener> displayChangeListener_;
     FoldDisplayMode displayMode_ = FoldDisplayMode::UNKNOWN;

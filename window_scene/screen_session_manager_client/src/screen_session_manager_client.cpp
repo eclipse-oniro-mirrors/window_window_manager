@@ -231,6 +231,26 @@ void ScreenSessionManagerClient::OnScreenClosedStateChange(ScreenClosedState scr
     }
 }
 
+void ScreenSessionManagerClient::RegisterCanAnimateScreenFoldListener(ICanAnimateScreenFoldListener* listener)
+{
+    if (listener == nullptr) {
+        TLOGE(WmsLogTag::DMS, "listener is null");
+        return;
+    }
+    canAnimateScreenFoldListener_ = listener;
+    ConnectToServer();
+    TLOGI(WmsLogTag::DMS, "Success to register canAnimateScreenFold listener");
+}
+ 
+bool ScreenSessionManagerClient::CanAnimateScreenFold()
+{
+    if (canAnimateScreenFoldListener_ == nullptr) {
+        TLOGW(WmsLogTag::DMS, "canAnimateScreenFoldListener_ is null.");
+        return false;
+    }
+    return canAnimateScreenFoldListener_->CanAnimateScreenFold();
+}
+
 void ScreenSessionManagerClient::HandleScreenDisconnectEvent(SessionOption option, ScreenEvent screenEvent)
 {
     if (HandleScreenDisconnection(option)) {

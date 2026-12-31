@@ -1275,5 +1275,41 @@ HWTEST_F(ScreenSessionManagerClientStubTest, HandleScreenClosedStateChange, Test
     int res = screenSessionManagerClientStub_->HandleScreenClosedStateChange(data, reply);
     EXPECT_EQ(res, ERR_NONE);
 }
+
+/**
+ * @tc.name: HandleCanAnimateScreenFold
+ * @tc.desc: HandleCanAnimateScreenFold test without listener registered
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerClientStubTest, HandleCanAnimateScreenFold, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+ 
+    int res = screenSessionManagerClientStub_->HandleCanAnimateScreenFold(data, reply);
+    EXPECT_EQ(res, ERR_NONE);
+    // no listener registered -> default false written back to the reply
+    EXPECT_FALSE(reply.ReadBool());
+}
+ 
+/**
+ * @tc.name: OnRemoteRequestCanAnimateScreenFold
+ * @tc.desc: OnRemoteRequest TRANS_ID_CAN_ANIMATE_SCREEN_FOLD dispatch test
+ * @tc.type: FUNC
+ */
+HWTEST_F(ScreenSessionManagerClientStubTest, OnRemoteRequestCanAnimateScreenFold, TestSize.Level1)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+ 
+    data.WriteInterfaceToken(ScreenSessionManagerClientStub::GetDescriptor());
+ 
+    uint32_t code = static_cast<uint32_t>(IScreenSessionManagerClient::ScreenSessionManagerClientMessage::
+        TRANS_ID_CAN_ANIMATE_SCREEN_FOLD);
+    int res = screenSessionManagerClientStub_->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(res, ERR_NONE);
+    EXPECT_FALSE(reply.ReadBool());
+}
 } // namespace Rosen
 } // namespace OHOS

@@ -97,6 +97,7 @@ public:
                 (override));
     MOCK_METHOD(WSError, OnUnregisterSessionSurfaceListenerChanged,
                 (const sptr<ISessionSurfaceListener>& listener), (override));
+    MOCK_METHOD(bool, CanAnimateScreenFold, (), (override));
 };
 
 class DisplayManagerAgentMock : public IRemoteStub<IDisplayManagerAgent> {

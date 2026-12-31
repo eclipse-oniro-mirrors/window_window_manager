@@ -516,6 +516,7 @@ public:
     void SetClient(const sptr<IScreenSessionManagerClient>& client) override;
     ScreenProperty GetScreenProperty(ScreenId screenId) override;
     std::shared_ptr<RSDisplayNode> GetDisplayNode(ScreenId screenId) override;
+    sptr<ScreenSession> CreateScreenSessionForAnim(ScreenId screenId);
     void UpdateScreenRotationProperty(ScreenId screenId, const RRect& bounds, float rotation,
         ScreenPropertyChangeType screenPropertyChangeType, bool isSwitchUser = false) override;
     void UpdateScreenDirectionInfo(ScreenId screenId, const ScreenDirectionInfo& directionInfo,
@@ -598,6 +599,7 @@ public:
     void SetDefaultScreenId(ScreenId defaultId);
     sptr<IScreenSessionManagerClient> GetClientProxy();
     void SetClientProxy(const sptr<IScreenSessionManagerClient>& client);
+    bool CanAnimateScreenFold();
     void NotifyCastWhenScreenConnectChange(bool isConnected);
     void NotifyCastWhenSwitchScbNode();
     void NotifyOnehopDeviceDown();
@@ -784,6 +786,7 @@ public:
 
     int32_t CountRealPhysicalScreensNotInternal();
     bool IsNotifyFakeDisplayBrightnessInfoNeeded(const ScreenId& logicalScreenId);
+    DMError CanEnterCoordination();
 
 protected:
     ScreenSessionManager();
@@ -1042,7 +1045,6 @@ private:
     int NotifyPowerEventForDualDisplay(DisplayPowerEvent event, EventStatus status,
         PowerStateChangeReason reason);
     bool IsExtendMode();
-    DMError CanEnterCoordination();
     std::mutex packageNamesMutex_;
     std::set<std::string> g_packageNames_ {};
     void SetPcStatus(bool isPc);

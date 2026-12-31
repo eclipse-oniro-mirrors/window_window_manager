@@ -528,6 +528,7 @@ enum class FoldDisplayMode: uint32_t {
     V_MAIN = 6,
     N_MAIN = 7,
     L_FULL = 8,
+    COORDINATION_ANIM = 9,
 };
 
 struct RotationCorrectionWhiteConfig {
