@@ -25,6 +25,8 @@ namespace OHOS::Rosen {
 namespace {
 constexpr HiviewDFX::HiLogLabel LABEL = {LOG_CORE, HILOG_DOMAIN_WINDOW, "SceneSessionManagerStub"};
 constexpr uint32_t MAX_VECTOR_SIZE = 100;
+constexpr uint64_t MAX_DUMP_INFO_SIZE = 10 * 1024 * 1024;
+constexpr uint64_t MAX_TOTAL_DUMP_INFO_SIZE = 80 * 1024 * 1024;
 }
 
 int SceneSessionManagerStub::OnRemoteRequest(uint32_t code,
@@ -1365,8 +1367,18 @@ int SceneSessionManagerStub::HandleNotifyDumpInfoResult(MessageParcel& data, Mes
         return ERR_INVALID_DATA;
     }
     std::vector<std::string> info;
+    uint64_t totalSize = 0;
     for (uint64_t i = 0; i < vectorSize; i++) {
         uint64_t curSize = data.ReadUint64();
+        if (curSize > MAX_DUMP_INFO_SIZE) {
+            TLOGE(WmsLogTag::DEFAULT, "Info size is too big! infoSize: %{public}" PRIu64, curSize);
+            return ERR_INVALID_DATA;
+        }
+        totalSize += curSize;
+        if (totalSize > MAX_TOTAL_DUMP_INFO_SIZE) {
+            TLOGE(WmsLogTag::DEFAULT, "Total info size is too big! totalSize: %{public}" PRIu64, totalSize);
+            return ERR_INVALID_DATA;
+        }
         std::string curInfo = "";
         if (curSize != 0) {
             const char* infoPtr = nullptr;
@@ -1374,7 +1386,8 @@ int SceneSessionManagerStub::HandleNotifyDumpInfoResult(MessageParcel& data, Mes
             curInfo = (infoPtr) ? std::string(infoPtr, curSize) : "";
         }
         info.emplace_back(curInfo);
-        TLOGD(WmsLogTag::DEFAULT, "InfoResult count: %{public}" PRIu64 ", infoSize: %{public}" PRIu64, i, curSize);
+        TLOGD(WmsLogTag::DEFAULT, "InfoResult count: %{public}" PRIu64 ", infoSize: %{public}" PRIu64
+            ", totalSize: %{public}" PRIu64, i, curSize, totalSize);
     }
     NotifyDumpInfoResult(info);
     return ERR_NONE;
