@@ -135,17 +135,18 @@ HWTEST_F(SessionStubTest, ProcessRemoteRequestTest01, TestSize.Level1)
     res = session_->ProcessRemoteRequest(
         static_cast<uint32_t>(SessionInterfaceCode::TRANS_ID_CONNECT), data, reply, option);
     ASSERT_EQ(ERR_INVALID_DATA, res);
-    AAFwk::Want options;
-    EXPECT_NE(data.WriteString("HandleSessionException"), false);
-    EXPECT_NE(data.WriteParcelable(&options), false);
-    EXPECT_NE(data.WriteBool(false), false);
-    EXPECT_NE(data.WriteInt32(33), false);
+
+    // MockMessageParcel does not serialize Want. Exercise the missing payloads explicitly.
+    MessageParcel terminateData;
     res = session_->ProcessRemoteRequest(
-        static_cast<uint32_t>(SessionInterfaceCode::TRANS_ID_TERMINATE), data, reply, option);
-    ASSERT_EQ(ERR_NONE, res);
+        static_cast<uint32_t>(SessionInterfaceCode::TRANS_ID_TERMINATE), terminateData, reply, option);
+    EXPECT_EQ(ERR_INVALID_VALUE, res);
+
+    MessageParcel rectData;
     res = session_->ProcessRemoteRequest(
-        static_cast<uint32_t>(SessionInterfaceCode::TRANS_ID_UPDATE_SESSION_RECT), data, reply, option);
-    ASSERT_EQ(ERR_NONE, res);
+        static_cast<uint32_t>(SessionInterfaceCode::TRANS_ID_UPDATE_SESSION_RECT), rectData, reply, option);
+    EXPECT_EQ(ERR_INVALID_DATA, res);
+
     res = session_->ProcessRemoteRequest(
         static_cast<uint32_t>(SessionInterfaceCode::TRANS_ID_RAISE_TO_APP_TOP), data, reply, option);
     ASSERT_EQ(ERR_NONE, res);

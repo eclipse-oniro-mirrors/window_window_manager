@@ -472,17 +472,12 @@ HWTEST_F(WindowFocusErrorMsgHelperTest, GetErrorMsgInvalidWindowAndSession, Test
 
 HWTEST_F(WindowFocusErrorMsgHelperTest, GetErrorMsgAllApiTypesNoMatch, TestSize.Level1)
 {
-    std::string msg1 = WindowFocusErrorMsgHelper::GetErrorMsg(
-        WindowFocusApiType::SET_FOCUSABLE, WMError::WM_ERROR_IPC_FAILED);
-    EXPECT_NE(std::string::npos, msg1.find("failed"));
-
-    std::string msg2 = WindowFocusErrorMsgHelper::GetErrorMsg(
-        WindowFocusApiType::SET_SUB_WINDOW_MODAL, WMError::WM_ERROR_IPC_FAILED);
-    EXPECT_NE(std::string::npos, msg2.find("failed"));
-
-    std::string msg3 = WindowFocusErrorMsgHelper::GetErrorMsg(
-        WindowFocusApiType::RAISE_TO_APP_TOP, WMError::WM_ERROR_IPC_FAILED);
-    EXPECT_NE(std::string::npos, msg3.find("failed"));
+    constexpr auto unknownError = static_cast<WMError>(-999);
+    for (auto apiType : { WindowFocusApiType::SET_FOCUSABLE, WindowFocusApiType::SET_SUB_WINDOW_MODAL,
+        WindowFocusApiType::RAISE_TO_APP_TOP }) {
+        const auto msg = WindowFocusErrorMsgHelper::GetErrorMsg(apiType, unknownError);
+        EXPECT_NE(std::string::npos, msg.find("failed")) << "apiType=" << static_cast<uint32_t>(apiType) << ", " << msg;
+    }
 }
 } // namespace
 } // namespace Rosen
