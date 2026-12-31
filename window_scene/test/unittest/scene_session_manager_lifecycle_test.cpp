@@ -595,11 +595,21 @@ HWTEST_F(SceneSessionManagerLifecycleTest, RequestSceneSession04, TestSize.Level
 
 /**
  * @tc.name: RequestSceneSession05
- * @tc.desc: anco type RequestSceneSession with no exist session, skip anco logic
+ * @tc.desc: anco type RequestSceneSession in cold start, execute preHandle async and not reuse by affinity
  * @tc.type: FUNC
  */
 HWTEST_F(SceneSessionManagerLifecycleTest, RequestSceneSession05, TestSize.Level1)
 {
+    SessionInfo existInfo;
+    existInfo.abilityName_ = "RequestSceneSession05Exist";
+    existInfo.bundleName_ = "RequestSceneSession05Exist";
+    existInfo.moduleName_ = "RequestSceneSession05Exist";
+    existInfo.collaboratorType_ = CollaboratorType::RESERVE_TYPE;
+    existInfo.sessionAffinity = "RequestSceneSession05Affinity";
+    sptr<SceneSession> existSession = sptr<MainSession>::MakeSptr(existInfo, nullptr);
+    ASSERT_NE(existSession, nullptr);
+    ssm_->sceneSessionMap_.insert({ existSession->GetPersistentId(), existSession });
+
     SessionInfo info;
     info.abilityName_ = "RequestSceneSession05";
     info.bundleName_ = "RequestSceneSession05";
@@ -607,16 +617,29 @@ HWTEST_F(SceneSessionManagerLifecycleTest, RequestSceneSession05, TestSize.Level
     info.persistentId_ = 9021;
     info.collaboratorType_ = CollaboratorType::RESERVE_TYPE;
     info.isSkipAncoNotifyPreStart = false;
+    info.want = std::make_shared<AAFwk::Want>();
+    info.want->SetParam(PARAM_KEY::PARAM_MISSION_AFFINITY_KEY, existInfo.sessionAffinity);
 
-    sptr<SceneSession> sceneSession = ssm_->RequestSceneSession(info, nullptr);
+    bool isNewSession = false;
+    sptr<SceneSession> sceneSession = ssm_->RequestSceneSession(info, nullptr, isNewSession);
     ASSERT_NE(sceneSession, nullptr);
+    EXPECT_NE(sceneSession, existSession);
+    EXPECT_TRUE(isNewSession);
+    constexpr uint32_t waitSyncInUs = 200000;
+    constexpr int32_t maxRetryTimes = 5;
+    int32_t retryTimes = 0;
+    while (retryTimes < maxRetryTimes &&
+        sceneSession->GetSessionInfo().ancoSceneState != static_cast<int32_t>(AncoSceneState::NOTIFY_CREATE)) {
+        usleep(waitSyncInUs);
+        retryTimes++;
+    }
     EXPECT_EQ(sceneSession->GetSessionInfo().ancoSceneState,
-        static_cast<int32_t>(AncoSceneState::DEFAULT_STATE));
+        static_cast<int32_t>(AncoSceneState::NOTIFY_CREATE));
 }
 
 /**
  * @tc.name: RequestSceneSession06
- * @tc.desc: anco type RequestSceneSession with exist singleton session, execute anco logic
+ * @tc.desc: anco type RequestSceneSession with exist same bundleName session, execute anco logic synchronously
  * @tc.type: FUNC
  */
 HWTEST_F(SceneSessionManagerLifecycleTest, RequestSceneSession06, TestSize.Level1)
@@ -626,8 +649,6 @@ HWTEST_F(SceneSessionManagerLifecycleTest, RequestSceneSession06, TestSize.Level
     existInfo.bundleName_ = "RequestSceneSession06";
     existInfo.moduleName_ = "RequestSceneSession06";
     existInfo.collaboratorType_ = CollaboratorType::RESERVE_TYPE;
-    existInfo.abilityInfo = std::make_shared<AppExecFwk::AbilityInfo>();
-    existInfo.abilityInfo->launchMode = AppExecFwk::LaunchMode::SINGLETON;
     sptr<SceneSession> existSession = sptr<MainSession>::MakeSptr(existInfo, nullptr);
     ASSERT_NE(existSession, nullptr);
     ssm_->sceneSessionMap_.insert({ existSession->GetPersistentId(), existSession });
@@ -636,10 +657,37 @@ HWTEST_F(SceneSessionManagerLifecycleTest, RequestSceneSession06, TestSize.Level
     info.persistentId_ = 0;
     info.isSkipAncoNotifyPreStart = false;
 
-    sptr<SceneSession> sceneSession = ssm_->RequestSceneSession(info, nullptr);
+    bool isNewSession = false;
+    sptr<SceneSession> sceneSession = ssm_->RequestSceneSession(info, nullptr, isNewSession);
     ASSERT_NE(sceneSession, nullptr);
+    EXPECT_TRUE(isNewSession);
     EXPECT_EQ(sceneSession->GetSessionInfo().ancoSceneState,
         static_cast<int32_t>(AncoSceneState::NOTIFY_CREATE));
+}
+
+/**
+ * @tc.name: RequestSceneSession07
+ * @tc.desc: anco type RequestSceneSession in cold start with skipAncoNotifyPreStart, skip preHandle
+ * @tc.type: FUNC
+ */
+HWTEST_F(SceneSessionManagerLifecycleTest, RequestSceneSession07, TestSize.Level1)
+{
+    SessionInfo info;
+    info.abilityName_ = "RequestSceneSession07";
+    info.bundleName_ = "RequestSceneSession07";
+    info.moduleName_ = "RequestSceneSession07";
+    info.persistentId_ = 9022;
+    info.collaboratorType_ = CollaboratorType::RESERVE_TYPE;
+    info.isSkipAncoNotifyPreStart = true;
+
+    bool isNewSession = false;
+    sptr<SceneSession> sceneSession = ssm_->RequestSceneSession(info, nullptr, isNewSession);
+    ASSERT_NE(sceneSession, nullptr);
+    EXPECT_TRUE(isNewSession);
+    constexpr uint32_t waitSyncInUs = 200000;
+    usleep(waitSyncInUs);
+    EXPECT_EQ(sceneSession->GetSessionInfo().ancoSceneState,
+        static_cast<int32_t>(AncoSceneState::DEFAULT_STATE));
 }
 
 /**

@@ -1304,7 +1304,7 @@ private:
     std::mutex requestTaskInfoMapMutex_;
     int32_t currentScbRequestId_ = SCB_REQUEST_ID_START;
     std::mutex scbRequestIdMutex_;
-    sptr<SceneSession> GetSceneSessionBySessionInfo(const SessionInfo& sessionInfo, bool allowAncoReuse = false);
+    sptr<SceneSession> GetSceneSessionBySessionInfo(const SessionInfo& sessionInfo);
     void CreateRootSceneSession();
     void RegisterRootSceneSession();
     void InitSceneSession(sptr<SceneSession>& sceneSession, const SessionInfo& sessionInfo,
@@ -1881,6 +1881,7 @@ private:
     void NotifyMoveSessionToForeground(int32_t collaboratorType, int32_t persistentId);
     bool PreHandleCollaboratorStartAbility(sptr<SceneSession>& sceneSession, int32_t persistentId = 0);
     bool PreHandleCollaborator(sptr<SceneSession>& sceneSession, int32_t persistentId = 0);
+    void PostPreHandleCollaboratorForColdStart(const sptr<SceneSession>& sceneSession);
     void NotifyCollaboratorAfterStart(sptr<SceneSession>& sceneSession, sptr<AAFwk::SessionInfo>& sceneSessionInfo);
     void UpdateCollaboratorSessionWant(sptr<SceneSession>& session, int32_t persistentId = 0);
     sptr<AAFwk::IAbilityManagerCollaborator> GetCollaboratorByType(int32_t collaboratorType);
