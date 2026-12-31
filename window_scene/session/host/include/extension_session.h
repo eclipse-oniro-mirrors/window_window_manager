@@ -15,7 +15,6 @@
 
 #ifndef OHOS_ROSEN_WINDOW_SCENE_EXTENSION_SESSION_H
 #define OHOS_ROSEN_WINDOW_SCENE_EXTENSION_SESSION_H
-#include <atomic>
 #include <future>
 #include <mutex>
 
@@ -140,14 +139,12 @@ public:
 private:
     enum class SyncIpcStatus {
         OK,
-        ALREADY_PENDING,
         QUEUE_NULL,
         TIMEOUT,
     };
 
     template <typename Ret, typename Task>
-    SyncIpcStatus SubmitExtensionSyncIpc(const char* taskName,
-        std::atomic<bool> ExtensionSession::* transferringFlag, Ret& retCode, Task&& task);
+    SyncIpcStatus SubmitExtensionSyncIpc(const char* taskName, Ret& retCode, Task&& task);
 
     /**
      * @brief Gets a fallback RSUIContext when the host RSUIContext is unavailable.
@@ -178,9 +175,6 @@ private:
 
     sptr<ExtensionSessionEventCallback> extSessionEventCallback_ = nullptr;
     bool isFirstTriggerBindModal_ = true;
-    std::atomic<bool> isTransferringComponentDataSync_ { false };
-    std::atomic<bool> isTransferringAccessibilityDumpChildInfo_ { false };
-    std::atomic<bool> isTransferringDumpInfo_ { false };
     sptr<ChannelDeathRecipient> channelDeath_ = nullptr;
     sptr<WindowEventChannelListener> channelListener_ = nullptr;
     std::shared_ptr<Extension::DataHandler> dataHandler_;
